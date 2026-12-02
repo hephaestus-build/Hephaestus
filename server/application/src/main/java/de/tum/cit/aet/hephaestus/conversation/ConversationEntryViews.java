@@ -46,6 +46,7 @@ class ConversationEntryViews {
     private final ObjectMapper objectMapper;
     private final AgentActions actions;
     private final AnswerSources sources;
+    private final ConversationAnchors attachments;
 
     /** The messages among {@code rows} of one conversation that the app shows, as it shows them. */
     List<ConversationEntryDTO> shown(Conversation conversation, List<ConversationEntry> rows) {
@@ -311,8 +312,10 @@ class ConversationEntryViews {
                                 outcome.getCallId(), outcome.getTool(), outcome.getError()));
             }
         }
-        Set<UUID> fromPage = turns.findAllById(anchors.keySet()).stream()
+        var answered = turns.findAllById(anchors.keySet()).stream()
                 .filter(turn -> turn.getWorkspaceId() == workspaceId)
+                .toList();
+        Set<UUID> fromPage = answered.stream()
                 .filter(turn -> hasText(turn.getPageContext()))
                 .map(ConversationTurn::getId)
                 .collect(Collectors.toSet());
@@ -320,18 +323,30 @@ class ConversationEntryViews {
         bases.keySet().retainAll(anchors.keySet());
         Map<UUID, List<AnswerSources.Source>> read =
                 sources.of(conversation.getAccountId(), Set.copyOf(bases.values()));
+        // Each read checks the attachments again, as the conversation's owner may read them now.
+        Map<UUID, List<ConversationAnchorUseDTO>> attached = new HashMap<>();
+        for (ConversationTurn turn : answered) {
+            var stored = ConversationAnchors.of(turn);
+            if (stored.isEmpty()) continue;
+            attached.put(
+                    turn.getId(),
+                    attachments.check(workspaceId, conversation.getAccountId(), stored).stream()
+                            .map(ConversationAnchorUseDTO::of)
+                            .toList());
+        }
         Map<UUID, ConversationAnswerUseDTO> uses = new HashMap<>();
         anchors.forEach((turnId, anchor) -> {
             UUID basis = bases.get(turnId);
             uses.put(
                     anchor,
                     ConversationAnswerUses.of(
-                            recorded.getOrDefault(turnId, false),
-                            calls.getOrDefault(turnId, List.of()),
-                            outcomes.getOrDefault(turnId, List.of()),
-                            citing.contains(turnId),
-                            fromPage.contains(turnId),
-                            basis == null ? List.of() : read.getOrDefault(basis, List.of())));
+                                    recorded.getOrDefault(turnId, false),
+                                    calls.getOrDefault(turnId, List.of()),
+                                    outcomes.getOrDefault(turnId, List.of()),
+                                    citing.contains(turnId),
+                                    fromPage.contains(turnId),
+                                    basis == null ? List.of() : read.getOrDefault(basis, List.of()))
+                            .withAnchors(attached.getOrDefault(turnId, List.of())));
         });
         return uses;
     }

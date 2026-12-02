@@ -852,8 +852,14 @@ The situation message gives these facts:
 - The prepared feedback that waits in this conversation (`ConversationTurnEvidence.receipt`): the count, and up to 3 feedback ids with their practices.
   It never contains the words of the feedback.
   It names the document that holds the feedback.
+- The team evidence that the developer attached to the question (`ConversationAnchors`), checked again at each build.
+  An available entry holds the version's title, or the observation's practice, outcome, summary, explanation and problems.
+  An entry is available only to an active current member of the team.
+  It also needs the course's model, the team mentor on, and no erasure that froze it.
+  Otherwise it holds only its kind and `available: false`.
 - The line "Start with `read INDEX.md`: it lists what this turn can read."
-  The situation contains no content of the work, so Hephaestus must read the folder before it answers about the work.
+  The situation holds no other content of the work.
+  So Hephaestus must read the folder before it answers about the work.
 
 ### Context documents
 

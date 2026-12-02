@@ -49,7 +49,8 @@ public class ConversationQuestionController {
             responseCode = "409",
             description =
                     "Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was "
-                            + "used for another message, or the parent cannot have a thread (conversation-rejected)",
+                            + "used for another message, the parent cannot have a thread, or something attached is "
+                            + "not available to the developer now (conversation-rejected)",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

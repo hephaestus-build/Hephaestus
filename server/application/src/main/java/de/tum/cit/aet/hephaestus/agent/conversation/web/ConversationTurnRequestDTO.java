@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -26,4 +30,15 @@ public record ConversationTurnRequestDTO(
         @Size(max = 500)
         @Schema(description = "The page the developer asks from, for example \"Pull request #421 in acme/web\"")
         @Nullable
-        String pageContext) {}
+        String pageContext,
+
+        @ArraySchema(
+                arraySchema =
+                        @Schema(
+                                description = "Team evidence to answer from, in order: the team's work at one version"
+                                        + " first, then at most three observations of that version. Any one that the"
+                                        + " developer cannot read now refuses the whole question"
+                                        + " (conversation-rejected), and nothing is stored."),
+                maxItems = ConversationAnchors.MAX)
+        @Nullable
+        List<@Valid ConversationTurnAnchorDTO> anchors) {}

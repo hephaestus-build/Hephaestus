@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.result.PracticeAssessments;
+import de.tum.cit.aet.hephaestus.practices.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.practices.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
@@ -216,7 +217,11 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
 
     private static PracticeAssessments assessments(ResultHistoryQuery results, RegisteredItemLabels labels) {
         return new PracticeAssessments(
-                results, mock(ReviewAssignmentQuery.class), labels, mock(DeveloperPracticeStandings.class));
+                results,
+                mock(ReviewAssignmentQuery.class),
+                labels,
+                mock(DeveloperPracticeStandings.class),
+                mock(TeamObservationReads.class));
     }
 
     private static ResultHistoryEntry notMet(UUID id, ItemRef item, Instant recordedAt, String itemVersion) {

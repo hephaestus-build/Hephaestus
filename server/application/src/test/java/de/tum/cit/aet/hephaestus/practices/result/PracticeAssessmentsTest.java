@@ -35,7 +35,11 @@ class PracticeAssessmentsTest extends BaseUnitTest {
     private final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
     private final PracticeAssessments port = new PracticeAssessments(
-            history, assignments, mock(RegisteredItemLabels.class), mock(DeveloperPracticeStandings.class));
+            history,
+            assignments,
+            mock(RegisteredItemLabels.class),
+            mock(DeveloperPracticeStandings.class),
+            mock(TeamObservationReads.class));
 
     @Test
     void shouldReportMoreHistoryWhenUnreadableRowsAtTheLimitAreOmitted() {

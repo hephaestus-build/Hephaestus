@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.agent.conversation.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -29,6 +31,7 @@ class AppConversationQuestions {
     private final ConversationService conversations;
     private final ConversationTimeline timeline;
     private final ConversationTurnService turns;
+    private final ConversationAnchors attachments;
 
     ConversationTurnService.Submission ask(long workspaceId, long account, ConversationTurnRequestDTO request) {
         if (request.text().length() > properties.maxPromptChars()) {
@@ -38,6 +41,16 @@ class AppConversationQuestions {
         admission.refusal(workspaceId, account).ifPresent(refusal -> {
             throw new ConversationRefusedException(refusal);
         });
+        // Before any write, so a refused attachment stores nothing.
+        var requested = request.anchors();
+        List<ConversationAnchors.Anchor> anchors = attachments.admit(
+                workspaceId,
+                account,
+                requested == null
+                        ? List.of()
+                        : requested.stream()
+                                .map(ConversationTurnAnchorDTO::anchor)
+                                .toList());
         Conversation main = conversations.findOrCreateMain(workspaceId, account);
         UUID conversationId = main.getId();
         UUID parentEntryId = request.parentEntryId();
@@ -54,6 +67,7 @@ class AppConversationQuestions {
                         request.text(),
                         request.requestId().toString(),
                         null,
-                        request.pageContext()));
+                        request.pageContext(),
+                        anchors));
     }
 }

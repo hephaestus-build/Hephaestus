@@ -39,11 +39,24 @@ public record ConversationAnswerUseDTO(
                 description = "The sources that the answer read, in the order of their first use, each once;"
                         + " empty when it read none")
         @NonNull
-        List<ConversationAnswerRefDTO> refs) {
+        List<ConversationAnswerRefDTO> refs,
+
+        @Schema(
+                description = "The team evidence the person attached to the question, in their order, each as the"
+                        + " person may read it now. The answer read each one that was available when it ran. Empty"
+                        + " when the person attached nothing.")
+        @NonNull
+        List<ConversationAnchorUseDTO> anchors) {
 
     /** A turn that stored no record of what it did. Its sources are recorded apart from its tool calls. */
     static ConversationAnswerUseDTO unrecorded(
             boolean cited, boolean askedFromPage, List<ConversationAnswerRefDTO> refs) {
-        return new ConversationAnswerUseDTO(false, List.of(), List.of(), cited, askedFromPage, refs);
+        return new ConversationAnswerUseDTO(false, List.of(), List.of(), cited, askedFromPage, refs, List.of());
+    }
+
+    /** The same use, with the question's attachments as the person may read them now. */
+    ConversationAnswerUseDTO withAnchors(List<ConversationAnchorUseDTO> attached) {
+        return new ConversationAnswerUseDTO(
+                recorded, read, couldNotCheck, cited, askedFromPage, refs, List.copyOf(attached));
     }
 }

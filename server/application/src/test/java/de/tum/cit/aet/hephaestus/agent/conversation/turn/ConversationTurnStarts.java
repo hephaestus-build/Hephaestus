@@ -48,6 +48,18 @@ public final class ConversationTurnStarts {
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
     }
 
+    /** A starter that admits each turn as the server does: on the model that the person's choice routes to now. */
+    public static ConversationTurnStarter routing(ApplicationContext beans, MeterRegistry metrics) {
+        return new ConversationTurnStarter(
+                beans.getBean(ConversationTurnService.class),
+                beans.getBean(ConversationAdmission.class),
+                beans.getBean(DigestAdmission.class),
+                beans.getBean(ConversationTurnAccess.class),
+                beans.getBean(PersonDataWriteFence.class),
+                metrics,
+                new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
+    }
+
     /** Claims, admits and bounds this fixture's subject in one transaction, as its sandbox's pull does. */
     public static Optional<ConversationTurnStarter.StartedTurn> start(
             ApplicationContext beans, ConversationTurnStarter starter, long workspaceId, UUID conversationId) {

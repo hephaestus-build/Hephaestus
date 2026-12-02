@@ -38,6 +38,30 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return route(workspaceId, purpose, developerId);
     }
 
+    /**
+     * Whether {@code model} is the workspace's conversation model for team work: the one that its binding without a
+     * person routes to. Team work uses only the course-approved model, so a person's own choice of another model may
+     * read none of it.
+     */
+    @Transactional(readOnly = true)
+    public boolean isTeamModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
+        return teamModel(workspaceId, model);
+    }
+
+    /** {@link #isTeamModel(long, LlmModelResolver.ConnectionRef)} of a binding. */
+    @Transactional(readOnly = true)
+    public boolean isTeamModel(long workspaceId, WorkspaceModelAssignment binding) {
+        return teamModel(workspaceId, models.connectionRef(binding));
+    }
+
+    // Self-invocation bypasses Spring's transactional proxy, so both public reads share this one comparison.
+    private boolean teamModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
+        return route(workspaceId, ModelPurpose.CONVERSATION, null)
+                .map(models::connectionRef)
+                .filter(model::equals)
+                .isPresent();
+    }
+
     @Transactional(readOnly = true)
     public Optional<WorkspaceModelAssignment> bindingForPeople(
             long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {

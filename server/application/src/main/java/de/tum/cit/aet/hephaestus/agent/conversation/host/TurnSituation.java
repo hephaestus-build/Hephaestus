@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
@@ -48,12 +52,26 @@ public class TurnSituation {
     private final IdentityProviderLookup providers;
     private final IntegrationManifestRegistry manifests;
     private final Clock clock;
+    private final ConversationAnchors attachments;
+    private final MemberAiRoutingAdapter routing;
 
+    /** The situation of an attempt that runs on {@code model}, the model that its admission routed it to. */
     @Transactional
-    public String render(TurnAttempt turn, ZoneId zone) {
+    public String render(TurnAttempt turn, ZoneId zone, ConversationTurnAdmission.Route model) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
+        // The admitted model receives this text, so it alone decides whether team work may be in it.
+        boolean onTeamModel = routing.isTeamModel(
+                turn.workspaceId(),
+                new LlmModelResolver.ConnectionRef(
+                        model.connectionScope(), model.connectionId(), model.modelId(), turn.workspaceId()));
         int close = situation.lastIndexOf(CLOSE);
-        return situation.substring(0, close) + identity(turn.accountId()) + calendar(zone) + situation.substring(close);
+        return situation.substring(0, close)
+                + identity(turn.accountId())
+                + calendar(zone)
+                + attachments
+                        .situation(turn.workspaceId(), turn.turnId(), turn.accountId(), onTeamModel)
+                        .orElse("")
+                + situation.substring(close);
     }
 
     private String identity(long accountId) {

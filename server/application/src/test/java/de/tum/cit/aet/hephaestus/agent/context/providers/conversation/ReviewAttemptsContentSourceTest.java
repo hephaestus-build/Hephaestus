@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.practices.result.PracticeAssessments;
+import de.tum.cit.aet.hephaestus.practices.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.practices.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -53,7 +54,11 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
 
     private final PracticeAssessments assessments = new PracticeAssessments(
-            mock(ResultHistoryQuery.class), assignments, labels, mock(DeveloperPracticeStandings.class));
+            mock(ResultHistoryQuery.class),
+            assignments,
+            labels,
+            mock(DeveloperPracticeStandings.class),
+            mock(TeamObservationReads.class));
 
     private ReviewAttemptsContentSource attempts() {
         when(source.kinds()).thenReturn(Set.of(RuntimeReviewTestData.ITEM.kind()));

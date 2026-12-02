@@ -16,6 +16,7 @@ const meta = {
 			cited: true,
 			askedFromPage: true,
 			refs: [],
+			anchors: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 },
 				{ kind: "REPOSITORY", count: 1 },
@@ -64,6 +65,7 @@ export const Sources: Story = {
 			recorded: true,
 			cited: true,
 			askedFromPage: false,
+			anchors: [],
 			refs: [
 				{ kind: "GOAL", available: true },
 				{ kind: "WORK_ITEM", available: true },
@@ -100,6 +102,7 @@ export const SourcesNoLongerAvailable: Story = {
 			recorded: true,
 			cited: false,
 			askedFromPage: false,
+			anchors: [],
 			refs: [
 				{ kind: "GOAL", available: false },
 				{ kind: "OBSERVATION", available: false },
@@ -130,6 +133,7 @@ export const UnknownSourceKind: Story = {
 			recorded: false,
 			cited: false,
 			askedFromPage: false,
+			anchors: [],
 			refs: [{ kind: "A_KIND_FROM_A_NEWER_SERVER", available: true }],
 			read: [],
 			couldNotCheck: [],
@@ -151,6 +155,7 @@ export const CouldNotCheck: Story = {
 			cited: false,
 			askedFromPage: true,
 			refs: [],
+			anchors: [],
 			read: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
 			couldNotCheck: [
 				{ kind: "REPOSITORY", count: 1 },
@@ -177,6 +182,7 @@ export const NothingOpened: Story = {
 			read: [],
 			couldNotCheck: [],
 			refs: [],
+			anchors: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -197,6 +203,7 @@ export const AskedInSlack: Story = {
 			cited: false,
 			askedFromPage: false,
 			refs: [],
+			anchors: [],
 			read: [{ kind: "COMMAND", count: 2 }],
 			couldNotCheck: [],
 		},
@@ -219,6 +226,7 @@ export const NotRecorded: Story = {
 			read: [],
 			couldNotCheck: [],
 			refs: [],
+			anchors: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -238,6 +246,7 @@ export const UnknownKinds: Story = {
 			cited: false,
 			askedFromPage: false,
 			refs: [],
+			anchors: [],
 			read: [
 				{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "toString", count: 2 },
@@ -260,6 +269,7 @@ export const ManySources: Story = {
 			cited: true,
 			askedFromPage: true,
 			refs: [],
+			anchors: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "DELIVERED_FEEDBACK", count: 1 },

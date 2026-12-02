@@ -2307,6 +2307,33 @@ export const ConversationSchema = {
 	required: ["activeTurns", "latestSeq", "threads"],
 } as const;
 
+export const ConversationAnchorKindSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["WORK_ITEM", "OBSERVATION"],
+} as const;
+
+export const ConversationAnchorUseSchema = {
+	type: "object",
+	description: "Team evidence attached to a question, as the person may read it now",
+	properties: {
+		available: {
+			type: "boolean",
+			description:
+				"False when the person cannot read it now: the version ended, the work or the team was removed, or the person is no longer in the team. The app then shows no part of it.",
+		},
+		kind: {
+			$ref: "#/components/schemas/ConversationAnchorKind",
+		},
+		label: {
+			type: "string",
+			description:
+				"The version's title or the observation's practice; absent when it is not available, or for a version without a title",
+		},
+	},
+	required: ["available", "kind"],
+} as const;
+
 export const ConversationAnswerRefSchema = {
 	type: "object",
 	description:
@@ -2334,6 +2361,14 @@ export const ConversationAnswerUseSchema = {
 	type: "object",
 	description: "What Hephaestus opened for one answer, and what it could not open",
 	properties: {
+		anchors: {
+			type: "array",
+			description:
+				"The team evidence the person attached to the question, in their order, each as the person may read it now. The answer read each one that was available when it ran. Empty when the person attached nothing.",
+			items: {
+				$ref: "#/components/schemas/ConversationAnchorUse",
+			},
+		},
 		askedFromPage: {
 			type: "boolean",
 			description: "Whether the person asked from a page of the app, which the answer also read",
@@ -2370,7 +2405,7 @@ export const ConversationAnswerUseSchema = {
 			},
 		},
 	},
-	required: ["askedFromPage", "cited", "couldNotCheck", "read", "recorded", "refs"],
+	required: ["anchors", "askedFromPage", "cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
 export const ConversationContextDocumentSchema = {
@@ -2745,6 +2780,35 @@ export const ConversationTurnSchema = {
 	],
 } as const;
 
+export const ConversationTurnAnchorSchema = {
+	type: "object",
+	description: "Team evidence that the developer attaches to a question, by reference",
+	properties: {
+		id: {
+			type: "string",
+			description: "WORK_ITEM: the team item's id. OBSERVATION: the observation's id.",
+			maxLength: 64,
+			minLength: 0,
+		},
+		kind: {
+			$ref: "#/components/schemas/ConversationAnchorKind",
+		},
+		revision: {
+			type: "string",
+			description:
+				"WORK_ITEM: the submitted version's id. OBSERVATION: the observation's id again.",
+			maxLength: 64,
+			minLength: 0,
+		},
+		teamId: {
+			type: "string",
+			format: "uuid",
+			description: "The team of the work, in this workspace",
+		},
+	},
+	required: ["id", "kind", "revision"],
+} as const;
+
 export const ConversationTurnFailureReasonSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -2800,6 +2864,15 @@ export const ConversationTurnRequestSchema = {
 	type: "object",
 	description: "A question to Hephaestus from the app",
 	properties: {
+		anchors: {
+			type: "array",
+			description:
+				"Team evidence to answer from, in order: the team's work at one version first, then at most three observations of that version. Any one that the developer cannot read now refuses the whole question (conversation-rejected), and nothing is stored.",
+			items: {
+				$ref: "#/components/schemas/ConversationTurnAnchor",
+			},
+			maxItems: 4,
+		},
 		pageContext: {
 			type: "string",
 			description: 'The page the developer asks from, for example "Pull request #421 in acme/web"',

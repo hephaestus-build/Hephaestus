@@ -70,6 +70,7 @@ export const AnswersWithMatchingOpenings: Story = {
 				read: [],
 				couldNotCheck: [],
 				refs: [],
+				anchors: [],
 			},
 		},
 	},
