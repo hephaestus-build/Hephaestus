@@ -27,7 +27,6 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,7 +58,7 @@ class MentorEffects {
     private final MentorEffectRepository effects;
     private final AgentActions actions;
     private final SystemSecrets secrets;
-    private final ObjectProvider<MentorAuthorization> authorization;
+    private final MentorAuthorization authorization;
 
     /**
      * A notice that the mentor sends a person on its own, in a Slack DM on the binding. {@code nativeUserId} is the
@@ -170,8 +169,8 @@ class MentorEffects {
     /**
      * An unprompted notice that the caller's contact decision found eligible. The caller holds the person's write fence
      * and locks the account's owner row first, and reads the notice budget after that lock, so two senders serialize
-     * and the budget counts this row from its commit. It captures the person's Slack authority now; without it, as for
-     * an unwired or refused port, it writes nothing. The DM is addressed to the person's Slack user, so the route's
+     * and the budget counts this row from its commit. It captures the person's Slack authority now; when the capture is
+     * refused, it writes nothing. The DM is addressed to the person's Slack user, so the route's
      * channel is that user, and its source timestamp is the admission time, the cutoff of the transport's readback.
      *
      * @return the new effect's id, or empty when the authority is refused or the key was already written
@@ -180,11 +179,9 @@ class MentorEffects {
     public Optional<UUID> unprompted(UnpromptedNotice notice) {
         Binding binding = notice.binding();
         var audience = new Audience(Transport.SLACK, binding.connectionId(), notice.nativeUserId(), null);
-        @Nullable MentorAuthorization port = authorization.getIfAvailable();
-        if (port == null) return Optional.empty();
         var actor = new VerifiedActor(notice.nativeUserId(), notice.account());
         @Nullable
-        ScopeStamp stamp = port.captureSlack(actor, binding, audience)
+        ScopeStamp stamp = authorization.captureSlack(actor, binding, audience)
                 .filter(captured -> captured.accountId() == notice.account())
                 .orElse(null);
         if (stamp == null) return Optional.empty();

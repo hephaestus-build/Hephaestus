@@ -144,24 +144,21 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                             where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.isCurrent(any(), any())).thenAnswer(call -> authorized);
-        var authority = new StaticListableBeanFactory(Map.of("authorization", authorization))
-                .getBeanProvider(MentorAuthorization.class);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         var rules = new MessageKindRules(
-                authority,
+                authorization,
                 new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
                 effects);
-        intake = new MentorIntake(rows, fence, owners, authority, effects);
-        notices = new MentorEffects(effectRows, actions, secrets, authority);
+        intake = new MentorIntake(rows, fence, owners, authorization, effects);
+        notices = new MentorEffects(effectRows, actions, secrets, authorization);
         attempts = new MentorAttempts(
                 attemptRows,
                 copies,
                 fence,
                 owners,
-                authority,
-                new StaticListableBeanFactory(Map.of("evidence", sourceEvidence))
-                        .getBeanProvider(MentorSourceEvidence.class),
+                authorization,
+                sourceEvidence,
                 List.of(rules));
     }
 
@@ -409,20 +406,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     void shouldWriteNoUnpromptedNoticeWithoutThePersonsSlackAuthority() {
         MentorAuthorization refusing = mock(MentorAuthorization.class);
         when(refusing.captureSlack(any(), any(), any())).thenReturn(Optional.empty());
-        var refused = new MentorEffects(
-                effectRows,
-                actions,
-                secrets,
-                new StaticListableBeanFactory(Map.of("authorization", refusing))
-                        .getBeanProvider(MentorAuthorization.class));
-        var unwired = new MentorEffects(
-                effectRows,
-                actions,
-                secrets,
-                new StaticListableBeanFactory().getBeanProvider(MentorAuthorization.class));
+        var refused = new MentorEffects(effectRows, actions, secrets, refusing);
 
         assertThat(unprompted(refused, "refused")).isEmpty();
-        assertThat(unprompted(unwired, "unwired")).isEmpty();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'UNPROMPTED_NOTICE'",
                         Integer.class,
