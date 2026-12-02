@@ -8,12 +8,12 @@ import type { RegisteredRouter, RouteIds } from "@tanstack/react-router";
  * **Attach this page**, and sweeps it for another person's text.
  *
  * User settings is not here: the panel stays off settings pages (DESIGN.md § Design principles 1).
+ * The feedback page for one item is not here yet: its sweep never showed another person's text, so
+ * it proved nothing about that page.
  */
 export const ATTACHABLE_PAGES = {
 	"/_authenticated/w/$workspaceSlug/practice-profile":
 		"Feedback on the reader's own work and the reader's own answers to it.",
-	"/_authenticated/w/$workspaceSlug/feedback/$itemId":
-		"The reader's own feedback on one item of their work.",
 } as const satisfies Partial<Record<RouteIds<RegisteredRouter["routeTree"]>, string>>;
 
 /** Whether the page with this route id is attachable. */

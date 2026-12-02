@@ -8,9 +8,10 @@ import {
 	AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Command, CommandInput, CommandItem, CommandList } from "@ui-sdk/react/command";
 import { Input } from "@ui-sdk/react/input";
 import { Switch } from "@ui-sdk/react/switch";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pageBridge } from "./bridge";
 import {
@@ -66,7 +67,7 @@ async function refOf(label: string): Promise<string> {
 	return ref;
 }
 
-async function apply(proposal: PageProposal, here = HERE) {
+async function apply(proposal: PageProposal, here: () => PagePlace = () => HERE) {
 	return act(async () => applyPageProposal(proposal, here));
 }
 
@@ -107,13 +108,94 @@ describe("applyPageProposal", () => {
 		["another workspace", { path: "/settings", workspaceSlug: "globex" }],
 	])("stages nothing on %s, and says the person moved on", async (_, there) => {
 		render(<Form />);
+		const result = await apply({
+			place: there,
+			values: [{ ref: await refOf("Display name"), key: "value", value: "Eve" }],
+		});
+
+		expect(result).toStrictEqual({ status: "moved-on" });
+		expect(textbox("Display name").value).toBe("Ada");
+	});
+
+	it("stages nothing when the person moves on while the page tools load", async () => {
+		render(<Form />);
+		const ref = await refOf("Display name");
+		// The first read is before the bridge loads, the second after it.
+		const here = vi
+			.fn<() => PagePlace>()
+			.mockReturnValueOnce(HERE)
+			.mockReturnValue({ path: "/settings", workspaceSlug: "globex" });
 		const result = await apply(
-			{ place: there, values: [{ ref: await refOf("Display name"), key: "value", value: "Eve" }] },
-			HERE,
+			{ place: HERE, values: [{ ref, key: "value", value: "Eve" }] },
+			here,
 		);
 
 		expect(result).toStrictEqual({ status: "moved-on" });
 		expect(textbox("Display name").value).toBe("Ada");
+	});
+
+	it("never stages a secret field, so Revert never loses what it held", async () => {
+		render(
+			<>
+				<Input aria-label="Password" type="password" defaultValue="hunter2" />
+				<div data-agent-secret>
+					<Input aria-label="Token" defaultValue="s3" />
+				</div>
+			</>,
+		);
+		const password = await refOf("Password");
+		const token = await refOf("Token");
+		const result = await apply({
+			place: HERE,
+			values: [
+				{ ref: password, key: "value", value: "X" },
+				{ ref: token, key: "value", value: "X" },
+			],
+		});
+
+		expect(result).toMatchObject({
+			status: "applied",
+			staged: [],
+			skipped: [{ ref: password }, { ref: token }],
+		});
+		expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("hunter2");
+		expect(textbox("Token").value).toBe("s3");
+		const { history } = await pageBridge();
+		expect(history.entries()).toStrictEqual([]);
+	});
+
+	it("goes through allowPageStep: nothing on a control that only the person sets, and no action outside its list", async () => {
+		render(
+			<>
+				<div data-agent-confirm="Change the address">
+					<Input aria-label="Email" defaultValue="ada@example.com" />
+				</div>
+				<Command>
+					<CommandInput aria-label="Search pages" />
+					<CommandList>
+						<CommandItem value="profile">Profile</CommandItem>
+					</CommandList>
+				</Command>
+			</>,
+		);
+		const email = await refOf("Email");
+		const search = await refOf("Search pages");
+		const result = await apply({
+			place: HERE,
+			values: [
+				{ ref: email, key: "value", value: "eve@example.com" },
+				// `setQuery` is a real action of the command, but not one that page tools may run.
+				{ ref: search, key: "query", value: "settings" },
+			],
+		});
+
+		expect(result).toMatchObject({
+			status: "applied",
+			staged: [],
+			skipped: [{ ref: email }, { ref: search }],
+		});
+		expect(textbox("Email").value).toBe("ada@example.com");
+		expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Search pages" }).value).toBe("");
 	});
 
 	it("skips a label in place of a ref, a ref that is not on the page, and a key outside the list", async () => {

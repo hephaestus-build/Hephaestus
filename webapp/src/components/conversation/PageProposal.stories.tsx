@@ -163,7 +163,7 @@ function ProposalsOnAPage({ save }: { save: () => Promise<void> }) {
 			const value = round === 0 ? "Ada Lovelace" : "she/her";
 			const result = await applyPageProposal(
 				{ place: HERE, values: [{ ref: await refOf(label), key: "value", value }] },
-				HERE,
+				() => HERE,
 			);
 			if (current && result.status === "applied") {
 				setValues(result.staged);

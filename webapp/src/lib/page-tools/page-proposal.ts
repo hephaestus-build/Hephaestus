@@ -41,7 +41,10 @@ export type AppliedProposal =
 	| {
 			status: "applied";
 			staged: readonly StagedValue[];
-			/** The values that did not go on: a ref that is not on the page, a key outside the list, or a refusal. */
+			/**
+			 * The values that did not go on: a ref that is not on the page, a secret field, a step that
+			 * `allowPageStep` refuses, or one that the control cannot take.
+			 */
 			skipped: readonly ProposedValue[];
 	  };
 
@@ -49,29 +52,42 @@ function isPageToolKey(key: string): key is PageToolKey {
 	return PAGE_TOOL_KEYS.some((each) => each === key);
 }
 
+/** What UI SDK reads for a password, card or one-time-code field, and for one inside `data-agent-secret`. */
+const REDACTED = "[redacted]";
+
+function samePlace(a: PagePlace, b: PagePlace): boolean {
+	return a.path === b.path && a.workspaceSlug === b.workspaceSlug;
+}
+
 /**
  * Stages a proposal's values on the real controls, through the one `allow`, and records them in the
  * page's history as the page tools' own (ADR 0170 decisions 5 and 8). Nothing saves: the person
  * presses the control that saves, or **Revert**.
  *
- * It applies only on the page and in the workspace of the proposal's snapshot. A ref must name a
- * component that is on the page now: `stageChanges` also takes a label, and a label is page text.
+ * It applies only on the page and in the workspace of the proposal's snapshot, and reads `here`
+ * again after it loads the bridge, because the person can move on meanwhile and a control that
+ * remounts keeps its ref. A ref must name a component that is on the page now: `stageChanges` also
+ * takes a label, and a label is page text. A secret field is never staged: its value before reads
+ * "[redacted]", so **Revert** could not put it back.
  */
 export async function applyPageProposal(
 	proposal: PageProposal,
-	here: PagePlace,
+	here: () => PagePlace,
 ): Promise<AppliedProposal> {
-	if (proposal.place.path !== here.path || proposal.place.workspaceSlug !== here.workspaceSlug) {
+	if (!samePlace(proposal.place, here())) {
 		return { status: "moved-on" };
 	}
 	const { agent } = await pageBridge();
+	if (!samePlace(proposal.place, here())) {
+		return { status: "moved-on" };
+	}
 	const onPage = new Map(
 		agent
 			.snapshot()
-			.filter((entry) => entry.offPage !== true)
+			.filter((entry) => entry.offPage !== true && entry.value !== REDACTED)
 			.map((entry) => [entry.ref, entry]),
 	);
-	const wanted = proposal.values.filter((each) => onPage.has(each.ref) && isPageToolKey(each.key));
+	const wanted = proposal.values.filter((each) => onPage.has(each.ref));
 	const { applied } = await stageChanges(agent, wanted);
 	const staged = applied.flatMap(({ ref, key, before, value }) =>
 		isPageToolKey(key) ? [{ ref, key, label: onPage.get(ref)?.label, before, value }] : [],

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -55,10 +55,6 @@ const ATTACHABLE_ROUTES = {
 		url: "/w/acme/practice-profile",
 		heading: "Practice profile",
 	},
-	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
-		url: "/w/acme/feedback/101",
-		heading: "Your feedback on this work",
-	},
 } satisfies Record<keyof typeof ATTACHABLE_PAGES, SweptRoute>;
 
 /**
@@ -72,10 +68,6 @@ const SWEPT_ROUTES = {
 		)}&practiceTab=results&observation=${ownResult.id}`,
 		heading: "Practice profile",
 		prepare: showTheObservation,
-	},
-	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
-		...ATTACHABLE_ROUTES["/_authenticated/w/$workspaceSlug/feedback/$itemId"],
-		prepare: openEveryResult,
 	},
 } satisfies Record<keyof typeof ATTACHABLE_PAGES, SweptRoute & { prepare: () => Promise<void> }>;
 
@@ -197,23 +189,6 @@ function serve({ pageTools = true }: { pageTools?: boolean } = {}) {
 	return conversation;
 }
 
-/**
- * The person opens every closed result of the work. Where the page shows evidence, the seeded comment
- * and secret are then on it, so the sweep cannot pass on a page that never showed them.
- */
-async function openEveryResult() {
-	await waitFor(() => {
-		expect(
-			document.querySelectorAll('main [data-slot="collapsible-trigger"]').length,
-		).toBeGreaterThan(0);
-	}, ROUTE_RENDER_WAIT);
-	for (const trigger of document.querySelectorAll<HTMLElement>(
-		'main [data-slot="collapsible-trigger"][aria-expanded="false"]',
-	)) {
-		fireEvent.click(trigger);
-	}
-}
-
 /** The open observation shows its evidence, with the seeded comment and secret. */
 async function showTheObservation() {
 	await screen.findAllByText(OTHER_PERSON.comment, { exact: false }, ROUTE_RENDER_WAIT);
@@ -321,12 +296,8 @@ describe("Attach this page", () => {
 
 	it("marks the question that carried the page, sends nothing new, and is off for the next one", async () => {
 		const conversation = serve();
-		renderRouteAt("/w/acme/feedback/101");
-		await screen.findByRole(
-			"heading",
-			{ level: 1, name: "Your feedback on this work" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/w/acme/practice-profile");
+		await screen.findByRole("heading", { level: 1, name: "Practice profile" }, ROUTE_RENDER_WAIT);
 		const { user, panel } = await openPanel();
 
 		const attach = await within(panel).findByRole("button", { name: "Attach this page" });
@@ -345,7 +316,7 @@ describe("Attach this page", () => {
 		]);
 		expect(conversation.submissions[0]).toMatchObject({
 			text: "Why is this Not met?",
-			pageContext: "Your feedback on this work",
+			pageContext: "Practice profile",
 		});
 		expect(within(panel).getByRole("button", { name: "Attach this page" })).toHaveProperty(
 			"ariaPressed",
