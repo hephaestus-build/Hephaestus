@@ -427,6 +427,23 @@ await test("accepts an official Docker Hub image named without its library/ name
 	);
 });
 
+await test("accepts a static image without packages only when Syft read its files and found no OS", () => {
+	const pause = { ...syft, artifacts: [], distro: {}, files: [{ location: { path: "/pause" } }] };
+	const emptySpdx = { ...spdx, packages: [spdx.packages[0]] };
+	const emptyCycloneDx = { ...cycloneDx, components: [] };
+	assert.equal(validateReleaseSbom(pause, emptySpdx, emptyCycloneDx, subject).packageCount, 0);
+	for (const missed of [
+		{ ...pause, distro: { id: "alpine", versionID: "3.24.4" } },
+		{ ...pause, files: [] },
+		{ ...syft, artifacts: [] },
+	]) {
+		assert.throws(
+			() => validateReleaseSbom(missed, emptySpdx, emptyCycloneDx, subject),
+			/Syft SBOM contains no packages/u,
+		);
+	}
+});
+
 await test("records unknown licenses instead of pretending they are known", () => {
 	const result = validateReleaseSbom(
 		{ ...syft, artifacts: [{ ...artifact, licenses: [] }] },

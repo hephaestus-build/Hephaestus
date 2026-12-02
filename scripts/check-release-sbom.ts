@@ -553,7 +553,14 @@ export function validateReleaseSbom(
 	const repository = canonicalRepository(text(subject.repository, "subject repository"));
 
 	const artifacts = array(syft.artifacts, "Syft artifacts");
-	if (artifacts.length === 0) {
+	// A static image such as pause holds one binary and no package. Its SBOM is complete only when Syft also
+	// found no operating system and read the image's files: an OS without packages is a scan that missed them.
+	const distro = syft.distro === undefined ? {} : object(syft.distro, "Syft distro");
+	const noOperatingSystem = Object.keys(distro).length === 0;
+	if (
+		artifacts.length === 0 &&
+		!(noOperatingSystem && array(syft.files ?? [], "Syft files").length > 0)
+	) {
 		throw new Error("Syft SBOM contains no packages");
 	}
 	const { expectedPurls, missingLicenses } = syftArtifactInventory(artifacts);

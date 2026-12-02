@@ -18,6 +18,7 @@ import {
 	evaluate,
 	exactUtcTime,
 	needsComponentEvidence,
+	validatedTrivyReport,
 } from "./check-release-vulnerabilities.ts";
 import { isCommit } from "./commit-image-lock.ts";
 import { asString, readJsonFileSync } from "./lib/json.ts";
@@ -166,9 +167,11 @@ function persistOrVerify(file: string, value: unknown, writeValidation: boolean)
 }
 
 export function validateLicenseReport(value: unknown, reference: string): void {
-	if (!record(value) || value.ArtifactName !== reference || !Array.isArray(value.Results)) {
+	if (!record(value) || value.ArtifactName !== reference) {
 		throw new Error(`license report is not bound to ${reference}`);
 	}
+	// The license report is the vulnerability scan's own report, so it is complete in the same way.
+	validatedTrivyReport(value);
 }
 
 export function indexContainsSubject(value: unknown, subject: Subject): boolean {
