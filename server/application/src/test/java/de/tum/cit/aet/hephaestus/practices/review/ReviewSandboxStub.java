@@ -96,11 +96,14 @@ final class ReviewSandboxStub implements SandboxClaims {
         AFTER_FIRST_START,
         BEFORE_SEAL,
         /** The sandbox stops after its first staged result, with no upload and no end, as a crashed replica leaves it. */
-        AFTER_FIRST_STAGE
+        AFTER_FIRST_STAGE,
+        /** The runner reaches its work limit with practices still open and uploads its partial measurement. */
+        AFTER_FIRST_STAGE_AT_DEADLINE
     }
 
     private final AtomicReference<@Nullable Loss> loss = new AtomicReference<>();
     private volatile Consumer<String> afterLostAttempt = runId -> {};
+    private volatile Runnable beforePartialUpload = () -> {};
     private volatile @Nullable BiFunction<String, String, Judgement> files;
     private volatile Function<String, Judgement> repository = slug -> Judgement.met();
     final List<Judged> judged = new CopyOnWriteArrayList<>();
@@ -166,6 +169,11 @@ final class ReviewSandboxStub implements SandboxClaims {
     void crashAfterNextStage(Consumer<String> afterCrash) {
         afterLostAttempt = afterCrash;
         loss.set(Loss.AFTER_FIRST_STAGE);
+    }
+
+    void reachDeadlineAfterNextStage(Runnable beforeUpload) {
+        beforePartialUpload = beforeUpload;
+        loss.set(Loss.AFTER_FIRST_STAGE_AT_DEADLINE);
     }
 
     @Override
@@ -247,7 +255,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             }
             if (lost != null) {
                 measured.remove(claim.name());
-                afterLostAttempt.accept(runId);
+                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE) afterLostAttempt.accept(runId);
             } else if (files != null) measured.remove(claim.name());
         }
     }
@@ -317,6 +325,15 @@ final class ReviewSandboxStub implements SandboxClaims {
                     token,
                     admission(task, mapper.createArrayNode().add(result.deepCopy())));
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
+            if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE_AT_DEADLINE, null)) {
+                beforePartialUpload.run();
+                upload(
+                        runtime,
+                        token,
+                        Map.of("result.json", mapper.writeValueAsBytes(admission(task, results))),
+                        SandboxLayout.EXIT_PARTIAL_REVIEW);
+                return Loss.AFTER_FIRST_STAGE_AT_DEADLINE;
+            }
         }
         if (loss.compareAndSet(Loss.BEFORE_SEAL, null)) {
             upload(runtime, token, Map.of(), SandboxLayout.EXIT_SERVER_UNREACHABLE);

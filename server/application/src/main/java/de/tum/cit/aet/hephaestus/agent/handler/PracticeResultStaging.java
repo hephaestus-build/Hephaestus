@@ -17,12 +17,10 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -49,7 +47,6 @@ public class PracticeResultStaging {
     private final ReviewOutputService output;
     private final PracticeStagingStore staging;
     private final ReviewAssignmentStore membership;
-    private final ReviewFreshness freshness;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads reads;
     private final AttemptCopyReceipts receipts;
@@ -188,12 +185,6 @@ public class PracticeResultStaging {
     @Transactional(propagation = Propagation.MANDATORY)
     public void refuseCopy(ReviewJob job, StagedPractice practice) {
         staging.refuseCopy(job.getWorkspaceId(), job.getId(), job.getAttempt(), practice.assignment());
-    }
-
-    public Currentness currentness(ReviewJob job) {
-        return hasStaged(job)
-                ? freshness.capturedCurrentness(job.getWorkspaceId(), job.getReviewId())
-                : Currentness.CURRENT;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

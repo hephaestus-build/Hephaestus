@@ -80,7 +80,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -141,7 +140,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
-    private final ReviewFreshness freshness = mock(ReviewFreshness.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
     private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
@@ -175,7 +173,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 output,
                 stagingStore,
                 members,
-                freshness,
                 assignments,
                 reads,
                 receipts,
@@ -716,7 +713,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var order = inOrder(writeGuard);
         order.verify(writeGuard).holdsEndedVersion(1, job.getReviewId());
         order.verify(writeGuard).lock(1, job.getReviewId());
-        verifyNoInteractions(output, stagingStore, freshness, events);
+        verifyNoInteractions(output, stagingStore, events);
         verify(members, never()).fail(anyLong(), any(), any(), any(), any());
     }
 
@@ -973,35 +970,22 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     /**
-     * A retry whose capture moved seals the review with the practices no attempt measured as owed, never as replaced:
-     * no newer review measured them, so they are carried and run again.
+     * An attempt that staged one practice and left another open does not seal, however the review's sources moved
+     * since: the open practice runs in the next attempt, and that attempt's start withholds it if its own sources moved.
      */
     @Test
-    void shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryFindsTheSourcesStale() {
-        assertRetryStopsOpenPractices(Currentness.STALE, ReviewStopReason.NOT_RUN);
-    }
-
-    @Test
-    void shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryCannotVerifyTheSources() {
-        assertRetryStopsOpenPractices(Currentness.UNVERIFIABLE, ReviewStopReason.NOT_RUN);
-    }
-
-    private void assertRetryStopsOpenPractices(Currentness currentness, ReviewStopReason reason) {
+    void shouldKeepTheOpenPracticeForTheNextAttemptWhenAnotherPracticeIsStaged() {
         var assignment = sealable();
         when(members.hasStaged(1, job.getReviewId(), job.getId())).thenReturn(true);
-        when(freshness.capturedCurrentness(1, job.getReviewId())).thenReturn(currentness);
-        // The stop ends the open practice, so the seal that follows finds none open.
-        when(assignments.open(job)).thenReturn(List.of(assignment)).thenReturn(List.of());
-        when(output.seal(job, List.of())).thenReturn(new AdmissionReceipt(List.of(), List.of()));
+        when(assignments.open(job)).thenReturn(List.of(assignment));
 
-        assertThat(service.sealIfComplete(identity())).isTrue();
+        assertThat(service.sealIfComplete(identity())).isFalse();
 
-        verify(members).fail(eq(1L), eq(assignment.id()), eq(job.getId()), eq(reason), any());
-        assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-        assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults")).anySatisfy(nonResult -> {
-            assertThat(nonResult.path("practiceSlug").asString()).isEqualTo("clear-names");
-            assertThat(nonResult.path("reason").asString()).isEqualTo(reason.name());
-        });
+        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
+        verify(output, never()).seal(any(), any());
+        assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
+        assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults").isMissingNode())
+                .isTrue();
     }
 
     /** An admitted item review whose public history lists {@code listed}, with an admitted result to compose from. */

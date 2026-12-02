@@ -70,6 +70,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.awaitility.core.ConditionTimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -193,6 +194,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ResultFreshness freshness;
+
+    @Autowired
+    private ReviewFreshnessService reviewFreshness;
 
     @Autowired
     private ApplicationEventPublisher publisher;
@@ -513,6 +517,94 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+    }
+
+    @Test
+    void shouldQueueAFreeContinuationWhenTheDeadlineLeavesAPracticeOpenAndTheDiscussionChanges() throws Exception {
+        var work = work(IdentityProviderType.GITHUB);
+        var first = practice(work.workspace(), Reads.THE_WORK);
+        var second = practice(
+                work.workspace(), "another-practice", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+        sandbox.prepare(() -> {});
+        UUID reviewId = requested(work, first, second);
+        UUID measuringRun = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT run_id FROM review_job WHERE review_id = ?", UUID.class, reviewId));
+        sandbox.reachDeadlineAfterNextStage(() -> {
+            assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
+                    .extracting(member -> member.get("state"))
+                    .containsExactlyInAnyOrder("STAGED", "LISTED");
+            remark(work.pull(), work.developer(), "A remark after staging", "2026-10-01T12:00:00Z");
+            assertThat(reviewFreshness.capturedCurrentness(work.workspace().getId(), reviewId))
+                    .isEqualTo(Currentness.STALE);
+        });
+
+        dispatcher.dispatch();
+        sandbox.drive(reviewId);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, stop_reason, attempt AS spent, lease_epoch FROM agent_run WHERE id = ?",
+                        measuringRun))
+                .as("the measuring run queues its second attempt without spending a retry")
+                .containsEntry("state", "QUEUED")
+                .containsEntry("stop_reason", null)
+                .containsEntry("spent", 0)
+                .containsEntry("lease_epoch", 1);
+        assertThat(jdbc.queryForObject("SELECT run_id FROM review_job WHERE review_id = ?", UUID.class, reviewId))
+                .isEqualTo(measuringRun);
+        assertThat(reviewRow(reviewId)).containsEntry("status", "QUEUED");
+        assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
+                .extracting(member -> member.get("state"))
+                .containsExactlyInAnyOrder("STAGED", "LISTED");
+
+        settle(reviewId);
+
+        assertThat(reviewRow(reviewId))
+                .as("the continuation measures the practice that the deadline left open")
+                .containsEntry("status", "COMPLETE")
+                .containsEntry("stop_reason", null);
+        assertThat(jdbc.queryForList("SELECT status FROM review_practice WHERE review_id = ?", String.class, reviewId))
+                .containsExactly("DONE", "DONE");
+    }
+
+    /**
+     * A continuation leans on each practice's own start check. The practice that the deadline left open reads the
+     * discussion, which moves again between the continuation's capture and its start: it is withheld unmeasured.
+     */
+    @Test
+    void shouldWithholdTheContinuedPracticeWhenItsOwnSourcesMoveAtTheContinuationsStart() throws Exception {
+        var work = work(IdentityProviderType.GITHUB);
+        var first = practice(work.workspace(), Reads.THE_WORK);
+        var second = practice(
+                work.workspace(),
+                "another-practice",
+                AboutRole.AUTHOR,
+                List.of(read("scm.pull-request.core"), read("scm.general-review-comments")));
+        sandbox.prepare(() -> {});
+        UUID reviewId = requested(work, first, second);
+        sandbox.reachDeadlineAfterNextStage(
+                () -> remark(work.pull(), work.developer(), "A remark after staging", "2026-10-01T12:00:00Z"));
+        dispatcher.dispatch();
+        sandbox.drive(reviewId);
+        Practice open = Stream.of(first, second)
+                .filter(practice ->
+                        "LISTED".equals(membership(reviewId, practice).get("state")))
+                .findFirst()
+                .orElseThrow();
+        int providerRequests = runtime.modelRequests();
+        sandbox.prepare(() ->
+                remark(work.pull(), work.developer(), "A remark at the continuation's start", "2026-10-01T12:05:00Z"));
+
+        settle(reviewId);
+
+        assertThat(runtime.modelRequests())
+                .as("the continuation asks the model nothing about the moved practice")
+                .isEqualTo(providerRequests);
+        assertThat(membership(reviewId, open))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "SOURCES_MOVED");
+        assertThat(reviewRow(reviewId))
+                .containsEntry("status", "PARTIAL")
+                .containsEntry("stop_reason", "SOURCES_MOVED");
     }
 
     /**
