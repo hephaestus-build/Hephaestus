@@ -22,6 +22,9 @@
   </p>
 </div>
 
+A pull request fixes how a web shop rounds discounts, but adds no test that would catch the bug again.
+[See an example](https://docs.hephaestus.build/user/practice-feedback-example) of the feedback that Hephaestus gives on it.
+
 Developers grow by doing real work and getting feedback from people who know the craft: senior developers, reviewers, teachers and team leads.
 Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
 You can ask about the feedback in a conversation.
