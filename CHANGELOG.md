@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.28
+
+### Patch Changes
+
+- The chart's monitoring stack runs the minimal builds of VictoriaMetrics and vmalert v1.156.0, which hold only the program and its CA certificates. They carry no operating system packages, so an OpenSSL or Alpine advisory no longer applies to them.
+- The guided tour on the practice profile stays in front of its example panels again. In the Going deeper and Across the workspace chapters, the panels no longer cover the tour's words, its Next button or the "Example, not your work" label. On a phone, the step about closing panels points at the close button again.
+- The agent image installs ws 8.23.0, which fixes CVE-2026-140009, a high-severity WebSocket advisory.
+
 ## 1.0.0-rc.27
 
 ### Minor Changes
