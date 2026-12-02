@@ -131,7 +131,9 @@ void test("a gate that runs git the wrong way cannot reach the repository being 
 			cwd: temporaryDirectory("git-environment-worktree-"),
 			encoding: "utf8",
 			env: environment,
-			stdio: ["ignore", "pipe", "pipe"],
+			// One ref that the remote does not have yet, as Git writes it, so the checks run.
+			input: `HEAD ${"1".repeat(40)} refs/heads/probe ${"0".repeat(40)}\n`,
+			stdio: ["pipe", "pipe", "pipe"],
 		},
 	);
 

@@ -11,4 +11,19 @@ case "${1-} ${2-}" in
 		exit 0
 		;;
 esac
+# Git writes one line per ref it updates: <local ref> <local sha> <remote ref> <remote sha>. It leaves
+# out a ref the remote already has at that commit, so a repeated push sends none. A line whose local
+# sha is the remote's, or all zeros for a deleted ref, brings nothing to check either.
+new_commits=false
+while read -r _ local_sha _ remote_sha; do
+	case "$local_sha" in
+		*[!0]*) ;;
+		*) continue ;;
+	esac
+	[ "$local_sha" = "$remote_sha" ] || new_commits=true
+done
+if [ "$new_commits" = false ]; then
+	echo "pre-push: the remote already has what this push sends, so the push checks do not run." >&2
+	exit 0
+fi
 exec "$(dirname -- "$0")/run" pre-push vp run check:push

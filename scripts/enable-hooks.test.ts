@@ -154,8 +154,10 @@ void test("a fresh worktree runs the repository's hooks without an install, and 
 	git("worktree", "add", "--quiet", "-b", "fresh", worktree);
 	// No install in the new worktree: no dispatcher, no node_modules.
 	assert.ok(!existsSync(path.join(worktree, "node_modules")));
+	// Each push names a new branch, so it always sends a ref that the remote does not have yet.
+	let pushes = 0;
 	const push = () =>
-		spawnSync("git", pushAsGitHub(remote, "HEAD:refs/heads/fresh"), {
+		spawnSync("git", pushAsGitHub(remote, `HEAD:refs/heads/fresh-${(pushes += 1)}`), {
 			cwd: worktree,
 			encoding: "utf8",
 			env: hookFreeEnv(),
@@ -177,6 +179,55 @@ void test("a fresh worktree runs the repository's hooks without an install, and 
 	const pushed = push();
 	assert.equal(pushed.status, 0, pushed.stderr);
 	assert.equal(readFileSync(calls, "utf8").trim(), "run check:push");
+});
+
+void test("a push runs the checks only when it sends a commit the remote does not have at that ref", () => {
+	const { repository, git } = clone();
+	git("add", "--all");
+	git("config", "user.name", "Hooks Test");
+	git("config", "user.email", "test@example.invalid");
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
+	install(repository);
+	const bin = path.join(repository, "node_modules", ".bin");
+	mkdirSync(bin, { recursive: true });
+	const calls = path.join(repository, "calls");
+	writeFileSync(calls, "");
+	writeFileSync(path.join(bin, "vp"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+	const remote = mkdtempSync(path.join(tmpdir(), "enable-hooks-remote-"));
+	temporaries.push(remote);
+	execFileSync("git", ["init", "--quiet", "--bare", remote], { env: hookFreeEnv() });
+	const push = (refspec: string) => {
+		const result = spawnSync("git", pushAsGitHub(remote, refspec), {
+			cwd: repository,
+			encoding: "utf8",
+			env: hookFreeEnv(),
+		});
+		assert.equal(result.status, 0, result.stderr);
+		return result.stderr;
+	};
+	// The commit-msg hook calls `vp` too, so count only the push checks.
+	const checks = () =>
+		readFileSync(calls, "utf8")
+			.split("\n")
+			.filter((line) => line === "run check:push").length;
+
+	push("HEAD:refs/heads/probe");
+	assert.equal(checks(), 1, "a new commit is checked");
+
+	// Pushed again, as a second tool does after a gated push: Git sends no ref line at all.
+	assert.match(push("HEAD:refs/heads/probe"), /remote already has what this push sends/u);
+	assert.equal(checks(), 1, "the same commit again is not checked");
+
+	// The same commit under a new name is a ref the remote does not have.
+	push("HEAD:refs/heads/probe-copy");
+	assert.equal(checks(), 2);
+
+	assert.match(push(":refs/heads/probe-copy"), /remote already has what this push sends/u);
+	assert.equal(checks(), 2, "deleting a ref sends nothing to check");
+
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "--message", "next");
+	push("HEAD:refs/heads/probe");
+	assert.equal(checks(), 3, "a new commit on the ref is checked");
 });
 
 void test("each worktree runs its own hooks, whichever worktree last ran an install", () => {
