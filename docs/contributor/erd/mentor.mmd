@@ -89,6 +89,50 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    MentorEffect {
+        UUID id PK
+        BIGINT account_id FK,UK
+        VARCHAR(16) owner_kind FK,UK "NOT NULL"
+        UUID team_id FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID request_id FK
+        INTEGER request_version
+        VARCHAR(128) effect_key UK "NOT NULL"
+        VARCHAR(32) kind "NOT NULL"
+        VARCHAR(16) audience_transport "NOT NULL"
+        BIGINT audience_connection_id
+        VARCHAR(255) audience_container_id "NOT NULL"
+        VARCHAR(255) audience_thread_root
+        VARCHAR(16) transport "NOT NULL"
+        VARCHAR(255) route_team_id "NOT NULL"
+        VARCHAR(255) route_channel_id "NOT NULL"
+        VARCHAR(255) route_outbound_parent
+        VARCHAR(64) route_source_ts "NOT NULL"
+        BIGINT route_connection_id "NOT NULL"
+        BIGINT route_linked_account_id "NOT NULL"
+        VARCHAR(255) route_native_asker_id "NOT NULL"
+        VARCHAR(64) route_fingerprint "NOT NULL"
+        BIGINT scope_account_generation "NOT NULL"
+        BIGINT scope_reader_epoch "NOT NULL"
+        BIGINT scope_consent_epoch "NOT NULL"
+        VARCHAR(16) scope_authority "NOT NULL"
+        BIGINT scope_workspace_id
+        BIGINT scope_workspace_generation
+        BIGINT scope_binding_id
+        BIGINT scope_binding_generation
+        VARCHAR(255) scope_native_actor_id
+        UUID basis_id
+        TIMESTAMPTZ deadline "NOT NULL"
+        VARCHAR(64) marker "NOT NULL"
+        UUID action_id UK
+        BIGINT delivery_generation
+        VARCHAR(16) outcome
+        VARCHAR(255) outcome_provider_ref
+        VARCHAR(64) outcome_reason
+        TIMESTAMPTZ settled_at
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     MentorEvent {
         UUID id PK
         BIGINT account_id FK
@@ -194,6 +238,9 @@ erDiagram
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
     Account ||--o{ MentorCheckIn : has
     MentorCheckIn ||--o{ MentorCheckInOccurrence : references
+    MentorRequest ||--o{ MentorEffect : account_id
+    MentorRequest ||--o{ MentorEffect : team_id
+    ProjectTeam ||--o{ MentorEffect : has
     MentorRequest ||--o{ MentorEvent : account_id
     MentorRequest ||--o{ MentorEvent : team_id
     MentorSource ||--o{ MentorEvent : account_id

@@ -26,9 +26,12 @@ class EffectIntentTest {
         assertThat(intent(kind, REQUEST, BASIS).request()).isEqualTo(REQUEST);
     }
 
-    @Test
-    void shouldAdmitTheRetentionNoticeWithoutARequest() {
-        assertThat(intent(EffectKind.RETENTION_NOTICE, null, null).request()).isNull();
+    @ParameterizedTest
+    @EnumSource(
+            value = EffectKind.class,
+            names = {"RETENTION_NOTICE", "UNPROMPTED_NOTICE"})
+    void shouldAdmitANoticeWithoutARequest(EffectKind kind) {
+        assertThat(intent(kind, null, null).request()).isNull();
     }
 
     @Test
