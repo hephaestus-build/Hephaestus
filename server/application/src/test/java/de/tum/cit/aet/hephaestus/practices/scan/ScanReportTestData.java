@@ -214,6 +214,12 @@ public class ScanReportTestData {
 
     @Transactional
     public Result result(Scenario scenario, Review review) {
+        return result(scenario, review, null);
+    }
+
+    /** A judged result of the scan's file, naming {@code developerId} as its developer, or none. */
+    @Transactional
+    public Result result(Scenario scenario, Review review, @Nullable Long developerId) {
         var source = new SourceKind("scm.repository.tree");
         var quote = "unsafe();";
         var hash = ProblemComparison.sha256(quote);
@@ -236,6 +242,7 @@ public class ScanReportTestData {
                         scenario.owner().practice().getCurrentVersion().getId())
                 .itemId(scenario.file().getId())
                 .itemVersion(version())
+                .developerId(developerId)
                 .outcome(ResultOutcome.NOT_MET)
                 .severity(Severity.MAJOR)
                 .summary("Two proved problems")
