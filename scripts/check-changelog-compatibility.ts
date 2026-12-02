@@ -24,6 +24,8 @@ import {
 const directory = "server/application/src/main/resources/db/changelog/";
 const policy = "docs/contributor/database-migration.mdx";
 const rule = `${policy}#expand-and-contract`;
+const javaSources = "server/application/src/main/java/";
+const storeRule = `${policy}#a-new-person-data-store`;
 
 /** What the guard reads from the tree of the latest release and from the head. */
 export interface CompatibilityInput {
@@ -397,6 +399,77 @@ export function pendingContractions(mdx: string): Set<string> {
 	return objects;
 }
 
+/** The store names that one revision's `@PersonDataStores` annotations declare, and the elements it cannot read. */
+export interface StoreInventory {
+	readonly stores: ReadonlySet<string>;
+	readonly unreadable: readonly string[];
+}
+
+/**
+ * Reads every `@PersonDataStores` annotation in `sources`, a map from a Java file to its text. An element is a string
+ * literal or a `Type.NAME` constant, which `constant` resolves to its value. An element that resolves to nothing is
+ * unreadable, so the guard never compares an inventory that it read only in part. So is a file in `sources` in which
+ * no annotation parses, for example a fully qualified one.
+ */
+export function personDataStores(
+	sources: ReadonlyMap<string, string>,
+	constant: (type: string, name: string) => string | undefined,
+): StoreInventory {
+	const stores = new Set<string>();
+	const unreadable: string[] = [];
+	for (const [file, source] of sources) {
+		const annotations = [...source.matchAll(/@PersonDataStores\(\s*\{?(?<body>[^})]*)\}?\s*\)/gu)];
+		if (annotations.length === 0) {
+			unreadable.push(`${file}: names @PersonDataStores, but the guard reads no annotation there`);
+		}
+		for (const match of annotations) {
+			for (const element of (match.groups?.body ?? "").split(",")) {
+				const value = element.trim();
+				if (value === "") {
+					continue;
+				}
+				const literal = /^"(?<name>[^"]+)"$/u.exec(value)?.groups?.name;
+				const reference = /^(?<type>[A-Za-z_]\w*)\.(?<name>[A-Z_][A-Z0-9_]*)$/u.exec(value)?.groups;
+				const name =
+					literal ??
+					(reference?.type !== undefined && reference.name !== undefined
+						? constant(reference.type, reference.name)
+						: undefined);
+				if (name === undefined) {
+					unreadable.push(
+						`${file}: the @PersonDataStores element ${value} names no store that the guard can read`,
+					);
+				} else {
+					stores.add(name);
+				}
+			}
+		}
+	}
+	return { stores, unreadable };
+}
+
+/**
+ * A release that adds or removes a person-data store cannot roll: a server fails an erasure that names a store it does
+ * not know. It needs a stopped upgrade, which a `.migration` fragment selects.
+ */
+export function inventoryProblems(released: StoreInventory, head: StoreInventory): string[] {
+	const added = [...head.stores].filter((store) => !released.stores.has(store)).toSorted();
+	const removed = [...released.stores].filter((store) => !head.stores.has(store)).toSorted();
+	const changes = [
+		...(added.length > 0 ? [`adds ${added.join(", ")}`] : []),
+		...(removed.length > 0 ? [`removes ${removed.join(", ")}`] : []),
+	];
+	return [
+		...released.unreadable,
+		...head.unreadable,
+		...(changes.length > 0
+			? [
+					`The person-data store inventory changes: it ${changes.join(" and ")}. A server fails an erasure that names a store it does not know. See ${storeRule}.`,
+				]
+			: []),
+	];
+}
+
 function git(...args: string[]): string {
 	return execFileSync("git", args, { encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES });
 }
@@ -405,6 +478,49 @@ const files = (revision: string, path: string): string[] =>
 	git("ls-tree", "-r", "--name-only", "-z", revision, "--", path).split("\0").filter(Boolean);
 
 const show = (revision: string, path: string): string => git("show", `${revision}:${path}`);
+
+/** The person-data store inventory that the Java sources of `revision` declare. */
+function storeInventory(revision: string): StoreInventory {
+	const prefix = `${revision}:`;
+	// Any use of the annotation, also a fully qualified one, lists the file; a file that then parses to nothing is
+	// unreadable. git grep exits 1 when nothing matches: that revision declares no store.
+	const found = spawnSync(
+		"git",
+		[
+			"grep",
+			"-l",
+			"-z",
+			"-E",
+			String.raw`PersonDataStores[[:space:]]*\(`,
+			revision,
+			"--",
+			javaSources,
+		],
+		{
+			encoding: "utf8",
+			maxBuffer: CAPTURE_LIMIT_BYTES,
+		},
+	);
+	if (found.status !== 0 && found.status !== 1) {
+		throw new Error(`git grep failed at ${revision}: ${found.stderr}`);
+	}
+	const annotated = found.stdout
+		.split("\0")
+		.filter(Boolean)
+		.map((entry) => (entry.startsWith(prefix) ? entry.slice(prefix.length) : entry));
+	const java = files(revision, javaSources);
+	const constant = (type: string, name: string): string | undefined => {
+		// Two classes with the same simple name make the reference ambiguous: it then resolves to nothing.
+		const matches = java.filter((candidate) => candidate.endsWith(`/${type}.java`));
+		const file = matches.length === 1 ? matches[0] : undefined;
+		if (file === undefined) {
+			return undefined;
+		}
+		return new RegExp(`\\b${name}\\s*=\\s*"(?<value>[^"]+)"`, "u").exec(show(revision, file))
+			?.groups?.value;
+	};
+	return personDataStores(new Map(annotated.map((file) => [file, show(revision, file)])), constant);
+}
 
 /** The 1.0 baseline: a database on its release or later records it. Any other file stays checked. */
 const BASELINE_FILES = new Set(
@@ -460,7 +576,10 @@ if (import.meta.main) {
 		process.exitCode = 1;
 	}
 	const contractions = files(release, policy).length > 0 ? show(release, policy) : "";
-	const errors = violations({ changelogs, contractions: pendingContractions(contractions) });
+	const errors = [
+		...violations({ changelogs, contractions: pendingContractions(contractions) }),
+		...inventoryProblems(storeInventory(release), storeInventory(head)),
+	];
 	const fragments = files(head, ".migration/")
 		.filter((file) => file.endsWith(".md") && !file.endsWith("/README.md"))
 		.map((file) => show(head, file));
@@ -478,7 +597,7 @@ if (import.meta.main) {
 		}
 	}
 	if (errors.length > 0 && stops.length > 0) {
-		console.log("The guard permits these change sets for that reason:");
+		console.log("The guard permits these changes for that reason:");
 		for (const error of errors) {
 			console.log(`  ${error}`);
 		}

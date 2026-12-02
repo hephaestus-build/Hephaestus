@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { pendingContractions, violations } from "./check-changelog-compatibility.ts";
+import {
+	inventoryProblems,
+	pendingContractions,
+	personDataStores,
+	violations,
+} from "./check-changelog-compatibility.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { latestRelease, previousRelease } from "./lib/previous-release.ts";
@@ -538,5 +543,67 @@ void test("an upgrade floor must name a changelog of the latest release", () => 
 	assert.match(
 		upgradeFloorProblems(floor, "v1.0.0-rc.1", new Set()).join("\n"),
 		/v1\.0\.0-rc\.2 names .*next\/a\.xml, which v1\.0\.0-rc\.1 does not have/u,
+	);
+});
+
+const inventory = (...stores: string[]) => ({ stores: new Set(stores), unreadable: [] });
+const noConstant = (): undefined => undefined;
+
+void test("reads the store names of single, listed and constant @PersonDataStores elements", () => {
+	const sources = new Map([
+		["A.java", '@PersonDataStores("team_message")\npublic class A {}'],
+		["B.java", '@PersonDataStores({\n    "review_job",\n    B.SUPPORT_SHARE,\n})\nclass B {}'],
+	]);
+	const read = personDataStores(sources, (type, name) =>
+		type === "B" && name === "SUPPORT_SHARE" ? "support_share" : undefined,
+	);
+	assert.deepEqual([...read.stores].toSorted(), ["review_job", "support_share", "team_message"]);
+	assert.deepEqual(read.unreadable, []);
+});
+
+void test("names an element that it cannot resolve, instead of reading the inventory in part", () => {
+	const read = personDataStores(
+		new Map([["C.java", "@PersonDataStores({Other.MISSING})"]]),
+		noConstant,
+	);
+	assert.deepEqual([...read.stores], []);
+	assert.match(
+		read.unreadable.join("\n"),
+		/C\.java: the @PersonDataStores element Other\.MISSING/u,
+	);
+});
+
+void test("names a file that mentions @PersonDataStores but holds no annotation that the guard reads", () => {
+	const read = personDataStores(
+		new Map([
+			["D.java", '@de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores ("team_message")'],
+		]),
+		noConstant,
+	);
+	assert.match(
+		read.unreadable.join("\n"),
+		/D\.java: names @PersonDataStores, but the guard reads no annotation/u,
+	);
+});
+
+void test("accepts an unchanged store inventory", () => {
+	assert.deepEqual(inventoryProblems(inventory("a", "b"), inventory("b", "a")), []);
+});
+
+void test("refuses a store inventory that adds or removes a store", () => {
+	const [added] = inventoryProblems(inventory("a"), inventory("a", "new_store"));
+	assert.match(added ?? "", /adds new_store\./u);
+	assert.match(added ?? "", /#a-new-person-data-store/u);
+	const [removed] = inventoryProblems(inventory("a", "gone"), inventory("a", "b"));
+	assert.match(removed ?? "", /adds b and removes gone\./u);
+});
+
+void test("refuses an inventory that it could not read", () => {
+	assert.deepEqual(
+		inventoryProblems(inventory("a"), {
+			stores: new Set(["a"]),
+			unreadable: ["X.java: unreadable"],
+		}),
+		["X.java: unreadable"],
 	);
 });
