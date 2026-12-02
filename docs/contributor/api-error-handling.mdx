@@ -196,6 +196,10 @@ Hephaestus does not reply to this member. The `label` gives the reason code and 
 
 The conversation refused a write that conflicts with its state. The `label` gives the reason code and fallback text.
 
+### conversation-busy
+
+Authorization is busy with this conversation, so the server stored nothing. The response is HTTP 503 with `Retry-After`. A retry with the same `requestId` is safe.
+
 ### changed-since-shown
 
 The person saw an earlier version. `what` names the part that changed.
