@@ -132,11 +132,64 @@ describe("instance settings route", () => {
 			notEmployer: false,
 			supportResources: null,
 		});
-		await screen.findByText(/Someone changed the statement after you loaded it/u);
-		// The form starts again from the statement that is saved now.
+		await screen.findByText(/Someone changed the instance settings after you loaded this page/u);
+		// The saved statement has not changed, so the admin's edit stays and the next save sends the new revision.
 		expect(
 			screen.getByRole("switch", { name: "Not the employer of the people who use this server" }),
-		).toHaveProperty("ariaChecked", "true");
+		).toHaveProperty("ariaChecked", "false");
+	});
+
+	it("saves the statement after silent mode was turned off, with the revision that the change made", async () => {
+		const user = userEvent.setup();
+		// One settings row: its version is the revision that both reads carry.
+		let version = 0;
+		let engaged = true;
+		const putIfMatch: (string | null)[] = [];
+		server.use(
+			http.get("*/admin/settings", () =>
+				HttpResponse.json({ silentModeEngaged: engaged, etag: `"${version}"` }),
+			),
+			http.patch("*/admin/settings/silent-mode", () => {
+				engaged = false;
+				version += 1;
+				return HttpResponse.json({ silentModeEngaged: engaged, etag: `"${version}"` });
+			}),
+			http.get("*/admin/settings/operator", () =>
+				HttpResponse.json({ notEmployer: false, etag: `"${version}"` }),
+			),
+			http.put("*/admin/settings/operator", ({ request }) => {
+				putIfMatch.push(request.headers.get("If-Match"));
+				version += 1;
+				return HttpResponse.json({
+					name: "Example University",
+					notEmployer: false,
+					etag: `"${version}"`,
+				});
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.type(
+			await screen.findByRole("textbox", { name: "Name" }, ROUTE_RENDER_WAIT),
+			"Example University",
+		);
+		await user.click(
+			await screen.findByRole("button", { name: "Turn off silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("alertdialog");
+		await user.type(within(dialog).getByLabelText(/Enter turn off to confirm/u), "turn off");
+		await user.click(within(dialog).getByRole("button", { name: "Turn off silent mode" }));
+		await screen.findByText(/Silent mode is off/u);
+
+		// The revision changed under the form: what the admin typed stays, and the save carries the new one.
+		expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty(
+			"value",
+			"Example University",
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		await screen.findByText(/Statement saved/u);
+		expect(putIfMatch).toStrictEqual(['"1"']);
 	});
 
 	it("keeps release disabled when stale settings cannot be reloaded", async () => {

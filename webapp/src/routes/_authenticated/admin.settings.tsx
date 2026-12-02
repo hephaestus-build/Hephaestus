@@ -68,6 +68,15 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
+	// The statement, silent mode and the public usage switch are one settings row, and its version is
+	// the revision of each write. A change to one makes the revision that the others hold stale.
+	const refreshRevisions = async () => {
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
+		]);
+	};
+
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
 		onSuccess: async (data) => {
@@ -78,15 +87,15 @@ function WorkspaceSettingsPage() {
 			);
 			// Like the public activity setting below, the saved state reaches the page only through a
 			// fresh read.
-			await queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			await refreshRevisions();
 		},
 		onError: async (error) => {
 			if (problemStatusOf(error) === 412) {
-				await queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+				await refreshRevisions();
 				toast.error("The instance settings changed. Check the current state, then try again.");
 				return;
 			}
-			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			void refreshRevisions();
 			toast.error(problemDetailOf(error, "We could not update silent mode. Try again."));
 		},
 	});
@@ -170,6 +179,7 @@ function WorkspaceSettingsPage() {
 			// The answer of the write is the saved statement with its new revision.
 			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -179,10 +189,10 @@ function WorkspaceSettingsPage() {
 				return;
 			}
 			if (problemStatusOf(error) === 412) {
-				// Another admin saved first: the form starts again from their statement.
-				await queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() });
+				// The settings row changed after the form loaded: it starts again from what is saved now.
+				await refreshRevisions();
 				toast.error(
-					"Someone changed the statement after you loaded it. Check it, then save again.",
+					"Someone changed the instance settings after you loaded this page. Check the statement, then save again.",
 				);
 				return;
 			}
@@ -233,6 +243,7 @@ function WorkspaceSettingsPage() {
 			});
 			void queryClient.invalidateQueries({ queryKey: getPublicUsageQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
+			void refreshRevisions();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);

@@ -61,6 +61,19 @@ describe("who runs this server on the settings page", () => {
 		expect(within(region).queryByText(promise)).toBeNull();
 	});
 
+	it("never shows the promise for a declaration without a name", async () => {
+		server.use(http.get("*/operator", () => HttpResponse.json({ notEmployer: true })));
+
+		renderRouteAt("/settings");
+		const region = await screen.findByRole(
+			"region",
+			{ name: "Who runs this server" },
+			ROUTE_RENDER_WAIT,
+		);
+		await within(region).findByText(/have not said who they are/u, undefined, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByText(promise)).toBeNull();
+	});
+
 	it("never shows the promise when the statement cannot be read", async () => {
 		server.use(
 			http.get("*/operator", () =>

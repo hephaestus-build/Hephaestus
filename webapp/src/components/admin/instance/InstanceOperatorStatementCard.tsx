@@ -71,9 +71,15 @@ export function InstanceOperatorStatementCard({
 								{...state.refreshFailure}
 							/>
 						)}
-						{/* A saved statement has a new revision: the form starts again from it. */}
+						{/* The form starts again when the saved statement differs. A new revision alone, from
+						    another setting on this row, keeps what the admin typed. */}
 						<StatementForm
-							key={state.statement.etag}
+							key={JSON.stringify([
+								state.statement.name,
+								state.statement.statementUrl,
+								state.statement.notEmployer,
+								state.statement.supportResources,
+							])}
 							statement={state.statement}
 							pending={state.pending}
 							onSave={onSave}
