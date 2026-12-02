@@ -353,8 +353,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                             subject.externalCopiesRemoved(),
                             subject.externalCopiesUnconfirmed());
             }
-            outcome = outcome.plus(finish(
-                    id, true, subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed()));
+            outcome = outcome.plus(
+                    finish(id, true, subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed()));
         }
         return outcome;
     }

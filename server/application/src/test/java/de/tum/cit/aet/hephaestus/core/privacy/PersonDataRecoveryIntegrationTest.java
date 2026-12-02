@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -528,6 +529,57 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         } else {
             assertThat(store.erased()).isEmpty();
             assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        }
+    }
+
+    /**
+     * A reply that the erasure froze for deletion needs no confirmation when recovery resumes, as in Resume (#5865).
+     * Recovery runs no outbox, so the reply gate waits for an administrator unless a replayed fact resolved the copies.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldResumeAStoppedErasureWithAFrozenReplyThroughTheReplyGate(boolean resolved) throws Exception {
+        long workspace = Objects.requireNonNull(workspace("recovery-replies").getId());
+        String locator = "slack:T0RECOVERY/C0REPLIES/1700000000.000100?question=" + UUID.randomUUID();
+        var store = new GrowingStore();
+        var replies = new FrozenReplies(workspace, locator);
+        var service = advisedService(
+                new PersonDataRegistry(List.of(new ReplyStores(List.of(store, replies)))),
+                List.of(),
+                (kind, refs) -> {});
+        store.add("before admission", null);
+        var stopped = stoppedErasure(service, "FAILED", "STORE_ERASURE_FAILED");
+        Path manifest;
+        if (resolved) {
+            // The request is newer than the recovery point, so the account's admission resumes it.
+            manifest = manifest("""
+                    {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                     "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}]}
+                    """.formatted(stopped.administrator(), stopped.person()));
+        } else {
+            resumable.add(stopped.request());
+            manifest = noFacts();
+        }
+
+        var events = recover(manifest, service);
+
+        var recorded = jdbc.queryForList(
+                "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ? AND locator = ?",
+                stopped.request(),
+                locator);
+        if (resolved) {
+            assertThat(replies.erased()).hasSize(1);
+            assertThat(recorded).as("a completed erasure forgets its replies").isEmpty();
+            assertStopped(stopped, "COMPLETE", null, false);
+            assertThat(waitingForAdministrator(events)).isEqualTo(0);
+        } else {
+            assertThat(replies.erased()).isEmpty();
+            assertThat(recorded).singleElement().satisfies(reply -> {
+                assertThat(reply.get("outcome")).isNull();
+                assertThat(reply.get("resolved_at")).isNull();
+            });
+            assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+            assertThat(waitingForAdministrator(events)).isEqualTo(1);
         }
     }
 
@@ -1384,6 +1436,50 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var initialized = beans.getAutowireCapableBeanFactory()
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);
+    }
+
+    @PersonDataStores({"recovery_growing_store", SlackReplyDeletion.STORE})
+    private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
+
+    /** The reply store as an erasure freezes it: one row for each of Hephaestus's replies that the erasure deletes. */
+    private static final class FrozenReplies implements PersonDataContributor {
+        private final List<PersonDataSelection.RowKey> rows;
+        private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
+
+        FrozenReplies(long workspaceId, String locator) {
+            rows = List.of(new PersonDataSelection.RowKey(
+                    Map.of("workspace_id", Long.toString(workspaceId), "locator", locator)));
+        }
+
+        List<PersonDataSelection.RowKey> erased() {
+            return List.copyOf(erased);
+        }
+
+        @Override
+        public String store() {
+            return SlackReplyDeletion.STORE;
+        }
+
+        @Override
+        public PersonDataSelection select(PersonScope person) {
+            return new PersonDataSelection(rows);
+        }
+
+        @Override
+        public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+            return List.of();
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            erased.addAll(selection.rows());
+            return selection.rows().size();
+        }
+
+        @Override
+        public int getOrder() {
+            return 1;
+        }
     }
 
     @PersonDataStores({"recovery_growing_store"})

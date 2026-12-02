@@ -120,7 +120,11 @@ public class PersonDataService {
     @Transactional(readOnly = true)
     public Snapshot get(UUID id) {
         PersonDataRequest r = require(id);
-        return new Snapshot(r, r.getSelectionsJson() == null ? List.of() : ListedCopies.listed(registry, replies, selections(r), r.getId()));
+        return new Snapshot(
+                r,
+                r.getSelectionsJson() == null
+                        ? List.of()
+                        : ListedCopies.listed(registry, replies, selections(r), r.getId()));
     }
 
     /**
@@ -287,7 +291,8 @@ public class PersonDataService {
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
-        if (!PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null)).isEmpty()) {
+        if (!PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null))
+                .isEmpty()) {
             request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
             requests.saveAndFlush(request);
         }
