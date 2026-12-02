@@ -6598,6 +6598,14 @@ export const zUpdateSlackUserPreferencesRequest = z.object({
 	channelMessagesAllowed: z.boolean(),
 });
 
+/**
+ * A workspace's own support resources. The key is required, also as null: a body without it is refused and clears
+ * nothing.
+ */
+export const zUpdateSupportResourcesRequest = z.object({
+	text: z.string().min(0).max(4000).nullish(),
+});
+
 export const zUpdateSyncJobRequest = z.object({
 	cancelRequested: z.boolean(),
 });

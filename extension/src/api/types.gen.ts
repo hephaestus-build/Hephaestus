@@ -8706,6 +8706,17 @@ export type UpdateSlackUserPreferencesRequest = {
 	channelMessagesAllowed: boolean;
 };
 
+/**
+ * A workspace's own support resources. The key is required, also as null: a body without it is refused and clears
+ * nothing.
+ */
+export type UpdateSupportResourcesRequest = {
+	/**
+	 * plain text with links; null or blank: the instance's support resources apply again
+	 */
+	text?: string | null;
+};
+
 export type UpdateSyncJobRequest = {
 	cancelRequested: boolean;
 };
@@ -24926,6 +24937,42 @@ export type GetWorkspaceSupportResourcesResponses = {
 
 export type GetWorkspaceSupportResourcesResponse =
 	GetWorkspaceSupportResourcesResponses[keyof GetWorkspaceSupportResourcesResponses];
+
+export type UpdateWorkspaceSupportResourcesData = {
+	body: UpdateSupportResourcesRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/support-resources";
+};
+
+export type UpdateWorkspaceSupportResourcesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateWorkspaceSupportResourcesError =
+	UpdateWorkspaceSupportResourcesErrors[keyof UpdateWorkspaceSupportResourcesErrors];
+
+export type UpdateWorkspaceSupportResourcesResponses = {
+	/**
+	 * OK
+	 */
+	200: SupportResources;
+};
+
+export type UpdateWorkspaceSupportResourcesResponse =
+	UpdateWorkspaceSupportResourcesResponses[keyof UpdateWorkspaceSupportResourcesResponses];
 
 export type CreateSupportShareData = {
 	body: SupportShareRequest;

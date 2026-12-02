@@ -1225,6 +1225,9 @@ import type {
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyErrors,
 	UpdateWorkspacePasskeyPolicyResponses,
+	UpdateWorkspaceSupportResourcesData,
+	UpdateWorkspaceSupportResourcesErrors,
+	UpdateWorkspaceSupportResourcesResponses,
 	VerifyPasskeyData,
 	VerifyPasskeyErrors,
 	VerifyPasskeyResponses,
@@ -8223,6 +8226,30 @@ export const getWorkspaceSupportResources = <ThrowOnError extends boolean = fals
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/support-resources",
 		...options,
+	});
+
+/**
+ * Set or clear the workspace's own support resources
+ */
+export const updateWorkspaceSupportResources = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateWorkspaceSupportResourcesData, ThrowOnError>,
+): RequestResult<
+	UpdateWorkspaceSupportResourcesResponses,
+	UpdateWorkspaceSupportResourcesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		UpdateWorkspaceSupportResourcesResponses,
+		UpdateWorkspaceSupportResourcesErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/support-resources",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

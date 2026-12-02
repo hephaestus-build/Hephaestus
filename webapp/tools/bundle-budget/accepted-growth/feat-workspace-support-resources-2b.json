@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"gzipBytes": 45797,
+			"acceptedBy": "feat/workspace-support-resources-2b",
+			"reason": "The workspace settings page gains the editor for the help text of the workspace. The chunk loads only on that page."
+		}
+	]
+}
