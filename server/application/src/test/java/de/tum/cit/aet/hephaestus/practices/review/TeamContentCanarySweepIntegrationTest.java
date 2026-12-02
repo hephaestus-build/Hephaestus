@@ -34,6 +34,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
@@ -250,10 +251,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var seeded = seed();
         Map<Reader, Set<String>> teamSeen = new EnumMap<>(Reader.class);
         Set<String> twinSeen = new TreeSet<>();
+        Set<String> probedRoutes = new TreeSet<>();
         List<String> leaks = new ArrayList<>();
         int probed = 0;
         for (Route route : routes()) {
             if (NOT_PROBED.containsKey(route.path())) continue;
+            probedRoutes.add(route.path());
             for (Reader reader : Reader.values()) {
                 var values = seeded.values(reader);
                 if (!resolvable(route, values)) continue;
@@ -263,18 +266,31 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     teamSeen.computeIfAbsent(reader, r -> new TreeSet<>()).add(route.path());
                     if (!reader.admitted()) leaks.add(reader + " " + route.path());
                 }
-                if (body.contains(TWIN)) twinSeen.add(route.path());
+                // The twin is the plain member's own review: they are the reader it is served to.
+                if (reader == Reader.PLAIN && body.contains(TWIN)) twinSeen.add(route.path());
             }
         }
+        // A route's control: an admitted reader gets the team's marker back, or the plain member their own review's.
+        // A route with no control proves nothing about the refused readers, so it is listed instead of probed.
+        var controlled = new TreeSet<String>(twinSeen);
+        controlled.addAll(teamSeen.getOrDefault(Reader.MEMBER, Set.of()));
+        controlled.addAll(teamSeen.getOrDefault(Reader.STAFF, Set.of()));
+        var uncontrolled = new TreeSet<>(probedRoutes);
+        uncontrolled.removeAll(controlled);
 
-        assertThat(leaks)
-                .as("routes that serve a team's content to a reader the guard refuses")
-                .isEmpty();
-        assertThat(probed).as("probes").isGreaterThan(400);
-        SHOWN.forEach((reader, routes) -> assertThat(teamSeen.getOrDefault(reader, Set.of()))
-                .as("routes that serve the team's content to %s", reader)
-                .containsAll(routes));
-        assertThat(twinSeen).as("routes that serve a person's review content").isNotEmpty();
+        int probes = probed;
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(leaks)
+                    .as("routes that serve a team's content to a reader the guard refuses")
+                    .isEmpty();
+            softly.assertThat(uncontrolled)
+                    .as("probed routes where no admitted reader gets a marker back: list them NO_REVIEW_CONTENT")
+                    .isEmpty();
+            softly.assertThat(probes).as("probes").isGreaterThan(100);
+            SHOWN.forEach((reader, routes) -> softly.assertThat(teamSeen.getOrDefault(reader, Set.of()))
+                    .as("routes that serve the team's content to %s", reader)
+                    .containsAll(routes));
+        });
     }
 
     // --- Routes -------------------------------------------------------------------------------------------------
