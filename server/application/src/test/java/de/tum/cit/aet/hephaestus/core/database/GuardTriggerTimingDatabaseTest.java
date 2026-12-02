@@ -28,6 +28,10 @@ class GuardTriggerTimingDatabaseTest {
     private static final String CHANGELOG = "-rootfix-after-guard-triggers.xml";
 
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.of(
+            "account.account_status_narrows_authority",
+                    "raises the account generation by setting NEW.authority_generation",
+            "workspace.workspace_status_narrows_authority",
+                    "raises the workspace generation by setting NEW.authority_generation",
             "workspace.trg_reserve_workspace_slug",
                     "fires for a changed slug only, and a changed key column takes the stronger lock anyway",
             "problem.problem_parent_touch", "locks the parent result before the problem row, parent first",

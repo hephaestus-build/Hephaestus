@@ -53,7 +53,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -91,7 +90,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    /** The server bean, with no {@link MentorAuthorization} in the context. */
+    /** The server bean, whose {@link MentorAuthorization} captures no Slack stamp until the binding guard lands. */
     @Autowired
     private MentorIntake unauthorized;
 
@@ -120,12 +119,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                             new AuthorityScope.Slack(
                                     where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
         });
-        intake = new MentorIntake(
-                rows,
-                fence,
-                owners,
-                new StaticListableBeanFactory(Map.of("authorization", authorization))
-                        .getBeanProvider(MentorAuthorization.class));
+        intake = new MentorIntake(rows, fence, owners, authorization);
     }
 
     @Test

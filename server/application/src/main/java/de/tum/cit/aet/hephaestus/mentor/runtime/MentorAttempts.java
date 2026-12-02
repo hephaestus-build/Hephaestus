@@ -22,7 +22,6 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,8 +48,8 @@ public class MentorAttempts {
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
-    private final ObjectProvider<MentorAuthorization> authorization;
-    private final ObjectProvider<MentorSourceEvidence> evidence;
+    private final MentorAuthorization authorization;
+    private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
 
     /**
@@ -361,8 +360,7 @@ public class MentorAttempts {
             case APP -> false;
         };
         if (!checked) return false;
-        @Nullable MentorAuthorization port = authorization.getIfAvailable();
-        if (port == null || !port.isCurrent(stamp(account, target), audience)) return false;
+        if (!authorization.isCurrent(stamp(account, target), audience)) return false;
         if (storeShowsDeleted(target)) return false;
         if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
         if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
@@ -390,14 +388,11 @@ public class MentorAttempts {
 
     /**
      * Intake can miss a delete that its retries never admitted, so a Slack question also needs the Slack store's own
-     * record: a tombstone there refuses, and so does an unwired port. Its row is held before the mentor rows, as the
-     * erasers take it.
+     * record: a tombstone there refuses. Its row is held before the mentor rows, as the erasers take it.
      */
     private boolean storeShowsDeleted(DispatchTarget target) {
-        @Nullable MentorSourceEvidence store = evidence.getIfAvailable();
-        return store == null
-                || store.deleted(
-                        target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
+        return evidence.deleted(
+                target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
     }
 
     static Audience audience(DispatchTarget request) {

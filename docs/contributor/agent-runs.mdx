@@ -554,6 +554,7 @@ This section gives the mechanism for runs.
   A database trigger refuses a change of the stamp.
 - Only a narrowing raises `authority_generation`.
   The trigger `membership_narrows_authority` raises it when a membership ends, is left, moves or loses a role, whatever wrote the row.
+  The trigger `workspace_status_narrows_authority` raises it when the workspace leaves active, so a resume does not revive older work.
   `Workspace` maps the column neither insertable nor updatable, so a flush of the entity cannot write back an older value.
 - A sandbox route that reads a source carries `@ReadsContext`.
   `SandboxRunArgumentResolver` then calls `AgentRunAuthority.require` with the boundary `CONTEXT_READ` before the route runs.

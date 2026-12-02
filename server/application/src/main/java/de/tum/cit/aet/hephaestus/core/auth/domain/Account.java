@@ -20,6 +20,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -29,6 +30,9 @@ import org.springframework.modulith.NamedInterface;
  * sign-in claims its exact provider key. Email is contact data, never ownership proof.
  */
 @Entity
+// account_status_narrows_authority is a BEFORE UPDATE trigger, so an UPDATE that names the unique passkey handle
+// locks the row FOR UPDATE and holds back every insert that references the account.
+@DynamicUpdate
 @Table(name = "account")
 @Getter
 @Setter
@@ -123,6 +127,16 @@ public class Account {
     @Column(name = "time_zone", length = 64)
     @Nullable
     private String timeZone;
+
+    /**
+     * The person's authorization generation (ADR 0134). Only the database writes it, when the status leaves
+     * {@link Status#ACTIVE}; a flush never writes it, so it cannot put back an older value. A boundary reads it fresh
+     * through {@code AccountGenerations}.
+     */
+    @Column(name = "authority_generation", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("0")
+    @Setter(AccessLevel.NONE)
+    private long authorityGeneration;
 
     @Version
     @Column(nullable = false)

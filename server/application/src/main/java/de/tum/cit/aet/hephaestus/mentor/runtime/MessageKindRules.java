@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class MessageKindRules implements MentorRequestKindRules {
-    private final ObjectProvider<MentorAuthorization> authorization;
+    private final MentorAuthorization authorization;
     private final ObjectProvider<MentorEvidenceBasis> bases;
 
     @Override
@@ -37,11 +37,9 @@ class MessageKindRules implements MentorRequestKindRules {
 
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request) {
-        @Nullable MentorAuthorization port = authorization.getIfAvailable();
         // No intake opens an app question yet; it refuses until the app intake brings its own checks.
-        if (port == null
-                || request.getAudienceTransport() != Transport.SLACK
-                || !port.isCurrent(request.scopeStamp(), request.audience())) {
+        if (request.getAudienceTransport() != Transport.SLACK
+                || !authorization.isCurrent(request.scopeStamp(), request.audience())) {
             return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
         }
         return Optional.empty();
