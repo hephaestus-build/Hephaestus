@@ -152,7 +152,7 @@ export const Default = meta.story({
 		await expect(args.onHideTeam).toHaveBeenCalledWith(3, false);
 	},
 });
-export const Loading = meta.story({ args: { isLoading: true, teams: [] } });
+export const Loading = meta.story({ args: { loading: true, teams: [] } });
 
 export const Empty = meta.story({
 	args: { teams: [] },

@@ -72,7 +72,7 @@ export const NoWorkspaces = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Leave/u })).toBeNull();
 	},

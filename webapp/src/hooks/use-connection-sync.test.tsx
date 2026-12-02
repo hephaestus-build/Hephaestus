@@ -178,7 +178,7 @@ it("starts replacement connections on the first page without showing the old con
 		expect(requests).not.toContain("2:2");
 		expect(result.current.jobHistoryProps.page).toBe(0);
 		expect(result.current.jobHistoryProps.jobs).toStrictEqual([]);
-		expect(result.current.jobHistoryProps.isLoading).toBe(true);
+		expect(result.current.jobHistoryProps.loading).toBe(true);
 
 		replacement.resolve();
 		await waitFor(() => expect(result.current.jobHistoryProps.jobs[0]?.id).toBe(20));

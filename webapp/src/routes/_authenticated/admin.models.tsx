@@ -373,7 +373,7 @@ function AdminLlmPage() {
 					connection={selectedConnection}
 					workspaceOptions={workspaceOptions}
 					models={modelsForSelectedConnection}
-					isLoading={modelsQuery.isLoading}
+					loading={modelsQuery.isLoading}
 					mutatingIds={mutatingModelIds}
 					addDisabled={addingModelConnectionIds.has(selectedConnection.id)}
 					onAdd={() => setDialog({ kind: "addModel", connectionId: selectedConnection.id })}
@@ -417,7 +417,7 @@ function AdminLlmPage() {
 				connections={connections}
 				modelCounts={modelCounts}
 				modelCountsAvailable={modelsQuery.isSuccess}
-				isLoading={connectionsQuery.isLoading}
+				loading={connectionsQuery.isLoading}
 				isError={connectionsQuery.isError}
 				error={connectionsQuery.error}
 				onRetry={() => {
@@ -460,7 +460,7 @@ function AdminLlmPage() {
 			) : (
 				<InstanceLlmSettingsCard
 					settings={settingsQuery.data}
-					isLoading={settingsQuery.isLoading}
+					loading={settingsQuery.isLoading}
 					pending={updateSettings.isPending}
 					onSave={(body: UpdateInstanceLlmSettingsRequest) => updateSettings.mutate({ body })}
 				/>

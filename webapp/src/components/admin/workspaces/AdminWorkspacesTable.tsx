@@ -23,7 +23,7 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface AdminWorkspacesTableProps {
 	workspaces: AdminWorkspaceView[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The list could not be read: a refusal, or a first read that failed. No workspace is listed. */
 	loadFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
 	/** Reading the list again failed; the workspaces last read stay, with the failure above them. */
@@ -84,7 +84,7 @@ function WorkspacesTableHeader() {
  */
 export function AdminWorkspacesTable({
 	workspaces,
-	isLoading,
+	loading,
 	loadFailure,
 	refreshFailure,
 	hasSearch,
@@ -92,7 +92,7 @@ export function AdminWorkspacesTable({
 	if (loadFailure !== undefined) {
 		return <QueryErrorAlert title="We could not load workspaces" {...loadFailure} />;
 	}
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table bordered aria-label="Workspaces">
 				<WorkspacesTableHeader />

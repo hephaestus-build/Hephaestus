@@ -17,7 +17,7 @@ const meta = preview.meta({
 	},
 	tags: ["autodocs"],
 	args: {
-		candidates: { isLoading: true, onRetry: fn() },
+		candidates: { loading: true, onRetry: fn() },
 		open: true,
 		onOpenChange: fn(),
 		onRegister: fn(),
@@ -56,7 +56,7 @@ const candidates: OutlineCollectionCandidate[] = [
 /** The candidates as the route hands them over once Outline has answered. */
 const read = (items: readonly OutlineCollectionCandidate[]) => ({
 	items,
-	isLoading: false,
+	loading: false,
 	onRetry: fn(),
 });
 
@@ -65,7 +65,7 @@ export const Loading = meta.story();
 export const ProbeFailed = meta.story({
 	args: {
 		candidates: {
-			isLoading: false,
+			loading: false,
 			error: {
 				type: "about:blank",
 				title: "Bad Gateway",

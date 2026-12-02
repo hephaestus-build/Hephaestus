@@ -47,7 +47,7 @@ export interface FacetOption<TValue extends string | number = string> {
  */
 export interface FacetSource<TOption = FacetOption> {
 	options: TOption[];
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 }
 

@@ -82,7 +82,7 @@ export const Saving = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
 		await expect(canvas.getByText("Loading…")).toBeVisible();

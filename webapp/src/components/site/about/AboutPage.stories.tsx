@@ -16,7 +16,7 @@ const meta = preview.meta({
 
 export const Showcase = meta.story({
 	args: {
-		isPending: false,
+		loading: false,
 		isError: false,
 		otherContributors: STORY_CONTRIBUTORS,
 		projectManager: STORY_PROJECT_LEAD,
@@ -25,7 +25,7 @@ export const Showcase = meta.story({
 
 export const IsLoading = meta.story({
 	args: {
-		isPending: true,
+		loading: true,
 		isError: false,
 		otherContributors: [],
 		projectManager: STORY_PROJECT_LEAD,
@@ -34,7 +34,7 @@ export const IsLoading = meta.story({
 
 export const IsError = meta.story({
 	args: {
-		isPending: false,
+		loading: false,
 		isError: true,
 		otherContributors: [],
 		projectManager: STORY_PROJECT_LEAD,
@@ -43,7 +43,7 @@ export const IsError = meta.story({
 
 export const NoContributors = meta.story({
 	args: {
-		isPending: false,
+		loading: false,
 		isError: false,
 		otherContributors: [],
 		projectManager: STORY_PROJECT_LEAD,

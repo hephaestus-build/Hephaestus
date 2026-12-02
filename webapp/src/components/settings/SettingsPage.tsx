@@ -71,7 +71,7 @@ export interface SettingsPageProps {
 	supportSharesProps: SupportSharesSectionProps;
 	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
-	isLoading?: boolean;
+	loading?: boolean;
 	settingsError?: boolean;
 	onRetrySettings?: () => void;
 }
@@ -95,18 +95,18 @@ export function SettingsPage({
 	supportSharesProps,
 	operatorStatementProps,
 	dangerZoneProps,
-	isLoading = false,
+	loading = false,
 	settingsError = false,
 	onRetrySettings,
 }: SettingsPageProps) {
 	const { isLoading: practiceFeedbackLoading = false, ...practiceFeedbackRest } =
 		practiceFeedbackProps;
 	const { isLoading: researchLoading = false, ...researchRest } = researchProps;
-	const { isLoading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
-	const { isLoading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
-	const { isLoading: slackLoading = false, ...slackRest } = slackPreferencesProps;
+	const { loading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
+	const { loading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
+	const { loading: slackLoading = false, ...slackRest } = slackPreferencesProps;
 
-	const practiceFeedbackPending = isLoading || practiceFeedbackLoading;
+	const practiceFeedbackPending = loading || practiceFeedbackLoading;
 
 	// Once shown with its switch, the weekly digest stays for this visit: turning it off where none
 	// is written would otherwise remove the switch the reader just used.
@@ -152,7 +152,7 @@ export function SettingsPage({
 				    and where you are signed in. */}
 				<Separator />
 				<div id="connected-accounts" className="scroll-mt-20 space-y-8">
-					<LinkedAccountsSection {...linkedRest} isLoading={linkedLoading} />
+					<LinkedAccountsSection {...linkedRest} loading={linkedLoading} />
 					{passkeys !== undefined && (
 						<>
 							<Separator />
@@ -190,7 +190,7 @@ export function SettingsPage({
 					)}
 
 					<Separator />
-					<AiChoiceSection {...aiChoiceRest} isLoading={aiChoiceLoading} />
+					<AiChoiceSection {...aiChoiceRest} loading={aiChoiceLoading} />
 
 					{browserAssistantProps !== undefined && (
 						<>
@@ -227,7 +227,7 @@ export function SettingsPage({
 					{showSlackPreferencesSection && (
 						<>
 							<Separator />
-							<SlackPreferencesSection {...slackRest} isLoading={slackLoading} />
+							<SlackPreferencesSection {...slackRest} loading={slackLoading} />
 						</>
 					)}
 				</div>

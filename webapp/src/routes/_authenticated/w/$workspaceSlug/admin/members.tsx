@@ -326,7 +326,7 @@ function AdminMembersContainer() {
 				members={members}
 				rowCount={membersQuery.data?.totalElements ?? 0}
 				teams={teams}
-				isLoading={isLoading || !hasText(workspaceSlug)}
+				loading={isLoading || !hasText(workspaceSlug)}
 				updating={membersQuery.isPlaceholderData}
 				error={workspaceError ?? membersQuery.error}
 				onRetry={() => {

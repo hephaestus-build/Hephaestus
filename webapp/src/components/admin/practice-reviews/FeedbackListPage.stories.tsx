@@ -24,7 +24,7 @@ import { STORY_GROUPS } from "./story-scope-sources";
 
 const PRACTICES: FacetSource = {
 	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 

@@ -27,7 +27,7 @@ type ProjectSelection = GitLabRepositorySelection["repositorySelection"];
 interface WorkspaceGitLabProjectSelectionProps {
 	/** The choice as the server stores it; absent until it reads. */
 	selection: ProjectSelection | undefined;
-	isLoading: boolean;
+	loading: boolean;
 	/** The choice could not be read, and none is shown. */
 	error: unknown;
 	/** Reading the choice again failed; the choice last read stays, with the failure above it. */
@@ -45,7 +45,7 @@ interface WorkspaceGitLabProjectSelectionProps {
  */
 export function WorkspaceGitLabProjectSelection({
 	selection,
-	isLoading,
+	loading,
 	error,
 	refreshFailure,
 	onRetry,
@@ -79,7 +79,7 @@ export function WorkspaceGitLabProjectSelection({
 	};
 
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body = (
 			<div className="grid gap-3" aria-busy="true">
 				<span className="sr-only">Loading the project choice…</span>

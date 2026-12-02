@@ -155,7 +155,7 @@ export interface PracticeDetailLevelProps {
 	skeletonRows: number;
 	/** The reader's responses to their feedback, from the route; without them none can be given. */
 	responses?: FeedbackResponseControls;
-	isLoading: boolean;
+	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
 	/** Every review so far found that the practice did not apply; the level says so. */
@@ -215,7 +215,7 @@ export function PracticeDetailLevel({
 	ratingProps,
 	skeletonRows,
 	responses,
-	isLoading,
+	loading,
 	error,
 	onRetry,
 	neverApplied = false,
@@ -264,7 +264,7 @@ export function PracticeDetailLevel({
 	const shownTab = tabs.includes(tab) ? tab : DEFAULT_PRACTICE_TAB;
 
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body = (
 			// The tabs and the one they open on, as they will be laid out.
 			<div className="flex flex-col gap-4">

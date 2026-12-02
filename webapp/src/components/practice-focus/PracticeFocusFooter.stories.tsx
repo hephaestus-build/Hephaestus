@@ -56,7 +56,7 @@ const meta = preview.meta({
 					practices={detailPractices}
 					{...composeGroupOverview(OVERVIEW_FIXTURE, packagingGroup.slug)}
 					onOpenPractice={noop}
-					isLoading={false}
+					loading={false}
 					onRetry={noop}
 				/>
 			)}

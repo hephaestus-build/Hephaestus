@@ -272,7 +272,7 @@ export function useScmIntegration(
 		gitLabDisconnectProps,
 		projectSelectionProps: {
 			selection: selectionFailed ? undefined : selectionQuery.data?.repositorySelection,
-			isLoading: selectionQuery.isLoading,
+			loading: selectionQuery.isLoading,
 			error: selectionFailed ? selectionQuery.error : null,
 			refreshFailure: selectionRetained
 				? {
@@ -311,7 +311,7 @@ export function useScmIntegration(
 			})),
 			provider: kind,
 			providerLabel: label,
-			isLoading: repositoriesQuery.isLoading,
+			loading: repositoriesQuery.isLoading,
 			error: repositoriesFailed ? repositoriesQuery.error : null,
 			refreshFailure: repositoriesRetained
 				? {
@@ -338,7 +338,7 @@ export function useScmIntegration(
 		} satisfies ComponentProps<typeof WorkspaceRepositoriesSettings>,
 		stoppedProjectsProps: {
 			projects: stoppedFailed ? [] : (stoppedQuery.data ?? []),
-			isLoading: stoppedQuery.isLoading,
+			loading: stoppedQuery.isLoading,
 			error: stoppedFailed ? stoppedQuery.error : null,
 			refreshFailure: stoppedRetained
 				? {

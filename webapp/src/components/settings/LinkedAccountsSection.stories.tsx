@@ -93,7 +93,7 @@ const meta = preview.meta({
 			control: "number",
 			description: "Identity currently being disconnected (shows a spinner, blocks repeat clicks)",
 		},
-		isLoading: { control: "boolean" },
+		loading: { control: "boolean" },
 		isError: { control: "boolean" },
 	},
 	args: {
@@ -336,7 +336,7 @@ export const Empty = meta.story({
 
 /** The rows hold their place while the accounts load, and nothing claims there are none. */
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Loading connected accounts…" })).toBeVisible();
 		await expect(canvas.queryByText(/no connected accounts yet/iu)).toBeNull();

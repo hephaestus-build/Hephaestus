@@ -21,12 +21,7 @@ const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "
 function renderCard(settings: InstanceLlmSettings = saved) {
 	const onSave = vi.fn<InstanceLlmSettingsCardProps["onSave"]>();
 	const view = render(
-		<InstanceLlmSettingsCard
-			settings={settings}
-			isLoading={false}
-			pending={false}
-			onSave={onSave}
-		/>,
+		<InstanceLlmSettingsCard settings={settings} loading={false} pending={false} onSave={onSave} />,
 	);
 	return { onSave, ...view };
 }
@@ -85,7 +80,7 @@ describe("InstanceLlmSettingsCard", () => {
 		rerender(
 			<InstanceLlmSettingsCard
 				settings={{ allowedEgressHosts: "api.openai.com", allowWorkspaceConnections: false }}
-				isLoading={false}
+				loading={false}
 				pending={false}
 				onSave={vi.fn()}
 			/>,

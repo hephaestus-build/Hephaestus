@@ -18,7 +18,7 @@ interface WorkspaceMembersPageProps {
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	teams: TeamInfo[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The rows shown are the previous search's while this one loads. */
 	updating?: boolean;
 	error?: unknown;
@@ -47,7 +47,7 @@ export function WorkspaceMembersPage({
 	members,
 	rowCount,
 	teams,
-	isLoading,
+	loading,
 	updating,
 	error,
 	onRetry,
@@ -104,7 +104,7 @@ export function WorkspaceMembersPage({
 						members={members}
 						rowCount={rowCount}
 						teams={teams}
-						isLoading={isLoading}
+						loading={loading}
 						updating={updating}
 						onToggleHidden={onToggleHidden}
 						onRoleChange={onRoleChange}

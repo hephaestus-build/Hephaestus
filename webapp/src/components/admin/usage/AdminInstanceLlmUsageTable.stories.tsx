@@ -198,7 +198,7 @@ const meta = preview.meta({
 		month: "2026-07",
 		now: new Date("2026-07-10T12:00:00.000Z"),
 		isCurrentMonth: true,
-		isLoading: false,
+		loading: false,
 		error: null,
 		onRetry: fn(),
 		fx: undefined,
@@ -640,7 +640,7 @@ export const EmptyOnDisplayCurrencyInstance = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { rows: [], isLoading: true },
+	args: { rows: [], loading: true },
 });
 
 /** A 5xx is retryable, so the alert offers a Retry; the 403 story is the contrast. */

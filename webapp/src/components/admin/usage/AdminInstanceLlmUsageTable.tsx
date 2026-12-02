@@ -77,7 +77,7 @@ export interface AdminInstanceLlmUsageTableProps {
 	fx?: Fx;
 	/** UTC. The verdicts read *current* caps, so only the current month can show a real pause. */
 	isCurrentMonth: boolean;
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	onRetry?: () => void;
 	view: AdminInstanceUsageView;
@@ -155,7 +155,7 @@ export function AdminInstanceLlmUsageTable({
 	now,
 	fx,
 	isCurrentMonth,
-	isLoading,
+	loading,
 	error,
 	onRetry,
 	view,
@@ -289,7 +289,7 @@ export function AdminInstanceLlmUsageTable({
 	if (error != null) {
 		return <QueryErrorAlert error={error} title="We could not load AI usage" onRetry={onRetry} />;
 	}
-	if (rows.length === 0 && !isLoading) {
+	if (rows.length === 0 && !loading) {
 		return (
 			<Empty variant="outlined">
 				<EmptyHeader>
@@ -344,7 +344,7 @@ export function AdminInstanceLlmUsageTable({
 						Per-workspace AI spend for the selected month
 					</TableCaption>
 					<DataTableHeader table={table} />
-					{isLoading ? (
+					{loading ? (
 						<TableRowsSkeleton
 							rows={5}
 							columns={table.getVisibleLeafColumns().map((column) => ({
@@ -395,7 +395,7 @@ export function AdminInstanceLlmUsageTable({
 				<WorkspaceUsageDetails
 					workspace={expandedRow}
 					report={detailReport}
-					isLoading={isDetailLoading}
+					loading={isDetailLoading}
 					error={detailError}
 					onRetry={onRetryDetail}
 					fx={fx}
@@ -460,7 +460,7 @@ function RowActions({
 interface WorkspaceUsageDetailsProps {
 	workspace: AdminWorkspaceLlmUsage;
 	report?: WorkspaceLlmUsageReport;
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	onRetry?: () => void;
 	/** The table's own rate, not the detail report's: nothing enforces that the two responses agree. */
@@ -473,7 +473,7 @@ interface WorkspaceUsageDetailsProps {
 function WorkspaceUsageDetails({
 	workspace,
 	report,
-	isLoading,
+	loading,
 	error,
 	onRetry,
 	fx,
@@ -481,7 +481,7 @@ function WorkspaceUsageDetails({
 	now,
 	isCurrentMonth,
 }: WorkspaceUsageDetailsProps) {
-	const loaded = isLoading ? undefined : report;
+	const loaded = loading ? undefined : report;
 	const purses = pursesOf(workspace);
 	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
 	return (

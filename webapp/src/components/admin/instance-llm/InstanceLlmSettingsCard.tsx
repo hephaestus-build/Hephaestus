@@ -12,7 +12,7 @@ const DESCRIPTION = "Instance-wide rules that apply to every workspace.";
 
 export interface InstanceLlmSettingsCardProps {
 	settings?: InstanceLlmSettings;
-	isLoading: boolean;
+	loading: boolean;
 	pending: boolean;
 	onSave: (body: UpdateInstanceLlmSettingsRequest) => void;
 }
@@ -23,11 +23,11 @@ export interface InstanceLlmSettingsCardProps {
  */
 export function InstanceLlmSettingsCard({
 	settings,
-	isLoading,
+	loading,
 	pending,
 	onSave,
 }: InstanceLlmSettingsCardProps) {
-	if (isLoading || !settings) {
+	if (loading || !settings) {
 		// The form's own shape, so the card does not grow when the settings arrive.
 		return (
 			<Card aria-busy="true">

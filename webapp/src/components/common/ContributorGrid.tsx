@@ -10,7 +10,7 @@ export type { Contributor } from "./ContributorCard";
 
 interface ContributorGridProps {
 	contributors: Contributor[];
-	isLoading?: boolean;
+	loading?: boolean;
 	size?: "sm" | "md";
 	layout?: "compact" | "comfortable";
 	emptyState?: ReactElement | undefined;
@@ -24,7 +24,7 @@ interface ContributorGridProps {
  */
 export function ContributorGrid({
 	contributors,
-	isLoading = false,
+	loading = false,
 	size = "md",
 	layout = "compact",
 	emptyState,
@@ -41,7 +41,7 @@ export function ContributorGrid({
 
 	const skeletonSize = size === "sm" ? "h-12 w-12" : "h-16 w-16";
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<div className={gridClass}>
 				{Array.from({ length: loadingSkeletonCount }).map((_, index) => (

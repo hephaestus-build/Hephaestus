@@ -651,7 +651,7 @@ function TotalsFooter({
 
 export interface WorkspaceSyncResourcesTableProps {
 	resources: SyncResourceState[];
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
@@ -685,7 +685,7 @@ export interface WorkspaceSyncResourcesTableProps {
  */
 export function WorkspaceSyncResourcesTable({
 	resources,
-	isLoading = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
@@ -710,7 +710,7 @@ export function WorkspaceSyncResourcesTable({
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		const columns = columnsFor(expectedClassKeys ?? []);
 		return (
 			<Table aria-label={resourceNounPlural}>

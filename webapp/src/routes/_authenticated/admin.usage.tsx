@@ -152,7 +152,7 @@ function AdminInstanceUsagePage() {
 				now={now}
 				fx={fx}
 				isCurrentMonth={isCurrentMonth}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				error={listQuery.error}
 				onRetry={() => {
 					void listQuery.refetch();

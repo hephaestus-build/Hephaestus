@@ -41,7 +41,7 @@ export const Default = meta.story({
 
 /** The heading stands while the rows load, and no job is claimed before the history arrives. */
 export const Loading = meta.story({
-	args: { jobs: [], isLoading: true },
+	args: { jobs: [], loading: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("Sync history");
 		await expect(canvas.queryByText("No syncs yet")).not.toBeInTheDocument();

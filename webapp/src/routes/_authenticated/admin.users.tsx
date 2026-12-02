@@ -270,7 +270,7 @@ function AdminUsersPage() {
 
 			<AdminUsersTable
 				users={filteredUsers}
-				isLoading={list.status === "loading"}
+				loading={list.status === "loading"}
 				loadFailure={
 					list.status === "error"
 						? { error: list.error, onRetry: list.onRetry, pending: listQuery.isFetching }

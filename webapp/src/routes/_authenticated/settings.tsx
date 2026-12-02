@@ -432,7 +432,7 @@ function RouteComponent() {
 			}
 		},
 		unlinkingId: unlinkMutation.isPending ? unlinkMutation.variables.path.id : null,
-		isLoading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
+		loading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
 		isError: linkedIdentitiesQuery.isError || identityProvidersQuery.isError,
 		error: linkedIdentitiesQuery.error ?? identityProvidersQuery.error,
 		onRetry: () => {
@@ -478,7 +478,7 @@ function RouteComponent() {
 			}
 		},
 		updatingWorkspaceSlugs: updatingSlackWorkspaceSlugs,
-		isLoading:
+		loading:
 			linkedIdentitiesQuery.isLoading ||
 			identityProvidersQuery.isLoading ||
 			(slackAvailable && slackPreferencesQuery.isLoading),
@@ -549,7 +549,7 @@ function RouteComponent() {
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
 				weeklyDigestProps={{ state: weeklyDigestState }}
-				isLoading={isLoading}
+				loading={isLoading}
 				settingsError={settingsError}
 				onRetrySettings={() => {
 					void refetchSettings();
@@ -583,7 +583,7 @@ function RouteComponent() {
 					choice: aiChoiceQuery.data?.choice ?? undefined,
 					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
 					pending: aiChoiceMutation.isPending,
-					isLoading: aiChoiceQuery.isLoading,
+					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
 					error: aiChoiceQuery.error,
 					onRetry: () => {

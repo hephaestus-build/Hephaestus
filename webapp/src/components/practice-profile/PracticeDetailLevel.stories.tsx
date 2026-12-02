@@ -98,7 +98,7 @@ const meta = preview.meta({
 		tab: DEFAULT_PRACTICE_TAB,
 		onTabChange: fn(),
 		skeletonRows: 3,
-		isLoading: false,
+		loading: false,
 		onRetry: fn(),
 	},
 	argTypes: {
@@ -895,7 +895,7 @@ export const NotReviewed = meta.story({
  * lands: a feedback card by default.
  */
 export const Loading = meta.story({
-	args: { isLoading: true, practice: undefined },
+	args: { loading: true, practice: undefined },
 	play: async () => {
 		await screen.findByText("Loading feedback…");
 		await expect(screen.queryByRole("tab")).toBeNull();
@@ -903,7 +903,7 @@ export const Loading = meta.story({
 });
 
 export const LoadingObservations = meta.story({
-	args: { isLoading: true, practice: undefined, tab: "results" },
+	args: { loading: true, practice: undefined, tab: "results" },
 	play: async () => {
 		await screen.findByText("Loading reviews…");
 		await expect(screen.queryByRole("tab")).toBeNull();

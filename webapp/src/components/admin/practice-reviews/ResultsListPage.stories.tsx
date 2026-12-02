@@ -24,12 +24,12 @@ import { type ResultsSearch, resultsQuery, REVIEW_PAGE_SIZE } from "./review-sea
 
 const GROUPS: FacetSource = {
 	options: groupFacetOptions(practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 const PRACTICES: FacetSource = {
 	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 

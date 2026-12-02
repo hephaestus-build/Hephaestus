@@ -303,7 +303,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		collectionsProps: isConnectionActive
 			? {
 					collections: collectionsFailed ? [] : (collectionsQuery.data ?? []),
-					isLoading: collectionsQuery.isLoading,
+					loading: collectionsQuery.isLoading,
 					error: collectionsFailed ? collectionsQuery.error : undefined,
 					onRetry: retryCollections,
 					refreshFailure: collectionsRetained
@@ -343,7 +343,7 @@ function useCollectionCandidates(workspaceSlug: string, connectionActive: boolea
 		onAddOpenChange: setAddOpen,
 		collectionCandidates: {
 			items: query.data,
-			isLoading: query.isLoading,
+			loading: query.isLoading,
 			error: query.isError ? query.error : undefined,
 			onRetry: () => {
 				void query.refetch();

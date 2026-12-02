@@ -218,7 +218,7 @@ export function useConnectionSync({
 	// `backfillSupported`, which is the one home for which providers can backfill.
 	const syncStatusHeaderProps: Omit<WorkspaceSyncStatusHeaderProps, "label" | "actions"> = {
 		status,
-		isLoading: isConnectionLoading || statusQuery.isLoading,
+		loading: isConnectionLoading || statusQuery.isLoading,
 		error: headerError,
 		isConnectionActive,
 		credentialsUnreadableSince,
@@ -253,7 +253,7 @@ export function useConnectionSync({
 		syncStatusHeaderProps,
 		syncResourcesProps: {
 			resources: resources.data ?? [],
-			isLoading: resourcesQuery.isLoading,
+			loading: resourcesQuery.isLoading,
 			isError: resources.isError,
 			error: resourcesQuery.error,
 			refreshFailure: resources.refreshFailure,
@@ -267,7 +267,7 @@ export function useConnectionSync({
 		} satisfies WorkspaceSyncResourcesTableProps,
 		jobHistoryProps: {
 			jobs: jobs.data?.content ?? [],
-			isLoading: jobsQuery.isLoading,
+			loading: jobsQuery.isLoading,
 			isError: jobs.isError,
 			error: jobsQuery.error,
 			refreshFailure: jobs.refreshFailure,

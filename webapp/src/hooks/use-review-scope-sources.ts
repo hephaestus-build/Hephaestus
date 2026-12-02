@@ -23,12 +23,12 @@ export function useReviewScopeSources(workspaceSlug: string): ReviewScopeSources
 	return {
 		groups: {
 			options: groupFacetOptions(groupsQuery.data),
-			isLoading: groupsQuery.isLoading,
+			loading: groupsQuery.isLoading,
 			isError: groupsQuery.isError,
 		},
 		practices: {
 			options: practiceFacetOptions(practicesQuery.data, groupsQuery.data),
-			isLoading: practicesQuery.isLoading,
+			loading: practicesQuery.isLoading,
 			isError: practicesQuery.isError,
 		},
 	};

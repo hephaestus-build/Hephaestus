@@ -152,7 +152,7 @@ function ScopeFacetControls({
 					options={groups.options}
 					selected={scope.groupSlug ?? []}
 					onChange={(values) => onChange({ groupSlug: nonEmpty(values) })}
-					disabled={groups.isLoading}
+					disabled={groups.loading}
 					emptyLabel={groups.isError ? "We could not load groups" : "No groups available"}
 				/>
 			)}
@@ -162,7 +162,7 @@ function ScopeFacetControls({
 					options={practiceOptions}
 					selected={chosen}
 					onChange={(values) => onChange({ practiceSlug: nonEmpty(values) })}
-					disabled={practices.isLoading}
+					disabled={practices.loading}
 					emptyLabel={practices.isError ? "We could not load practices" : "No practices available"}
 					footer={
 						inGroups.some((option) => option.turnedOff === true) ? (

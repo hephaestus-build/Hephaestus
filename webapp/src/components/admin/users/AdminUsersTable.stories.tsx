@@ -44,7 +44,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		users: [admin, user, blocked, unclaimed],
-		isLoading: false,
+		loading: false,
 		hasSearch: false,
 		totalLoaded: 4,
 		currentUserId: 1,
@@ -113,7 +113,7 @@ export const ChangeAnotherUsersRole = meta.story({
  * state and not a "0 users" count before the first page is in.
  */
 export const Loading = meta.story({
-	args: { users: [], totalLoaded: 0, isLoading: true },
+	args: { users: [], totalLoaded: 0, loading: true },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Application users" });
 		await expect(table).toHaveAttribute("aria-busy", "true");

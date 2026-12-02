@@ -42,7 +42,7 @@ const meta = preview.meta({
 		practices: detailPractices,
 		...groupOverview(packagingGroup.slug),
 		onOpenPractice: fn(),
-		isLoading: false,
+		loading: false,
 		onRetry: fn(),
 	},
 	argTypes: {
@@ -265,7 +265,7 @@ export const OpenPracticeRow = meta.story({
 
 /** The table draws its own shape, so nothing jumps when the level lands. */
 export const Loading = meta.story({
-	args: { isLoading: true, standing: undefined, practices: undefined },
+	args: { loading: true, standing: undefined, practices: undefined },
 	play: async () => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
 		await expectSettledVisible(table);

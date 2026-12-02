@@ -22,7 +22,7 @@ export function useSlackConsentHistory(workspaceSlug: string): {
 	return {
 		consentHistory: {
 			events: query.data,
-			isLoading: query.isLoading,
+			loading: query.isLoading,
 			error: query.isError ? query.error : undefined,
 			onRetry: () => {
 				void query.refetch();

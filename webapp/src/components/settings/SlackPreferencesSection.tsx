@@ -36,7 +36,7 @@ export interface SlackPreferencesSectionProps {
 	onToggleChannelMessages: (workspaceSlug: string, channelMessagesAllowed: boolean) => void;
 	/** The workspaces whose own write is still out, each one's switch held until it finishes. */
 	updatingWorkspaceSlugs?: ReadonlySet<string>;
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	/** The thrown query error behind `isError`. */
 	error?: unknown;
@@ -52,13 +52,13 @@ export function SlackPreferencesSection({
 	onConnectSlack,
 	onToggleChannelMessages,
 	updatingWorkspaceSlugs = NO_WORKSPACES,
-	isLoading = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
 }: SlackPreferencesSectionProps) {
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body = <WorkspacePreferenceSkeleton />;
 	} else if (isError) {
 		body = (

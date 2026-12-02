@@ -264,7 +264,7 @@ export interface WorkspaceSyncStatusHeaderProps {
 	/** The integration's name, for copy that has to name it ("No GitHub connection found"). */
 	label: string;
 	status?: ConnectionSyncStatus;
-	isLoading?: boolean;
+	loading?: boolean;
 	error?: SyncStatusHeaderError;
 	isConnectionActive: boolean;
 	/**
@@ -303,7 +303,7 @@ export interface WorkspaceSyncStatusHeaderProps {
 export function WorkspaceSyncStatusHeader({
 	label,
 	status,
-	isLoading = false,
+	loading = false,
 	error,
 	isConnectionActive,
 	credentialsUnreadableSince,
@@ -336,7 +336,7 @@ export function WorkspaceSyncStatusHeader({
 	if (readError && (!followedJob || !status)) {
 		return <ConnectionCard receipt={receipt}>{readError}</ConnectionCard>;
 	}
-	if (isLoading) {
+	if (loading) {
 		// Mirrors the loaded layout — a headline line, a diagnostics row, a button row — so
 		// resolving swaps text into boxes already the right size instead of shifting the page.
 		return (

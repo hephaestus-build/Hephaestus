@@ -17,7 +17,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		selection: "ALL",
-		isLoading: false,
+		loading: false,
 		error: null,
 		pending: false,
 		saveError: null,
@@ -50,7 +50,7 @@ export const SelectedProjects = meta.story({
 
 /** The choice's shape before it reads: no option is offered, and none is shown as chosen. */
 export const Loading = meta.story({
-	args: { selection: undefined, isLoading: true },
+	args: { selection: undefined, loading: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading the project choice…");
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();

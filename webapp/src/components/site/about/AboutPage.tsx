@@ -8,19 +8,14 @@ import { AboutTeamSection } from "./AboutTeamSection";
 import type { ProjectManager } from "./ProjectManagerCard";
 
 interface AboutPageProps {
-	isPending: boolean;
+	loading: boolean;
 	isError: boolean;
 	error?: Error;
 	projectManager: ProjectManager;
 	otherContributors: Contributor[];
 }
 
-export function AboutPage({
-	isPending,
-	isError,
-	projectManager,
-	otherContributors,
-}: AboutPageProps) {
+export function AboutPage({ loading, isError, projectManager, otherContributors }: AboutPageProps) {
 	return (
 		<div className="mx-auto max-w-4xl space-y-16">
 			<AboutHeroSection />
@@ -29,7 +24,7 @@ export function AboutPage({
 			<AboutTeamSection
 				projectManager={projectManager}
 				contributors={otherContributors}
-				isContributorsLoading={isPending}
+				isContributorsLoading={loading}
 				isContributorsError={isError}
 			/>
 			<AboutCallToActionSection />

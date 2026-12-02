@@ -65,7 +65,7 @@ export interface PracticeGroupDetailLevelProps {
 	onOpenPractice?: (practiceSlug: string) => void;
 	/** The practice whose level is open over this one; its row stays marked. */
 	openPracticeSlug?: string;
-	isLoading: boolean;
+	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
 	/** Each practice's pattern from its open card, keyed by slug, as a label beside its name. */
@@ -168,14 +168,14 @@ export function PracticeGroupDetailLevel({
 	practiceSentences = NO_SENTENCES,
 	onOpenPractice,
 	openPracticeSlug,
-	isLoading,
+	loading,
 	error,
 	onRetry,
 	patterns = NO_PATTERNS,
 }: PracticeGroupDetailLevelProps) {
 	const practiceCount = practices?.length ?? 0;
 	// A group with no practices has no standing to name and nothing to count.
-	const showsStanding = group !== undefined && (isLoading || practiceCount > 0);
+	const showsStanding = group !== undefined && (loading || practiceCount > 0);
 	const counts = countPracticeStandings(practices ?? []);
 	const rowMark = rowGroupMark(group);
 	// The group's color without its pill's ground, as `GroupName` draws it; muted for no group.
@@ -266,14 +266,14 @@ export function PracticeGroupDetailLevel({
 			rowKey={(practice) => practice.slug}
 			renderRow={(practice) => renderPracticeRow(practice)}
 			empty={onlyFolded ? null : NO_PRACTICES_YET}
-			isLoading={isLoading}
+			loading={loading}
 			loadingRow={loadingRow}
-			sections={(columns) => (isLoading ? undefined : fold(columns))}
+			sections={(columns) => (loading ? undefined : fold(columns))}
 		/>
 	);
 
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body =
 			// The practices table, as it will be laid out.
 			practicesTable;
@@ -331,14 +331,14 @@ export function PracticeGroupDetailLevel({
 				// No chips while the group loads: an unread standing is not "No standing yet".
 				chips={
 					showsStanding &&
-					!isLoading && <GroupStandingChips standing={standing} practices={practices ?? []} />
+					!loading && <GroupStandingChips standing={standing} practices={practices ?? []} />
 				}
 				aside={
 					showsStanding ? (
 						<StandingSummaryBox
 							label={practiceCountLabel(practiceCount)}
 							counts={counts}
-							isLoading={isLoading}
+							loading={loading}
 							className="w-full sm:w-auto"
 						/>
 					) : undefined

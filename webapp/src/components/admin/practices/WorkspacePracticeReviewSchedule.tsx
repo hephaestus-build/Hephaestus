@@ -46,7 +46,7 @@ export interface WorkspacePracticeReviewScheduleProps {
 	workspaceSlug: string;
 	schedules: ReviewSchedule[];
 	recentBatches: ReviewBatch[];
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 	isRunStatusError: boolean;
 	onRetry: () => void;
@@ -112,7 +112,7 @@ export function WorkspacePracticeReviewSchedule({
 	workspaceSlug,
 	schedules,
 	recentBatches,
-	isLoading,
+	loading,
 	isError,
 	isRunStatusError,
 	onRetry,
@@ -131,7 +131,7 @@ export function WorkspacePracticeReviewSchedule({
 	let scheduleList: ReactNode;
 	if (unknown) {
 		scheduleList = null;
-	} else if (isLoading) {
+	} else if (loading) {
 		scheduleList = (
 			<div className="space-y-2" aria-hidden>
 				<Skeleton className="h-16 w-full" />
@@ -225,7 +225,7 @@ export function WorkspacePracticeReviewSchedule({
 						kinds={availableKinds}
 						initial={null}
 						pending={pending}
-						disabled={isLoading || unknown}
+						disabled={loading || unknown}
 						onSubmit={onCreate}
 					/>
 				</section>

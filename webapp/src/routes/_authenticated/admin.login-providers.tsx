@@ -173,7 +173,7 @@ function AdminLoginProvidersPage() {
 
 			<LoginProvidersTable
 				providers={providers}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				isError={listQuery.isError}
 				error={listQuery.error}
 				onRetry={() => {

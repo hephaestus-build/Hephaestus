@@ -31,7 +31,7 @@ import { hasText } from "@/lib/text";
 /** The collections Outline lists for the token, read while the dialog is open. */
 export interface CollectionCandidates {
 	items?: readonly OutlineCollectionCandidate[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The read failed. */
 	error?: unknown;
 	onRetry: () => void;
@@ -128,7 +128,7 @@ export function AddCollectionDialog({
 				>
 					<CollectionPicker
 						candidates={all}
-						isLoading={candidates.isLoading}
+						loading={candidates.loading}
 						error={candidates.error}
 						onRetry={candidates.onRetry}
 						selectedIds={selectedIds}
@@ -165,7 +165,7 @@ export function AddCollectionDialog({
 
 interface CollectionPickerProps {
 	candidates: readonly OutlineCollectionCandidate[];
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	onRetry: () => void;
 	selectedIds: readonly string[];
@@ -175,7 +175,7 @@ interface CollectionPickerProps {
 
 function CollectionPicker({
 	candidates,
-	isLoading,
+	loading,
 	error,
 	onRetry,
 	selectedIds,
@@ -184,7 +184,7 @@ function CollectionPicker({
 }: CollectionPickerProps): ReactNode {
 	const listId = useId();
 	const [query, setQuery] = useState("");
-	if (isLoading) {
+	if (loading) {
 		return (
 			<div className="space-y-2">
 				<Skeleton className="h-9 w-full" />

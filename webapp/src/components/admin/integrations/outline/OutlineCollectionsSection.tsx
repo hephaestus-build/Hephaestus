@@ -46,7 +46,7 @@ function CollectionsTableHeader() {
 
 export interface OutlineCollectionsSectionProps {
 	collections: OutlineCollection[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The collection-list query's error, if it failed — surfaced with a retry instead of the empty state. */
 	error?: unknown;
 	onRetry?: () => void;
@@ -126,7 +126,7 @@ function MirroredCollection({
  */
 export function OutlineCollectionsSection({
 	collections,
-	isLoading,
+	loading,
 	error,
 	onRetry,
 	refreshFailure,
@@ -144,7 +144,7 @@ export function OutlineCollectionsSection({
 	);
 
 	let content: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		content = (
 			<Table aria-label="Outline collections">
 				<CollectionsTableHeader />

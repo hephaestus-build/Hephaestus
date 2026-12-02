@@ -18,7 +18,7 @@ const meta = preview.meta({
 	args: {
 		batches: [],
 		totalBatches: 0,
-		isLoading: false,
+		loading: false,
 		isError: false,
 		onRetry: fn(),
 		isEstimating: false,
@@ -181,7 +181,7 @@ export const OlderReviewsNotListed = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeDisabled();
 	},

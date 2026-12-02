@@ -519,7 +519,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 				workspaceSlug={workspaceSlug}
 				schedules={schedulesQuery.data ?? []}
 				recentBatches={scheduledBatchesQuery.data?.content ?? []}
-				isLoading={schedulesQuery.isLoading}
+				loading={schedulesQuery.isLoading}
 				isError={schedulesQuery.isError}
 				isRunStatusError={scheduledBatchesQuery.isError}
 				onRetry={() => {
@@ -615,7 +615,7 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 			<WorkspacePracticeReviewBatch
 				batches={batchesQuery.data?.content ?? []}
 				totalBatches={batchesQuery.data?.totalElements ?? 0}
-				isLoading={batchesQuery.isLoading}
+				loading={batchesQuery.isLoading}
 				isError={batchesQuery.isError}
 				onRetry={() => {
 					void batchesQuery.refetch();

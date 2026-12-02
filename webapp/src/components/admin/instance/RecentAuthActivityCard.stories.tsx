@@ -72,7 +72,7 @@ export const Empty = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { events: [], isLoading: true },
+	args: { events: [], loading: true },
 });
 
 export const LoadFailed = meta.story({

@@ -27,7 +27,7 @@ const meta = preview.meta({
 				stopReceipt: "0b7e9c11-2a44-4d3f-9e65-1c2d3e4f5a6b",
 			},
 		],
-		isLoading: false,
+		loading: false,
 		error: null,
 		onRemove: fn(async (): Promise<void> => undefined),
 	},
@@ -123,7 +123,7 @@ export const RemoveRefused = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { projects: [], isLoading: true },
+	args: { projects: [], loading: true },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.queryByRole("button", { name: /remove synced work/iu }),

@@ -174,7 +174,7 @@ export function PracticeProfilePage({
 				counts={countPracticeStandings(practices)}
 				practiceCount={practices.length}
 				groupCount={groups.length}
-				isLoading={isLoading}
+				loading={isLoading}
 			/>
 			<Section size="lg" title="Your recurring feedback patterns" info={CARDS_INFO}>
 				<Tabs

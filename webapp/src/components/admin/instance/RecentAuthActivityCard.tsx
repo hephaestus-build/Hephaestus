@@ -33,7 +33,7 @@ import { hasText } from "@/lib/text";
 
 interface RecentAuthActivityCardProps {
 	events: AuthEventView[];
-	isLoading?: boolean;
+	loading?: boolean;
 	/** Set when the log could not be read, so the empty state never doubles as "nothing happened". */
 	error?: unknown;
 	onRetry?: () => void;
@@ -41,7 +41,7 @@ interface RecentAuthActivityCardProps {
 
 export function RecentAuthActivityCard({
 	events,
-	isLoading = false,
+	loading = false,
 	error,
 	onRetry,
 }: RecentAuthActivityCardProps) {
@@ -51,7 +51,7 @@ export function RecentAuthActivityCard({
 		body = (
 			<QueryErrorAlert error={error} title="We could not load recent activity" onRetry={onRetry} />
 		);
-	} else if (isLoading) {
+	} else if (loading) {
 		body = (
 			<div className="space-y-3">
 				{["a", "b", "c", "d"].map((row) => (

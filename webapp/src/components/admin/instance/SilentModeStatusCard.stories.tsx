@@ -27,7 +27,7 @@ export const Engaged = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { settings: undefined, isLoading: true },
+	args: { settings: undefined, loading: true },
 });
 
 export const Unavailable = meta.story({

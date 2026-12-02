@@ -12,7 +12,7 @@ export interface AiChoiceSectionProps {
 	choice: MemberAiChoice | undefined;
 	onSave: (choice: MemberAiChoice) => void;
 	pending?: boolean;
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
@@ -22,7 +22,7 @@ export function AiChoiceSection({
 	choice,
 	onSave,
 	pending = false,
-	isLoading = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
@@ -47,7 +47,7 @@ export function AiChoiceSection({
 					choice={choice}
 					onSave={onSave}
 					pending={pending}
-					isLoading={isLoading}
+					loading={loading}
 				/>
 			)}
 		</section>
@@ -58,14 +58,14 @@ function AiChoiceForm({
 	choice,
 	onSave,
 	pending,
-	isLoading,
-}: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "pending" | "isLoading">>) {
+	loading,
+}: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "pending" | "loading">>) {
 	const [draft, setDraft] = useState<MemberAiChoice>();
 	const labelId = useId();
 	const hintId = useId();
 	const selected = draft ?? choice;
 	const changed = selected !== undefined && selected !== choice;
-	const busy = pending || isLoading;
+	const busy = pending || loading;
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -87,7 +87,7 @@ function AiChoiceForm({
 						in-house models. Each workspace shows the models it runs for your answer.
 					</FieldDescription>
 				</div>
-				{isLoading ? (
+				{loading ? (
 					<div className="grid gap-3 md:grid-cols-3" aria-busy="true">
 						<span className="sr-only">Loading…</span>
 						<Skeleton className="h-64" />
