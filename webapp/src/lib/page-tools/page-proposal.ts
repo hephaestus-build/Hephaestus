@@ -1,4 +1,5 @@
 import { stageChanges } from "@ui-sdk/react/history";
+import { elementOf } from "@ui-sdk/react/observe";
 
 import { PAGE_TOOL_KEYS, pageBridge } from "./bridge";
 
@@ -52,8 +53,28 @@ function isPageToolKey(key: string): key is PageToolKey {
 	return PAGE_TOOL_KEYS.some((each) => each === key);
 }
 
-/** What UI SDK reads for a password, card or one-time-code field, and for one inside `data-agent-secret`. */
+/** What UI SDK reads for a filled password, card or one-time-code field, and for one inside `data-agent-secret`. */
 const REDACTED = "[redacted]";
+
+/** The field types and autocomplete tokens that UI SDK treats as secret, as its registry tests them. */
+const SECRET_FIELD = /\b(?:password|current-password|new-password|one-time-code|cc-[a-z-]+)\b/iu;
+
+/**
+ * Whether UI SDK treats the control as secret. Its snapshot redacts only a filled value, and never
+ * `open`, so an empty password or a secret section reads as an ordinary control there. Its history
+ * still marks every change on it as redacted, so **Revert** could not put such a change back.
+ */
+function isSecretControl(ref: string): boolean {
+	const control = elementOf(ref);
+	if (control.closest("[data-agent-secret]") !== null) {
+		return true;
+	}
+	return [control, ...control.querySelectorAll("input, textarea")].some((field) =>
+		[field.getAttribute("type"), field.getAttribute("autocomplete")].some(
+			(token) => token !== null && SECRET_FIELD.test(token),
+		),
+	);
+}
 
 function samePlace(a: PagePlace, b: PagePlace): boolean {
 	return a.path === b.path && a.workspaceSlug === b.workspaceSlug;
@@ -67,8 +88,8 @@ function samePlace(a: PagePlace, b: PagePlace): boolean {
  * It applies only on the page and in the workspace of the proposal's snapshot, and reads `here`
  * again after it loads the bridge, because the person can move on meanwhile and a control that
  * remounts keeps its ref. A ref must name a component that is on the page now: `stageChanges` also
- * takes a label, and a label is page text. A secret field is never staged: its value before reads
- * "[redacted]", so **Revert** could not put it back.
+ * takes a label, and a label is page text. A secret control is never staged: **Revert** could not put
+ * it back.
  */
 export async function applyPageProposal(
 	proposal: PageProposal,
@@ -84,7 +105,10 @@ export async function applyPageProposal(
 	const onPage = new Map(
 		agent
 			.snapshot()
-			.filter((entry) => entry.offPage !== true && entry.value !== REDACTED)
+			.filter(
+				(entry) =>
+					entry.offPage !== true && entry.value !== REDACTED && !isSecretControl(entry.ref),
+			)
 			.map((entry) => [entry.ref, entry]),
 	);
 	const wanted = proposal.values.filter((each) => onPage.has(each.ref));

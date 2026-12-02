@@ -134,32 +134,41 @@ describe("applyPageProposal", () => {
 		expect(textbox("Display name").value).toBe("Ada");
 	});
 
-	it("never stages a secret field, so Revert never loses what it held", async () => {
+	it("never stages a secret control, filled or empty, so Revert never loses what it held", async () => {
 		render(
 			<>
 				<Input aria-label="Password" type="password" defaultValue="hunter2" />
+				<Input aria-label="New password" type="password" defaultValue="" />
+				<Input aria-label="Code" autoComplete="one-time-code" defaultValue="" />
 				<div data-agent-secret>
 					<Input aria-label="Token" defaultValue="s3" />
+					<Input aria-label="Recovery key" defaultValue="" />
+					<Collapsible>
+						<CollapsibleTrigger>Keys</CollapsibleTrigger>
+						<CollapsiblePanel>Key list</CollapsiblePanel>
+					</Collapsible>
 				</div>
 			</>,
 		);
-		const password = await refOf("Password");
-		const token = await refOf("Token");
-		const result = await apply({
-			place: HERE,
-			values: [
-				{ ref: password, key: "value", value: "X" },
-				{ ref: token, key: "value", value: "X" },
-			],
-		});
+		const refs = await Promise.all(
+			["Password", "New password", "Code", "Token", "Recovery key"].map(refOf),
+		);
+		const { agent } = await pageBridge();
+		const keys = agent.snapshot().find((entry) => entry.component === "collapsible")?.ref;
+		expect(keys).toBeDefined();
+		const values = [
+			...refs.map((ref) => ({ ref, key: "value", value: "X" })),
+			{ ref: String(keys), key: "open", value: true },
+		];
+		const result = await apply({ place: HERE, values });
 
-		expect(result).toMatchObject({
-			status: "applied",
-			staged: [],
-			skipped: [{ ref: password }, { ref: token }],
-		});
+		expect(result).toStrictEqual({ status: "applied", staged: [], skipped: values });
 		expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("hunter2");
+		expect(screen.getByLabelText<HTMLInputElement>("New password").value).toBe("");
+		expect(textbox("Code").value).toBe("");
 		expect(textbox("Token").value).toBe("s3");
+		expect(textbox("Recovery key").value).toBe("");
+		expect(screen.getByRole("button", { name: "Keys" })).toHaveProperty("ariaExpanded", "false");
 		const { history } = await pageBridge();
 		expect(history.entries()).toStrictEqual([]);
 	});
