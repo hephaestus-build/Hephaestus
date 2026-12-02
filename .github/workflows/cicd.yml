@@ -351,6 +351,8 @@ jobs:
               - 'scripts/check-story-states.test.ts'
               - 'scripts/check-theme-tokens.ts'
               - 'scripts/check-theme-tokens.test.ts'
+              - 'scripts/check-primitive-stories.ts'
+              - 'scripts/check-primitive-stories.test.ts'
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
@@ -400,6 +402,8 @@ jobs:
               - 'scripts/check-story-states.test.ts'
               - 'scripts/check-theme-tokens.ts'
               - 'scripts/check-theme-tokens.test.ts'
+              - 'scripts/check-primitive-stories.ts'
+              - 'scripts/check-primitive-stories.test.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
