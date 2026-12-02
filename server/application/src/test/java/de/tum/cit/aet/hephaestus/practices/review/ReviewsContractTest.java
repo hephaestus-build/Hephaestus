@@ -498,8 +498,9 @@ class ReviewsContractTest {
     private record ReviewCase(ReviewSummaryDTO summary, ReviewDetailDTO detail) {}
 
     /**
-     * {@code shown} as a read that does not show its content: on an admin route (HIDDEN), or once its submitted version
-     * ended (UNAVAILABLE). Status, times, cost and setup stay; a hidden review keeps its coverage.
+     * {@code shown} as a read that does not show its content: to a reader whom the content audience guard does not let
+     * read its team (HIDDEN), or once its submitted version ended (UNAVAILABLE). Status, times, cost and setup stay; a
+     * hidden review keeps its coverage.
      */
     private static ReviewCase notShown(ReviewCase shown, ReviewContentState state) {
         var s = shown.summary();

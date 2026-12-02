@@ -145,8 +145,9 @@ export const Default: Story = {
 };
 
 /**
- * A team review on an admin route: its status, times, cost and coverage, and none of what it found
- * (ADR 0167 decision 3). Its title is the kind of work, and no list of observations opens from it.
+ * A team review that the reader may not read, for example once its team is removed: its status,
+ * times, cost and coverage, and none of its observations (ADR 0167 decision 3). Its title is the
+ * kind of work, and no list of observations opens from it.
  */
 export const TeamReview: Story = {
 	args: { review: ready(withheldReview(reviewDetailCompleted, "HIDDEN")) },

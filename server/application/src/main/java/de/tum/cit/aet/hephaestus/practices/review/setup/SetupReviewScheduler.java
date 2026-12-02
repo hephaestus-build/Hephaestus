@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -65,24 +66,25 @@ public class SetupReviewScheduler {
     private final ReviewBatchScopeQuery scope;
     private final ReviewBatchSpend spend;
     private final ReviewBatchProperties properties;
+    private final Clock clock;
 
     @Scheduled(fixedDelay = 5, initialDelay = 4, timeUnit = TimeUnit.MINUTES)
     @SchedulerLock(name = "review-setup-scheduler", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     public void tick() {
-        run(Instant.now());
+        run(clock.instant());
     }
 
     /** One pass over every scheduled setup at {@code now}. */
     public void run(Instant now) {
-        var deadline = Instant.now().plus(TICK_BUDGET);
+        var deadline = clock.instant().plus(TICK_BUDGET);
         Set<Long> turnEnded = new HashSet<>();
         for (var setup : setups.findScheduled()) {
-            if (!Instant.now().isBefore(deadline)) return;
+            if (!clock.instant().isBefore(deadline)) return;
             if (turnEnded.contains(setup.workspaceId())) continue;
             var dueAt = dueAt(setup.createdAt(), setup.cadence(), now);
             if (dueAt.isEmpty()) continue;
             try {
-                if (!runDue(setup, dueAt.orElseThrow())) turnEnded.add(setup.workspaceId());
+                if (!runDue(setup, dueAt.orElseThrow(), deadline)) turnEnded.add(setup.workspaceId());
             } catch (RuntimeException failure) {
                 log.warn("Could not start the scheduled reviews of setup {}", setup.id(), failure);
             }
@@ -101,7 +103,7 @@ public class SetupReviewScheduler {
     }
 
     /** @return false when the workspace's turn ends: a scan is under way, or the workspace takes no review now */
-    private boolean runDue(ScheduledSetup setup, Instant dueAt) {
+    private boolean runDue(ScheduledSetup setup, Instant dueAt, Instant deadline) {
         long ws = setup.workspaceId();
         if (reviews.existsByWorkspaceIdAndKindAndStatusIn(
                 ws, ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))) return false;
@@ -130,6 +132,8 @@ public class SetupReviewScheduler {
         var cap = remaining.remainingUsd();
         if (remaining.exhausted() || cap == null) return true;
         for (var repository : keys.entrySet()) {
+            // Also between repositories: a scope of failing repositories must not hold the lock past its ten minutes.
+            if (!clock.instant().isBefore(deadline)) return true;
             if (started.containsKey(repository.getValue())) continue;
             try {
                 requests.request(

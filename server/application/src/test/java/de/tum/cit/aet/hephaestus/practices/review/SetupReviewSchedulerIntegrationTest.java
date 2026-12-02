@@ -50,6 +50,9 @@ class SetupReviewSchedulerIntegrationTest extends ScanEndToEndFixtures {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private ReviewRepository reviewRepository;
+
     @BeforeEach
     void buildScheduler() {
         // Constructor injection only: no condition, no @Scheduled registration, no proxy.
@@ -123,6 +126,20 @@ class SetupReviewSchedulerIntegrationTest extends ScanEndToEndFixtures {
                         setup,
                         created.plus(Duration.ofDays(1)),
                         upstream.repository().itemId()));
+        // The due time's share of the budget: the setup's scheduled reviews since the due time, and no other review.
+        long ws = upstream.workspace().getId();
+        var due = created.plus(Duration.ofDays(1));
+        assertThat(reviewRepository.findScheduledIdsSince(ws, setup, due)).containsExactly(started.getFirst());
+        assertThat(reviewRepository.findScheduledIdsSince(ws, other, due))
+                .as("a requested review of another setup")
+                .isEmpty();
+        assertThat(reviewRepository.findScheduledIdsSince(
+                        ws, setup, Instant.now().plusSeconds(60)))
+                .as("a later due time")
+                .isEmpty();
+        assertThat(reviewRepository.findScheduledIdsSince(ws + 1_000_000, setup, due))
+                .as("another workspace")
+                .isEmpty();
         assertThat(awaitClosed(new Scan(upstream.workspace().getId(), started.getFirst())))
                 .as("%s", sandbox.calls)
                 .containsEntry("status", "COMPLETE");
