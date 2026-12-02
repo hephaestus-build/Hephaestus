@@ -1,6 +1,6 @@
 /**
  * Compares a build's bundle with the build of the commit it merges onto:
- * `node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory>`.
+ * `node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory> [<accepted-growth directory>]`.
  * `scripts/verify-webapp-build.ts` makes both builds with one install. With `BUNDLE_BUDGET=update`,
  * it writes this change's acceptances, by `BUNDLE_ACCEPTED_BY`, to its own file in `accepted-growth/`.
  */
@@ -116,7 +116,9 @@ if (import.meta.main) {
 	// One file per change, so parallel changes that each accept growth never edit the same file. The
 	// check reads all files as one set.
 	const ACCEPTED = fileURLToPath(new URL("accepted-growth/", import.meta.url));
-	const [headFile, baseFile, baseName, baseAccepted] = process.argv.slice(2);
+	// The head's acceptances are this checkout's, unless a merge group judges an entry ahead in its own tree.
+	const [headFile, baseFile, baseName, baseAccepted, headAccepted = ACCEPTED] =
+		process.argv.slice(2);
 	if (
 		headFile === undefined ||
 		baseFile === undefined ||
@@ -124,7 +126,7 @@ if (import.meta.main) {
 		baseAccepted === undefined
 	) {
 		throw new Error(
-			"Usage: node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory>",
+			"Usage: node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory> [<accepted-growth directory>]",
 		);
 	}
 	const head = sizesOf(headFile);
@@ -147,7 +149,7 @@ if (import.meta.main) {
 			`Recorded ${accepted.length} accepted growth for ${acceptedBy} in ${file}${removed.length > 0 ? `; removed the spent ${removed.join(", ")}` : ""}\n`,
 		);
 	} else {
-		const own = ownAcceptances(acceptancesIn(ACCEPTED), acceptancesIn(baseAccepted));
+		const own = ownAcceptances(acceptancesIn(headAccepted), acceptancesIn(baseAccepted));
 		const violations = growthViolations(head, base, own);
 		if (violations.length > 0) {
 			process.stderr.write(

@@ -24,6 +24,8 @@ const MIN_BYTES = 1024;
  * Writes a Brotli and a gzip copy beside each compressible file of the build. The server sends the copy that the
  * browser accepts (ADR 0100), so nothing is compressed per request. `index.html` is left out, because the server
  * renders it with the config record of its deployment, and so is the `.vite` metadata, which no browser reads.
+ * A build that only measures the bundle (`BUNDLE_MEASURE_ONLY=1`, the bundle budget's base builds) writes none:
+ * Brotli at its highest quality takes most of such a build's time.
  */
 export function precompress(): Plugin {
 	let directory = "";
@@ -37,6 +39,9 @@ export function precompress(): Plugin {
 			order: "post",
 			sequential: true,
 			handler() {
+				if (process.env.BUNDLE_MEASURE_ONLY === "1") {
+					return;
+				}
 				for (const file of filesUnder(directory)) {
 					if (!COMPRESSIBLE.has(path.extname(file)) || statSync(file).size < MIN_BYTES) {
 						continue;
