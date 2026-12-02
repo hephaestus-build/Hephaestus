@@ -99,7 +99,10 @@ class UpgradeFloorDatabaseTest {
                                 database.jdbcUrl(), database.username(), database.password()))));
     }
 
-    /** The migrate run mode, as the migration Job starts it. */
+    /**
+     * The migrate run mode, as the migration Job starts it. On the command line, the Liquibase credentials outrank the
+     * SPRING_LIQUIBASE_* that the database job exports for its own PostgreSQL.
+     */
     private static int migrate(TestDatabase database) {
         return DatabaseMigration.run(new String[] {
             "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
@@ -107,6 +110,8 @@ class UpgradeFloorDatabaseTest {
             "--spring.datasource.url=" + database.jdbcUrl(),
             "--spring.datasource.username=" + database.username(),
             "--spring.datasource.password=" + database.password(),
+            "--spring.liquibase.user=" + database.username(),
+            "--spring.liquibase.password=" + database.password(),
             "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
             "--spring.main.banner-mode=off"
         });
