@@ -5908,6 +5908,23 @@ export const zTeamRef = z.object({
 });
 
 /**
+ * A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
+ * that the member saw and the version. It needs no request key: the server keeps one review for each version, setup and
+ * set of practice versions, so a repeat, or another member's request, returns the same review.
+ */
+export const zTeamReviewRequest = z.object({
+	setupId: z.uuid(),
+	versionId: z.uuid(),
+});
+
+/**
+ * The team's review of the version: the one this request started, or the one the version already had.
+ */
+export const zTeamReviewRequested = z.object({
+	reviewId: z.uuid(),
+});
+
+/**
  * The review setup that a team project is offered: one version, which never changes what it names.
  */
 export const zTeamReviewSetup = z.object({

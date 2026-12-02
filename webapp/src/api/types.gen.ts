@@ -8245,6 +8245,23 @@ export type TeamRef = {
 };
 
 /**
+ * A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
+ * that the member saw and the version. It needs no request key: the server keeps one review for each version, setup and
+ * set of practice versions, so a repeat, or another member's request, returns the same review.
+ */
+export type TeamReviewRequest = {
+	setupId: string;
+	versionId: string;
+};
+
+/**
+ * The team's review of the version: the one this request started, or the one the version already had.
+ */
+export type TeamReviewRequested = {
+	reviewId: string;
+};
+
+/**
  * The review setup that a team project is offered: one version, which never changes what it names.
  */
 export type TeamReviewSetup = {
@@ -25562,6 +25579,58 @@ export type ListTeamReviewsResponses = {
 };
 
 export type ListTeamReviewsResponse = ListTeamReviewsResponses[keyof ListTeamReviewsResponses];
+
+export type RequestTeamReviewData = {
+	body: TeamReviewRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews";
+};
+
+export type RequestTeamReviewErrors = {
+	/**
+	 * No version of a team project that the caller can ask a review for, or no such review setup
+	 */
+	404: ProblemDetail;
+	/**
+	 * The team or the version changed while the request ran, so no review was started
+	 */
+	409: ProblemDetail;
+	/**
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 */
+	422: ProblemDetail;
+	/**
+	 * The caller's hourly requests or the workspace's AI budget are used up
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RequestTeamReviewError = RequestTeamReviewErrors[keyof RequestTeamReviewErrors];
+
+export type RequestTeamReviewResponses = {
+	/**
+	 * The review of the version
+	 */
+	200: TeamReviewRequested;
+};
+
+export type RequestTeamReviewResponse =
+	RequestTeamReviewResponses[keyof RequestTeamReviewResponses];
 
 export type GetTeamReviewFileCoverageData = {
 	body?: never;
