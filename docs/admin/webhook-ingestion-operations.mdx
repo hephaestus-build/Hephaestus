@@ -60,7 +60,10 @@ How far a run reads back:
 - The database stores how far the next run reads back.
   A server that starts reads from that point, so a restart or an upgrade does not read old deliveries again.
 - A run stores the point after it handled everything that it read.
-  A run that stops midway leaves it, so the next run reads the same events.
+  It also must read back to the start of its interval.
+  A run that stops midway leaves the point, so the next run reads the same events.
+  A run that reaches its cap before the start of its interval also leaves the point.
+  If every run reaches its cap, the point does not move on, and the position alert fires.
 - The first run of an installation, with no stored point, reads back 71 hours.
   This also applies to the first run after the upgrade that added the stored point.
   GitHub keeps deliveries for 3 days, and a redelivery requested an hour before that limit is still accepted.

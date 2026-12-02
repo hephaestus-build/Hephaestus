@@ -337,7 +337,8 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 null);
         github.enqueue(new MockResponse.Builder().code(202).build());
 
-        jobAt(Clock.fixed(NOW.plus(GitHubWebhookRedelivery.INTERVAL), ZoneOffset.UTC)).redeliverFailed();
+        jobAt(Clock.fixed(NOW.plus(GitHubWebhookRedelivery.INTERVAL), ZoneOffset.UTC))
+                .redeliverFailed();
 
         int listRequests = 2 * newerPages + 1;
         assertThat(github.getRequestCount()).isEqualTo(listRequests + 1);

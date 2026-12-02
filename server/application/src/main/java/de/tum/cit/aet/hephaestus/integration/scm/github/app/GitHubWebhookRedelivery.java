@@ -309,7 +309,8 @@ public class GitHubWebhookRedelivery {
         }
         // Save after processing only if the scan covered the window.
         if (scan.complete()) {
-            positions.save(new GitHubWebhookRedeliveryPosition(GitHubWebhookRedeliveryPosition.SINGLETON_ID, nextReadFrom));
+            positions.save(
+                    new GitHubWebhookRedeliveryPosition(GitHubWebhookRedeliveryPosition.SINGLETON_ID, nextReadFrom));
             position.set(nextReadFrom);
         }
         // A refused or rate-limited event keeps its attempts and is due again in the next run.
