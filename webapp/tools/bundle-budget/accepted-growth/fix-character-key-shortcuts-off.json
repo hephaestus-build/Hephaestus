@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/-KeyboardShortcutsContainer.tsx",
+			"gzipBytes": 10444,
+			"acceptedBy": "branch fix/character-key-shortcuts-off",
+			"reason": "The Keyboard shortcuts sheet gains the Switch and Field that turn the character key shortcuts off (WCAG 2.2 SC 2.1.4). The chunk loads after the page."
+		}
+	]
+}
