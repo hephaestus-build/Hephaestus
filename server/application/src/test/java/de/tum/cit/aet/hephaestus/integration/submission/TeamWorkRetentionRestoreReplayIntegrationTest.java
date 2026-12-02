@@ -184,7 +184,9 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
      */
     @Test
     void shouldComputeTheKeepUntilOfARecordAsTheRunbookSays() {
-        assertThat(read(course).keepAfterCourseEnd()).as("the default keep period").isEqualTo("P6M");
+        assertThat(read(course).keepAfterCourseEnd())
+                .as("the default keep period")
+                .isEqualTo("P6M");
         put(course, LocalDate.of(2099, 2, 28));
 
         assertThat(records(course).getFirst().keepUntil()).isEqualTo(Instant.parse("2099-08-29T00:00:00Z"));
@@ -203,9 +205,9 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         UUID alreadyEarlier = version(course, item(course, team), student, smallest.minusSeconds(86_400));
         Instant otherEnd = expiresAt(neighbourVersion);
 
-        List<UUID> preview = jdbc.queryForList(
+        List<UUID> preview = jdbc.query(
                 "SELECT id FROM team_item_version WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?",
-                UUID.class,
+                (rs, row) -> rs.getObject(1, UUID.class),
                 id(course),
                 Timestamp.from(smallest));
         int shortened = jdbc.update(
