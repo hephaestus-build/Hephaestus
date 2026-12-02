@@ -43,10 +43,7 @@ function AlertDialogContent({
 	return (
 		<>
 			<AlertDialogBackdrop
-				className={cn(
-					"fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs",
-					DIALOG_MOTION.default.backdrop,
-				)}
+				className={cn("fixed inset-0 isolate z-50 bg-scrim", DIALOG_MOTION.default.backdrop)}
 			/>
 			<AlertDialogContentPrimitive
 				data-size={size}

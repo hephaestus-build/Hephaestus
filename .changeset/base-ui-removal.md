@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-No release note: the feedback form, the guided tour and the clean-work meter move to UI SDK with the same behavior, and Base UI leaves the webapp.
+Dialogs and confirmations now dim the page behind them as side panels do, without blurring it.
