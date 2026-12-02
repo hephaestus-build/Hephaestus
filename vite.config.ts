@@ -346,6 +346,8 @@ export default defineConfig({
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
 				"node --test scripts/check-presentational-components.test.ts",
+				"node scripts/check-theme-tokens.ts",
+				"node --test scripts/check-theme-tokens.test.ts",
 			]),
 			"gate:stories": cached(
 				"node scripts/check-story-prose.ts && node scripts/check-story-states.ts",

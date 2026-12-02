@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+
+import { contrast, measure } from "./check-theme-tokens.ts";
+
+const css = (light: string, dark = "") => `:root,\n.light {\n${light}\n}\n\n.dark {\n${dark}\n}\n`;
+const GROUNDS = `
+	--background: oklch(1 0 0);
+	--card: oklch(1 0 0);
+	--popover: oklch(1 0 0);
+	--foreground: oklch(0.2 0 0);
+	--muted-foreground: oklch(0.4 0 0);
+	--destructive: oklch(0.3 0 0);
+	--success: oklch(0.3 0 0);
+	--warning: oklch(0.3 0 0);
+	--highlight: oklch(0.3 0 0);
+	--ring: oklch(0.5 0 0);
+	--input: oklch(0.5 0 0);
+`;
+
+void test("contrast matches WCAG for black and white", () => {
+	assert.equal(contrast("oklch(1 0 0)", "oklch(0 0 0)")?.toFixed(1), "21.0");
+	assert.equal(contrast("oklch(0.5 0 0)", "oklch(0.5 0 0)"), 1);
+	assert.equal(contrast("oklch(0 0 0 / 25%)", "oklch(1 0 0)"), undefined);
+});
+
+void test("a token pair below 4.5:1 fails, and a known one does not", () => {
+	const tokens = css(
+		`${GROUNDS}\n\t--primary: oklch(0.6 0 0);\n\t--primary-foreground: oklch(0.7 0 0);`,
+	);
+	const { failing } = measure(tokens, new Set());
+	assert.deepEqual(
+		failing.map((pair) => `${pair.theme} ${pair.foreground} on ${pair.ground}`),
+		["light primary-foreground on primary", "dark primary-foreground on primary"],
+	);
+	const known = measure(
+		tokens,
+		new Set(["light primary-foreground on primary", "dark primary-foreground on primary"]),
+	);
+	assert.deepEqual(known.failing, []);
+});
+
+void test("dark values override light ones, through var() references", () => {
+	const tokens = css(
+		`${GROUNDS}\n\t--brand: oklch(0.3 0 0);\n\t--highlight: var(--brand);`,
+		"\t--background: oklch(0.3 0 0);\n\t--card: oklch(0.3 0 0);\n\t--popover: oklch(0.3 0 0);",
+	);
+	const { failing } = measure(tokens, new Set());
+	const darkHighlight = failing.filter(
+		(pair) => pair.theme === "dark" && pair.foreground === "highlight",
+	);
+	assert.equal(darkHighlight.length, 3);
+	assert.ok(failing.every((pair) => !(pair.theme === "light" && pair.foreground === "highlight")));
+});
+
+void test("an edge needs 3:1, not 4.5:1", () => {
+	const tokens = css(GROUNDS.replace("--input: oklch(0.5 0 0)", "--input: oklch(0.9 0 0)"));
+	const edges = measure(tokens, new Set()).failing.filter((pair) => pair.foreground === "input");
+	assert.ok(edges.length > 0);
+	assert.ok(edges.every((pair) => pair.minimum === 3));
+});
+
+void test("a value it cannot read fails, and a value with alpha is skipped", () => {
+	const hex = measure(css(GROUNDS, "\t--muted-foreground: #333;"), new Set());
+	assert.ok(hex.unmeasured.includes("dark muted-foreground on background"));
+	const alpha = measure(
+		css(`${GROUNDS}\n\t--scrim: oklch(0 0 0 / 25%);\n\t--scrim-foreground: oklch(1 0 0);`),
+		new Set(),
+	);
+	assert.deepEqual(alpha.unmeasured, []);
+	assert.ok(alpha.pairs.every((pair) => pair.ground !== "scrim"));
+});
+
+void test("a known failure that passes now is stale", () => {
+	assert.deepEqual(measure(css(GROUNDS), new Set(["light input on background"])).stale, [
+		"light input on background",
+	]);
+});
+
+void test("the repository's tokens match the known failures", async () => {
+	const tokens = await readFile(
+		path.resolve(import.meta.dirname, "..", "webapp/src/styles/theme-tokens.css"),
+		"utf8",
+	);
+	const { pairs, failing, stale } = measure(tokens);
+	assert.ok(pairs.length > 0);
+	const { unmeasured } = measure(tokens);
+	assert.deepEqual({ failing, stale, unmeasured }, { failing: [], stale: [], unmeasured: [] });
+});
