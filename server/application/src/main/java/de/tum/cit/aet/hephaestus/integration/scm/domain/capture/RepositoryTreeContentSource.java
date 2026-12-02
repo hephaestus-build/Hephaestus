@@ -169,6 +169,9 @@ public class RepositoryTreeContentSource {
         try {
             return gitTreeSnapshots.readTreeSnapshot(
                     new RepositoryKey(request.workspaceId(), repositoryId), commitSha, base);
+        } catch (GitRepositoryManager.SnapshotTooLargeException e) {
+            throw new ItemCaptureException(
+                    ItemCaptureCode.SOURCE_TOO_LARGE, "Repository tree exceeds the snapshot limit at " + commitSha, e);
         } catch (GitRepositoryManager.GitOperationException e) {
             throw new ItemCaptureException(
                     ItemCaptureCode.CAPTURE_FAILED, "Could not capture repository tree at " + commitSha, e);

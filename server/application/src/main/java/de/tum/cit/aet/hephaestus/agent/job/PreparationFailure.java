@@ -105,6 +105,7 @@ record PreparationFailure(
                         case ITEM_NOT_VISIBLE, CONSENT_WITHHELD ->
                             JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE;
                         case VERSION_UNAVAILABLE -> JobPreparationException.Reason.REVIEW_RANGE_UNAVAILABLE;
+                        case SOURCE_TOO_LARGE -> JobPreparationException.Reason.REQUIRED_SOURCE_TOO_LARGE;
                         case SOURCE_NOT_READY, CAPTURE_FAILED, CHECKOUT_UNVERIFIED, OCCASION_EVIDENCE_UNAVAILABLE ->
                             JobPreparationException.Reason.REQUIRED_SOURCE_COLLECTION_FAILED;
                     };

@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -645,7 +646,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             // The original bound still applies.
             assertThatThrownBy(() ->
                             mirrors(true, 63, fabric).snapshots().readOriginalSnapshot(KEY, original, List.of(base)))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                    .isInstanceOf(GitRepositoryManager.SnapshotTooLargeException.class)
                     .hasMessage("Repository snapshot exceeds hephaestus.git.max-snapshot-bytes");
             assertThat(stagingDirectories()).isEmpty();
         }
@@ -759,8 +760,39 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             prepare();
             var guarded = mirrors(true, 63, fabric).snapshots();
             assertThatThrownBy(() -> guarded.readTreeSnapshot(KEY, sha, sha))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                    .isInstanceOf(GitRepositoryManager.SnapshotTooLargeException.class)
                     .hasMessage("Repository snapshot exceeds hephaestus.git.max-snapshot-bytes");
+            assertThat(stagingDirectories()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldMeasureTheReviewedHistoryRatherThanEverythingTheMirrorHolds() throws Exception {
+        try (Git git = repository()) {
+            String small = commit(git, "Second");
+            prepare();
+            byte[] large = new byte[64 * 1024];
+            new Random(5).nextBytes(large);
+            // An object that no reviewed commit reaches, as a deleted branch or another fetch leaves in the mirror.
+            try (Git mirror = Git.open(fabric.resolve("mirrors/100/1.git").toFile());
+                    ObjectInserter inserter = mirror.getRepository().newObjectInserter()) {
+                inserter.insert(Constants.OBJ_BLOB, large);
+                inserter.flush();
+            }
+            var bounded = mirrors(true, 16 * 1024, fabric).snapshots();
+
+            try (var snapshot = bounded.readTreeSnapshot(KEY, small, small)) {
+                assertThat(snapshot.stagingDir().resolve("README.md")).hasContent("Repository\n");
+            }
+
+            // The same content in the reviewed history counts, though the reviewed tree no longer holds it.
+            Files.write(source.resolve("large.bin"), large);
+            commit(git, "Large");
+            git.rm().addFilepattern("large.bin").call();
+            String removed = commit(git, "Remove");
+            prepare();
+            assertThatThrownBy(() -> bounded.readTreeSnapshot(KEY, removed, removed))
+                    .isInstanceOf(GitRepositoryManager.SnapshotTooLargeException.class);
             assertThat(stagingDirectories()).isEmpty();
         }
     }
