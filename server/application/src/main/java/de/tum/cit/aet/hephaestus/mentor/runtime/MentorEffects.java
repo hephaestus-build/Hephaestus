@@ -181,7 +181,8 @@ class MentorEffects {
         var audience = new Audience(Transport.SLACK, binding.connectionId(), notice.nativeUserId(), null);
         var actor = new VerifiedActor(notice.nativeUserId(), notice.account());
         @Nullable
-        ScopeStamp stamp = authorization.captureSlack(actor, binding, audience)
+        ScopeStamp stamp = authorization
+                .captureSlack(actor, binding, audience)
                 .filter(captured -> captured.accountId() == notice.account())
                 .orElse(null);
         if (stamp == null) return Optional.empty();

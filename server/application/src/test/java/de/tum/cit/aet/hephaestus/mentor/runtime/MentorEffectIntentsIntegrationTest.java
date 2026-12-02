@@ -152,14 +152,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 effects);
         intake = new MentorIntake(rows, fence, owners, authorization, effects);
         notices = new MentorEffects(effectRows, actions, secrets, authorization);
-        attempts = new MentorAttempts(
-                attemptRows,
-                copies,
-                fence,
-                owners,
-                authorization,
-                sourceEvidence,
-                List.of(rules));
+        attempts =
+                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
     }
 
     @Test
