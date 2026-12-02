@@ -43,7 +43,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -84,6 +83,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final Map<String, String> NOT_PROBED = Map.ofEntries(
             Map.entry("/.well-known/oauth-protected-resource/{*resourcePath}", "OAuth metadata; no review content."),
             Map.entry("/admin/person-data/{id}", "Instance admin only: no reader of this sweep reaches it."),
+            Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
+            Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
+            Map.entry("/auth/login", "The start of an OAuth sign-in; no review content."),
             Map.entry("/admin/practice-catalog/groups/{slug}", "The instance's practice catalog; no review content."),
             Map.entry(
                     "/admin/practice-catalog/practices/{slug}", "The instance's practice catalog; no review content."),
@@ -142,14 +144,28 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/practice-trials/{trialId}",
                     "A trial is never a team review: it records no observation (ADR 0167 decision 1)."),
+            Map.entry(
+                    W + "/practices/feedback/on-work",
+                    "Feedback metadata on provider work by its address, with no bodies; a team review is of a team"
+                            + " item, never of provider work."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
+            Map.entry(
+                    W + "/practices/review-context",
+                    "Provider work by its address; a team review is of a team item, never of provider work."),
+            Map.entry(
+                    W + "/practices/tiles",
+                    "The reader's own counts beside a workspace's middle half; no review text (ADR 0125)."),
             Map.entry(
                     W + "/slack/channels/{slackChannelId}/consent-events",
                     "A Slack channel's consent events; no review content."));
 
     /** Routes that must serve the team's content to an admitted reader: the sweep's proof that it reaches it. */
     private static final Map<Reader, Set<String>> SHOWN = Map.of(
-            Reader.MEMBER, Set.of(W + "/reviews/{reviewId}", W + "/reviews/{reviewId}/results"),
+            Reader.MEMBER,
+                    Set.of(
+                            W + "/reviews/{reviewId}",
+                            W + "/reviews/{reviewId}/results",
+                            W + "/reviews/{reviewId}/compare"),
             Reader.STAFF,
                     Set.of(W + "/practices/reviews/results/{resultId}", W + "/practices/reviews/problems/{problemId}"));
 
@@ -175,9 +191,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private JdbcClient jdbcClient;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -364,6 +377,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 "workspaceSlug",
                 "slug",
                 "reviewId",
+                "baseline",
                 "scanId",
                 "resultId",
                 "problemId",
@@ -401,20 +415,28 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         join(ws, team, removed);
         long board = teams.teamItem(course, team, "team.board");
         long item = teams.item(course, "team.board", board);
-        UUID version = teams.version(course, board, member);
         Instant at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
+        // The baseline: the team's earlier review of the same item, so the comparison names the problem.
+        UUID baseVersion = teams.version(course, board, member);
+        UUID baseResult = teams.resultWithProblem(
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, baseVersion.toString(), null, at.minusSeconds(600));
+        teams.link(course, baseResult, team);
+        UUID baseReview = closed(baseResult, at.minusSeconds(600));
+        UUID version = teams.version(course, board, member);
         UUID teamResult = teams.resultWithProblem(
-                scenario, "TEAM", team, "SUBMITTED_VERSION", item, version.toString(), member, at);
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null, at);
         teams.link(course, teamResult, team);
-        UUID teamReview = reviewOf(teamResult);
-        jdbc.update(
-                "UPDATE review SET sealed_at = ?, completed_at = ?, status = 'COMPLETE' WHERE id = ?",
-                Timestamp.from(at),
-                Timestamp.from(at.plusSeconds(60)),
-                teamReview);
+        UUID teamReview = closed(teamResult, at);
+        jdbc.update("""
+                INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, problem_id, prior_problem_id,
+                  comparison, recorded_at)
+                SELECT gen_random_uuid(), n.workspace_id, n.result_id, p.result_id, n.id, p.id, 'UNCHANGED', now()
+                FROM problem n JOIN problem p ON p.result_id = ? WHERE n.result_id = ?
+                """, baseResult, teamResult);
+        mark(baseResult, TEAM);
         mark(teamResult, TEAM);
-        replica("UPDATE team_item_version SET title = ? WHERE id = ?", TEAM, version);
-        UUID teamFeedback = feedback(teamReview, teamResult, TEAM);
+        replica("UPDATE team_item_version SET title = ? WHERE id IN (?, ?)", TEAM, baseVersion, version);
+        UUID teamFeedback = feedback(teamReview, teamResult, member, TEAM);
         UUID advice = teams.advice(
                 course, team, Objects.requireNonNull(scenario.practice().getId()));
         UUID revision = teams.revision(course, team, advice);
@@ -429,7 +451,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 at);
         UUID twinResult = Objects.requireNonNull(twin.getId());
         mark(twinResult, TWIN);
-        feedback(Objects.requireNonNull(twin.getReviewId()), twinResult, TWIN);
+        feedback(Objects.requireNonNull(twin.getReviewId()), twinResult, plain, TWIN);
 
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);
@@ -454,6 +476,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", teamReview.toString());
+        shared.put("baseline", baseReview.toString());
         shared.put("scanId", teamReview.toString());
         shared.put("resultId", teamResult.toString());
         shared.put("problemId", teams.problemOf(teamResult).toString());
@@ -488,11 +511,33 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 result);
     }
 
-    /** Delivered feedback on the work, resting on {@code result}, to its person, with {@code marker} as its body. */
-    private UUID feedback(UUID review, UUID result, String marker) {
+    /**
+     * Delivered feedback on the work, resting on {@code result}, to {@code person}, with {@code marker} as its body. A
+     * team result names no person, so the reader is named here.
+     */
+    private UUID feedback(UUID review, UUID result, long person, String marker) {
         var basis = results.findById(result).orElseThrow();
-        UUID id = new TeamReviewRows(jdbcClient).feedback(review, basis, "ON_WORK", "DELIVERED", null, true);
-        replica("UPDATE feedback SET body = ? WHERE id = ?", marker, id);
+        UUID id = UUID.randomUUID();
+        var at = Timestamp.from(basis.getRecordedAt());
+        jdbc.update(
+                "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state, body,"
+                        + " checks, created_at, delivered_at)"
+                        + " VALUES (?, ?, ?, ?, ?, 'ON_WORK', 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
+                id,
+                basis.getWorkspaceId(),
+                review,
+                basis.getItemId(),
+                person,
+                marker,
+                at,
+                at);
+        jdbc.update(
+                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
+                basis.getWorkspaceId(),
+                id,
+                result,
+                person);
         return id;
     }
 
@@ -504,9 +549,19 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private UUID reviewOf(UUID result) {
-        return Objects.requireNonNull(
+    /** The result's review, closed at {@code at}, with the result as the observation of its one pair. */
+    private UUID closed(UUID result, Instant at) {
+        UUID review = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
+        jdbc.update(
+                "UPDATE review SET sealed_at = ?, completed_at = ?, status = 'COMPLETE' WHERE id = ?",
+                Timestamp.from(at),
+                Timestamp.from(at.plusSeconds(60)),
+                review);
+        assertThat(jdbc.update(
+                        "UPDATE review_item SET result_id = ?, state = 'JUDGED' WHERE review_id = ?", result, review))
+                .isOne();
+        return review;
     }
 
     private long account(Workspace workspace) {
