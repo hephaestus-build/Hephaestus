@@ -8368,6 +8368,25 @@ export const PersonDataCopyHandlerSchema = {
 	enum: ["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"],
 } as const;
 
+export const PersonDataDeliverySchema = {
+	type: "object",
+	properties: {
+		deliveredAt: {
+			type: "string",
+			format: "date-time",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["deliveredAt", "expiresAt", "id"],
+} as const;
+
 export const PersonDataProviderSchema = {
 	type: "object",
 	properties: {
@@ -8401,6 +8420,12 @@ export const PersonDataRequestSchema = {
 				type: "integer",
 				format: "int64",
 			},
+		},
+		deliveredAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the preview was delivered to the person's own data exports. The person can download it until expiresAt.",
 		},
 		expiresAt: {
 			type: "string",

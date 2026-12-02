@@ -4,12 +4,14 @@ import { toast } from "@/lib/toast";
 
 import {
 	getDataExportStatusOptions,
+	listPersonDataDeliveriesOptions,
 	requestDataExportMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { deleteCurrentUser, downloadDataExport } from "@/api/sdk.gen";
+import { deleteCurrentUser, downloadDataExport, downloadPersonDataDelivery } from "@/api/sdk.gen";
 import type {
 	DangerZoneSectionProps,
 	DataExportState,
+	DeliveredRecordsState,
 } from "@/components/settings/DangerZoneSection";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { saveBlobFile } from "@/lib/download";
@@ -104,6 +106,35 @@ function useDataExport(): DangerZoneSectionProps["dataExport"] {
 		},
 	});
 
+	// Records that an instance admin delivered for the reader's access request (ADR 0164): only theirs.
+	const deliveries = useQuery(listPersonDataDeliveriesOptions());
+	let delivered: DeliveredRecordsState = { status: "loading" };
+	if (deliveries.isError) {
+		delivered = {
+			status: "error",
+			onRetry: () => {
+				void deliveries.refetch();
+			},
+		};
+	} else if (deliveries.data) {
+		delivered = {
+			status: "ready",
+			items: deliveries.data.map((entry) => ({ id: entry.id, expiresAt: entry.expiresAt })),
+		};
+	}
+	const deliveredDownload = useMutation({
+		mutationFn: saveDeliveredRecords,
+		onError: (error) => {
+			// A delivery that ended stays ended: trying again cannot help.
+			toast.error(
+				problemStatusOf(error) === 404
+					? "These records are no longer available. Ask your privacy contact to deliver them again."
+					: "We could not download these records. Try again.",
+			);
+			void deliveries.refetch();
+		},
+	});
+
 	return {
 		state,
 		downloading: download.isPending,
@@ -113,7 +144,24 @@ function useDataExport(): DangerZoneSectionProps["dataExport"] {
 				download.mutate(exportId);
 			}
 		},
+		delivered,
+		downloadingDelivered: deliveredDownload.isPending ? deliveredDownload.variables : undefined,
+		onDownloadDelivered: (id) => deliveredDownload.mutate(id),
 	};
+}
+
+async function saveDeliveredRecords(id: string): Promise<void> {
+	const response = await downloadPersonDataDelivery({
+		path: { id },
+		parseAs: "blob",
+		throwOnError: true,
+	});
+	// The SDK types this response as a string, although parseAs returns a Blob.
+	const payload: unknown = response.data;
+	if (!(payload instanceof Blob)) {
+		throw new Error("The delivered records response is not a file.");
+	}
+	saveBlobFile(payload, "hephaestus-access-request.json");
 }
 
 async function saveDataExport(exportId: number): Promise<void> {

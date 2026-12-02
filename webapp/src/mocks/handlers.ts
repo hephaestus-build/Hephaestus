@@ -170,6 +170,8 @@ export const handlers = [
 	}),
 	// The reader's support shares: none by default.
 	http.get("*/user/support-shares", () => HttpResponse.json([])),
+	// Records delivered for an access request: none by default, so no story or test inherits one.
+	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/user/exports/:id/download", () =>
 		HttpResponse.json(
 			{ account: currentUser, exportedAt: "2026-05-29T10:00:05Z" },

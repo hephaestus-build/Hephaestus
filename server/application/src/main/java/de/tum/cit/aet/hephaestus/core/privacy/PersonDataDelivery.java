@@ -1,0 +1,158 @@
+package de.tum.cit.aet.hephaestus.core.privacy;
+
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Answers an access request in the person's own data exports (ADR 0164 decision 2). The instance admin never receives
+ * the records: only the person downloads them. The request stores no copy, so each download renders the rows that the
+ * preview froze and that the person's current scope still selects, as they are then.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@WorkspaceAgnostic("An access request spans all of the person's workspaces, as its preview does")
+class PersonDataDelivery {
+    private final PersonDataService personData;
+    private final PersonDataScopeResolver scopes;
+    private final PersonDataRegistry registry;
+    private final PersonDataRequestRepository requests;
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final OwnerScope owners;
+
+    /** A delivery as its person's list shows it. */
+    record Delivery(UUID id, Instant deliveredAt, Instant expiresAt) {}
+
+    /**
+     * Delivers an open preview to the account that it names. The scope must be the account's own: an identity that the
+     * account does not hold would hand another person's data to it.
+     */
+    @Transactional
+    public PersonDataRequest deliver(UUID id) {
+        PersonDataRequest r = requests.lock(id).orElseThrow(PersonDataDelivery::notFound);
+        if (!open(r)) throw conflict("This preview is no longer available. Preview the person again.");
+        Long accountId = personData.scope(r).accountId();
+        if (accountId == null)
+            throw conflict("This preview names no account, so Hephaestus has no one to deliver the records to."
+                    + " Preview the account.");
+        if (!active(accountId)) throw conflict("This account cannot sign in, so it cannot download the records.");
+        if (currentScope(r, accountId).isEmpty())
+            throw conflict("The preview names an identity that the account does not hold. Preview the account alone.");
+        r.deliver(Instant.now());
+        return r;
+    }
+
+    /** The person's open deliveries, newest first: only those that a download would render. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<Delivery> deliveries(PersonAct act) {
+        long accountId = owners.fromPrincipal(act);
+        if (!active(accountId)) return List.of();
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM person_data_request WHERE state='PREVIEW' AND delivered_at IS NOT NULL"
+                                + " AND scope_json IS NOT NULL AND (scope_json::jsonb)->>'accountId'=?"
+                                + " ORDER BY delivered_at DESC LIMIT 20",
+                        UUID.class,
+                        Long.toString(accountId))
+                .stream()
+                .flatMap(id -> requests.findById(Objects.requireNonNull(id)).stream())
+                .filter(r -> delivered(r) && currentScope(r, accountId).isPresent())
+                .map(r -> new Delivery(r.getId(), Objects.requireNonNull(r.getDeliveredAt()), r.getExpiresAt()))
+                .toList();
+    }
+
+    /**
+     * The delivered records as they are now, or empty when {@code id} delivers nothing to the person. One snapshot
+     * reads the request, the person's current scope and every store.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<byte[]> render(UUID id, PersonAct act) {
+        long accountId = owners.fromPrincipal(act);
+        PersonDataRequest r = requests.findById(id).orElse(null);
+        if (r == null || !delivered(r) || !active(accountId)) return Optional.empty();
+        var current = currentScope(r, accountId).orElse(null);
+        if (current == null) return Optional.empty();
+        var frozenScope = personData.scope(r);
+        var frozen = personData.selections(r);
+        var bundle = mapper.createObjectNode();
+        bundle.put("schemaVersion", "1.0");
+        bundle.put("generatedAt", Instant.now().toString());
+        bundle.put("deliveredAt", Objects.requireNonNull(r.getDeliveredAt()).toString());
+        bundle.set("scope", mapper.valueToTree(frozenScope));
+        var stores = bundle.putObject("stores");
+        for (var store : registry.stores()) {
+            // A store that the preview did not freeze shows nothing: its rows may all be newer than the preview.
+            var keys = frozen.getOrDefault(store.store(), new PersonDataSelection(List.of()));
+            Set<PersonDataSelection.RowKey> stillSelected =
+                    Set.copyOf(store.select(current).rows());
+            var selection = new PersonDataSelection(
+                    keys.rows().stream().filter(stillSelected::contains).toList(), keys.externalDeliveryRevision());
+            stores.set(store.store(), mapper.valueToTree(store.export(selection, frozenScope)));
+        }
+        return Optional.of(mapper.writeValueAsBytes(bundle));
+    }
+
+    /**
+     * The account's current scope, when it still holds every identity of the preview. Resolving it binds the account as
+     * the owner of the rows that the stores read (ADR 0127).
+     */
+    private Optional<PersonScope> currentScope(PersonDataRequest r, long accountId) {
+        var frozenScope = personData.scope(r);
+        if (!Objects.equals(frozenScope.accountId(), accountId)) return Optional.empty();
+        var current = scopes.resolve(accountId, List.of());
+        return Set.copyOf(current.identities()).containsAll(frozenScope.identities())
+                ? Optional.of(current)
+                : Optional.empty();
+    }
+
+    private boolean active(long accountId) {
+        return Boolean.TRUE.equals(
+                jdbc
+                        .query(
+                                "SELECT status='ACTIVE' FROM account WHERE id=?",
+                                (rs, row) -> rs.getBoolean(1),
+                                accountId)
+                        .stream()
+                        .findFirst()
+                        .orElse(false));
+    }
+
+    private static boolean open(PersonDataRequest r) {
+        return r.getState() == PersonDataRequest.State.PREVIEW
+                && r.getScopeJson() != null
+                && !r.getExpiresAt().isBefore(Instant.now());
+    }
+
+    private static boolean delivered(PersonDataRequest r) {
+        return r.getDeliveredAt() != null && open(r);
+    }
+
+    private static ResponseStatusException conflict(String reason) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "We could not find that request. It may have been deleted. Reload the page to see what is current.");
+    }
+}

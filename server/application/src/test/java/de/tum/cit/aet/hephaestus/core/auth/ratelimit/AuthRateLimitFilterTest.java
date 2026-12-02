@@ -696,4 +696,27 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         verify(dlChain, times(1)).doFilter(dl, dlRes);
         assertThat(store).isEmpty();
     }
+
+    /** The download of a delivered access request reads every person-data store, so it shares the export budget. */
+    @Test
+    void deliveredRecordsDownloadIsAccountKeyedOnTheExportBudget() throws Exception {
+        authenticateAs("acct-43");
+        AuthRateLimitFilter f = filter(props());
+
+        f.doFilter(
+                new MockHttpServletRequest("GET", "/api/user/person-data-deliveries/abc/download"),
+                new MockHttpServletResponse(),
+                mock(FilterChain.class));
+
+        assertThat(store.keySet())
+                .singleElement()
+                .satisfies(key -> assertThat(key).startsWith("export:").contains("acct-43"));
+
+        store.clear();
+        f.doFilter(
+                new MockHttpServletRequest("GET", "/api/user/person-data-deliveries"),
+                new MockHttpServletResponse(),
+                mock(FilterChain.class));
+        assertThat(store).as("the list is a cheap read").isEmpty();
+    }
 }

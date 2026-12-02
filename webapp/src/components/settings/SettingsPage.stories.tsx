@@ -106,7 +106,14 @@ const defaultAiChoiceProps = {
 } satisfies AiChoiceSectionProps;
 
 const dangerZoneProps = {
-	dataExport: { state: "idle", downloading: false, onRequest: fn(), onDownload: fn() },
+	dataExport: {
+		state: "idle",
+		downloading: false,
+		onRequest: fn(),
+		onDownload: fn(),
+		delivered: { status: "ready", items: [] },
+		onDownloadDelivered: fn(),
+	},
 	deletion: {
 		available: true,
 		deleting: false,

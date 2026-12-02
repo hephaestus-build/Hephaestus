@@ -9,6 +9,7 @@ import {
 	adminGetPersonDataRequestOptions,
 	adminPreviewPersonDataMutation,
 	adminErasePersonDataMutation,
+	adminDeliverPersonDataMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ErasureRequest } from "@/api/types.gen";
 import type { ExternalCopiesResolution } from "@/components/admin/privacy/InstancePersonDataEraseDialog";
@@ -74,6 +75,14 @@ function PersonDataRoute() {
 			await request.refetch();
 		},
 	});
+	// The admin gets back only the request with its delivery time, never the records.
+	const deliver = useMutation({
+		...adminDeliverPersonDataMutation(),
+		onError,
+		onSuccess: async () => {
+			await request.refetch();
+		},
+	});
 	// The form's native constraints guarantee positive integers and non-empty subjects here.
 	const onPreview = () => {
 		preview.mutate({
@@ -94,7 +103,12 @@ function PersonDataRoute() {
 			void request.refetch();
 		}
 	};
-	const pendingAction = erase.isPending ? "erase" : undefined;
+	let pendingAction: "deliver" | "erase" | undefined;
+	if (deliver.isPending) {
+		pendingAction = "deliver";
+	} else if (erase.isPending) {
+		pendingAction = "erase";
+	}
 	const currentRequest = request.data;
 	const loadError: unknown = providers.error ?? request.error ?? preview.error;
 	let state: InstancePersonDataPageState;
@@ -111,7 +125,8 @@ function PersonDataRoute() {
 			status: "ready",
 			request: currentRequest,
 			pendingAction,
-			actionError: erase.error ?? undefined,
+			actionError: erase.error ?? deliver.error ?? undefined,
+			onDeliver: () => deliver.mutate({ path: { id: currentRequest.id } }),
 			onErase: (resolution) =>
 				erase.mutate({ path: { id: currentRequest.id }, body: ERASURE_REQUESTS[resolution] }),
 		};

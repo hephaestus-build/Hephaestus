@@ -4465,6 +4465,12 @@ export type PasskeyStatus = {
 
 export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
 
+export type PersonDataDelivery = {
+	deliveredAt: Date;
+	expiresAt: Date;
+	id: string;
+};
+
 export type PersonDataProvider = {
 	id: number;
 	serverUrl: string;
@@ -4478,6 +4484,10 @@ export type PersonDataRequest = {
 	counts: {
 		[key: string]: number;
 	};
+	/**
+	 * When the preview was delivered to the person's own data exports. The person can download it until expiresAt.
+	 */
+	deliveredAt?: Date;
 	expiresAt: Date;
 	externalDeliveries: Array<ExternalDelivery>;
 	failureCode?: string;
@@ -11376,6 +11386,43 @@ export type AdminGetPersonDataRequestResponses = {
 export type AdminGetPersonDataRequestResponse =
 	AdminGetPersonDataRequestResponses[keyof AdminGetPersonDataRequestResponses];
 
+export type AdminDeliverPersonDataData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/person-data/{id}/delivery";
+};
+
+export type AdminDeliverPersonDataErrors = {
+	/**
+	 * The preview ended, names no account, names an identity that the account does not hold, or the account cannot sign in
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminDeliverPersonDataError =
+	AdminDeliverPersonDataErrors[keyof AdminDeliverPersonDataErrors];
+
+export type AdminDeliverPersonDataResponses = {
+	/**
+	 * OK
+	 */
+	200: PersonDataRequest;
+};
+
+export type AdminDeliverPersonDataResponse =
+	AdminDeliverPersonDataResponses[keyof AdminDeliverPersonDataResponses];
+
 export type AdminErasePersonDataData = {
 	body: ErasureRequest;
 	path: {
@@ -15020,6 +15067,70 @@ export type RemovePasskeyResponses = {
 	 */
 	200: unknown;
 };
+
+export type ListPersonDataDeliveriesData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/person-data-deliveries";
+};
+
+export type ListPersonDataDeliveriesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPersonDataDeliveriesError =
+	ListPersonDataDeliveriesErrors[keyof ListPersonDataDeliveriesErrors];
+
+export type ListPersonDataDeliveriesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<PersonDataDelivery>;
+};
+
+export type ListPersonDataDeliveriesResponse =
+	ListPersonDataDeliveriesResponses[keyof ListPersonDataDeliveriesResponses];
+
+export type DownloadPersonDataDeliveryData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/user/person-data-deliveries/{id}/download";
+};
+
+export type DownloadPersonDataDeliveryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DownloadPersonDataDeliveryError =
+	DownloadPersonDataDeliveryErrors[keyof DownloadPersonDataDeliveryErrors];
+
+export type DownloadPersonDataDeliveryResponses = {
+	/**
+	 * OK
+	 */
+	200: string;
+};
+
+export type DownloadPersonDataDeliveryResponse =
+	DownloadPersonDataDeliveryResponses[keyof DownloadPersonDataDeliveryResponses];
 
 export type ForgetPersonalGoalData = {
 	body?: never;

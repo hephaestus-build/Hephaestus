@@ -35,7 +35,7 @@ public final class CoreMetrics {
     public static final String MCP_AUTH_REFUSALS = "mcp.auth.refusals";
     public static final String MCP_TOOL_CALLS = "mcp.tool.calls";
     public static final String PERSON_DATA_ERASURE_FAILURES = "person.data.erasure.failures";
-    /** An erasure pass that left its request to a replica of a newer release (#5382). */
+    /** An erasure pass that left its request for a later pass: a lock wait outlasted the lock timeout. */
     public static final String PERSON_DATA_ERASURE_DEFERRALS = "person.data.erasure.deferrals";
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
     public static final String PERSON_DATA_SLACK_REPLY_DELETES = "person.data.slack.reply.deletes";

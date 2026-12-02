@@ -2465,6 +2465,12 @@ export const zExternalDelivery = z.object({
 	workspaceId: z.int(),
 });
 
+export const zPersonDataDelivery = z.object({
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+});
+
 export const zPersonDataProvider = z.object({
 	id: z.int(),
 	serverUrl: z.string(),
@@ -2489,6 +2495,7 @@ export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION"]);
 export const zPersonDataRequest = z.object({
 	completed: z.record(z.string(), z.int()),
 	counts: z.record(z.string(), z.int()),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	externalDeliveries: z.array(zExternalDelivery),
 	failureCode: z.string().optional(),

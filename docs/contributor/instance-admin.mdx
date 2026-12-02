@@ -169,7 +169,10 @@ The diagnostics of a turn hold no text:
 - The surface, the status and the attempt.
 - The failure reason as a closed kind, the failed model call and its provider status.
 - The queue, start and finish times.
-Account erasure deletes the shares of the account and the shares addressed to it.
+
+The person-data erasure deletes the shares of the person and the shares addressed to them, through the stores `support_share` and `support_share_received`.
+An account deletion runs that erasure.
+`SupportShareRetentionSweeper` deletes an ended share after its [retention period](/admin/data-retention).
 
 ### Earlier user views
 

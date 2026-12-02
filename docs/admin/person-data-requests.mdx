@@ -12,7 +12,7 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 ## Before you start
 
 - You are an instance admin with a recent sign-in.
-  The preview and the erasure require it.
+  The preview, the delivery and the erasure require it.
 - You verified the identity and the authority of the requester, as your privacy procedure and the [data-protection documentation](./dsms) require.
 - You have the exact identities of the person.
   An identity is an account ID, or a provider instance with the native provider user ID.
@@ -31,24 +31,36 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 5. Select **Preview data**.
 6. Check the resolved identities and the row count of each store.
 
-   The erasure uses exactly the rows of this preview.
+   The delivery and the erasure use exactly the rows of this preview.
    The preview expires after 48 hours.
    If the data changes, preview again.
 
 ## Answer an access request
 
-No console page hands you the records of a person ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
-You deliver the records that the person's own export leaves out with your own procedure.
+You deliver the records to the person's own data exports.
+You never receive them yourself ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
 
-1. Ask the person to download their data under [Export your data](/user/user-settings#export-your-data).
-   That export holds their account data, their conversations, their messages in team discussions and the feedback delivered to them.
-2. Use the preview to name the stores that hold data about the person, and their row counts.
-3. Write the reply from your [record of processing](./dsms/record-of-processing.mdx).
+1. [Preview the data](#preview-the-data) of the person's account.
+   Add only identities that the account holds.
+2. Select **Deliver to the person**.
+   The preview shows **Delivered to the person**.
+3. Tell the person that the records are ready.
+   They download them under [Export your data](/user/user-settings#export-your-data) until the preview expires.
+4. Write the reply from your [record of processing](./dsms/record-of-processing.mdx).
    Include the purposes, categories, recipients, retention, rights, complaint route, sources and transfer safeguards (GDPR Art. 15).
-4. For the records that the export leaves out, follow the procedure of your instance outside Hephaestus.
-   Record what you send.
 
-The export alone does not complete the reply.
+The download holds the rows of the preview that the person's account still selects.
+Hephaestus reads them at the download, so a row that was deleted since the preview is not in it.
+No row that was added after the preview joins it.
+Where a record also holds another person's content, such as a message in another person's conversation, the download names it without that content.
+The download leaves out the tool results, summaries and runtime entries of conversations, because they can hold other people's data.
+If the person asks for them, answer from the server's storage, outside Hephaestus, and record what you send.
+
+The delivery ends when the preview expires or when an erasure of the preview starts.
+It also ends when the account no longer holds an identity of the preview.
+To deliver again, preview again.
+A person without an account cannot get a delivery.
+Answer that request from the server's storage, outside Hephaestus, and record what you send.
 The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guideline/guidelines-012022-on-data-subject-rights-right-of-access_en) give the full duty.
 
 ## Erase the data

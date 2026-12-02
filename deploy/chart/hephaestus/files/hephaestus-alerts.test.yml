@@ -95,12 +95,12 @@ tests:
               summary: Person erasure stopped or could not record its failure state
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: deferrals that last beyond a rollout fire, a rollout's short burst stays silent
+  - name: deferrals that last an hour fire, a short burst stays silent
     interval: 5m
     input_series:
       - series: 'person_data_erasure_deferrals_total{job="hephaestus",instance="older"}'
         values: "0+1x20"
-      - series: 'person_data_erasure_deferrals_total{job="hephaestus",instance="rollout"}'
+      - series: 'person_data_erasure_deferrals_total{job="hephaestus",instance="burst"}'
         values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
     alert_rule_test:
       - eval_time: 30m
@@ -115,7 +115,7 @@ tests:
               summary: Person erasure keeps waiting for a later pass
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a rollout that defers an erasure for a few minutes stays silent
+  - name: a workspace purge that defers an erasure for a few minutes stays silent
     interval: 5m
     input_series:
       - series: 'person_data_erasure_deferrals_total{job="hephaestus"}'

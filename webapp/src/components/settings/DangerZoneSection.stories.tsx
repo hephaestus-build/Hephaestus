@@ -4,16 +4,36 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
+import { daysAfter } from "@/stories/story-clock";
 import { nextFrame } from "@/test/async";
 
-import { DangerZoneSection, type DataExportState } from "./DangerZoneSection";
+import {
+	DangerZoneSection,
+	type DataExportState,
+	type DeliveredRecordsState,
+} from "./DangerZoneSection";
 
-const exportIn = (state: DataExportState, downloading = false) => ({
+const noDeliveries: DeliveredRecordsState = { status: "ready", items: [] };
+
+const exportIn = (
+	state: DataExportState,
+	downloading = false,
+	delivered: DeliveredRecordsState = noDeliveries,
+	downloadingDelivered?: string,
+) => ({
 	state,
 	downloading,
 	onRequest: fn(),
 	onDownload: fn(),
+	delivered,
+	downloadingDelivered,
+	onDownloadDelivered: fn(),
 });
+
+const deliveredRecords: DeliveredRecordsState = {
+	status: "ready",
+	items: [{ id: "11111111-1111-1111-1111-111111111111", expiresAt: daysAfter(2) }],
+};
 
 const noSignInAsked = {
 	open: false,
@@ -205,5 +225,53 @@ export const AsksForARecentSignIn: Story = {
 		await expectSettledVisible(
 			within(dialog).getByRole("button", { name: "Continue with GitHub" }),
 		);
+	},
+};
+
+/** An instance admin delivered the records of the reader's access request. Only the reader downloads them. */
+export const DeliveredRecords: Story = {
+	args: { dataExport: exportIn("idle", false, deliveredRecords) },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Records for your access request" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/Only you can download them/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Download records" }));
+		await expect(args.dataExport.onDownloadDelivered).toHaveBeenCalledWith(
+			"11111111-1111-1111-1111-111111111111",
+		);
+	},
+};
+
+export const DownloadingDeliveredRecords: Story = {
+	args: {
+		dataExport: exportIn("idle", false, deliveredRecords, "11111111-1111-1111-1111-111111111111"),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Download records" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+};
+
+/** Checking for delivered records shows nothing: most readers have none. */
+export const DeliveredRecordsLoading: Story = {
+	args: { dataExport: exportIn("idle", false, { status: "loading" }) },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.queryByRole("heading", { name: "Records for your access request" }),
+		).toBeNull();
+	},
+};
+
+const retryDeliveries = fn();
+
+export const DeliveredRecordsError: Story = {
+	args: { dataExport: exportIn("idle", false, { status: "error", onRetry: retryDeliveries }) },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("could not check");
+		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+		await expect(retryDeliveries).toHaveBeenCalledOnce();
 	},
 };

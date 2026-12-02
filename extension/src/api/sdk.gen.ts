@@ -67,6 +67,9 @@ import type {
 	AdminDeleteLoginProviderData,
 	AdminDeleteLoginProviderErrors,
 	AdminDeleteLoginProviderResponses,
+	AdminDeliverPersonDataData,
+	AdminDeliverPersonDataErrors,
+	AdminDeliverPersonDataResponses,
 	AdminErasePersonDataData,
 	AdminErasePersonDataErrors,
 	AdminErasePersonDataResponses,
@@ -334,6 +337,9 @@ import type {
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
+	DownloadPersonDataDeliveryData,
+	DownloadPersonDataDeliveryErrors,
+	DownloadPersonDataDeliveryResponses,
 	DownloadPracticeFilesData,
 	DownloadPracticeFilesErrors,
 	DownloadPracticeFilesResponses,
@@ -771,6 +777,9 @@ import type {
 	ListOwnSupportSharesData,
 	ListOwnSupportSharesErrors,
 	ListOwnSupportSharesResponses,
+	ListPersonDataDeliveriesData,
+	ListPersonDataDeliveriesErrors,
+	ListPersonDataDeliveriesResponses,
 	ListPracticeDraftsData,
 	ListPracticeDraftsErrors,
 	ListPracticeDraftsResponses,
@@ -2118,6 +2127,24 @@ export const adminGetPersonDataRequest = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/admin/person-data/{id}",
+		...options,
+	});
+
+/**
+ * Deliver the preview's records to the person's own data exports
+ *
+ * The administrator never receives the records. The person downloads them in Settings until the preview's expiresAt.
+ */
+export const adminDeliverPersonData = <ThrowOnError extends boolean = false>(
+	options: Options<AdminDeliverPersonDataData, ThrowOnError>,
+): RequestResult<AdminDeliverPersonDataResponses, AdminDeliverPersonDataErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AdminDeliverPersonDataResponses,
+		AdminDeliverPersonDataErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/admin/person-data/{id}/delivery",
 		...options,
 	});
 
@@ -3984,6 +4011,42 @@ export const removePasskey = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).delete<RemovePasskeyResponses, RemovePasskeyErrors, ThrowOnError>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/passkeys/{credentialId}",
+		...options,
+	});
+
+/**
+ * List the records that an instance admin delivered for your access request
+ */
+export const listPersonDataDeliveries = <ThrowOnError extends boolean = false>(
+	options?: Options<ListPersonDataDeliveriesData, ThrowOnError>,
+): RequestResult<ListPersonDataDeliveriesResponses, ListPersonDataDeliveriesErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListPersonDataDeliveriesResponses,
+		ListPersonDataDeliveriesErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/user/person-data-deliveries",
+		...options,
+	});
+
+/**
+ * Download the delivered records as they are now
+ */
+export const downloadPersonDataDelivery = <ThrowOnError extends boolean = false>(
+	options: Options<DownloadPersonDataDeliveryData, ThrowOnError>,
+): RequestResult<
+	DownloadPersonDataDeliveryResponses,
+	DownloadPersonDataDeliveryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		DownloadPersonDataDeliveryResponses,
+		DownloadPersonDataDeliveryErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/user/person-data-deliveries/{id}/download",
 		...options,
 	});
 

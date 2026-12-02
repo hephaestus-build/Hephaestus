@@ -68,6 +68,7 @@ Each host must not get its own sign-in.
    - The origin proves nothing. The approval page `/pair` is part of the web app and uses the account session.
 8. **Limits.** Pairing creation, code entry and grant redemption are rate-limited. Code entry also has an attempt limit for each account. The approval page receives only the typed code, so a wrong code matches no pairing request and counts against the account.
 9. **Person data.** The pairing and grant store holds person data. It follows the rolling release rule: table and deleters in one release, erasure registration in the next, the first writer after that.
+   Amended 2026-11-30: the maintainer replaced the rolling release rule for a new person-data store with a short stopped upgrade ([A new person-data store](../contributor/database-migration.mdx#a-new-person-data-store)).
 10. **ADR 0048 is amended only for installed clients without a redirect.** Such a client pairs by typed code and gets a team grant under this decision. Installed clients with a redirect keep ADR 0048 unchanged.
 
 ### Pairing states

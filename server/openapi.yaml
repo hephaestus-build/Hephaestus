@@ -1992,6 +1992,47 @@ paths:
       summary: Get a person-data preview or erasure receipt
       tags:
       - Person Data
+  /admin/person-data/{id}/delivery:
+    post:
+      description: The administrator never receives the records. The person downloads
+        them in Settings until the preview's expiresAt.
+      operationId: adminDeliverPersonData
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonDataRequest"
+          description: OK
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The preview ended, names no account, names an identity that\
+            \ the account does not hold, or the account cannot sign in"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Deliver the preview's records to the person's own data exports
+      tags:
+      - Person Data
   /admin/person-data/{id}/erase:
     post:
       operationId: adminErasePersonData
@@ -5787,6 +5828,66 @@ paths:
       summary: Remove a passkey
       tags:
       - Passkeys
+  /user/person-data-deliveries:
+    get:
+      operationId: listPersonDataDeliveries
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PersonDataDelivery"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the records that an instance admin delivered for your access request
+      tags:
+      - Account
+  /user/person-data-deliveries/{id}/download:
+    get:
+      operationId: downloadPersonDataDelivery
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Download the delivered records as they are now
+      tags:
+      - Account
   /user/personal-goal:
     delete:
       operationId: forgetPersonalGoal
@@ -25733,6 +25834,22 @@ components:
       - ADMINISTRATOR
       - HEPHAESTUS
       - DELETE_FAILED
+    PersonDataDelivery:
+      type: object
+      properties:
+        deliveredAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+      required:
+      - deliveredAt
+      - expiresAt
+      - id
     PersonDataProvider:
       type: object
       properties:
@@ -25760,6 +25877,11 @@ components:
           additionalProperties:
             type: integer
             format: int64
+        deliveredAt:
+          type: string
+          format: date-time
+          description: When the preview was delivered to the person's own data exports.
+            The person can download it until expiresAt.
         expiresAt:
           type: string
           format: date-time
