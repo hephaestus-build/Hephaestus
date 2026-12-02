@@ -32,7 +32,8 @@ public class TeamVersionController {
     private final TeamVersionWithdrawals withdrawals;
 
     @DeleteMapping("/team-projects/{teamProjectId}/versions/{versionId}")
-    @RecentSignInExempt(reason = "withdraws one version of team work, which a member can submit again")
+    @RecentSignInExempt(
+            reason = "withdraws one version of team work; a member can submit the work again, and it is reviewed anew")
     @Operation(
             operationId = "withdrawTeamVersion",
             summary = "Withdraw a version of your team's work",
@@ -41,8 +42,9 @@ public class TeamVersionController {
     @ApiResponse(responseCode = "204", description = "The version is withdrawn or had already ended")
     @ApiResponse(
             responseCode = "404",
-            description = "The team mentor is off, you are not a current member of the team project, or it has no such"
-                    + " version",
+            description = "You cannot withdraw this version: its workspace is not active, the team mentor is off, your"
+                    + " account is not active, you are not a current member of the team project, or the team project"
+                    + " has no such version",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
