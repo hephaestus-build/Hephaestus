@@ -211,7 +211,9 @@ A refusal that can pass, such as an exhausted budget, keeps every event of the w
 A practice that starts after its own sources changed is withheld.
 Its reason is `REPLACED` when a newer review of the item measured it or can still measure it, and `SOURCES_MOVED` otherwise.
 A newer review that ended without measuring it takes nothing over.
+
 A practice that no attempt measured before the run ended, by its deadline, a time-out, a watchdog or a lost sandbox, is withheld with `NOT_RUN`.
+So is a practice that a stop before measurement left open because the reviewed version can no longer be read.
 All three reasons are carried: the next readiness edge selects the practice again.
 A run that withheld every practice at its start ends with an empty result, not as a failed run.
 
@@ -503,6 +505,17 @@ When the seal takes results that an earlier attempt staged, the attempt hands th
 Staging kept the inputs that this composition reads, so the attempt does not capture the work again.
 Thus, the staged results are sealed also when the work moved on since.
 An attempt whose seal admits only its own results, such as Does not apply, completes without a composition.
+
+An attempt that stops before it measures also seals what earlier attempts staged and hands it on to composition.
+This covers a preparation that no attempt can pass and a workspace over its budget.
+Each open practice gets a withheld membership whose reason follows the cause:
+
+- `NOT_RUN` when the reviewed version can no longer be read.
+- `EVIDENCE_TOO_LARGE` when the workspace or a source is over its limit.
+- `PREPARATION_FAILED` for any other preparation failure.
+
+The first two reasons are carried, so the next readiness edge selects the practice again.
+With nothing staged, settlement gives the open practices the same reasons.
 
 An optional read must name a supported source.
 Its data can still be unavailable.

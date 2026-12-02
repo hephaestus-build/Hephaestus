@@ -83,6 +83,8 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -131,6 +133,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -983,6 +987,67 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         || refused.getCapture().path("preparationFailure").isMissingNode())
                 .isTrue();
         assertThat(RuntimeJobTestData.runState(jdbc, refused)).isEqualTo("ENDED");
+    }
+
+    /**
+     * An attempt that stops before it measures seals what earlier attempts staged, as the end of a sandbox does, and
+     * withholds each open practice with a reason that the next edge carries when one applies: a version that is no
+     * longer readable never ran the practice, and a workspace over its budget is more than a sandbox holds. Any other
+     * stop keeps its own failure.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "VERSION_UNAVAILABLE, NOT_RUN",
+        "SOURCE_TOO_LARGE, EVIDENCE_TOO_LARGE",
+        "CONTRACT_INVALID, PREPARATION_FAILED",
+        "WORKSPACE_BUDGET, EVIDENCE_TOO_LARGE"
+    })
+    void shouldSealStagedWorkWithACarriedReasonWhenTheAttemptStopsBeforeItMeasures(
+            String cause, ReviewStopReason expected) {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var admission = mock(ResultAdmissionService.class);
+        when(admission.hasStaged(any())).thenReturn(true);
+        RuntimeException failure = switch (cause) {
+            case "VERSION_UNAVAILABLE" -> new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "moved");
+            case "SOURCE_TOO_LARGE" -> new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "too large");
+            case "WORKSPACE_BUDGET" -> new WorkspaceBudgetExceededException(2048, 1024);
+            default ->
+                new JobPreparationException(
+                        JobPreparationException.Reason.INPUT_CONTRACT_INVALID, "a contract no attempt meets");
+        };
+
+        results(new SimpleMeterRegistry(), null, admission)
+                .unprepared(
+                        jobs.findById(job.getId()).orElseThrow(),
+                        fence,
+                        PreparationFailure.of(PreparationFailure.Stage.INPUTS, failure),
+                        failure);
+
+        verify(admission).finishInterrupted(any(), eq(expected));
+        var ended = jobs.findById(job.getId()).orElseThrow();
+        assertThat(ended.getStatus())
+                .as("a seal that admitted nothing leaves the job to its terminal path")
+                .isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
+    }
+
+    @Test
+    void shouldSealNothingWhenAnAttemptThatStagedNothingStopsBeforeItMeasures() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var admission = mock(ResultAdmissionService.class);
+        var failure = new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "moved");
+
+        results(new SimpleMeterRegistry(), null, admission)
+                .unprepared(
+                        jobs.findById(job.getId()).orElseThrow(),
+                        fence,
+                        PreparationFailure.of(PreparationFailure.Stage.INPUTS, failure),
+                        failure);
+
+        verify(admission, never()).finishInterrupted(any(), any());
+        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.FAILED);
     }
 
     @Test
