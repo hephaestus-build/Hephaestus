@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import {
 	buildModuleDiagrams,
 	type ColumnInfo,
+	formatDataType,
 	MERMAID_MAX_TEXT_SIZE,
 	readModuleOwnership,
 	type RelationshipInfo,
@@ -58,6 +59,12 @@ await test("the ERD CLI prints help and rejects an invalid log level", () => {
 	const invalid = runCli("--log-level", "verbose");
 	assert.equal(invalid.status, 1);
 	assert.match(invalid.stderr, /Invalid log level: verbose/u);
+});
+
+await test("the ERD writes each time type as one word", () => {
+	assert.equal(formatDataType("time without time zone", null, null, null), "TIME");
+	assert.equal(formatDataType("time with time zone", null, null, null), "TIMETZ");
+	assert.equal(formatDataType("timestamp with time zone", null, null, null), "TIMESTAMPTZ");
 });
 
 const column = (name: string): ColumnInfo => ({

@@ -595,6 +595,7 @@ final class PersonErasureAllStoresFixture {
         seedGrowthPoint(person);
         seedHostGrant(person);
         seedMentor(person);
+        seedMentorCheckIn(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -1162,6 +1163,26 @@ final class PersonErasureAllStoresFixture {
                     owner_kind, team_id, workspace_id FROM mentor_request WHERE id = ?
                 """, attempt, request);
         seeded.add(new SeededRow("mentor_attempt", Map.of("id", attempt)));
+    }
+
+    /**
+     * The person's agreed check-in and one of its occurrences. Row-level security hides these rows from an unbound
+     * application role, so the table owner writes and reads them.
+     */
+    private void seedMentorCheckIn(Subject person) {
+        UUID checkIn = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_check_in(id, account_id, request_id, weekday, local_time, time_zone, state, revision,
+                    created_at, updated_at)
+                VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
+                """, checkIn, person.account());
+        seeded.add(new SeededRow("mentor_check_in", Map.of("id", checkIn)));
+        UUID occurrence = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_check_in_occurrence(id, account_id, check_in_id, due_key, due_at, outcome, reason, created_at)
+                VALUES (?, ?, ?, ?, now(), 'SILENCE', 'paused', now())
+                """, occurrence, person.account(), checkIn, CANARY + "-" + occurrence);
+        seeded.add(new SeededRow("mentor_check_in_occurrence", Map.of("id", occurrence)));
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */
