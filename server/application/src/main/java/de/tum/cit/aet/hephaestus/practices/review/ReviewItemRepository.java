@@ -253,9 +253,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<Long> lastWithheldPracticeIds(
             long workspaceId, long itemId, Collection<String> reasons, Collection<String> deliberate);
 
-    /** {@link #lastWithheldPracticeIds(long, long, Collection, Collection)} with the deliberate withholding reasons. */
+    /** {@link #lastWithheldPracticeIds(long, long, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
     default List<Long> lastWithheldPracticeIds(long workspaceId, long itemId, Collection<String> reasons) {
-        return lastWithheldPracticeIds(workspaceId, itemId, reasons, ReviewWithholdings.DELIBERATE);
+        return lastWithheldPracticeIds(workspaceId, itemId, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
     }
 
     /**
@@ -282,9 +282,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<Long> owedAtVersion(
             long workspaceId, long itemId, String version, Collection<String> reasons, Collection<String> deliberate);
 
-    /** {@link #owedAtVersion(long, long, String, Collection, Collection)} with the deliberate withholding reasons. */
+    /** {@link #owedAtVersion(long, long, String, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
     default List<Long> owedAtVersion(long workspaceId, long itemId, String version, Collection<String> reasons) {
-        return owedAtVersion(workspaceId, itemId, version, reasons, ReviewWithholdings.DELIBERATE);
+        return owedAtVersion(workspaceId, itemId, version, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
     }
 
     boolean existsByWorkspaceIdAndReviewIdAndStateIn(
