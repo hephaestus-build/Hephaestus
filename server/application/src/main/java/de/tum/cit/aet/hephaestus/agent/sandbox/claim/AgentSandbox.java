@@ -66,6 +66,9 @@ public class AgentSandbox {
     @Column(name = "state", nullable = false, length = 12)
     private AgentSandboxState state;
 
+    @Column(name = "address", insertable = false, updatable = false, length = 45)
+    private @Nullable String address;
+
     @ColumnDefault("now()")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -837,8 +837,12 @@ The claim names the zero-replica warm pool of its kind, and it carries two varia
   The image's entrypoint (`sandbox-entry.sh`) removes it from the environment and gives it to the driver on standard input.
 - `HEPHAESTUS_GATEWAY_URL`: the gateway address. The server resolves the gateway Service to its address, because a sandbox has no DNS.
 
-The gateway accepts a sandbox token only on `/internal/agent/**` on the gateway port. It checks the signature, then checks that the sandbox is live and before its shutdown. A token stops at once when its sandbox is taken back.
-The first call makes the sandbox `READY`. A later call that leases no run is no use of the sandbox, so a sandbox that only polls still goes idle.
+The gateway accepts a sandbox token only on `/internal/agent/**` and the model routes on the gateway port.
+It checks the signature, then checks that the sandbox is live and before its shutdown.
+The first call records the address of the connection peer and makes the sandbox `READY`.
+The gateway accepts later calls only from that address. For a call from a different address, it returns `401` and takes the sandbox back.
+A token stops at once when its sandbox is taken back.
+A later call that leases no run is no use of the sandbox, so a sandbox that only polls still goes idle.
 A sandbox token expires at the sandbox's shutdown time, which is at most the life of the key that signs it.
 
 `POST /internal/agent/next` leases the subject's next run to the sandbox with `AgentRuns.claimSubject`: the same rule and order as a claim, within one subject. It holds the sandbox's row in the same transaction, so the reaper cannot take the sandbox back between the check and the lease.

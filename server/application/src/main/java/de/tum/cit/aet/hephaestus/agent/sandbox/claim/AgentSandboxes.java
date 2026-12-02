@@ -105,6 +105,8 @@ public class AgentSandboxes {
         UNISOLATED,
         /** A report draft returned its lease and waits for its next attempt. */
         DRAFT_REQUEUED,
+        /** The sandbox token arrived from a different address than the first call. */
+        FOREIGN_ADDRESS,
         /**
          * Its claim put the run back on a hold, such as a full model pool. The run is not due, so the sandbox would only
          * keep a slot that the dispatch needs, until the reaper's next pass.
@@ -247,17 +249,34 @@ public class AgentSandboxes {
                 .collect(Collectors.toSet());
     }
 
+    /** The result of checking a verified token against the live sandbox and its address. */
+    public record Authentication(Optional<LiveSandbox> sandbox, boolean foreignAddress) {}
+
     /**
      * The sandbox that a valid token names, while it is live and before its shutdown. The gateway asks for every
-     * request, so a token stops working as soon as its sandbox is taken back. The first call makes the sandbox {@code
-     * READY}; a later call that leases nothing is no use of it, so a sandbox that only polls still goes idle.
+     * request, so a token stops working as soon as its sandbox is taken back. The first call sets its address and
+     * makes it {@code READY}. A later call from a different address takes the sandbox back.
      */
-    public Optional<LiveSandbox> authenticate(SandboxJwt token) {
-        return Optional.ofNullable(transactions.execute(status -> sandboxes
-                        .markReady(token.sandboxId(), token.workspaceId(), token.subjectKey())
-                        .or(() -> sandboxes.findReady(token.sandboxId(), token.workspaceId(), token.subjectKey()))
-                        .orElse(null)))
-                .map(AgentSandboxes::live);
+    public Authentication authenticate(SandboxJwt token, String address) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var live = sandboxes
+                    .markReady(token.sandboxId(), token.workspaceId(), token.subjectKey(), address)
+                    .or(() -> sandboxes.findReady(token.sandboxId(), token.workspaceId(), token.subjectKey(), address))
+                    .map(AgentSandboxes::live);
+            if (live.isPresent()) return new Authentication(live, false);
+
+            var other = sandboxes.lockReadyFromAnotherAddress(
+                    token.sandboxId(), token.workspaceId(), token.subjectKey(), address);
+            other.ifPresent(row -> {
+                revoke(live(row), Revocation.FOREIGN_ADDRESS);
+                TransactionCallbacks.afterCommit(
+                        () -> SandboxEvents.event(log.atWarn(), "agent.sandbox.address_mismatch", row)
+                                .addKeyValue("sandbox.bound_address", row.getAddress())
+                                .addKeyValue("sandbox.caller_address", address)
+                                .log("Sandbox token used from a different address"));
+            });
+            return new Authentication(Optional.empty(), other.isPresent());
+        }));
     }
 
     /** The run's first start, and whether its current physical sandbox served a claim before this one. */

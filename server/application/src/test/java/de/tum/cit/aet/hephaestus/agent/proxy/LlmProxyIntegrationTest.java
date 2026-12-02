@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
@@ -778,6 +779,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 var proxy = proxyService(guardedClient(), mock(LlmBudgetService.class), admittingPermits());
                 var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
                 request.setRemoteAddr("127.0.0.1");
+                request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
                 var response = new MockHttpServletResponse();
                 var sandboxOwner = SandboxOwnerFixtures.owner(beans, jwtIssuer);
                 var sandbox =

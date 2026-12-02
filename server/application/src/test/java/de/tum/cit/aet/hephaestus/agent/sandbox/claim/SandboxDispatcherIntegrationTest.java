@@ -324,7 +324,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
     private AgentSandboxes.LiveSandbox warm(String subject) {
         var sandbox = sandboxes.ensure(workspace, subject, AgentSandboxKind.CONVERSATION);
         jdbc.update(
-                "UPDATE agent_sandbox SET state = 'READY', last_used_at = clock_timestamp() WHERE id = ?",
+                "UPDATE agent_sandbox SET state = 'READY', address = '10.42.0.7', last_used_at = clock_timestamp() WHERE id = ?",
                 sandbox.id());
         return sandbox;
     }

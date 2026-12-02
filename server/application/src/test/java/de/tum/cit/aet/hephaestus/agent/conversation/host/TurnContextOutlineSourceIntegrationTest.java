@@ -371,12 +371,15 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         var ensured =
                 sandboxes.ensure(workspace.getId(), TurnRunsAdapter.subject(in.getId()), AgentSandboxKind.CONVERSATION);
         var sandbox = sandboxes
-                .authenticate(new SandboxJwt(
-                        ensured.id(),
-                        workspace.getId(),
-                        ensured.subjectKey(),
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                ensured.id(),
+                                workspace.getId(),
+                                ensured.subjectKey(),
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
         var lease = sandboxes
                 .lease(
