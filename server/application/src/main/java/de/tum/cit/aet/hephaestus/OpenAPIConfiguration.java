@@ -122,7 +122,7 @@ import tools.jackson.databind.json.JsonMapper;
         type = SecuritySchemeType.HTTP,
         scheme = "bearer",
         description = "The team grant of a paired editor host (ADR 0166), sent only as `Authorization: Bearer`. The"
-                + " host API refuses an account session, and every other route refuses a team grant.")
+                + " host API refuses an account session, and no other route authenticates with a team grant.")
 public class OpenAPIConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAPIConfiguration.class);

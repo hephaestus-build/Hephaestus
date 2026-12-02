@@ -74,6 +74,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
@@ -238,15 +239,14 @@ public class SecurityConfig {
     /**
      * The host API (ADR 0166 rules 1, 5 and 7): one path prefix that accepts a team grant only as {@code Authorization:
      * Bearer}. A request that carries the session cookie is refused before any credential is read. Any origin may call
-     * it, without credentials. Without the authenticator (no server role) it denies everything. Every other chain refuses a team grant: the app chain's decoder reads only its JWTs.
+     * it, without credentials. Every request needs a grant: CORS answers a preflight before authorization. Without
+     * the authenticator (no server role) it denies everything. No other chain authenticates with a team grant: the app
+     * chain's decoder reads only its own JWTs.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 7)
     SecurityFilterChain hostSecurityFilterChain(
             HttpSecurity http, ObjectProvider<HostGrantAuthenticator> authenticatorProvider) throws Exception {
-        var api = ApiPath.matchers();
-        // A preflight carries no credential. The pairing routes, which carry none either, join this list with them.
-        RequestMatcher withoutGrant = api.matcher(HttpMethod.OPTIONS, "/host/v1/**");
         HostGrantAuthenticator authenticator = authenticatorProvider.getIfAvailable();
         http.securityMatcher(ApiPath.of("/host/v1/**"))
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -259,13 +259,14 @@ public class SecurityConfig {
                         requests.anyRequest().denyAll();
                         return;
                     }
-                    requests.requestMatchers(withoutGrant).permitAll();
                     requests.anyRequest().authenticated();
                 })
-                .addFilterBefore(new HostSessionCookieRefusal(authCookieName), AnonymousAuthenticationFilter.class);
+                // Before CORS, which answers a preflight itself and ends it: a preflight with the cookie is refused
+                // too.
+                .addFilterBefore(new HostSessionCookieRefusal(authCookieName), CorsFilter.class);
         if (authenticator != null) {
-            http.addFilterAfter(
-                    new HostGrantAuthenticationFilter(authenticator, withoutGrant), HostSessionCookieRefusal.class);
+            // After CORS, so a refused grant still carries the CORS headers that let the host read the problem.
+            http.addFilterBefore(new HostGrantAuthenticationFilter(authenticator), AnonymousAuthenticationFilter.class);
         }
         securityHeaders.apply(http);
         return http.build();
@@ -319,16 +320,9 @@ public class SecurityConfig {
     private static final class HostGrantAuthenticationFilter extends OncePerRequestFilter {
         private static final String BEARER = "bearer ";
         private final HostGrantAuthenticator authenticator;
-        private final RequestMatcher withoutGrant;
 
-        private HostGrantAuthenticationFilter(HostGrantAuthenticator authenticator, RequestMatcher withoutGrant) {
+        private HostGrantAuthenticationFilter(HostGrantAuthenticator authenticator) {
             this.authenticator = authenticator;
-            this.withoutGrant = withoutGrant;
-        }
-
-        @Override
-        protected boolean shouldNotFilter(HttpServletRequest request) {
-            return withoutGrant.matches(request);
         }
 
         @Override

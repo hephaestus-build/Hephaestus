@@ -36627,7 +36627,7 @@ components:
       type: http
     hostGrant:
       description: "The team grant of a paired editor host (ADR 0166), sent only as\
-        \ `Authorization: Bearer`. The host API refuses an account session, and every\
-        \ other route refuses a team grant."
+        \ `Authorization: Bearer`. The host API refuses an account session, and no\
+        \ other route authenticates with a team grant."
       scheme: bearer
       type: http

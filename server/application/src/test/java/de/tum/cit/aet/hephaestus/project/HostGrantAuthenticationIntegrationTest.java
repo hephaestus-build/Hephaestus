@@ -238,6 +238,20 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
         assertThat(openGrants(student)).isOne();
     }
 
+    // A9, preflight: CORS ends a preflight itself, so the refusal runs before it
+    @Test
+    void shouldRefuseAHostPreflightThatCarriesTheSessionCookie() {
+        var problem = refused(
+                http.options()
+                        .uri(DISCONNECT)
+                        .header(HttpHeaders.ORIGIN, "https://example.org")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE")
+                        .cookie("__Host-HEPHAESTUS_AT", "mock-jwt-member-" + student),
+                HttpStatus.BAD_REQUEST);
+
+        assertThat(problem).containsEntry("reason", "SESSION_REFUSED");
+    }
+
     // A10
     @Test
     void shouldRefuseAnAccountTokenAsTheHostBearer() {
@@ -284,6 +298,28 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
                     .expectHeader()
                     .doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS);
         }
+    }
+
+    // A12: a refusal keeps the CORS headers, so a host on any origin can read the problem
+    @Test
+    void shouldKeepTheCorsHeadersOnARefusedHostRequest() {
+        http.delete()
+                .uri(DISCONNECT)
+                .header(HttpHeaders.ORIGIN, "null")
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectHeader()
+                .valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .expectHeader()
+                .valueEquals(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.RETRY_AFTER);
+    }
+
+    // A15: a plain OPTIONS without a grant is refused like any other request
+    @Test
+    void shouldRefuseAPlainOptionsRequestWithoutAGrant() {
+        assertThat(refused(http.options().uri(DISCONNECT), HttpStatus.UNAUTHORIZED))
+                .containsEntry("reason", "GRANT_INVALID");
     }
 
     // A12, reverse: the app's own CORS rule still admits no origin it does not list

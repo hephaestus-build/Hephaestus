@@ -344,8 +344,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             ReviewSandboxController.class,
             ConversationTurnController.class,
             TurnContextController.class,
-            // The team grant (ADR 0166): the grant names its workspace and team, and a host handler takes its scope
-            // from
+            // The team grant (ADR 0166): the grant names its workspace and team. A host handler takes its scope from
             // the HostGrantPrincipal alone, after rule 5 held at this request (HostGrantAuthenticationIntegrationTest).
             HostGrantController.class,
             // The attempt credential: a review attempt's token, or a sandbox token whose run resolves as above, names
