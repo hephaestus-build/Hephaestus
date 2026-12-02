@@ -231,6 +231,13 @@ public class ScanReportTestData {
                 1,
                 quote,
                 new CitationProof(CitationVerificationStatus.VERIFIED, hash, hash));
+        // A newer result of the pair replaces the current one, as admission does.
+        jdbc.sql("UPDATE result SET ended_at=GREATEST(now(),recorded_at),end_reason='REPLACED' WHERE"
+                        + " workspace_id=:ws AND practice_id=:practice AND item_id=:item AND ended_at IS NULL")
+                .param("ws", review.getWorkspaceId())
+                .param("practice", scenario.owner().practice().getId())
+                .param("item", scenario.file().getId())
+                .update();
         var result = results.saveAndFlush(Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(review.getWorkspaceId())

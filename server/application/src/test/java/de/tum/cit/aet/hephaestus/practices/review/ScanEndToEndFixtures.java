@@ -106,6 +106,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     private static final int GATEWAY_PORT = TestSocketUtils.findAvailableTcpPort();
     private static final Path ROOT = temporaryRoot();
     private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
+    /** What both practices read: the repository tree at the current source contract. */
+    private static final PracticeReads TREE_READS = new PracticeReads(
+            "3.1.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
 
     /** The local upstream of each repository that a test created, by its id. */
     private final Map<Long, String> upstreams = new ConcurrentHashMap<>();
@@ -310,18 +313,16 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** A file-scope practice that scans the files that {@code include} matches and {@code exclude} does not. */
     protected Practice practice(Workspace workspace, String slug, List<String> include, List<String> exclude) {
-        var reads = new PracticeReads(
-                "3.1.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "Keep each file clear",
                 new ReviewOn(List.of(), Map.of()),
                 null,
                 null,
-                reads,
+                TREE_READS,
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each selected file clearly expresses its purpose.",
                 null,
-                new ScanDefinition(new ItemKind("scm.file"), include, exclude, List.of("**/*"), reads),
+                new ScanDefinition(new ItemKind("scm.file"), include, exclude, List.of("**/*"), TREE_READS),
                 false,
                 new PracticeGuidance(null, null, null, null, null));
         Practice practice = practiceVersions.create(
@@ -332,14 +333,12 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** A practice of the repository itself: it names no files to scan, and reviews the repository at the commit. */
     protected Practice repositoryPractice(Workspace workspace, String slug) {
-        var reads = new PracticeReads(
-                "3.0.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "Run the tests in continuous integration",
                 new ReviewOn(List.of(), Map.of()),
                 null,
                 null,
-                reads,
+                TREE_READS,
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "The repository runs its tests on every change.",
                 null,
