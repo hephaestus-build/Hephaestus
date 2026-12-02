@@ -32,6 +32,7 @@
 	--warning-foreground: oklch(0.985 0 0);
 	--border: oklch(0.92 0.004 286.32);
 	--input: oklch(0.92 0.004 286.32);
+	--control-edge: oklch(0.62 0.016 285.938);
 	/* Zinc 500, one step darker than the registry's zinc 400. A focus indicator needs 3:1 against the
 	   ground next to it (WCAG 2.2 SC 1.4.11), and zinc 400 gives only 2.6:1 on white. The sidebar ring
 	   uses the same value for the same reason. */
@@ -81,7 +82,7 @@
 	--group-lime: oklch(96.7% 0.067 122.328);
 	--group-lime-foreground: oklch(45.3% 0.124 130.933);
 	--group-green: oklch(96.2% 0.044 156.743);
-	--group-green-foreground: oklch(52.7% 0.154 150.069);
+	--group-green-foreground: oklch(52.6% 0.154 150.069);
 	--group-emerald: oklch(95% 0.052 163.051);
 	--group-emerald-foreground: oklch(50.8% 0.118 165.612);
 	--group-teal: oklch(95.3% 0.051 180.801);
@@ -137,13 +138,14 @@
 	--accent: oklch(0.274 0.006 286.033);
 	--accent-foreground: oklch(0.985 0 0);
 	--destructive: oklch(0.704 0.191 22.216);
-	--destructive-foreground: oklch(0.985 0 0);
+	--destructive-foreground: oklch(0.21 0.006 285.885);
 	--success: oklch(0.723 0.152 163.225);
 	--success-foreground: oklch(0.21 0.006 285.885);
 	--warning: oklch(0.769 0.153 70.08);
 	--warning-foreground: oklch(0.21 0.006 285.885);
 	--border: oklch(0.32 0.006 286);
 	--input: oklch(0.274 0.006 286.033);
+	--control-edge: oklch(0.55 0.016 285.938);
 	--ring: oklch(0.552 0.016 285.938);
 	--chart-1: oklch(0.488 0.243 264.376);
 	--chart-2: oklch(0.696 0.17 162.48);
@@ -246,6 +248,7 @@
 	--color-warning-foreground: var(--warning-foreground);
 	--color-border: var(--border);
 	--color-input: var(--input);
+	--color-control-edge: var(--control-edge);
 	--color-ring: var(--ring);
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);

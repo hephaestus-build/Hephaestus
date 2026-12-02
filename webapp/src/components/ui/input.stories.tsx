@@ -4,6 +4,8 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Input } from "@/components/ui/input";
+import { expectFocusRing } from "@/stories/focus";
+import { themeColor } from "@/stories/theme-color";
 
 const meta = preview.meta({
 	component: Input,
@@ -11,7 +13,24 @@ const meta = preview.meta({
 	args: { "aria-label": "First day", onValueChange: fn() },
 });
 
-export const Default = meta.story();
+export const Default = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const field = canvas.getByRole("textbox", { name: "First day" });
+		await expect(getComputedStyle(field).borderTopColor).toBe(
+			themeColor(field, "control-edge", "border-top-color"),
+		);
+		await userEvent.tab();
+		await expectFocusRing(field);
+		await userEvent.keyboard("M");
+		await expect(field).toHaveValue("M");
+		await expect(args.onValueChange).toHaveBeenCalledOnce();
+	},
+});
+
+export const DarkMode = meta.story({
+	...Default.input,
+	globals: { theme: "dark" },
+});
 
 function DateField(args: ComponentProps<typeof Input>) {
 	const [controller] = useState(createInputController);

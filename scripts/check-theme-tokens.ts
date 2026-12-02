@@ -35,18 +35,10 @@ const WASH_TEXT = {
 	"success-wash": ["foreground"],
 } as const;
 /** Lines that identify a control or show focus. */
-const EDGES = ["ring", "input"] as const;
+const EDGES = ["ring", "control-edge"] as const;
 
-/** Today's failures, as `<theme> <foreground> on <ground>`. #5923 owns the edges. */
-export const KNOWN_FAILURES: ReadonlySet<string> = new Set([
-	"light input on background",
-	"light input on card",
-	"light input on popover",
-	"dark input on background",
-	"dark input on card",
-	"dark input on popover",
-	"dark destructive-foreground on destructive",
-]);
+/** Today's failures, as `<theme> <foreground> on <ground>`. */
+export const KNOWN_FAILURES: ReadonlySet<string> = new Set();
 
 export type Theme = "light" | "dark";
 export interface Pair {

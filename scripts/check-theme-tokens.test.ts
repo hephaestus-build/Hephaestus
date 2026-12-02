@@ -22,7 +22,8 @@ const GROUNDS = `
 	--warning: oklch(0.3 0 0);
 	--highlight: oklch(0.3 0 0);
 	--ring: oklch(0.5 0 0);
-	--input: oklch(0.5 0 0);
+	--input: oklch(0.9 0 0);
+	--control-edge: oklch(0.5 0 0);
 `;
 
 void test("contrast matches WCAG for black and white", () => {
@@ -56,15 +57,31 @@ void test("dark values override light ones, through var() references", () => {
 	const darkHighlight = failing.filter(
 		(pair) => pair.theme === "dark" && pair.foreground === "highlight",
 	);
-	assert.equal(darkHighlight.length, 3);
+	assert.deepEqual(
+		darkHighlight.map(({ ground }) => ground),
+		[
+			"background",
+			"card",
+			"popover",
+			"highlight-wash over background",
+			"highlight-wash over card",
+			"highlight-wash over popover",
+		],
+	);
 	assert.ok(failing.every((pair) => !(pair.theme === "light" && pair.foreground === "highlight")));
 });
 
 void test("an edge needs 3:1, not 4.5:1", () => {
-	const tokens = css(GROUNDS.replace("--input: oklch(0.5 0 0)", "--input: oklch(0.9 0 0)"));
-	const edges = measure(tokens, new Set()).failing.filter((pair) => pair.foreground === "input");
-	assert.ok(edges.length > 0);
-	assert.ok(edges.every((pair) => pair.minimum === 3));
+	const tokens = css(GROUNDS, "\t--control-edge: oklch(0.9 0 0);");
+	const { failing } = measure(tokens, new Set());
+	assert.deepEqual(
+		failing.map(({ theme, foreground, ground, minimum }) => [theme, foreground, ground, minimum]),
+		[
+			["dark", "control-edge", "background", 3],
+			["dark", "control-edge", "card", 3],
+			["dark", "control-edge", "popover", 3],
+		],
+	);
 });
 
 void test("a wash is measured over its ground and needs a value in both themes", () => {
@@ -95,8 +112,8 @@ void test("a value it cannot read fails, and a value with alpha is skipped", () 
 });
 
 void test("a known failure that passes now is stale", () => {
-	assert.deepEqual(measure(css(GROUNDS), new Set(["light input on background"])).stale, [
-		"light input on background",
+	assert.deepEqual(measure(css(GROUNDS), new Set(["light control-edge on background"])).stale, [
+		"light control-edge on background",
 	]);
 });
 

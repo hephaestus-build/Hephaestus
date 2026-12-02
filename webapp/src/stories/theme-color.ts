@@ -1,7 +1,7 @@
 export function themeColor(
 	element: Element,
 	token: string,
-	property: "background-color" | "border-top-color" = "background-color",
+	property: "background-color" | "border-top-color" | "color" = "background-color",
 ): string {
 	const { ownerDocument } = element;
 	const value = getComputedStyle(element).getPropertyValue(`--${token}`);

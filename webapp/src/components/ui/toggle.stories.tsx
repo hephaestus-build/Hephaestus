@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { expectSolidFocusLine } from "@/stories/focus";
+import { expectFocusRing, expectSolidFocusLine } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
 /**
@@ -65,14 +65,24 @@ export const PressedDark = meta.story({ ...Pressed.input, globals: { theme: "dar
  */
 export const FocusedWhilePressed = meta.story({
 	// No transition, so the play reads the settled colours.
-	args: { defaultPressed: true, className: "transition-none" },
+	args: { className: "transition-none" },
 	play: async ({ canvas, userEvent }) => {
-		const toggle = canvas.getByRole("button", { name: "Set by hand" });
-		const restEdge = getComputedStyle(toggle).borderTopColor;
+		const toggle = canvas.getByRole("button", { name: "Set by hand", pressed: false });
 		await userEvent.tab();
+		await userEvent.keyboard(" ");
+		await expect(toggle).toHaveAttribute("data-pressed");
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		await expect(getComputedStyle(toggle).borderTopColor).toBe(
+			themeColor(toggle, "primary", "border-top-color"),
+		);
+		await expectFocusRing(toggle);
 		await expectSolidFocusLine(toggle);
-		await expect(getComputedStyle(toggle).borderTopColor).toBe(restEdge);
 	},
+});
+
+export const FocusedWhilePressedDark = meta.story({
+	...FocusedWhilePressed.input,
+	globals: { theme: "dark" },
 });
 
 /**
