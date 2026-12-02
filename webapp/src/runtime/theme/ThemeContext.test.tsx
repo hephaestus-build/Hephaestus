@@ -44,7 +44,7 @@ describe("ThemeProvider", () => {
 		document.documentElement.className = "";
 	});
 
-	it("takes the theme from the shared cookie", () => {
+	it("takes the theme from the cookie", () => {
 		setThemeCookie("dark");
 
 		render(<ThemeProvider defaultTheme="light" />);
@@ -52,7 +52,7 @@ describe("ThemeProvider", () => {
 		expect(paintedTheme()).toBe("dark");
 	});
 
-	it("writes a new choice to the cookie that the other hosts read", () => {
+	it("writes a new choice to the cookie", () => {
 		render(
 			<ThemeProvider defaultTheme="light">
 				<ThemeButtons />

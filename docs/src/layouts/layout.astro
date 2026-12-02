@@ -1,7 +1,6 @@
 ---
 import { ClientRouter } from "astro:transitions";
 
-import { themeCookieScript } from "@/components/theme-cookie";
 import { BASE, DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { channel } from "@/lib/version";
 import "@/styles/app.css";
@@ -37,7 +36,6 @@ const base = BASE;
 		{canonical !== undefined && <link rel="canonical" href={`${SITE_URL}${canonical}`} />}
 		{markdown !== undefined && <link rel="alternate" type="text/markdown" href={markdown} />}
 		<link rel="icon" href={`${base}img/favicon.png`} />
-		<script is:inline set:html={themeCookieScript} />
 		<ClientRouter />
 	</head>
 	<body class="flex min-h-screen flex-col">

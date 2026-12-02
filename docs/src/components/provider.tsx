@@ -3,7 +3,6 @@ import { Banner } from "fumadocs-ui/components/banner";
 import { RootProvider } from "fumadocs-ui/provider/astro";
 import { lazy, type ReactNode } from "react";
 
-import { useThemeCookie } from "@/components/theme-cookie";
 import { BASE, SITE_URL } from "@/lib/site";
 import { candidateNotice, channel } from "@/lib/version";
 
@@ -50,18 +49,12 @@ function Announcement() {
 	) : null;
 }
 
-function ThemeCookie(): ReactNode {
-	useThemeCookie();
-	return null;
-}
-
 export function Provider({ pathname, params, children }: ProviderProps) {
 	// With `build.format: "file"`, the build renders `user/overview` at `/user/overview.html`. The page tree and the
 	// served URL have no extension, and the sidebar finds the current guide and page only by that URL.
 	const url = pathname.replace(/\.html$/u, "");
 	return (
 		<RootProvider pathname={url} params={params} navigate={navigate} search={{ SearchDialog }}>
-			<ThemeCookie />
 			<Announcement />
 			{children}
 		</RootProvider>

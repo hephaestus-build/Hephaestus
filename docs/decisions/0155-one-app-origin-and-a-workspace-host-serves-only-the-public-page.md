@@ -109,6 +109,7 @@ Read the Docs serves documentation at `<project>.readthedocs.io`, and its commun
 8. **One theme cookie.** The `hephaestus-theme` cookie holds `light`, `dark` or `system`.
    The web app writes it with `Domain=<instance host>`.
    Thus, the app, the public hosts and the docs site under the instance host read the same choice (ADR 0111).
+   The [amendment of 2026-12-02](#amendment-of-2026-12-02-the-theme-cookie-is-host-only) makes it host-only.
 9. **A non-member gets the answer of an unknown workspace.** This keeps ADR 0053's amendment of 2026-11-10.
    A signed-in account that is not a member gets the same `404` and problem body as for an unknown workspace.
    A signed-out request gets `401` before the lookup.
@@ -178,6 +179,23 @@ Only a `GET` or `HEAD` request of a workspace host answers `308`. Another method
 
 The cutover removes the signed-in app from the workspace hosts first.
 Until the host serves the public page (decisions 2, 3 and 6), `/` of a public workspace also answers `308`, and the public page is at `<instance>/w/<slug>`.
+
+## Amendment of 2026-12-02: the theme cookie is host-only
+
+Decision 8 shared the cookie with every host under the instance host, so that the docs site could follow the app's light or dark mode.
+The docs site is a static site on GitHub Pages (ADR 0111).
+It received the cookie with every request, and a reader had no use for that.
+The public workspace hosts only redirect to the app, so they need no cookie.
+
+The cookie is now host-only: the web app writes it without `Domain`, and only the host that serves the app receives it.
+The docs site keeps its own choice in the browser's local storage and sets no cookie.
+A reader of both sites chooses the mode on each.
+
+Earlier releases set the shared cookie.
+The web app ends the shared cookie with `Max-Age=0` on the instance host's domain.
+It does so when it loads and when a person chooses a theme.
+It then writes the host-only cookie with the stored choice.
+A person who never visits the app again keeps the shared cookie until it expires after one year.
 
 ## Revisit trigger
 
