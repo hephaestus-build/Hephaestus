@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -32,7 +33,7 @@ void test("Responses preserves text and roles with system, change and core cache
 		const prefix = "task\nchange\ncore\nindex\n";
 		const session = await open(
 			{ apiProtocol: "openai-responses", modelId: "gpt-6-luna" },
-			9,
+			"9",
 			JOB,
 			prefix,
 			[12, 17],
@@ -140,7 +141,7 @@ async function wire(
 	run: (context: {
 		open: (
 			config: ProviderConfig,
-			workspace?: number,
+			workspace?: unknown,
 			job?: string,
 			prefix?: string,
 			boundaries?: readonly number[],
@@ -193,7 +194,7 @@ async function wire(
 		const settingsManager = SettingsManager.inMemory({ retry: { enabled: false } });
 		const open = async (
 			config: ProviderConfig,
-			workspace = 9,
+			workspace: unknown = "9",
 			job = JOB,
 			prefix = PREFIX,
 			boundaries: readonly number[] = [],
@@ -271,9 +272,9 @@ void test("fresh native assessments share a work prefix without sharing criteria
 		const second = await open(config);
 		await second.prompt(`${PREFIX}Evaluate beta.`);
 		await second.prompt("Correct beta's citation.");
-		const otherJob = await open(config, 9, "10000000-0000-4000-8000-000000000002");
+		const otherJob = await open(config, "9", "10000000-0000-4000-8000-000000000002");
 		await otherJob.prompt(`${PREFIX}Evaluate alpha.`);
-		const otherWorkspace = await open(config, 10);
+		const otherWorkspace = await open(config, "10");
 		await otherWorkspace.prompt(`${PREFIX}Evaluate alpha.`);
 		assert.equal(bodies.length, 5);
 		const [a, b, growing, job, workspace] = bodies;
@@ -352,7 +353,7 @@ void test("practices that declare the same sources send the provider the same ca
 				[sameSet, "Evaluate beta."],
 				[discussion, "Evaluate gamma."],
 			] as const) {
-				const session = await open(config, 9, JOB, prefix);
+				const session = await open(config, "9", JOB, prefix);
 				await session.prompt(`${prefix}${practice}`);
 			}
 			const shared = bodies.map((body) => {
@@ -371,6 +372,54 @@ void test("practices that declare the same sources send the provider the same ca
 	}
 });
 
+void test("the envelope's decimal workspace ID keys Responses caching without losing precision", async () => {
+	await wire(async ({ open, bodies }) => {
+		const config = { apiProtocol: "openai-responses", modelId: "gpt-6-luna" };
+		// The largest ID the envelope allows: past 2^53, so a number would round it.
+		const large = "9223372036854775807";
+		const keyed = await open(config, large);
+		await keyed.prompt(`${PREFIX}Evaluate alpha.`);
+		const body = bodies[0];
+		assert.ok(body);
+		assert.equal(
+			body.prompt_cache_key,
+			createHash("sha256")
+				.update(JSON.stringify([large, JOB]))
+				.digest("hex"),
+		);
+		assert.match(JSON.stringify(body), /prompt_cache_breakpoint/u);
+	});
+});
+
+void test("a workspace ID that the envelope would refuse sets no Responses cache fields", async () => {
+	await wire(async ({ open, bodies }) => {
+		const config = { apiProtocol: "openai-responses", modelId: "gpt-6-luna" };
+		const refused: unknown[] = [9, "0", "-1", "1.5", "12a", " 9", "12345678901234567890", null];
+		for (const workspace of refused) {
+			const session = await open(config, workspace);
+			await session.prompt(`${PREFIX}Evaluate alpha.`);
+		}
+		assert.equal(bodies.length, refused.length);
+		for (const body of bodies) {
+			assert.equal(JSON.stringify(body).includes("prompt_cache_breakpoint"), false);
+		}
+	});
+});
+
+void test("Anthropic caching does not depend on the workspace ID", async () => {
+	await wire(async ({ open, bodies }) => {
+		const session = await open(
+			{ apiProtocol: "anthropic-messages", modelId: "review-alias" },
+			"not-an-id",
+		);
+		await session.prompt("Compacted context without the original opening.");
+		const body = bodies[0];
+		assert.ok(body);
+		assert.equal(JSON.stringify(body).match(/cache_control/gu)?.length, 2);
+		assert.doesNotMatch(JSON.stringify(body), /prompt_cache_/u);
+	});
+});
+
 void test("unsupported models and unavailable exact openings retain the native request unchanged", async () => {
 	await wire(async ({ open, bodies }) => {
 		const old = await open({ apiProtocol: "openai-responses", modelId: "gpt-5" });
@@ -379,7 +428,7 @@ void test("unsupported models and unavailable exact openings retain the native r
 		await missing.prompt("Compacted context without the original opening.");
 		const invalidIdentity = await open(
 			{ apiProtocol: "openai-responses", modelId: "gpt-6-luna" },
-			9,
+			"9",
 			"missing",
 		);
 		await invalidIdentity.prompt(`${PREFIX}Evaluate alpha.`);
@@ -414,7 +463,7 @@ void test("Anthropic caches the system, change and core with five-minute TTL and
 			forcedToolChoice: true,
 		};
 		for (const practice of ["Evaluate alpha.", "Evaluate beta."]) {
-			const session = await open(config, 9, JOB, prefix, [12, 17]);
+			const session = await open(config, "9", JOB, prefix, [12, 17]);
 			await session.prompt(`${prefix}${practice}`);
 			await session.prompt("Repair the citation.");
 		}
