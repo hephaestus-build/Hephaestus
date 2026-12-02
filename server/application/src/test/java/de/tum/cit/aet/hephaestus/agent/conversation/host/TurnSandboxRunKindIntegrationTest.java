@@ -741,9 +741,10 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 ConversationLedgerEvents.ProgressChanged.class,
                 ConversationLedgerEvents.ProgressChanged::turnId,
                 active.getId());
-        // A reader with a live stream signed in: the fixture's account starts unclaimed, and the stream admits only an
+        // Both readers with a live stream signed in: fixture accounts start unclaimed, and the stream admits only an
         // active account (MentorAuthorization.captureApp), as tokens issue only to one.
-        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", developerAccountId);
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?)", developerAccountId, other.getAccountId());
         for (var replica : replicas) {
             assertThat(ConversationReplicaStreams.reconnect(beans, replica, workspaceId, developerAccountId))
                     .contains(secret);
