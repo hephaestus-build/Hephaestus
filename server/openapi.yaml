@@ -9239,7 +9239,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Conversation"
-          description: OK
+          description: The conversation
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The conversation tree epoch that this read read in
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -9287,7 +9294,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOConversationEntry"
-          description: OK
+          description: The page
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The conversation tree epoch that this read read in
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -9395,6 +9409,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConversationThread"
           description: The thread; a message without replies has no conversation
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The conversation tree epoch that this read read in
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "404":
           content:
             application/problem+json:

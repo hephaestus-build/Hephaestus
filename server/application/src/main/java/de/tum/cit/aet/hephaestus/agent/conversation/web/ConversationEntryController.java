@@ -37,8 +37,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 public class ConversationEntryController {
 
-    public static final String SCOPE_EPOCH_HEADER = "X-Conversation-Scope-Epoch";
-
     private final ConversationTimeline timeline;
     private final ConversationEntryService entries;
     private final ConversationRequestScope scope;
@@ -78,7 +76,7 @@ public class ConversationEntryController {
             description = "The message is deleted",
             headers =
                     @Header(
-                            name = SCOPE_EPOCH_HEADER,
+                            name = ConversationController.SCOPE_EPOCH_HEADER,
                             description = "The current conversation tree epoch after the deletion",
                             schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
@@ -93,7 +91,9 @@ public class ConversationEntryController {
             timeline.requireOwnedEntry(workspace.id(), account, entryId);
             entries.deleteMessage(workspace.id(), entryId);
             return ResponseEntity.noContent()
-                    .header(SCOPE_EPOCH_HEADER, Long.toString(timeline.scopeEpoch(workspace.id(), account)))
+                    .header(
+                            ConversationController.SCOPE_EPOCH_HEADER,
+                            Long.toString(timeline.scopeEpoch(workspace.id(), account)))
                     .build();
         });
     }
