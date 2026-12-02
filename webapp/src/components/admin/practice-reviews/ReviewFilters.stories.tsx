@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { StatefulPatch } from "@/stories/stateful";
 import { precedes } from "@/test/dom";
@@ -8,7 +8,7 @@ import { clearedScope } from "./review-scope";
 import { clearedReviewFacets, ReviewFilters } from "./ReviewFilters";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewFilters,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	tags: ["autodocs"],
@@ -43,19 +43,16 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof ReviewFilters>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Unfiltered: Story = {
+export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("7 reviews.");
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Filtered: Story = {
+export const Filtered = meta.story({
 	args: {
 		search: { status: ["COMPLETE"], from: "2026-07-28", to: "2026-07-29" },
 		total: 2,
@@ -65,24 +62,24 @@ export const Filtered: Story = {
 		canvas.getByRole("button", { name: "Created: 28 Jul – 29 Jul 2026" });
 		canvas.getByRole("button", { name: /Reset/u });
 	},
-};
+});
 
-export const OneMatch: Story = {
+export const OneMatch = meta.story({
 	args: { search: { status: ["FAILED"] }, total: 1 },
 	play: async ({ canvas }) => {
 		canvas.getByText("1 review matches your filters.");
 	},
-};
+});
 
 // A pending count must not announce zero before the loaded list arrives.
-export const CountNotInYet: Story = {
+export const CountNotInYet = meta.story({
 	args: { total: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("status")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ChoosingStatuses: Story = {
+export const ChoosingStatuses = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: /^Status/u });
 		await userEvent.click(trigger);
@@ -94,9 +91,9 @@ export const ChoosingStatuses: Story = {
 		await userEvent.click(trigger);
 		await waitFor(async () => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
 	},
-};
+});
 
-export const ResettingKeepsTheScope: Story = {
+export const ResettingKeepsTheScope = meta.story({
 	args: {
 		search: { status: ["FAILED"], from: "2026-07-28", to: "2026-07-29" },
 		total: 2,
@@ -117,23 +114,23 @@ export const ResettingKeepsTheScope: Story = {
 		await expect(canvas.getByRole("button", { name: "Created" })).toBeVisible();
 		canvas.getByText("2 reviews.");
 	},
-};
+});
 
 /**
  * A figure of the queue card opened the list at its queue state. It has no control in the row, so it
  * shows as a pill, and it is one of the tab's own filters, so "Reset" is offered.
  */
-export const QueueStateFromTheQueueCard: Story = {
+export const QueueStateFromTheQueueCard = meta.story({
 	args: { search: { status: undefined, queueState: "HELD" }, total: 1 },
 	play: async ({ canvas }) => {
 		canvas.getByText("1 review matches your filters.");
 		await expect(canvas.getByText("Queue now: On hold for budget")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Reset/u })).toBeVisible();
 	},
-};
+});
 
 /** The pill's own remove clears the queue state alone. */
-export const RemovingTheQueueState: Story = {
+export const RemovingTheQueueState = meta.story({
 	args: { search: { status: ["RUNNING"], queueState: "HELD" }, total: 1 },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -143,10 +140,10 @@ export const RemovingTheQueueState: Story = {
 		await expect(canvas.queryByText("Queue now: On hold for budget")).not.toBeInTheDocument();
 		canvas.getByTitle("Status: Running");
 	},
-};
+});
 
 /** "Reset" clears the queue state too: it is one of the tab's own filters. */
-export const ResettingClearsTheQueueState: Story = {
+export const ResettingClearsTheQueueState = meta.story({
 	args: { search: { status: undefined, queueState: "WAITING" }, total: 4 },
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("Queue now: Waiting");
@@ -154,9 +151,9 @@ export const ResettingClearsTheQueueState: Story = {
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
 		await expect(canvas.queryByText("Queue now: Waiting")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const SelectionApplies: Story = {
+export const SelectionApplies = meta.story({
 	args: {
 		search: {
 			status: undefined,
@@ -170,9 +167,9 @@ export const SelectionApplies: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Clear scope" }));
 		await expect(args.onClearScope).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const ScopeCarriedFromAnotherTab: Story = {
+export const ScopeCarriedFromAnotherTab = meta.story({
 	args: {
 		search: {
 			status: undefined,
@@ -184,7 +181,7 @@ export const ScopeCarriedFromAnotherTab: Story = {
 		canvas.getByText("2 reviews match your filters.");
 		await expect(canvas.queryByText("Not applied on this list")).not.toBeInTheDocument();
 	},
-};
+});
 
 function controlsOf(group: HTMLElement) {
 	return Array.from(
@@ -193,7 +190,7 @@ function controlsOf(group: HTMLElement) {
 	);
 }
 
-export const SharedOrder: Story = {
+export const SharedOrder = meta.story({
 	play: async ({ canvas }) => {
 		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
 		const filters = canvas.getByRole("group", { name: "Filters" });
@@ -207,4 +204,4 @@ export const SharedOrder: Story = {
 		await expect(controlsOf(filters)).toStrictEqual(["Status"]);
 		await expect(precedes(scope, filters)).toBe(true);
 	},
-};
+});

@@ -130,7 +130,6 @@
 				// One story quietly exempting itself leaves the whole suite green.
 				"hephaestus/no-story-a11y-override": "error",
 				"hephaestus/no-within-canvas-element": "error",
-				"hephaestus/typed-story-meta": "error",
 			},
 		},
 		{

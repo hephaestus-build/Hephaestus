@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -50,7 +50,7 @@ function InCatalogDrawer({ slug, children }: { slug: string | undefined; childre
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: CatalogGroupForm,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
@@ -62,27 +62,24 @@ const meta = {
 		</InCatalogDrawer>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof CatalogGroupForm>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Create: Story = {
+export const Create = meta.story({
 	args: { mode: "create" },
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const Edit: Story = {
+export const Edit = meta.story({
 	args: { mode: "edit", group },
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const HephaestusUpdateAvailable: Story = {
+export const HephaestusUpdateAvailable = meta.story({
 	play: async () => {
 		await expectPanelContentInset(await settledDrawerPanel());
 	},
@@ -100,9 +97,9 @@ export const HephaestusUpdateAvailable: Story = {
 		}),
 		onUseHephaestusVersion: fn(),
 	},
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		mode: "edit",
 		group,
@@ -120,32 +117,32 @@ export const RefreshFailed: Story = {
 		await expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(screen.getByRole("textbox", { name: /Name/u })).toHaveValue(group.name);
 	},
-};
+});
 
-export const StaleEdit: Story = {
+export const StaleEdit = meta.story({
 	args: { mode: "edit", group, conflict: true, onContinueWithDraft: fn() },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("This group changed while you were editing")).toBeVisible();
 		await expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
-};
+});
 
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { mode: "edit", group, isPending: true },
 	play: async () => {
 		await expect(screen.getByRole("textbox", { name: /Name/u })).toBeDisabled();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	args: { mode: "create" },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
 const customized = catalogGroup({ state: "EDITED_HERE", name: "Packaging work, our way" });
 
@@ -189,7 +186,7 @@ const onRestore = fn();
  * restore runs. Then the form mounts again, the button is gone, and focus goes to the panel's
  * heading, which now says the group uses the Hephaestus default.
  */
-export const RestoreDefaultByKeyboard: Story = {
+export const RestoreDefaultByKeyboard = meta.story({
 	args: { mode: "edit", group: customized },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: () => <RestoreThatRemounts onRestore={onRestore} />,
@@ -217,4 +214,4 @@ export const RestoreDefaultByKeyboard: Story = {
 			).toHaveFocus(),
 		);
 	},
-};
+});

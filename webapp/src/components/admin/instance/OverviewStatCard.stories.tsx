@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { Building2 } from "lucide-react";
+import preview from "#.storybook/preview";
 
 import { OverviewStatCard } from "./OverviewStatCard";
 
-const meta = {
+const meta = preview.meta({
 	component: OverviewStatCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -14,21 +14,18 @@ const meta = {
 		icon: Building2,
 		to: "/admin/workspaces",
 	},
-} satisfies Meta<typeof OverviewStatCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const Zero: Story = {
+export const Zero = meta.story({
 	args: { value: 0, hint: "None created yet" },
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
-};
+});
 
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { isError: true },
-};
+});

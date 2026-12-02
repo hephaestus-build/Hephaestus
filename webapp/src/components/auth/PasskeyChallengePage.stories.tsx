@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { PasskeyChallengePage, type PasskeyChallengeState } from "./PasskeyChallengePage";
 
@@ -11,18 +11,15 @@ const ready = {
 	supported: true,
 } satisfies PasskeyChallengeState;
 
-const meta = {
+const meta = preview.meta({
 	component: PasskeyChallengePage,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: { state: ready, onAdd: fn(), onConfirm: fn(), onLeave: fn() },
-} satisfies Meta<typeof PasskeyChallengePage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** An enrolled administrator: one primary action and a way out. */
-export const Confirm: Story = {
+export const Confirm = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Confirm with your passkey" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Confirm with passkey" })).toBeEnabled();
@@ -32,10 +29,10 @@ export const Confirm: Story = {
 		await expect(canvas.queryByRole("link", { name: /home/iu })).toBeNull();
 		await expect(canvas.getByText("Cannot use your passkey?")).toBeVisible();
 	},
-};
+});
 
 /** No passkey yet: adding comes first, and the page says a confirmation follows. */
-export const AddFirst: Story = {
+export const AddFirst = meta.story({
 	args: { state: { ...ready, step: "add" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Add a passkey to continue" })).toBeVisible();
@@ -44,10 +41,10 @@ export const AddFirst: Story = {
 		// Nothing to recover before any passkey exists.
 		await expect(canvas.queryByText("Cannot use your passkey?")).toBeNull();
 	},
-};
+});
 
 /** The passkey was saved in this visit; confirming with it is the remaining step. */
-export const JustAdded: Story = {
+export const JustAdded = meta.story({
 	args: { state: { ...ready, justAdded: true } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -55,13 +52,13 @@ export const JustAdded: Story = {
 		).toBeVisible();
 		canvas.getByText("(done)");
 	},
-};
+});
 
-export const AfterRecovery: Story = {
+export const AfterRecovery = meta.story({
 	args: { state: { ...ready, step: "add", recovering: true } },
-};
+});
 
-export const WaitingForPasskey: Story = {
+export const WaitingForPasskey = meta.story({
 	args: { state: { ...ready, pending: "confirm" } },
 	play: async ({ canvas }) => {
 		// Still focusable while the browser prompt is open, but it refuses a second press.
@@ -69,10 +66,10 @@ export const WaitingForPasskey: Story = {
 		await expect(waiting).toHaveAttribute("aria-disabled", "true");
 		await expect(waiting).not.toHaveAttribute("disabled");
 	},
-};
+});
 
 /** A closed, timed-out or declined prompt keeps the same retry path. */
-export const PromptCanceled: Story = {
+export const PromptCanceled = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -88,24 +85,24 @@ export const PromptCanceled: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Confirm with passkey" })).toBeEnabled();
 	},
-};
+});
 
-export const Unsupported: Story = {
+export const Unsupported = meta.story({
 	args: { state: { ...ready, supported: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This browser cannot use passkeys")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Not now" })).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		state: { status: "error", message: "Check your connection, then try again.", onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Try again" })).toBeEnabled();
 	},
-};
+});

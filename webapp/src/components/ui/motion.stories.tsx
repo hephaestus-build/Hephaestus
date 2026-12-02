@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -23,17 +23,14 @@ import { deferred } from "@/test/async";
 // what reduced motion leaves alone, because the story tests run under it. A popup's computed
 // `transition-property` survives the zero animation time of `.storybook/preview.tsx`: it names
 // `opacity` when the popup fades, and is "none" when it opens at once (`data-instant`).
-const meta = {
+const meta = preview.meta({
 	tags: ["!dev"],
 	parameters: { chromatic: { disableSnapshot: true } },
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const transitioned = (element: Element) => getComputedStyle(element).transitionProperty;
 
-export const TooltipWaitsThenAdjacentOpensAtOnce: Story = {
+export const TooltipWaitsThenAdjacentOpensAtOnce = meta.story({
 	render: () => (
 		<div className="flex gap-2">
 			<Tooltip>
@@ -71,7 +68,7 @@ export const TooltipWaitsThenAdjacentOpensAtOnce: Story = {
 		await waitFor(async () => expect(adjacent).toHaveAttribute("data-instant"));
 		await expect(transitioned(adjacent)).toBe("none");
 	},
-};
+});
 
 function ActionsMenu() {
 	return (
@@ -86,7 +83,7 @@ function ActionsMenu() {
 
 const menuPopup = async () => screen.findByRole("menu");
 
-export const MenuFromKeyboardOpensAtOnce: Story = {
+export const MenuFromKeyboardOpensAtOnce = meta.story({
 	render: () => <ActionsMenu />,
 	play: async ({ canvas, userEvent }) => {
 		canvas.getByRole("button", { name: "Actions" }).focus();
@@ -95,9 +92,9 @@ export const MenuFromKeyboardOpensAtOnce: Story = {
 		await expect(popup).toHaveAttribute("data-instant");
 		await expect(transitioned(popup)).toBe("none");
 	},
-};
+});
 
-export const MenuFromPointerFadesWithoutScale: Story = {
+export const MenuFromPointerFadesWithoutScale = meta.story({
 	render: () => <ActionsMenu />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
@@ -109,9 +106,9 @@ export const MenuFromPointerFadesWithoutScale: Story = {
 		await expect(scales).not.toHaveLength(0);
 		await expect(scales.filter((name) => !name.startsWith("motion-safe:"))).toEqual([]);
 	},
-};
+});
 
-export const PopoverFromKeyboardOpensAtOnce: Story = {
+export const PopoverFromKeyboardOpensAtOnce = meta.story({
 	render: () => (
 		<Popover>
 			<PopoverTrigger render={<Button variant="outline" />}>Details</PopoverTrigger>
@@ -127,9 +124,9 @@ export const PopoverFromKeyboardOpensAtOnce: Story = {
 		await userEvent.keyboard("{Escape}");
 		await expect(popup).toHaveAttribute("data-instant");
 	},
-};
+});
 
-export const SelectOpensAtOnce: Story = {
+export const SelectOpensAtOnce = meta.story({
 	render: () => (
 		<Select items={[{ value: "propose", label: "Propose" }]} defaultValue="propose">
 			<SelectTrigger aria-label="Feedback mode">
@@ -151,4 +148,4 @@ export const SelectOpensAtOnce: Story = {
 		await expect(transitioned(popup)).toBe("all");
 		await expect(getComputedStyle(popup).animationName).toBe("none");
 	},
-};
+});

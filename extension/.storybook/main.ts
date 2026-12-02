@@ -1,7 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
-
-import type { StorybookConfig } from "@storybook/react-vite";
+import { defineMain } from "@storybook/react-vite/node";
 
 const require = createRequire(import.meta.url);
 
@@ -13,7 +12,7 @@ function getAbsolutePath(value: string): string {
  * Titles start below `src/components`, as in the webapp: `context/ContextView`. The stories render
  * presentational components with fixtures and no worker, no Chrome API and no network.
  */
-const config: StorybookConfig = {
+export default defineMain({
 	stories: [{ directory: "../src/components", files: "**/*.stories.@(ts|tsx)" }],
 	addons: [
 		getAbsolutePath("@storybook/addon-docs"),
@@ -22,6 +21,6 @@ const config: StorybookConfig = {
 		getAbsolutePath("@storybook/addon-themes"),
 	],
 	framework: { name: getAbsolutePath("@storybook/react-vite"), options: {} },
-};
-
-export default config;
+	// Docgen reads props with the TypeScript compiler API, which the workspace's TypeScript 7.0 lacks.
+	typescript: { docgenSpecifier: "@typescript/typescript6" },
+});

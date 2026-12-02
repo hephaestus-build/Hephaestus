@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { OperatorStatementSection } from "./OperatorStatementSection";
 
 const PROMISE = "Your employer sees nothing about you.";
 
-const meta = {
+const meta = preview.meta({
 	component: OperatorStatementSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -20,13 +20,10 @@ const meta = {
 			},
 		},
 	},
-} satisfies Meta<typeof OperatorStatementSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The operator declared that it is not the employer, so the promise shows. */
-export const NotTheEmployer: Story = {
+export const NotTheEmployer = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Your employer sees nothing about you/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Read their statement/u })).toHaveAttribute(
@@ -35,10 +32,10 @@ export const NotTheEmployer: Story = {
 		);
 		await expect(canvas.getByRole("link", { name: /example\.org\/help/u })).toBeVisible();
 	},
-};
+});
 
 /** Without the declaration there is no promise about the employer. */
-export const NoDeclaration: Story = {
+export const NoDeclaration = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -49,10 +46,10 @@ export const NoDeclaration: Story = {
 		await expect(canvas.getByText(/Example University/u)).toBeVisible();
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
 	},
-};
+});
 
 /** Nothing set: the section says so. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", statement: { notEmployer: false } } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -60,17 +57,17 @@ export const Empty: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText("No support resources are set for this server.")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
 	},
-};
+});
 
 /** A read that fails makes no promise and offers Retry. */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
@@ -79,17 +76,17 @@ export const Failed: Story = {
 			await expect(args.state.onRetry).toHaveBeenCalled();
 		}
 	},
-};
+});
 
 /** A server that does not know the route yet, during an upgrade, makes no promise either. */
-export const NotYetOnTheServer: Story = {
+export const NotYetOnTheServer = meta.story({
 	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "Who runs this server" })).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
-};
+});

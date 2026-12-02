@@ -1,5 +1,6 @@
-import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import type { Decorator } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -29,7 +30,7 @@ const fullHeight: Decorator = (Story) => (
 	</div>
 );
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeDefinitionForm,
 	args: {
 		groups,
@@ -46,16 +47,13 @@ const meta = {
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
 	decorators: [fullHeight],
-} satisfies Meta<typeof PracticeDefinitionForm>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function editing(initialData = practiceValueOf()) {
 	return { mode: "edit" as const, initialData };
 }
 
-export const Create: Story = {
+export const Create = meta.story({
 	args: { mode: "create" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^Pull request\b(?! review)/u })).toBeChecked();
@@ -64,9 +62,9 @@ export const Create: Story = {
 		await expect(strip.getByRole("checkbox", { name: /^Merged/u })).not.toBeChecked();
 		await expect(canvas.getByRole("radio", { name: /^Hephaestus/u })).toBeChecked();
 	},
-};
+});
 
-export const Edit: Story = {
+export const Edit = meta.story({
 	args: editing(),
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("radio", { name: /^Issue/u })).toBeNull();
@@ -75,9 +73,9 @@ export const Edit: Story = {
 		await expect(canvas.getByRole("button", { name: "Add condition" })).toBeVisible();
 		await expect(canvas.queryByRole("textbox", { name: "File paths 1" })).toBeNull();
 	},
-};
+});
 
-export const AboutWhoeverMergedIt: Story = {
+export const AboutWhoeverMergedIt = meta.story({
 	args: editing(),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: /^About/u }));
@@ -88,9 +86,9 @@ export const AboutWhoeverMergedIt: Story = {
 			"Whoever merged it",
 		);
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: editing(
 		practiceValueOf({
 			reads: { contract: "3.0.0", sources: [] },
@@ -112,9 +110,9 @@ export const ReviewedByPeople: Story = {
 		await expect(canvas.queryByRole("group", { name: "Reads" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /^Script/u })).toBeNull();
 	},
-};
+});
 
-export const ReviewedByNobody: Story = {
+export const ReviewedByNobody = meta.story({
 	args: editing(practiceValueOf({ script: "export default 1;", scan: mockScan })),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^Nobody/u }));
@@ -130,18 +128,18 @@ export const ReviewedByNobody: Story = {
 		await expect(definition?.script).toBe("export default 1;");
 		await expect(definition?.scan).toEqual(mockScan);
 	},
-};
+});
 
-export const BuiltInScript: Story = {
+export const BuiltInScript = meta.story({
 	args: editing(),
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("button", { name: /^Script/u });
 		await expect(section).toHaveAttribute("aria-expanded", "false");
 		await expect(section).toHaveTextContent(/Built-in/u);
 	},
-};
+});
 
-export const CustomScript: Story = {
+export const CustomScript = meta.story({
 	args: editing(
 		practiceValueOf({
 			script: "export default definePracticeScript({ async run(ctx) { return ctx.review({}); } });",
@@ -152,10 +150,10 @@ export const CustomScript: Story = {
 		await expect(section).toHaveAttribute("aria-expanded", "true");
 		await expect(section).toHaveTextContent(/The practice script that reviews this practice/u);
 	},
-};
+});
 
 // Complete permits absence claims; an unavailable optional source permits no claim about the work.
-export const ReadsCompleteVersusRequired: Story = {
+export const ReadsCompleteVersusRequired = meta.story({
 	args: editing(
 		practiceValueOf({
 			reads: {
@@ -173,9 +171,9 @@ export const ReadsCompleteVersusRequired: Story = {
 		await expect(reads.getByText("· captured whole")).toBeVisible();
 		await expect(reads.getByText("Repository files and history")).toBeVisible();
 	},
-};
+});
 
-export const GoingWell: Story = {
+export const GoingWell = meta.story({
 	args: editing(),
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Going well" });
@@ -188,9 +186,9 @@ export const GoingWell: Story = {
 			"You keep every change to one purpose.",
 		);
 	},
-};
+});
 
-export const SavedScan: Story = {
+export const SavedScan = meta.story({
 	args: editing(practiceValueOf({ scan: mockScan })),
 	play: async ({ canvas, userEvent }) => {
 		await expect(
@@ -203,9 +201,9 @@ export const SavedScan: Story = {
 		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
 		await expect(lastSaved()?.definition.scan).toEqual(mockScan);
 	},
-};
+});
 
-export const SavePending: Story = {
+export const SavePending = meta.story({
 	args: { ...editing(), isPending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
@@ -214,9 +212,9 @@ export const SavePending: Story = {
 		);
 		await expect(canvas.getByRole("textbox", { name: /^Name/u })).toBeDisabled();
 	},
-};
+});
 
-export const SaveFailure: Story = {
+export const SaveFailure = meta.story({
 	args: {
 		...editing(),
 		onSubmit: fn<Submit>(async () => {
@@ -231,9 +229,9 @@ export const SaveFailure: Story = {
 		await expect(name).toHaveValue("Small, reviewable changes");
 		await expect(canvas.getByRole("button", { name: "Save changes" })).toBeEnabled();
 	},
-};
+});
 
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { mode: "create" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Create practice" }));
@@ -255,18 +253,18 @@ export const Refused: Story = {
 		]);
 		await expect(submit).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	args: { mode: "create" },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});
 
-export const ReservedIdentifier: Story = {
+export const ReservedIdentifier = meta.story({
 	args: { mode: "create" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: /^Name\b/u }), "Scans");
@@ -282,4 +280,4 @@ export const ReservedIdentifier: Story = {
 		);
 		await expect(submit).not.toHaveBeenCalled();
 	},
-};
+});

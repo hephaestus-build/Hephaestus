@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
 
@@ -82,7 +82,7 @@ const secondOutlineProvider: IdentityProviderView = {
  * fixtures so every state — including the last-identity lockout guard and an in-flight
  * disconnect — is reviewable in isolation.
  */
-const meta = {
+const meta = preview.meta({
 	component: LinkedAccountsSection,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -104,13 +104,10 @@ const meta = {
 		providers: [githubProvider, gitlabProvider],
 		linkedProviders: [githubLinked, gitlabLinked],
 	},
-} satisfies Meta<typeof LinkedAccountsSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Two connected providers — either can be disconnected (a confirmation dialog gates it). */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		const triggers = await canvas.findAllByRole("button", { name: /^disconnect /iu });
 		await expect(triggers).toHaveLength(2);
@@ -127,10 +124,10 @@ export const Default: Story = {
 		await userEvent.click(action);
 		await expect(args.onUnlink).toHaveBeenCalledWith(1);
 	},
-};
+});
 
 /** Several identities, including a link-only Outline one — labels are human, never raw enums. */
-export const MultipleIdentities: Story = {
+export const MultipleIdentities = meta.story({
 	args: {
 		identities: [github, gitlab, outline],
 		providers: [githubProvider, gitlabProvider, outlineProvider],
@@ -146,10 +143,10 @@ export const MultipleIdentities: Story = {
 		// Outline is already linked → no Outline connect CTA is offered.
 		await expect(canvas.queryByRole("button", { name: /^Connect ACME Outline$/u })).toBeNull();
 	},
-};
+});
 
 /** Only one sign-in identity — disconnect is unavailable so the account can never lock itself out. */
-export const SingleIdentity: Story = {
+export const SingleIdentity = meta.story({
 	args: { identities: [github], providers: [githubProvider], linkedProviders: [githubLinked] },
 	play: async ({ args, canvas }) => {
 		// The lockout reason is always-visible text (not a disabled button), so SR/keyboard users
@@ -160,13 +157,13 @@ export const SingleIdentity: Story = {
 		await expect(canvas.queryByRole("button", { name: /^disconnect /iu })).toBeNull();
 		await expect(args.onUnlink).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * GitHub is the only way in, beside a link-only Slack and Outline. The link-only accounts are no
  * sign-in method, so they do not let GitHub go; each of them can still be disconnected.
  */
-export const OnlySignInBesideLinkOnly: Story = {
+export const OnlySignInBesideLinkOnly = meta.story({
 	args: {
 		identities: [github, slack, outline],
 		providers: [githubProvider],
@@ -180,10 +177,10 @@ export const OnlySignInBesideLinkOnly: Story = {
 		await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await expect(args.onUnlink).toHaveBeenCalledWith(4);
 	},
-};
+});
 
 /** One sign-in account, and another one to connect: that is the way to let the first one go. */
-export const WithLinkableProvider: Story = {
+export const WithLinkableProvider = meta.story({
 	args: { identities: [github], linkedProviders: [githubLinked] },
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: /connect gitlab/iu });
@@ -193,10 +190,10 @@ export const WithLinkableProvider: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /** An offered provider without a registration cannot unlock the last sign-in account. */
-export const UnavailableSignInProvider: Story = {
+export const UnavailableSignInProvider = meta.story({
 	args: {
 		identities: [github],
 		linkedProviders: [githubLinked],
@@ -210,13 +207,13 @@ export const UnavailableSignInProvider: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * Outline connect CTA. Outline is configured but unlinked, so a dedicated row offers it — and with
  * TWO Outline instances configured, BOTH are offered, each named by its display name.
  */
-export const OutlineConnectCTA: Story = {
+export const OutlineConnectCTA = meta.story({
 	args: {
 		identities: [github, gitlab],
 		providers: [githubProvider, gitlabProvider, outlineProvider, secondOutlineProvider],
@@ -229,23 +226,23 @@ export const OutlineConnectCTA: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Connect Research Outline" }));
 		await expect(args.onLink).toHaveBeenCalledWith("outline-research");
 	},
-};
+});
 
 /**
  * Linked to GitLab.com, with an LRZ GitLab also configured: the account is linked to one GitLab
  * deployment, not to every one, so LRZ stays offered and GitLab.com does not.
  */
-export const AnotherGitLabInstance: Story = {
+export const AnotherGitLabInstance = meta.story({
 	args: { providers: [githubProvider, gitlabProvider, lrzGitlabProvider] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Connect LRZ GitLab" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Connect GitLab" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Connect GitHub" })).toBeNull();
 	},
-};
+});
 
 /** One of two Outline deployments is connected: only the other one is offered. */
-export const OneOutlineOfTwoConnected: Story = {
+export const OneOutlineOfTwoConnected = meta.story({
 	args: {
 		identities: [github, gitlab, outline],
 		providers: [githubProvider, gitlabProvider, outlineProvider, secondOutlineProvider],
@@ -255,7 +252,7 @@ export const OneOutlineOfTwoConnected: Story = {
 		await expect(canvas.getByText("Connect Research Outline")).toBeVisible();
 		await expect(canvas.queryByText("Connect ACME Outline")).toBeNull();
 	},
-};
+});
 
 const schoolLogin: IdentityView = {
 	id: 5,
@@ -283,7 +280,7 @@ const schoolLoginLinked = { type: "OIDC", serverUrl: "https://login.school.test/
  * Connected through single sign-on and GitHub. It is a sign-in method, so GitHub can go; the other
  * realm on the same host is another issuer and stays offered.
  */
-export const SingleSignOnBesideGitHub: Story = {
+export const SingleSignOnBesideGitHub = meta.story({
 	args: {
 		identities: [github, schoolLogin],
 		providers: [githubProvider, schoolLoginProvider, staffLoginProvider],
@@ -295,10 +292,10 @@ export const SingleSignOnBesideGitHub: Story = {
 		await expect(canvas.getByRole("button", { name: "Connect Staff Login" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Connect School Login" })).toBeNull();
 	},
-};
+});
 
 /** An OIDC identity whose provider was removed still never shows its subject: the row names the provider type. */
-export const SingleSignOnWithoutItsProvider: Story = {
+export const SingleSignOnWithoutItsProvider = meta.story({
 	args: {
 		identities: [github, { id: 5, providerType: "OIDC", subject: schoolLogin.subject }],
 		providers: [githubProvider],
@@ -308,10 +305,10 @@ export const SingleSignOnWithoutItsProvider: Story = {
 		await expect(canvas.queryByText(schoolLogin.subject)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Disconnect Single sign-on" })).toBeVisible();
 	},
-};
+});
 
 /** Single sign-on is the only way in, so it cannot be disconnected. */
-export const OnlySingleSignOn: Story = {
+export const OnlySingleSignOn = meta.story({
 	args: {
 		identities: [schoolLogin],
 		providers: [schoolLoginProvider],
@@ -321,34 +318,34 @@ export const OnlySingleSignOn: Story = {
 		await expect(canvas.getByText(/only sign-in method/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Disconnect School Login" })).toBeNull();
 	},
-};
+});
 
 /** A disconnect is in flight — that row shows a spinner and the button is disabled. */
-export const Disconnecting: Story = {
+export const Disconnecting = meta.story({
 	args: { unlinkingId: 1 },
-};
+});
 
 /** No connected accounts yet — Empty state, with providers still offered to connect. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { identities: [], linkedProviders: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no connected accounts yet/iu);
 		canvas.getByRole("button", { name: /connect github/iu });
 	},
-};
+});
 
 /** The rows hold their place while the accounts load, and nothing claims there are none. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Loading connected accounts…" })).toBeVisible();
 		await expect(canvas.queryByText(/no connected accounts yet/iu)).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
 /** Failed to load — the shared error alert, with a retry. */
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: {
 		isError: true,
 		error: { detail: "The identity service is unavailable." },
@@ -361,4 +358,4 @@ export const ErrorState: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalled();
 	},
-};
+});

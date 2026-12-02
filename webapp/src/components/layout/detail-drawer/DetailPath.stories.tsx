@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectTouchTarget } from "@/test/controls";
 
 import { DetailPath } from "./DetailPath";
 
-const meta = {
+const meta = preview.meta({
 	component: DetailPath,
 	args: {
 		behind: [
@@ -17,13 +17,10 @@ const meta = {
 		onClose: fn(),
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof DetailPath>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Three levels over the page: every crumb behind closes down to its own depth. */
-export const ThreeDeep: Story = {
+export const ThreeDeep = meta.story({
 	play: async ({ args, canvas }) => {
 		const path = canvas.getByRole("list", { name: "Path" });
 		await expect(path).toHaveTextContent(
@@ -38,10 +35,10 @@ export const ThreeDeep: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Practice profile" }));
 		await expect(args.onClose).toHaveBeenCalledWith(0);
 	},
-};
+});
 
 /** One level over the page: the page is the only crumb behind. */
-export const OneOverThePage: Story = {
+export const OneOverThePage = meta.story({
 	args: {
 		behind: [{ label: "Practice profile", depth: 0 }],
 		current: "Group",
@@ -50,4 +47,4 @@ export const OneOverThePage: Story = {
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
 		await expect(canvas.getByRole("button", { name: "Practice profile" })).toBeVisible();
 	},
-};
+});

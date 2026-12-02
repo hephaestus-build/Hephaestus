@@ -1,18 +1,15 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InstanceSetupForm } from "~/components/options/InstanceSetupForm";
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceSetupForm,
 	tags: ["autodocs"],
 	args: { developmentBuild: false, state: { status: "idle" }, onConnect: fn() },
-} satisfies Meta<typeof InstanceSetupForm>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.queryByLabelText(/Web app address/u)).toBeNull();
 		await userEvent.type(
@@ -25,9 +22,9 @@ export const Default: Story = {
 			webAppOrigin: undefined,
 		});
 	},
-};
+});
 
-export const DevelopmentBuild: Story = {
+export const DevelopmentBuild = meta.story({
 	args: { developmentBuild: true },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByLabelText("Hephaestus address"), "http://localhost:18480");
@@ -38,23 +35,23 @@ export const DevelopmentBuild: Story = {
 			webAppOrigin: "http://localhost:14280",
 		});
 	},
-};
+});
 
-export const DisabledWhileAnotherConnects: Story = {
+export const DisabledWhileAnotherConnects = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Connect instance" })).toBeDisabled();
 	},
-};
+});
 
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { state: { status: "pending" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Connecting…" })).toBeDisabled();
 	},
-};
+});
 
-export const Invalid: Story = {
+export const Invalid = meta.story({
 	args: { state: { status: "error", message: "The address must start with https://." } },
 	play: async ({ canvas }) => {
 		const field = canvas.getByLabelText("Hephaestus address");
@@ -64,4 +61,4 @@ export const Invalid: Story = {
 			"The address must start with https://.",
 		);
 	},
-};
+});

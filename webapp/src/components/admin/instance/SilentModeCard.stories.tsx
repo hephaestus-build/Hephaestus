@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { InstanceSettings } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -22,7 +22,7 @@ const engaged: InstanceSettings = {
 	silentModeChangedByAccountId: 42,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: SilentModeCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -32,12 +32,9 @@ const meta = {
 		onEngage: fn(),
 		onRelease: fn(),
 	},
-} satisfies Meta<typeof SilentModeCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Released: Story = {
+export const Released = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /turn on silent mode/iu }));
 		await userEvent.type(
@@ -47,9 +44,9 @@ export const Released: Story = {
 		await userEvent.click(screen.getByRole("button", { name: /^turn on silent mode$/iu }));
 		await expect(args.onEngage).toHaveBeenCalledWith("Investigating incident #42");
 	},
-};
+});
 
-export const Engaged: Story = {
+export const Engaged = meta.story({
 	args: { settings: engaged },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /turn off silent mode/iu }));
@@ -64,15 +61,15 @@ export const Engaged: Story = {
 		await userEvent.click(confirm);
 		await expect(args.onRelease).toHaveBeenCalled();
 	},
-};
+});
 
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { settings: engaged, isPending: true },
-};
+});
 
-export const ReleaseUnavailable: Story = {
+export const ReleaseUnavailable = meta.story({
 	args: { settings: engaged, releaseDisabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /turn off silent mode/iu })).toBeDisabled();
 	},
-};
+});

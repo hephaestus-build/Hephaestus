@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { Practice } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -28,16 +28,13 @@ const firstName = currentDefinition(first).name;
 const secondName = currentDefinition(second).name;
 
 /** Confirms deleting a practice and its observations on the workspace's practices page. */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceDeletePracticeDialog,
 	tags: ["autodocs"],
 	args: { practice: second, pending: false, onOpenChange: fn(), onConfirm: fn() },
-} satisfies Meta<typeof WorkspaceDeletePracticeDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: `Delete practice “${secondName}”?`,
@@ -45,10 +42,10 @@ export const Default: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete practice" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(second);
 	},
-};
+});
 
 /** While the delete runs, the action says so. It stays focusable and starts nothing. */
-export const Deleting: Story = {
+export const Deleting = meta.story({
 	args: { pending: true },
 	play: async ({ args }) => {
 		const deleting = await screen.findByRole("button", { name: "Deleting…" });
@@ -58,7 +55,7 @@ export const Deleting: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The page's part: each practice's menu opens the dialog, and a deleted practice leaves the list. */
 function DeleteThatEnds({ onConfirm }: { onConfirm: (practice: Practice) => void }) {
@@ -110,7 +107,7 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (practice: Practice) => void
  * A confirmed delete keeps focus on the action while it runs. Then the practice leaves, the dialog
  * closes, and UI SDK returns focus to the neighbouring practice, not to the page.
  */
-export const DeleteByKeyboard: Story = {
+export const DeleteByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => <DeleteThatEnds onConfirm={args.onConfirm} />,
 	play: async ({ args, canvas }) => {
@@ -129,4 +126,4 @@ export const DeleteByKeyboard: Story = {
 			expect(canvas.getByRole("button", { name: `Delete ${firstName}…` })).toHaveFocus(),
 		);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { withProvider } from "@/stories/decorators";
@@ -13,18 +13,15 @@ import { StandingBadge } from "./StandingBadge";
  * A standing is the registry's badge made focusable, so the sentence behind it is reachable by
  * keyboard as well as pointer. The badge itself is `StatusBadge`, as every enum's is.
  */
-const meta = {
+const meta = preview.meta({
 	component: StandingBadge,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { standing: "STRENGTH", scope: "group" },
 	decorators: [withProvider("GITHUB")],
-} satisfies Meta<typeof StandingBadge>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// The sentence is the reason the badge is a button; it portals, so it is read off the document.
 		await userEvent.tab();
@@ -32,13 +29,13 @@ export const Default: Story = {
 		const tooltip = await settledPopup();
 		await expect(tooltip).toHaveTextContent("Recent reviews here were almost entirely positive.");
 	},
-};
+});
 
 /**
  * The same standing on one practice: the sentence is about that practice, not about a group of
  * them.
  */
-export const PracticeNotReviewed: Story = {
+export const PracticeNotReviewed = meta.story({
 	args: { standing: "NOT_OBSERVED", scope: "practice" },
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByRole("button", { name: "No standing yet" }));
@@ -47,7 +44,7 @@ export const PracticeNotReviewed: Story = {
 			"No review has looked at this practice in your work yet.",
 		);
 	},
-};
+});
 
 const fourPieces = {
 	bundleSize: 4,
@@ -71,7 +68,7 @@ const fourPieces = {
  * A settled standing names the work it is read from in its sentence, never beside the badge: the
  * newest reviewed pull requests it reads, and all the pull requests reviewed for the practice.
  */
-export const WithItsWork: Story = {
+export const WithItsWork = meta.story({
 	args: { scope: "practice", support: fourPieces },
 	play: async ({ canvas }) => {
 		// No count beside the badge: it lives in the sentence, which a screen reader hears too.
@@ -86,10 +83,10 @@ export const WithItsWork: Story = {
 			"Recent reviews here were almost entirely positive. Read from your last 4 reviewed pull requests. In the last 90 days, 11 pull requests were reviewed for this practice.",
 		);
 	},
-};
+});
 
 /** A group counts its practices' work once each, in the same two sentences. */
-export const GroupWork: Story = {
+export const GroupWork = meta.story({
 	args: { support: { ...fourPieces, standingWork: 6, reviewedWork: 15 } },
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByRole("button", { name: "Going well" }));
@@ -98,10 +95,10 @@ export const GroupWork: Story = {
 			"Read from the last reviewed pull requests of each practice here, 6 in all. In the last 90 days, 15 pull requests were reviewed for this group.",
 		);
 	},
-};
+});
 
 /** Fewer than three pieces of work: the sentence behind the badge calls the standing an early read. */
-export const EarlyRead: Story = {
+export const EarlyRead = meta.story({
 	args: { scope: "practice", support: { ...fourPieces, standingWork: 1, reviewedWork: 1 } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -114,10 +111,10 @@ export const EarlyRead: Story = {
 		);
 		await expect(tooltip).not.toHaveTextContent("almost entirely positive");
 	},
-};
+});
 
 /** On GitLab the same sentence counts merge requests. */
-export const OnGitLab: Story = {
+export const OnGitLab = meta.story({
 	args: { scope: "practice", support: fourPieces },
 	decorators: [withProvider("GITLAB")],
 	play: async ({ canvas }) => {
@@ -126,13 +123,13 @@ export const OnGitLab: Story = {
 		const tooltip = await settledPopup();
 		await expect(tooltip).toHaveTextContent("Read from your last 4 reviewed merge requests.");
 	},
-};
+});
 
 /**
  * A tap opens the sentence and a second tap closes it: the sentence is a popover, as every (i)
  * button's is, since a tooltip never opens on touch.
  */
-export const TapToRead: Story = {
+export const TapToRead = meta.story({
 	args: { scope: "practice", support: fourPieces },
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("button", { name: "Going well" });
@@ -145,10 +142,10 @@ export const TapToRead: Story = {
 			await expect(document.querySelector("[data-slot='popover-content']")).toBeNull();
 		});
 	},
-};
+});
 
 /** Focus from the keyboard opens the sentence, and Escape closes it with the focus left on the badge. */
-export const EscapeCloses: Story = {
+export const EscapeCloses = meta.story({
 	args: { scope: "practice", support: fourPieces },
 	play: async ({ canvas }) => {
 		await userEvent.tab();
@@ -161,21 +158,21 @@ export const EscapeCloses: Story = {
 		});
 		await expect(badge).toHaveFocus();
 	},
-};
+});
 
 /** A standing no review has settled names no work, whatever support comes with it. */
-export const NotSettled: Story = {
+export const NotSettled = meta.story({
 	args: { standing: "NOT_OBSERVED", support: fourPieces },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/pieces? of work/u)).toBeNull();
 	},
-};
+});
 
 /**
  * Every standing at once, which is where two entries sharing an icon would show. The two unsettled
  * standings share one name, No standing yet, and keep their own icons.
  */
-export const EveryStanding: Story = {
+export const EveryStanding = meta.story({
 	render: (args) => (
 		<div className="flex flex-wrap gap-2">
 			{statusValues(PRACTICE_GROUP_STANDING_DEFS).map((standing) => (
@@ -195,4 +192,4 @@ export const EveryStanding: Story = {
 			.map((badge) => badge.querySelector("svg")?.outerHTML);
 		await expect(new Set(icons).size).toBe(icons.length);
 	},
-};
+});

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ItemRef, ProfileReview, ResultList } from "@/api/types.gen";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
@@ -60,7 +60,7 @@ const review: ProfileReview = {
 	feedback: [detailFeedback],
 };
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewCard,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
@@ -73,12 +73,9 @@ const meta = {
 			</ol>
 		),
 	],
-} satisfies Meta<typeof ReviewCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^#902/u })).toHaveAttribute(
 			"href",
@@ -94,24 +91,24 @@ export const Default: Story = {
 			within(feedback).getByRole("group", { name: "Your response to the feedback on the work" }),
 		).toBeVisible();
 	},
-};
+});
 
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
 	render: (args) => <ReviewCard {...args} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Your feedback" })).toBeVisible();
 		await expect(canvas.queryByRole("group")).toBeNull();
 	},
-};
+});
 
-export const WithoutFeedback: Story = {
+export const WithoutFeedback = meta.story({
 	args: { review: { ...review, feedback: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
-};
+});
 
-export const SlackConversation: Story = {
+export const SlackConversation = meta.story({
 	args: {
 		review: {
 			...review,
@@ -130,9 +127,9 @@ export const SlackConversation: Story = {
 			),
 		},
 	},
-};
+});
 
-export const OutlineDocument: Story = {
+export const OutlineDocument = meta.story({
 	args: {
 		review: {
 			...review,
@@ -151,9 +148,9 @@ export const OutlineDocument: Story = {
 			),
 		},
 	},
-};
+});
 
-export const GitLabMergeRequest: Story = {
+export const GitLabMergeRequest = meta.story({
 	args: {
 		review: {
 			...review,
@@ -171,9 +168,9 @@ export const GitLabMergeRequest: Story = {
 			),
 		},
 	},
-};
+});
 
-export const WithoutALink: Story = {
+export const WithoutALink = meta.story({
 	args: {
 		review: {
 			...review,
@@ -188,7 +185,7 @@ export const WithoutALink: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
 const soleReview: ProfileReview = {
 	...review,
@@ -196,7 +193,7 @@ const soleReview: ProfileReview = {
 	results: [{ ...listedResult(detailResult), practiceName: "Keep changes focused" }],
 };
 
-export const OneResult: Story = {
+export const OneResult = meta.story({
 	args: { review: soleReview },
 	play: async ({ canvas }) => {
 		const [, resultRow] = canvas.getAllByRole("listitem");
@@ -213,7 +210,7 @@ export const OneResult: Story = {
 		await expect(canvas.getByText("HephaestusTest/practice-validation")).toBeVisible();
 		await expect(summary.compareDocumentPosition(item)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	},
-};
+});
 
 const denseReview: ProfileReview = {
 	...review,
@@ -248,7 +245,7 @@ const denseReview: ProfileReview = {
 	],
 };
 
-export const ManyResults: Story = {
+export const ManyResults = meta.story({
 	args: { review: denseReview, openOnArrival: () => false },
 	play: async ({ canvas, userEvent }) => {
 		await expect(
@@ -267,9 +264,9 @@ export const ManyResults: Story = {
 		await expect(canvas.queryByText(held)).toBeNull();
 		await expect(canvas.getByText("The new branch has no test exercising it")).toBeVisible();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	args: {
 		review: {
 			...review,
@@ -291,4 +288,4 @@ export const MobileReflow: Story = {
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

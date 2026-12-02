@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { TIME_ZONES } from "@/lib/dates";
 import { type CheckIn, CheckInsSection } from "./CheckInsSection";
@@ -52,7 +52,7 @@ const ready = {
 	onEditSchedule,
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: CheckInsSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -64,13 +64,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof CheckInsSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** An active check-in shows its next occurrence and Pause; a paused one shows Resume, its reverse. */
-export const ActiveAndPaused: Story = {
+export const ActiveAndPaused = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^Next: /u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
@@ -78,10 +75,10 @@ export const ActiveAndPaused: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));
 		await expect(onChangeState).toHaveBeenCalledWith(PAUSED, "ACTIVE");
 	},
-};
+});
 
 /** Stop is final, so it asks first; Keep it changes nothing. */
-export const StopAsksFirst: Story = {
+export const StopAsksFirst = meta.story({
 	args: { state: { ...ready, checkIns: [ACTIVE] } },
 	play: async ({ canvas }) => {
 		onChangeState.mockClear();
@@ -90,10 +87,10 @@ export const StopAsksFirst: Story = {
 		await userEvent.click(await screen.findByRole("button", { name: "Stop check-in" }));
 		await expect(onChangeState).toHaveBeenCalledWith(ACTIVE, "STOPPED");
 	},
-};
+});
 
 /** A stopped check-in has no controls. Its reverse is a new check-in. */
-export const Stopped: Story = {
+export const Stopped = meta.story({
 	args: { state: { ...ready, checkIns: [STOPPED] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Stopped. Add a new check-in to start again.")).toBeVisible();
@@ -101,10 +98,10 @@ export const Stopped: Story = {
 		await expect(canvas.queryByRole("button", { name: "Resume" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
 	},
-};
+});
 
 /** Edit moves the schedule in place, starting from the current one; the check-in keeps its id. */
-export const EditSchedule: Story = {
+export const EditSchedule = meta.story({
 	args: { state: { ...ready, checkIns: [ACTIVE] } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
@@ -119,10 +116,10 @@ export const EditSchedule: Story = {
 			timeZone: "Europe/Berlin",
 		});
 	},
-};
+});
 
 /** Cancel closes the editor and changes nothing. */
-export const EditCancelled: Story = {
+export const EditCancelled = meta.story({
 	args: { state: { ...ready, checkIns: [PAUSED] } },
 	play: async ({ canvas }) => {
 		onEditSchedule.mockClear();
@@ -131,17 +128,17 @@ export const EditCancelled: Story = {
 		await expect(canvas.queryByRole("form", { name: "Change the schedule" })).toBeNull();
 		await expect(onEditSchedule).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { ...ready, checkIns: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no check-ins.")).toBeVisible();
 	},
-};
+});
 
 /** A new check-in starts on Monday at 09:00 in the browser's zone. */
-export const AddCheckIn: Story = {
+export const AddCheckIn = meta.story({
 	args: { state: { ...ready, checkIns: [] } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Follow up on your goal" }));
@@ -153,64 +150,64 @@ export const AddCheckIn: Story = {
 			aboutGoal: true,
 		});
 	},
-};
+});
 
 /** Without an account goal, there is nothing to follow up. */
-export const NoGoal: Story = {
+export const NoGoal = meta.story({
 	args: { state: { ...ready, hasGoal: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("checkbox")).toBeNull();
 	},
-};
+});
 
-export const Creating: Story = {
+export const Creating = meta.story({
 	args: { state: { ...ready, pendingId: "new" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Add check-in" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Pause" })).toBeDisabled();
 	},
-};
+});
 
 /**
  * The stale-revision refusal: the check-in changed elsewhere first. The current one shows, read again
  * at its new revision, so an open editor closes, and the person makes the change again.
  */
-export const ChangedElsewhere: Story = {
+export const ChangedElsewhere = meta.story({
 	args: { state: { ...ready, problem: { kind: "stale" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This check-in changed somewhere else")).toBeVisible();
 	},
-};
+});
 
 /** A change to a check-in that was stopped elsewhere, its schedule included, is refused with its label. */
-export const EditRefusedAsStopped: Story = {
+export const EditRefusedAsStopped = meta.story({
 	args: { state: { ...ready, checkIns: [STOPPED], problem: { kind: "stopped" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This check-in is stopped")).toBeVisible();
 		await expect(canvas.getByText(/its schedule cannot either/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
 	},
-};
+});
 
 /** The uniform not-found: the check-in is gone, and the message says no more. */
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { state: { ...ready, checkIns: [PAUSED], problem: { kind: "unavailable" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This check-in is no longer available")).toBeVisible();
 	},
-};
+});
 
-export const SaveFailed: Story = {
+export const SaveFailed = meta.story({
 	args: {
 		state: { ...ready, problem: { kind: "failed", error: { status: 500, title: "Server error" } } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Your change was not saved")).toBeVisible();
 	},
-};
+});
 
 /** A state or day that this release does not know claims nothing about it and offers no control. */
-export const UnknownCodes: Story = {
+export const UnknownCodes = meta.story({
 	args: {
 		state: { ...ready, checkIns: [{ ...PAUSED, state: "SNOOZED", weekday: "WEEKDAYS" }] },
 	},
@@ -219,18 +216,18 @@ export const UnknownCodes: Story = {
 		await expect(canvas.getByText(/^Every week at 16:30/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Pause" })).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load your check-ins/iu)).toBeVisible();
 	},
-};
+});

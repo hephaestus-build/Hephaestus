@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -7,7 +7,7 @@ import { Stateful } from "@/stories/stateful";
 
 import { ProductFeedbackDialog } from "./ProductFeedbackDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: ProductFeedbackDialog,
 	args: {
 		view: "open",
@@ -33,17 +33,15 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ProductFeedbackDialog>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const Default: Story = {};
+export const Default = meta.story();
 
 /**
  * The panel is not modal: the page behind it keeps working and is not blurred, so the person can
  * look at what they report on. Escape tucks the panel into the corner; the draft stays.
  */
-export const EscapeMinimizes: Story = {
+export const EscapeMinimizes = meta.story({
 	play: async ({ args, canvas }) => {
 		const dialog = within(await screen.findByRole("dialog", { name: "Send feedback" }));
 		await userEvent.type(
@@ -58,27 +56,27 @@ export const EscapeMinimizes: Story = {
 			"The legend overlaps.",
 		);
 	},
-};
+});
 
-export const Minimized: Story = {
+export const Minimized = meta.story({
 	args: { view: "minimized" },
 	play: async ({ args, canvas }) => {
 		await expect(screen.queryByRole("dialog")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Feedback draft" }));
 		await expect(args.onViewChange).toHaveBeenLastCalledWith("open");
 	},
-};
+});
 
 /** Close hides the panel and the corner bar; the header button or the shortcut opens the kept draft. */
-export const Closes: Story = {
+export const Closes = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog", { name: "Send feedback" }));
 		await userEvent.click(dialog.getByRole("button", { name: "Close" }));
 		await expect(args.onViewChange).toHaveBeenLastCalledWith("closed");
 	},
-};
+});
 
-export const SendsFeedbackWithoutContext: Story = {
+export const SendsFeedbackWithoutContext = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.type(
@@ -88,18 +86,18 @@ export const SendsFeedbackWithoutContext: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
 		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toHaveValue("");
 	},
-};
+});
 
-export const EmptySubmission: Story = {
+export const EmptySubmission = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
 		await expect(dialog.getByText("Write your feedback before sending.")).toBeVisible();
 		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toHaveFocus();
 	},
-};
+});
 
-export const NearTheLimit: Story = {
+export const NearTheLimit = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		const field = dialog.getByRole("textbox", { name: "Your feedback" });
@@ -108,9 +106,9 @@ export const NearTheLimit: Story = {
 		await userEvent.paste("x".repeat(4600));
 		await expectSettledVisible(dialog.getByText("400 characters left"));
 	},
-};
+});
 
-export const Sending: Story = {
+export const Sending = meta.story({
 	args: { isSubmitting: true },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -120,9 +118,9 @@ export const Sending: Story = {
 		);
 		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toBeDisabled();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: {
 		error:
 			"We could not confirm receipt. Your draft is still here. Check Your reports before trying again.",
@@ -133,12 +131,12 @@ export const Error: Story = {
 		await expect(dialog.getByRole("alert")).toBeVisible();
 		await expect(dialog.getByRole("link", { name: "Your reports" })).toBeVisible();
 	},
-};
+});
 
-export const NoPage: Story = { args: { pagePath: undefined } };
+export const NoPage = meta.story({ args: { pagePath: undefined } });
 
 /** The first report: Send works at once, and nothing is ticked for the person. */
-export const FirstReport: Story = {
+export const FirstReport = meta.story({
 	args: { sharing: { status: "public", remembered: false } },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -152,9 +150,9 @@ export const FirstReport: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
 		await expect(args.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ share: false }));
 	},
-};
+});
 
-export const RememberedPublic: Story = {
+export const RememberedPublic = meta.story({
 	args: { sharing: { status: "public", remembered: true } },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -162,21 +160,21 @@ export const RememberedPublic: Story = {
 			dialog.getByRole("checkbox", { name: "Post as a public GitHub issue" }),
 		).toBeChecked();
 	},
-};
-export const PrivateRepository: Story = { args: { sharing: { status: "private" } } };
-export const SharingLoading: Story = { args: { sharing: { status: "loading" } } };
+});
+export const PrivateRepository = meta.story({ args: { sharing: { status: "private" } } });
+export const SharingLoading = meta.story({ args: { sharing: { status: "loading" } } });
 
 /** A failed lookup never blocks a report: it stays private, and the toast says so. */
-export const SharingError: Story = {
+export const SharingError = meta.story({
 	args: { sharing: { status: "error" } },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expect(dialog.getByRole("button", { name: "Send" })).toBeEnabled();
 		await expect(dialog.queryByRole("checkbox")).toBeNull();
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	args: { sharing: { status: "public", remembered: false } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -184,4 +182,4 @@ export const Narrow: Story = {
 		await screen.findByRole("checkbox", { name: "Post as a public GitHub issue" });
 		await expectNoPageOverflow();
 	},
-};
+});

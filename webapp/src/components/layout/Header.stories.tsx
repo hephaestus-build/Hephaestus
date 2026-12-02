@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { ConversationPanel } from "@/components/conversation/ConversationPanel";
@@ -10,7 +10,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import Header from "./Header";
 
-const meta = {
+const meta = preview.meta({
 	component: Header,
 	parameters: {
 		layout: "fullscreen",
@@ -51,42 +51,39 @@ const meta = {
 			</SidebarProvider>
 		),
 	],
-} satisfies Meta<typeof Header>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		session: "signed-in",
 	},
-};
+});
 
-export const Staging: Story = {
+export const Staging = meta.story({
 	args: {
 		session: "signed-in",
 		environmentName: "Staging",
 		isProduction: false,
 	},
-};
+});
 
-export const Development: Story = {
+export const Development = meta.story({
 	args: {
 		session: "signed-in",
 		version: "DEV",
 		environmentName: "Local",
 		isProduction: false,
 	},
-};
+});
 
-export const LoggedOut: Story = {
+export const LoggedOut = meta.story({
 	args: {
 		session: "signed-out",
 	},
-};
+});
 
 /** The server cannot say who is signed in, as during a restart: no sign-in is offered. */
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: {
 		session: "unavailable",
 		sidebarTrigger: undefined,
@@ -97,10 +94,10 @@ export const Unavailable: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
 		await expect(args.onRetrySession).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The message and its retry fit beside the controls on the narrowest screen. */
-export const UnavailableMobile: Story = {
+export const UnavailableMobile = meta.story({
 	args: {
 		session: "unavailable",
 		sidebarTrigger: undefined,
@@ -114,26 +111,26 @@ export const UnavailableMobile: Story = {
 		await expect(canvas.getByText("Not reachable")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		session: "loading",
 	},
-};
+});
 
-export const NoWorkspace: Story = {
+export const NoWorkspace = meta.story({
 	args: {
 		session: "signed-in",
 		workspaceSlug: undefined,
 	},
-};
+});
 
 /**
  * Open, so the accessibility check sees links as menu items, which a wrapping link would break.
  * The menu holds account tasks only: Activity is in the sidebar, and each place has one name.
  */
-export const AccountMenu: Story = {
+export const AccountMenu = meta.story({
 	args: {
 		session: "signed-in",
 	},
@@ -166,13 +163,13 @@ export const AccountMenu: Story = {
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(account).toHaveFocus());
 	},
-};
+});
 
 /**
  * Get started in the account menu: a link to the reader's Get started page in this workspace, which
  * also shows the sidebar button again after the reader hid it.
  */
-export const GetStartedInMenu: Story = {
+export const GetStartedInMenu = meta.story({
 	args: {
 		session: "signed-in",
 		workspaceSlug: "acme",
@@ -192,13 +189,13 @@ export const GetStartedInMenu: Story = {
 		]);
 		await expect(getStarted).toHaveAttribute("href", "/w/acme/onboarding#get-started");
 	},
-};
+});
 
 /**
  * Beside the expanded sidebar, the header gets the room left over, not the window's width: at a
  * 768 px window that is 512 px. Its words follow that room, so nothing scrolls sideways.
  */
-export const BesideExpandedSidebar: Story = {
+export const BesideExpandedSidebar = meta.story({
 	args: {
 		session: "signed-in",
 	},
@@ -215,10 +212,10 @@ export const BesideExpandedSidebar: Story = {
 		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
 		await expect(canvas.getByRole("button", { name: /^Account, /u })).toBeVisible();
 	},
-};
+});
 
 /** A little more room (an 868 px window beside the sidebar) still fits, with the words of the buttons hidden. */
-export const BesideExpandedSidebarWider: Story = {
+export const BesideExpandedSidebarWider = meta.story({
 	args: {
 		session: "signed-in",
 	},
@@ -233,13 +230,13 @@ export const BesideExpandedSidebarWider: Story = {
 		const header = canvasElement.querySelector("header");
 		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
 	},
-};
+});
 
 /**
  * Beside the sidebar on a 1024 px window, the header has 768 px. Search shows its word and key, and
  * the release tag waits for more room, so the row keeps space to spare in every browser.
  */
-export const BesideExpandedSidebarWide: Story = {
+export const BesideExpandedSidebarWide = meta.story({
 	args: {
 		session: "signed-in",
 	},
@@ -256,13 +253,13 @@ export const BesideExpandedSidebarWide: Story = {
 		await expect(canvas.getByText("Search")).toBeVisible();
 		await expect(canvas.getByText("Send feedback")).toBeVisible();
 	},
-};
+});
 
 /**
  * A long environment name is cut short, so the tag never pushes the header past its room. The
  * tag still carries the whole name for screen readers and in its tooltip.
  */
-export const LongEnvironmentName: Story = {
+export const LongEnvironmentName = meta.story({
 	args: {
 		session: "signed-in",
 		environmentName: "Staging pre-release candidate eu-central",
@@ -285,9 +282,9 @@ export const LongEnvironmentName: Story = {
 			canvas.getByRole("button", { name: "Staging pre-release candidate eu-central" }),
 		).toContainElement(name);
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	args: {
 		session: "signed-in",
 	},
@@ -306,4 +303,4 @@ export const Mobile: Story = {
 			feedback.getBoundingClientRect().left - logo.getBoundingClientRect().right,
 		).toBeGreaterThanOrEqual(40);
 	},
-};
+});

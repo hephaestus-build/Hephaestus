@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -130,19 +130,16 @@ const mockTeams: TeamInfo[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: TeamsPage,
 	tags: ["autodocs"],
 	parameters: {
 		layout: "fullscreen",
 	},
 	decorators: [withStandardPage],
-} satisfies Meta<typeof TeamsPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const WithTeams: Story = {
+export const WithTeams = meta.story({
 	args: {
 		teams: mockTeams,
 		state: { status: "ready" },
@@ -152,24 +149,24 @@ export const WithTeams: Story = {
 			canvas.getByText("See members grouped by team and explore their activity."),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		teams: [],
 		state: { status: "loading" },
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		teams: [],
 		state: { status: "ready" },
 	},
-};
+});
 
 /** The team list could not be read: the page says so and offers a retry, never "No teams yet". */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		teams: [],
 		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
@@ -179,10 +176,10 @@ export const Failed: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(canvas.queryByText(/No teams yet/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A refresh failed: the teams already read stay, under the failure and its retry. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		teams: mockTeams,
 		state: { status: "ready", refresh: { error: new Error("Network down"), onRetry: fn() } },
@@ -192,10 +189,10 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { level: 2, name: "Frontend" })).toBeVisible();
 	},
-};
+});
 
 /** The same teams remain visible while the requested retry is still reading. */
-export const RetryingRefresh: Story = {
+export const RetryingRefresh = meta.story({
 	args: {
 		teams: mockTeams,
 		state: {
@@ -210,9 +207,9 @@ export const RetryingRefresh: Story = {
 		);
 		await expect(canvas.getByRole("heading", { level: 2, name: "Frontend" })).toBeVisible();
 	},
-};
+});
 
-export const MobileHierarchy: Story = {
+export const MobileHierarchy = meta.story({
 	args: {
 		teams: mockTeams.map((team) =>
 			team.id === 5
@@ -229,4 +226,4 @@ export const MobileHierarchy: Story = {
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ARRIVAL_SHEEN_MS, ARRIVAL_STILL_MS, ArrivalHighlight } from "./ArrivalHighlight";
 
-const meta = {
+const meta = preview.meta({
 	component: ArrivalHighlight,
 	parameters: { layout: "padded" },
 	args: { onDone: fn() },
@@ -13,16 +13,13 @@ const meta = {
 			The card a link arrived at.
 		</div>
 	),
-} satisfies Meta<typeof ArrivalHighlight>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The sheen crosses once: a band of the highlight wash, skewed, sweeps from left to right, then the
  * highlight is gone and the caller hears it ended. No pulse, no repeat.
  */
-export const SweepsOnce: Story = {
+export const SweepsOnce = meta.story({
 	play: async ({ args, canvasElement }) => {
 		const highlight = () => canvasElement.querySelector("[data-arrival-highlight]");
 		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,4 +42,4 @@ export const SweepsOnce: Story = {
 		);
 		await expect(args.onDone).toHaveBeenCalledOnce();
 	},
-};
+});

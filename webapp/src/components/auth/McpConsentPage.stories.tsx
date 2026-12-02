@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { McpConsentPage } from "./McpConsentPage";
 
@@ -19,15 +19,13 @@ const passkeyRequest = {
 	passkeyRequired: true,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: McpConsentPage,
 	tags: ["autodocs"],
 	args: { state: { status: "ready", request, onApprove: fn(), onRefuse: fn() } },
-} satisfies Meta<typeof McpConsentPage>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const Ready: Story = {
+export const Ready = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 		await expect(canvas.getByText(/It can never read source code/u)).toBeVisible();
@@ -36,9 +34,9 @@ export const Ready: Story = {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
-export const ReadAndWrite: Story = {
+export const ReadAndWrite = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -52,9 +50,9 @@ export const ReadAndWrite: Story = {
 			onRefuse: fn(),
 		},
 	},
-};
+});
 
-export const NotAdmin: Story = {
+export const NotAdmin = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -67,10 +65,10 @@ export const NotAdmin: Story = {
 		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Deny" })).toBeEnabled();
 	},
-};
+});
 
 /** Passkey recovery is pending, so the account cannot lend its passkey to a client. */
-export const RecoveryPending: Story = {
+export const RecoveryPending = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -83,10 +81,10 @@ export const RecoveryPending: Story = {
 		await expect(canvas.getByText(/recovery is not finished/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
 	},
-};
+});
 
 /** The workspace requires an admin passkey: Allow runs the passkey confirmation first. */
-export const NeedsPasskey: Story = {
+export const NeedsPasskey = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -104,10 +102,10 @@ export const NeedsPasskey: Story = {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
 /** The browser's passkey prompt is open. */
-export const PasskeyInProgress: Story = {
+export const PasskeyInProgress = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -122,10 +120,10 @@ export const PasskeyInProgress: Story = {
 		await expect(canvas.getByText("Waiting for your passkey…")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Deny" })).toBeDisabled();
 	},
-};
+});
 
 /** The prompt was closed or the server refused the passkey; Allow tries again. */
-export const PasskeyFailed: Story = {
+export const PasskeyFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -144,10 +142,10 @@ export const PasskeyFailed: Story = {
 			canvas.getByRole("button", { name: "Confirm with passkey and allow" }),
 		).toBeEnabled();
 	},
-};
+});
 
 /** The account has no passkey yet, so it adds one before it can allow. */
-export const NeedsAPasskeyAdded: Story = {
+export const NeedsAPasskeyAdded = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -166,9 +164,9 @@ export const NeedsAPasskeyAdded: Story = {
 			await expect(args.state.passkey.onAdd).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
-export const PasskeyUnsupported: Story = {
+export const PasskeyUnsupported = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -184,10 +182,10 @@ export const PasskeyUnsupported: Story = {
 			canvas.getByRole("button", { name: "Confirm with passkey and allow" }),
 		).toBeDisabled();
 	},
-};
+});
 
 /** The passkey confirmed and the server allowed the client; the browser leaves for it. */
-export const AllowedWithPasskey: Story = {
+export const AllowedWithPasskey = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -198,30 +196,30 @@ export const AllowedWithPasskey: Story = {
 			onRefuse: fn(),
 		},
 	},
-};
+});
 
-export const Approving: Story = {
+export const Approving = meta.story({
 	args: {
 		state: { status: "ready", request, pending: "approve", onApprove: fn(), onRefuse: fn() },
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: {
 		state: { status: "error", message: "Check your connection, then try again.", onRetry: fn() },
 	},
-};
+});
 
-export const Expired: Story = { args: { state: { status: "gone" } } };
+export const Expired = meta.story({ args: { state: { status: "gone" } } });
 
-export const InvalidRedirect: Story = {
+export const InvalidRedirect = meta.story({
 	args: { state: { status: "invalid", reason: "INVALID_REDIRECT_URI" } },
-};
+});
 
 /** The sign-in is older than the server allows for approving, so it asks to confirm access first. */
-export const AsksForARecentSignIn: Story = {
+export const AsksForARecentSignIn = meta.story({
 	args: {
 		confirmAccess: {
 			open: true,
@@ -240,4 +238,4 @@ export const AsksForARecentSignIn: Story = {
 			within(dialog).getByRole("button", { name: "Continue with GitHub" }),
 		).toBeVisible();
 	},
-};
+});

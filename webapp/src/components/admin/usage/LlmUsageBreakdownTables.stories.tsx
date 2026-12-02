@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LlmUsageByDay, LlmUsageByJobType, WorkspaceLlmUsageReport } from "@/api/types.gen";
 
@@ -80,17 +80,14 @@ function report(overrides: Partial<WorkspaceLlmUsageReport> = {}): WorkspaceLlmU
 	};
 }
 
-const meta = {
+const meta = preview.meta({
 	component: LlmUsageByJobTypeTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { report: report(), purses: ["SHARED", "OWN_PROVIDER"] },
-} satisfies Meta<typeof LlmUsageByJobTypeTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const ByJobType: Story = {
+export const ByJobType = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
 		await expect(
@@ -109,10 +106,10 @@ export const ByJobType: Story = {
 		const footer = table.getByRole("row", { name: /^Total/u });
 		await expect(within(footer).getByRole("rowheader", { name: "Total" })).toBeVisible();
 	},
-};
+});
 
 /** A month of the run types a workspace records now: practice reviews and conversation turns. */
-export const CurrentRunTypes: Story = {
+export const CurrentRunTypes = meta.story({
 	args: {
 		purses: ["SHARED"],
 		report: report({
@@ -152,27 +149,27 @@ export const CurrentRunTypes: Story = {
 			["Conversation answer", "$0.42", "7", "19"],
 		]);
 	},
-};
+});
 
-export const AllRunsPriced: Story = {
+export const AllRunsPriced = meta.story({
 	args: { report: report({ byJobType: [pullRequestReviewRow] }) },
 	play: async ({ canvas }) => {
 		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
 		await expect(table.queryByRole("columnheader", { name: "Unavailable cost" })).toBeNull();
 		await expect(table.queryByRole("row", { name: /^Total/u })).toBeNull();
 	},
-};
+});
 
-export const SharedModelsOnly: Story = {
+export const SharedModelsOnly = meta.story({
 	args: { purses: ["SHARED"] },
 	play: async ({ canvas }) => {
 		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
 		await expect(table.queryByText("Own provider")).toBeNull();
 		await expect(table.getAllByRole("columnheader", { name: "Avg per use" })).toHaveLength(1);
 	},
-};
+});
 
-export const SubCentAveragePerRun: Story = {
+export const SubCentAveragePerRun = meta.story({
 	args: {
 		purses: ["SHARED"],
 		report: report({
@@ -202,20 +199,20 @@ export const SubCentAveragePerRun: Story = {
 			["$12.42", "$0.0739"],
 		]);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { report: undefined },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { report: report({ byJobType: [] }) },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("No usage")).toBeVisible();
 	},
-};
+});
 
-export const ByDay: StoryObj = {
+export const ByDay = meta.story({
 	render: () => <LlmUsageByDayTable report={report()} purses={["SHARED", "OWN_PROVIDER"]} />,
 	play: async ({ canvas }) => {
 		const table = within(await canvas.findByRole("table", { name: "AI spend by day" }));
@@ -226,12 +223,12 @@ export const ByDay: StoryObj = {
 				.map((cell) => cell.textContent),
 		).toStrictEqual(["$12.40", "$3.15", "189", "4"]);
 	},
-};
+});
 
-export const ByDayLoading: StoryObj = {
+export const ByDayLoading = meta.story({
 	render: () => <LlmUsageByDayTable purses={["SHARED", "OWN_PROVIDER"]} />,
-};
+});
 
-export const ByDayEmpty: StoryObj = {
+export const ByDayEmpty = meta.story({
 	render: () => <LlmUsageByDayTable report={report({ byDay: [] })} purses={["SHARED"]} />,
-};
+});

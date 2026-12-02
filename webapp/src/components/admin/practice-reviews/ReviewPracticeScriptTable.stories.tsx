@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PracticeScriptRun, ReviewPractice } from "@/api/types.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
@@ -66,7 +66,7 @@ function cellUnder(table: HTMLElement, row: ReturnType<typeof scriptRow>, column
 
 const guideSection = (link: HTMLElement) => new URL(link.getAttribute("href") ?? "").hash;
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewPracticeScriptTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -83,12 +83,9 @@ const meta = {
 		].map(scripted),
 	},
 	argTypes: { practices: { control: false } },
-} satisfies Meta<typeof ReviewPracticeScriptTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const EveryResult: Story = {
+export const EveryResult = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
 		await expect(
@@ -114,9 +111,9 @@ export const EveryResult: Story = {
 		]);
 		await expect(canvas.queryByText(/\$|USD/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ResultFromCode: Story = {
+export const ResultFromCode = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.fromCode)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -131,18 +128,18 @@ export const ResultFromCode: Story = {
 			["practice:thin-controllers"],
 		);
 	},
-};
+});
 
-export const LongRun: Story = {
+export const LongRun = meta.story({
 	args: { practices: [scripted({ ...reviewPracticeScripts.fromCode, durationMs: 3_725_000 })] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
 		const row = scriptRow(table, "Thin controllers");
 		await expect(cellUnder(table, row, "Time")).toHaveTextContent(/^62 min 5 s$/u);
 	},
-};
+});
 
-export const Withheld: Story = {
+export const Withheld = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.withheld)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -153,9 +150,9 @@ export const Withheld: Story = {
 			row.queryByRole("link", { name: /for Product language/u }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const FailedWithError: Story = {
+export const FailedWithError = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.failed)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -169,9 +166,9 @@ export const FailedWithError: Story = {
 		await expect(edit.getAttribute("href")).toMatch(/^\/w\/demo\/admin\/practices\?/u);
 		await expect(levelsOpenedBy(edit)).toStrictEqual(["practice-edit:tests-name-the-behaviour"]);
 	},
-};
+});
 
-export const NotFinished: Story = {
+export const NotFinished = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.notFinished)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -183,9 +180,9 @@ export const NotFinished: Story = {
 		});
 		await expect(guideSection(guide)).toBe("#the-trace-line");
 	},
-};
+});
 
-export const NotReached: Story = {
+export const NotReached = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.notReached)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -198,10 +195,10 @@ export const NotReached: Story = {
 		});
 		await expect(guideSection(guide)).toBe("#the-trace-line");
 	},
-};
+});
 
 /** The evidence check refused its results; this is not a format failure, and its review calls are known. */
-export const EvidenceNotRead: Story = {
+export const EvidenceNotRead = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.evidenceNotRead)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -211,10 +208,10 @@ export const EvidenceNotRead: Story = {
 		await expect(cellUnder(table, row, "Review calls")).toHaveTextContent(/^6$/u);
 		await expect(row.queryByRole("link", { name: /Edit the script/u })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A run recorded before review calls were counted says so, rather than none. */
-export const ReviewCallsNotRecorded: Story = {
+export const ReviewCallsNotRecorded = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.builtInUnrecorded)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -222,9 +219,9 @@ export const ReviewCallsNotRecorded: Story = {
 		await expect(row.getByText("Failed: no accepted candidate observation")).toBeVisible();
 		await expect(cellUnder(table, row, "Review calls")).toHaveTextContent(/^Not recorded$/u);
 	},
-};
+});
 
-export const BuiltInReview: Story = {
+export const BuiltInReview = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.builtIn)] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -233,9 +230,9 @@ export const BuiltInReview: Story = {
 		await expect(cellUnder(table, row, "Review calls")).toHaveTextContent(/^4$/u);
 		await expect(row.queryByRole("link", { name: /Edit the script/u })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -257,4 +254,4 @@ export const NarrowViewport: Story = {
 			Number.parseFloat(getComputedStyle(error).lineHeight) * 1.5,
 		);
 	},
-};
+});

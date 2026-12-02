@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stateful } from "@/stories/stateful";
 
 import { InfiniteListEnd } from "./InfiniteListEnd";
 
-const meta = {
+const meta = preview.meta({
 	component: InfiniteListEnd,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
@@ -25,21 +25,18 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof InfiniteListEnd>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** More to load and the end in view: the next page is asked for once, with no press. */
-export const LoadsMoreInView: Story = {
+export const LoadsMoreInView = meta.story({
 	play: async ({ args, canvas }) => {
 		await waitFor(async () => expect(args.onLoadMore).toHaveBeenCalledOnce());
 		await expect(canvas.getByRole("button", { name: "View earlier reviews" })).toBeVisible();
 	},
-};
+});
 
 /** The next page on its way: the press waits; the list above draws the placeholder rows. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { isLoadingMore: true },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
@@ -48,21 +45,21 @@ export const LoadingMore: Story = {
 		);
 		await expect(args.onLoadMore).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Nothing left to load: the list ends with nothing after its last row. */
-export const EndOfList: Story = {
+export const EndOfList = meta.story({
 	args: { hasMore: false },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(args.onLoadMore).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * The last page failed: the list says so, asks for nothing by itself, and the press asks again.
  */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { loadMoreError: new Error("offline") },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load earlier reviews.");
@@ -70,13 +67,13 @@ export const Failed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onLoadMore).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * A keyboard press that starts the load keeps focus on the button while the rows arrive, so the
  * reader does not go back to the top of the page.
  */
-export const KeyboardRetryKeepsFocus: Story = {
+export const KeyboardRetryKeepsFocus = meta.story({
 	args: { loadMoreError: new Error("offline") },
 	render: (args) => (
 		<Stateful initial={args}>
@@ -99,4 +96,4 @@ export const KeyboardRetryKeepsFocus: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onLoadMore).toHaveBeenCalledOnce();
 	},
-};
+});

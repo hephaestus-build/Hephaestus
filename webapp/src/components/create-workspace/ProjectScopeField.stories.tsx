@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { GitLabProject } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -22,7 +22,7 @@ const PROJECTS = [
  * The configure step's choice of the group's projects to monitor. All projects needs no list;
  * selected projects lists the group's projects a page at a time.
  */
-const meta = {
+const meta = preview.meta({
 	component: ProjectScopeField,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -43,13 +43,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ProjectScopeField>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The default: every project of the group, and no list to read. */
-export const AllProjects: Story = {
+export const AllProjects = meta.story({
 	args: { scope: "ALL", selectedIds: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^All projects/u })).toBeChecked();
@@ -58,10 +55,10 @@ export const AllProjects: Story = {
 			canvas.getByText(/Workspace members and teams still come from the whole group/u),
 		).toBeVisible();
 	},
-};
+});
 
 /** A page of the group's projects; one is chosen, and another page follows. */
-export const Selected: Story = {
+export const Selected = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("checkbox", { name: "API" })).toBeChecked();
 		await expect(canvas.getByText("1 project selected")).toBeVisible();
@@ -69,38 +66,38 @@ export const Selected: Story = {
 		await expect(canvas.getByRole("button", { name: "Previous page" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Next page" })).toBeEnabled();
 	},
-};
+});
 
 /** Selected projects with none chosen yet: the reason the workspace cannot be created yet. */
-export const NoneChosen: Story = {
+export const NoneChosen = meta.story({
 	args: { selectedIds: [] },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Choose at least one project, or monitor all projects."),
 		).toBeVisible();
 	},
-};
+});
 
 /** The search keeps the words being typed while the current page stays visible. */
-export const Search: Story = {
+export const Search = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("searchbox", { name: "Search projects" }), "  api ");
 		await expect(canvas.getByRole("searchbox", { name: "Search projects" })).toHaveValue("  api ");
 		await expect(canvas.getByRole("checkbox", { name: "API" })).toBeVisible();
 	},
-};
+});
 
 /** The list is on its way: rows in its shape, and a chosen count that is already true. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { choices: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Loading projects…")).toBeVisible();
 		await expect(canvas.queryByRole("checkbox")).toBeNull();
 	},
-};
+});
 
 /** GitLab did not answer: the reason, and a retry. The choice stays selected projects. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		choices: {
 			status: "error",
@@ -113,10 +110,10 @@ export const LoadError: Story = {
 		await expect(canvas.getByRole("radio", { name: /^Selected projects/u })).toBeChecked();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 /** The only page has no project to show, and no other page follows. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		selectedIds: [],
 		choices: { status: "ready", projects: [], page: 1, hasNextPage: false, search: "" },
@@ -125,13 +122,13 @@ export const Empty: Story = {
 		await expect(canvas.getByText("No projects to show on this page.")).toBeVisible();
 		await expect(canvas.queryByRole("navigation", { name: "Project pages" })).toBeNull();
 	},
-};
+});
 
 /**
  * A page between others comes back empty. It says so about this page only, and both directions
  * stay open, so the projects on later pages can still be reached.
  */
-export const EmptyIntermediatePage: Story = {
+export const EmptyIntermediatePage = meta.story({
 	args: {
 		selectedIds: [],
 		choices: { status: "ready", projects: [], page: 2, hasNextPage: true, search: "" },
@@ -144,20 +141,20 @@ export const EmptyIntermediatePage: Story = {
 			canvas.getByText("Choose at least one project, or monitor all projects."),
 		).toBeVisible();
 	},
-};
+});
 
 /** This search page has nothing to show. */
-export const NoMatch: Story = {
+export const NoMatch = meta.story({
 	args: {
 		choices: { status: "ready", projects: [], page: 1, hasNextPage: false, search: "zzz" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No matching projects on this page.")).toBeVisible();
 	},
-};
+});
 
 /** At 320px, long project paths wrap inside their row and the page does not scroll sideways. */
-export const Phone: Story = {
+export const Phone = meta.story({
 	args: {
 		choices: {
 			status: "ready",
@@ -180,4 +177,4 @@ export const Phone: Story = {
 		await expect(context.canvas.getByRole("checkbox", { name: "Infrastructure" })).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});

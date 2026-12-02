@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	conversation,
@@ -28,7 +28,7 @@ const SENTENCE = [
 	text("."),
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackText,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -40,16 +40,13 @@ const meta = {
 		onOpenPractice: fn(),
 		onOpenGroup: fn(),
 	},
-} satisfies Meta<typeof FeedbackText>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * With somewhere to open each name, the practice and the group are controls a keyboard reaches,
  * and only work that carries the provider's page is a link.
  */
-export const Openable: Story = {
+export const Openable = meta.story({
 	play: async ({ args, canvas }) => {
 		const workLink = canvas.getByRole("link", { name: "#22 (opens in a new tab)" });
 		await expect(workLink).toHaveAttribute("href", expect.stringContaining("/pull/22"));
@@ -64,10 +61,10 @@ export const Openable: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: packagingGroup.name }));
 		await expect(args.onOpenGroup).toHaveBeenCalledWith(packagingGroup.slug);
 	},
-};
+});
 
 /** With nowhere to open them, the practice and the group are words; the work link stays a link. */
-export const NothingToOpen: Story = {
+export const NothingToOpen = meta.story({
 	args: { onOpenPractice: undefined, onOpenGroup: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("button")).toStrictEqual([]);
@@ -75,13 +72,13 @@ export const NothingToOpen: Story = {
 		await expect(canvas.getByText(packagingGroup.name)).toBeVisible();
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 	},
-};
+});
 
 /**
  * A group the workspace's list no longer carries still reads as the group it is: the catalog's
  * folder and grey rather than a name whose colour went missing.
  */
-export const GroupNotInTheWorkspace: Story = {
+export const GroupNotInTheWorkspace = meta.story({
 	args: {
 		segments: [
 			text("This came out of "),
@@ -93,10 +90,10 @@ export const GroupNotInTheWorkspace: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Reviewing in the open" }));
 		await expect(args.onOpenGroup).toHaveBeenCalledWith("retired-group");
 	},
-};
+});
 
 /** The full stop after a work link stays on the link's line on a narrow screen. */
-export const StopAfterAWorkLink: Story = {
+export const StopAfterAWorkLink = meta.story({
 	args: {
 		segments: [
 			text("Your standing is now Needs attention after "),
@@ -113,7 +110,7 @@ export const StopAfterAWorkLink: Story = {
 		// The stop is not repeated in the text after the link.
 		await expect(held?.parentElement?.textContent.endsWith("tab).")).toBe(true);
 	},
-};
+});
 
 const LONGEST_PRACTICE_NAME =
 	"Explain significant decisions where the reasoning cannot be recovered from the diff alone";
@@ -122,7 +119,7 @@ const LONGEST_PRACTICE_NAME =
  * The longest practice name in running text at 320 px, with a mark of punctuation after it: the
  * plain gray pill keeps to the page and its name truncates, so nothing runs off the page.
  */
-export const LongestPracticeInText: Story = {
+export const LongestPracticeInText = meta.story({
 	args: {
 		segments: [text("You kept to "), practice(PRACTICE_SLUG, LONGEST_PRACTICE_NAME), text(".")],
 	},
@@ -139,16 +136,16 @@ export const LongestPracticeInText: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: LONGEST_PRACTICE_NAME }));
 		await expect(args.onOpenPractice).toHaveBeenCalledWith(PRACTICE_SLUG);
 	},
-};
+});
 
 /** The same sentence with nowhere to open the practice: a word that still keeps to the page. */
-export const LongestPracticeInTextPlain: Story = {
-	...LongestPracticeInText,
-	args: { ...LongestPracticeInText.args, onOpenPractice: undefined },
+export const LongestPracticeInTextPlain = meta.story({
+	...LongestPracticeInText.input,
+	args: { ...LongestPracticeInText.input.args, onOpenPractice: undefined },
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		await expect(canvas.queryByRole("button")).toBeNull();
 		const name = canvas.getByText(LONGEST_PRACTICE_NAME);
 		await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
 	},
-};
+});

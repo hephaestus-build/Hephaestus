@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { minutesBefore } from "@/stories/story-clock";
 
@@ -10,7 +10,7 @@ import { SheetHistory, SheetStatusLine, SheetTechnical } from "./RecordSheet";
  * events oldest first, each with its absolute time, and puts an event without a time after the
  * timed ones.
  */
-const meta = {
+const meta = preview.meta({
 	component: SheetHistory,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -23,12 +23,9 @@ const meta = {
 		now: "The feedback stands as delivered.",
 	},
 	argTypes: { events: { control: false } },
-} satisfies Meta<typeof SheetHistory>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const History: Story = {
+export const History = meta.story({
 	play: async ({ canvas }) => {
 		const events = within(canvas.getByRole("list", { name: "History" })).getAllByRole("listitem");
 		// Oldest first, and the event without a time last.
@@ -40,10 +37,10 @@ export const History: Story = {
 		canvas.getByText("by Ada Lovelace");
 		canvas.getByText("The feedback stands as delivered.");
 	},
-};
+});
 
 /** The status line says the record's status once, then one flag, one figure and one time. */
-export const StatusLine: Story = {
+export const StatusLine = meta.story({
 	render: () => (
 		<SheetStatusLine
 			status="Delivered"
@@ -57,10 +54,10 @@ export const StatusLine: Story = {
 			/Delivered.*Marked incorrect.*1 of 2 delivered.*Delivered/u,
 		);
 	},
-};
+});
 
 /** A fact that carries text to copy gets a button named for it; one without gets none. */
-export const Technical: Story = {
+export const Technical = meta.story({
 	render: () => (
 		<SheetTechnical
 			foldKey="record-sheet-story"
@@ -74,4 +71,4 @@ export const Technical: Story = {
 		canvas.getByRole("button", { name: "Copy review id" });
 		await expect(canvas.getAllByRole("button", { name: /^Copy/u })).toHaveLength(1);
 	},
-};
+});

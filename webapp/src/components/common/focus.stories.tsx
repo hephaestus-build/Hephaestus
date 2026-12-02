@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { cn } from "cn";
 
@@ -8,12 +8,9 @@ import { cn } from "cn";
  * its edge and `FOCUS_RING` as its outline. The half-transparent halo outside it only adds to that
  * line. WCAG 2.2 SC 1.4.11 asks 3:1 between the indicator and what is next to it, in both themes.
  */
-const meta = {
+const meta = preview.meta({
 	parameters: { layout: "padded", controls: { disable: true } },
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const SURFACES = [
 	["Page", "bg-background"],
@@ -48,7 +45,7 @@ const contrast = (a: string, b: string) => {
 	return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
 };
 
-export const FocusLineOnEverySurface: Story = {
+export const FocusLineOnEverySurface = meta.story({
 	render: () => (
 		<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 			{SURFACES.map(([name, surface]) => (
@@ -76,9 +73,9 @@ export const FocusLineOnEverySurface: Story = {
 			await expect(ratio, `${name}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
 		}
 	},
-};
+});
 
-export const FocusLineOnEverySurfaceInDarkMode: Story = {
-	...FocusLineOnEverySurface,
+export const FocusLineOnEverySurfaceInDarkMode = meta.story({
+	...FocusLineOnEverySurface.input,
 	globals: { theme: "dark" },
-};
+});

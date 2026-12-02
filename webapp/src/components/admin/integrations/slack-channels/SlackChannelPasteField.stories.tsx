@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SlackChannelPasteField } from "./SlackChannelPasteField";
 
@@ -9,7 +9,7 @@ import { SlackChannelPasteField } from "./SlackChannelPasteField";
  * and the `invalid` verdict — belongs to the caller; the field just reflects it, showing an inline
  * error only once the text is non-empty and does not parse.
  */
-const meta = {
+const meta = preview.meta({
 	component: SlackChannelPasteField,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -22,31 +22,28 @@ const meta = {
 		invalid: { control: "boolean", description: "Text is non-empty and does not parse." },
 		disabled: { control: "boolean" },
 	},
-} satisfies Meta<typeof SlackChannelPasteField>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Empty — typing reports each change up to the caller, which owns parsing. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.type(canvas.getByLabelText(/paste a channel link or id/iu), "C");
 		await expect(args.onChange).toHaveBeenCalled();
 	},
-};
+});
 
 /** A valid paste — no error is shown while the text parses to a channel reference. */
-export const Valid: Story = {
+export const Valid = meta.story({
 	args: { value: "https://acme.slack.com/archives/C0974LJBPBK" },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.queryByText(/paste a slack channel link, mention, or id/iu),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Invalid — a stated, non-silent error appears in place. */
-export const Invalid: Story = {
+export const Invalid = meta.story({
 	args: { value: "not-a-channel", invalid: true },
 	play: async ({ canvas }) => {
 		canvas.getByText(/paste a slack channel link, mention, or id/iu);
@@ -55,9 +52,9 @@ export const Invalid: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** Disabled — inert while the surrounding form is busy. */
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { value: "C0974LJBPBK", disabled: true },
-};
+});

@@ -1,5 +1,7 @@
-import { withThemeByClassName } from "@storybook/addon-themes";
-import type { Decorator, Preview } from "@storybook/react-vite";
+import addonA11y from "@storybook/addon-a11y";
+import addonDocs from "@storybook/addon-docs";
+import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
+import { type Decorator, definePreview } from "@storybook/react-vite";
 
 import "~/ui/styles.css";
 
@@ -46,7 +48,7 @@ const withProvider: Decorator = (Story, { parameters }) => {
 	return <Story />;
 };
 
-const preview: Preview = {
+export default definePreview({
 	parameters: {
 		a11y: { test: "error" },
 	},
@@ -61,6 +63,5 @@ const preview: Preview = {
 			parentSelector: "html",
 		}),
 	],
-};
-
-export default preview;
+	addons: [addonDocs(), addonA11y(), addonThemes()],
+});

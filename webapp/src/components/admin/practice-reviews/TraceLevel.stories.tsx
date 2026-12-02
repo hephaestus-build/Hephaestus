@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -131,7 +131,7 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: TraceLevel,
 	parameters: {
 		layout: "fullscreen",
@@ -154,10 +154,7 @@ const meta = {
 	},
 	argTypes: { path: { control: false }, chain: { control: false }, review: { control: false } },
 	render: (args) => <TraceStack {...args} />,
-} satisfies Meta<typeof TraceLevel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function showToggle(panel: HTMLElement, name: string): HTMLElement {
 	return within(within(panel).getByRole("group", { name: "Show" })).getByRole("button", { name });
@@ -167,7 +164,7 @@ function showToggle(panel: HTMLElement, name: string): HTMLElement {
  * As a reader first opens it: the verdict on top, the four stages, the review "You started here" with
  * its times. Times are on; system info, siblings and connections are off, and nothing is unfolded.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const element = await settledDrawerPanel();
 		const panel = within(element);
@@ -181,9 +178,9 @@ export const Default: Story = {
 		await expect(story.querySelector("[data-step-facts]")).toBeNull();
 		await expect(story.querySelectorAll("time").length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const AllOn: Story = {
+export const AllOn = meta.story({
 	args: { display: FULL_TRACE_DISPLAY },
 	play: async () => {
 		const panel = await settledDrawerPanel();
@@ -198,9 +195,9 @@ export const AllOn: Story = {
 			await expect(panel.querySelectorAll("path[data-connector-line]").length).toBeGreaterThan(0);
 		});
 	},
-};
+});
 
-export const AllOff: Story = {
+export const AllOff = meta.story({
 	args: {
 		display: { times: false, system: false, siblings: false, connections: false },
 	},
@@ -211,9 +208,9 @@ export const AllOff: Story = {
 		await expect(panel.querySelector("[data-step-facts]")).toBeNull();
 		await expect(panel.querySelectorAll("path[data-connector-line]")).toHaveLength(0);
 	},
-};
+});
 
-export const ExpandAll: Story = {
+export const ExpandAll = meta.story({
 	play: async ({ userEvent }) => {
 		const element = await settledDrawerPanel();
 		const panel = within(element);
@@ -224,9 +221,9 @@ export const ExpandAll: Story = {
 		await userEvent.click(panel.getByRole("button", { name: "Collapse all" }));
 		await expect(element.querySelector("[data-step-facts]")).toBeNull();
 	},
-};
+});
 
-export const StartedOnFeedback: Story = {
+export const StartedOnFeedback = meta.story({
 	args: {
 		here: { kind: "feedback", id: LINEAGE_FEEDBACK.praise },
 		display: { ...DEFAULT_TRACE_DISPLAY, system: true },
@@ -235,18 +232,18 @@ export const StartedOnFeedback: Story = {
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(/Destination/u);
 	},
-};
+});
 
 /** Only what was lost on the way: the filter lists every step it keeps, so Siblings is held. */
-export const OnlyLosses: Story = {
+export const OnlyLosses = meta.story({
 	args: { filter: { kind: "losses" } },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(showToggle(panel, "Siblings")).toHaveAttribute("aria-disabled", "true");
 	},
-};
+});
 
-export const RecordOverTheTrace: Story = {
+export const RecordOverTheTrace = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(
@@ -264,9 +261,9 @@ export const RecordOverTheTrace: Story = {
 			await expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		});
 	},
-};
+});
 
-export const ScanWithManyJobs: Story = {
+export const ScanWithManyJobs = meta.story({
 	args: {
 		chain: { status: "ready", lineage: lineageStateCase("scan-many-jobs").lineage },
 		review: lineageStateCase("scan-many-jobs").review,
@@ -275,7 +272,7 @@ export const ScanWithManyJobs: Story = {
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelector('[data-step="end"]')).not.toBeNull();
 	},
-};
+});
 
 const scanManyJobs = lineageStateCase("scan-many-jobs");
 const retriedScan = scanManyJobs.review && {
@@ -291,7 +288,7 @@ const retriedScan = scanManyJobs.review && {
  * Four jobs, one of them retried: the jobs say nothing about how many attempts ran in total, so the
  * review's facts give no attempt count at all.
  */
-export const ScanJobsWithARetry: Story = {
+export const ScanJobsWithARetry = meta.story({
 	args: {
 		chain: { status: "ready", lineage: scanManyJobs.lineage },
 		display: FULL_TRACE_DISPLAY,
@@ -305,9 +302,9 @@ export const ScanJobsWithARetry: Story = {
 			await expect(fact).not.toHaveTextContent(/Attempts|\d+ attempts?\b|Latest attempt/u);
 		}
 	},
-};
+});
 
-export const EveryDeliveryState: Story = {
+export const EveryDeliveryState = meta.story({
 	args: {
 		chain: { status: "ready", lineage: lineageStateCase("delivery-states").lineage },
 		display: FULL_TRACE_DISPLAY,
@@ -317,9 +314,9 @@ export const EveryDeliveryState: Story = {
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelector('[data-step="end"]')).not.toBeNull();
 	},
-};
+});
 
-export const NoReviewStarted: Story = {
+export const NoReviewStarted = meta.story({
 	args: {
 		title: "Define the practice-binding contract",
 		chain: {
@@ -337,32 +334,32 @@ export const NoReviewStarted: Story = {
 			/^No review started on this work/u,
 		);
 	},
-};
+});
 
 /** While the chain loads, the sheet holds its shape. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { chain: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("group", { name: "How this came about" })).toBeNull();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { chain: { status: "none" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Nothing was recorded about this record, so there is no trace to show.");
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { chain: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
-};
+});
 
 const richReviewArgs = {
 	title: `Review of ${richReviewFixture.review.item.label}`,
@@ -385,7 +382,7 @@ async function topFeedbackPanel(): Promise<HTMLElement> {
 	return dialog;
 }
 
-export const RichReviewOverview: Story = {
+export const RichReviewOverview = meta.story({
 	args: richReviewArgs,
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -398,9 +395,9 @@ export const RichReviewOverview: Story = {
 			},
 		},
 	},
-};
+});
 
-export const RichReview: Story = {
+export const RichReview = meta.story({
 	args: richReviewArgs,
 	play: async ({ userEvent }) => {
 		let panel = within(await settledDrawerPanel());
@@ -567,14 +564,14 @@ export const RichReview: Story = {
 			within(feedbackPanel).getByRole("link", { name: "Explain the change: reviewed boundary 24" }),
 		).toBeVisible();
 	},
-};
+});
 
 const richResultFocus = richReviewFixture.results.find((result) => result.outcome === "NOT_MET");
 if (richResultFocus === undefined) {
 	throw new globalThis.Error("The rich review must include a Not met result");
 }
 
-export const RichResultPath: Story = {
+export const RichResultPath = meta.story({
 	args: {
 		...richReviewArgs,
 		here: { kind: "result", id: richResultFocus.id },
@@ -598,4 +595,4 @@ export const RichResultPath: Story = {
 			panel.getByRole("list", { name: "Observations on this path" }).children,
 		).toHaveLength(1);
 	},
-};
+});

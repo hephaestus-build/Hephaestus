@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -7,7 +7,7 @@ import { Stateful } from "@/stories/stateful";
 import { mockPullRequestItemType } from "./fixtures";
 import { PracticeAppliesWhenEditor } from "./PracticeAppliesWhenEditor";
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeAppliesWhenEditor,
 	args: {
 		id: "applies-when",
@@ -27,21 +27,18 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeAppliesWhenEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Condition 1" })).toHaveTextContent(
 			"A file changed",
 		);
 		await expect(canvas.getByRole("textbox", { name: "File paths 1" })).toHaveValue("**/*.swift");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { value: { clauses: [], otherwise: "" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Add condition" }));
@@ -49,12 +46,14 @@ export const Empty: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Remove condition 1" }));
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = { args: { disabled: true } };
-export const Error: Story = { args: { error: "The conditions could not be saved. Try again." } };
+export const Loading = meta.story({ args: { disabled: true } });
+export const Error = meta.story({
+	args: { error: "The conditions could not be saved. Try again." },
+});
 
-export const DifferentCondition: Story = {
+export const DifferentCondition = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Condition 1" }));
 		const options = within(await screen.findByRole("listbox", { name: "Condition 1" }));
@@ -63,9 +62,9 @@ export const DifferentCondition: Story = {
 		await expect(canvas.queryByRole("textbox", { name: "File paths 1" })).toBeNull();
 		await expectNoOverflowingElement(canvas.getByRole("group", { name: "Applies when" }));
 	},
-};
+});
 
-export const MergedCondition: Story = {
+export const MergedCondition = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Condition 1" }));
 		const options = within(await screen.findByRole("listbox", { name: "Condition 1" }));
@@ -76,9 +75,9 @@ export const MergedCondition: Story = {
 		await expect(canvas.queryByRole("textbox", { name: "File paths 1" })).toBeNull();
 		await expectNoOverflowingElement(canvas.getByRole("group", { name: "Applies when" }));
 	},
-};
+});
 
-export const SourceChoices: Story = {
+export const SourceChoices = meta.story({
 	args: { value: { clauses: [{ hasItems: "" }], otherwise: "There are no comments to check." } },
 	play: async ({ canvas, userEvent }) => {
 		const source = canvas.getByRole("combobox", { name: "Source 1" });
@@ -91,9 +90,9 @@ export const SourceChoices: Story = {
 		await expect(canvas.queryByRole("textbox", { name: "Source 1" })).toBeNull();
 		await expectNoOverflowingElement(canvas.getByRole("group", { name: "Applies when" }));
 	},
-};
+});
 
-export const NoSources: Story = {
+export const NoSources = meta.story({
 	args: {
 		itemType: { ...mockPullRequestItemType, applicabilitySources: [] },
 	},
@@ -104,4 +103,4 @@ export const NoSources: Story = {
 		await expect(options.getByRole("option", { name: "A file changed" })).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 	},
-};
+});

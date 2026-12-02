@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +40,7 @@ const memberCommands = commandList(member);
  * press them by accident (WCAG 2.2 SC 2.1.4). While they are off, the list still names them and marks
  * them off. The shortcuts with Ctrl or ⌘ stay on, so Search still opens this sheet.
  */
-const meta = {
+const meta = preview.meta({
 	component: KeyboardShortcutsSheet,
 	args: {
 		open: true,
@@ -79,10 +79,7 @@ const meta = {
 		return () => setCharacterKeyShortcutsOn(true);
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof KeyboardShortcutsSheet>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const OFF_HINT = /Letters and the question mark are off/u;
 
@@ -97,7 +94,7 @@ async function sheet() {
 }
 
 /** The keys of a keyboard without Command keys: Ctrl, spelled out. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const dialog = await sheet();
 		const headings = within(dialog)
@@ -116,10 +113,10 @@ export const Default: Story = {
 		const teams = within(dialog).getByText("Teams").nextElementSibling;
 		await expect(teams).toHaveTextContent(/G\W*then\W*T/u);
 	},
-};
+});
 
 /** An Apple keyboard reads ⌘ where any other reads Ctrl. */
-export const AppleKeys: Story = {
+export const AppleKeys = meta.story({
 	args: { apple: true },
 	play: async () => {
 		const dialog = await sheet();
@@ -130,10 +127,10 @@ export const AppleKeys: Story = {
 			within(dialog).getByText("Send what you wrote").nextElementSibling,
 		).toHaveTextContent("⌘↩");
 	},
-};
+});
 
 /** An admin gets no shortcut for an administration page, so the list matches a member's. */
-export const Admin: Story = {
+export const Admin = meta.story({
 	args: {
 		groups: shortcutSheet(
 			commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true }),
@@ -145,10 +142,10 @@ export const Admin: Story = {
 		await expect(within(dialog).queryByText("Instance administration")).toBeNull();
 		await expect(within(dialog).getByText("Practice profile")).toBeVisible();
 	},
-};
+});
 
 /** A member whose workspace has no practice reviews and no conversation sees no shortcut for them. */
-export const MemberWithoutPracticeReviews: Story = {
+export const MemberWithoutPracticeReviews = meta.story({
 	args: {
 		groups: shortcutSheet(
 			commandList({
@@ -164,13 +161,13 @@ export const MemberWithoutPracticeReviews: Story = {
 		await expect(within(dialog).queryByText("Ask Hephaestus")).toBeNull();
 		await expect(within(dialog).getByText("Activity")).toBeVisible();
 	},
-};
+});
 
 /**
  * The switch turns the character key shortcuts off. The list keeps them and marks each one off; the
  * shortcuts with Ctrl stay as they were.
  */
-export const TurnCharacterKeysOff: Story = {
+export const TurnCharacterKeysOff = meta.story({
 	play: async ({ args }) => {
 		const dialog = await sheet();
 		const toggle = characterKeysSwitch(dialog);
@@ -189,10 +186,10 @@ export const TurnCharacterKeysOff: Story = {
 			within(dialog).getByText("Search pages and actions").nextElementSibling,
 		).not.toHaveTextContent("off");
 	},
-};
+});
 
 /** Off, as a person who turned them off finds the sheet again. The switch turns them back on. */
-export const CharacterKeysOff: Story = {
+export const CharacterKeysOff = meta.story({
 	args: { characterKeysOn: false },
 	play: async ({ args }) => {
 		const dialog = await sheet();
@@ -209,7 +206,7 @@ export const CharacterKeysOff: Story = {
 		await expect(within(dialog).queryByText(OFF_HINT)).toBeNull();
 		await expect(within(dialog).queryByText("(off)")).toBeNull();
 	},
-};
+});
 
 /** The `?` listener that the app shell mounts, wired to this sheet. */
 function WithShortcutKeys(args: KeyboardShortcutsSheetProps) {
@@ -238,7 +235,7 @@ function WithShortcutKeys(args: KeyboardShortcutsSheetProps) {
 }
 
 /** `?` opens the list from the page, and Escape closes it and puts focus back where it was. */
-export const OpensWithQuestionMark: Story = {
+export const OpensWithQuestionMark = meta.story({
 	args: { open: false },
 	render: (args) => <WithShortcutKeys {...args} />,
 	play: async ({ args, canvas }) => {
@@ -255,10 +252,10 @@ export const OpensWithQuestionMark: Story = {
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 		await waitFor(async () => expect(origin).toHaveFocus());
 	},
-};
+});
 
 /** Turned off in the sheet, `?` from the page does nothing. Turned back on, it opens the sheet again. */
-export const QuestionMarkWhileOff: Story = {
+export const QuestionMarkWhileOff = meta.story({
 	args: { open: false },
 	render: (args) => <WithShortcutKeys {...args} />,
 	play: async ({ canvas }) => {
@@ -277,4 +274,4 @@ export const QuestionMarkWhileOff: Story = {
 		await userEvent.keyboard("?");
 		await expect(characterKeysSwitch(await sheet())).toBeChecked();
 	},
-};
+});

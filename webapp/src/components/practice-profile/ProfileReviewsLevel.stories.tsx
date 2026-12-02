@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ProfileReview } from "@/api/types.gen";
 import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
@@ -50,7 +50,7 @@ const openItem = openProfileReview.review.item;
 const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 
 /** Opened from the header's chip, so every story mounts it as a drawer's first level. */
-const meta = {
+const meta = preview.meta({
 	component: ProfileReviewsLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -73,12 +73,9 @@ const meta = {
 		</DetailDrawerStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ProfileReviewsLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const panel = await settledDrawerPanel();
 		await expect(screen.getAllByText("Latest review")).toHaveLength(1);
@@ -162,13 +159,13 @@ export const Default: Story = {
 		await expect(args.onOpenReview).toHaveBeenCalledWith(openProfileReview.review.id);
 		await expectNoPanelOverflow(panel);
 	},
-};
+});
 
 /**
  * Both filters show what they hold, and one reset clears both. The newest row of a narrowed list is
  * not the latest review, so none wears the tag.
  */
-export const Filtered: Story = {
+export const Filtered = meta.story({
 	args: { kind: ["scm.issue"], since: "30d", total: 1 },
 	play: async ({ args }) => {
 		await settledDrawerPanel();
@@ -187,13 +184,13 @@ export const Filtered: Story = {
 		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);
 		await expect(args.onSinceChange).toHaveBeenCalledWith(undefined);
 	},
-};
+});
 
 /**
  * A work reviewed more than once offers Track on its rows, as the admin lists do: it narrows the
  * list to every review of that work. A work reviewed once offers none.
  */
-export const TrackAWorksReviews: Story = {
+export const TrackAWorksReviews = meta.story({
 	play: async ({ args }) => {
 		await settledDrawerPanel();
 		// Both row controls share one width and one height.
@@ -254,10 +251,10 @@ export const TrackAWorksReviews: Story = {
 		await userEvent.click(first);
 		await expect(args.onTrack).toHaveBeenCalledWith(openItem);
 	},
-};
+});
 
 /** Tracking one work: its reviews in sequence, the bar says what is tracked, one press stops it. */
-export const TrackingAWork: Story = {
+export const TrackingAWork = meta.story({
 	args: {
 		feed: feedOf(profileReviews.filter((entry) => entry.review.item.id === openItem.id)),
 		trackedItemId: openItem.id,
@@ -275,14 +272,14 @@ export const TrackingAWork: Story = {
 		await userEvent.click(within(bar).getByRole("button", { name: /^Stop tracking/u }));
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},
-};
+});
 
 /**
  * A pressed Track keeps the primary fill in dark mode too, where the outline button's own pressed
  * ground would leave the icon nearly invisible.
  */
-export const TrackingAWorkDark: Story = {
-	...TrackingAWork,
+export const TrackingAWorkDark = meta.story({
+	...TrackingAWork.input,
 	globals: { theme: "dark" },
 	play: async ({ canvasElement }) => {
 		await settledDrawerPanel();
@@ -301,13 +298,13 @@ export const TrackingAWorkDark: Story = {
 		);
 		primary.remove();
 	},
-};
+});
 
 /**
  * Tracking a work while another filter leaves none of its reviews: the bar says what it tracks in
  * words instead of a placeholder for a name nothing is loading.
  */
-export const TrackingWithNoMatches: Story = {
+export const TrackingWithNoMatches = meta.story({
 	args: {
 		feed: feedOf([]),
 		trackedItemId: openItem.id,
@@ -321,13 +318,13 @@ export const TrackingWithNoMatches: Story = {
 		await expect(bar.querySelector("[data-slot=skeleton]")).toBeNull();
 		within(bar).getByRole("button", { name: "Stop tracking (a piece of work)" });
 	},
-};
+});
 
 /**
  * A status filter keeps each review's place on its work, which the server counts over every review
  * of the work: the latest review still offers Request another review, and an earlier one does not.
  */
-export const StatusFilterKeepsTheLatestReview: Story = {
+export const StatusFilterKeepsTheLatestReview = meta.story({
 	args: {
 		status: ["COMPLETE"],
 		feed: feedOf([
@@ -353,10 +350,10 @@ export const StatusFilterKeepsTheLatestReview: Story = {
 			within(latestRow).getByRole("button", { name: /^Request another review: /u }),
 		).toBe(asks[0]);
 	},
-};
+});
 
 /** A filter that hides a work's latest review leaves none of its rows to ask from. */
-export const LatestReviewFilteredOut: Story = {
+export const LatestReviewFilteredOut = meta.story({
 	args: {
 		status: ["FAILED"],
 		feed: feedOf([
@@ -373,13 +370,13 @@ export const LatestReviewFilteredOut: Story = {
 		await expect(screen.queryByRole("button", { name: /^Request another review: /u })).toBeNull();
 		await expect(screen.queryByText(/of the work, from its latest review/u)).toBeNull();
 	},
-};
+});
 
 /**
  * Two runs of one work, and works with the same number in another repository and at another
  * provider: every button on the page still has a name of its own.
  */
-export const ControlNamesStayUnique: Story = {
+export const ControlNamesStayUnique = meta.story({
 	args: {
 		feed: feedOf([
 			openProfileReview,
@@ -419,10 +416,10 @@ export const ControlNamesStayUnique: Story = {
 		await expect(names.length).toBeGreaterThan(2);
 		await expect(new Set(names).size).toBe(names.length);
 	},
-};
+});
 
 /** Each row says how its review began where that is news: requested, scheduled or backfilled. */
-export const HowEachReviewBegan: Story = {
+export const HowEachReviewBegan = meta.story({
 	args: {
 		feed: feedOf([
 			{ ...openProfileReview, review: { ...openProfileReview.review, origin: "SCHEDULE" } },
@@ -443,10 +440,10 @@ export const HowEachReviewBegan: Story = {
 		await expect(screen.getByText("Backfilled")).toBeVisible();
 		await expect(screen.queryByText("Requested")).toBeNull();
 	},
-};
+});
 
 /** The sort of the admin Reviews tab: newest first by default, oldest first on request. */
-export const SortedOldestFirst: Story = {
+export const SortedOldestFirst = meta.story({
 	args: { order: "OLDEST" },
 	play: async ({ args }) => {
 		await settledDrawerPanel();
@@ -457,10 +454,10 @@ export const SortedOldestFirst: Story = {
 		await userEvent.click(await screen.findByRole("option", { name: "Newest first" }));
 		await expect(args.onOrderChange).toHaveBeenCalledWith(undefined);
 	},
-};
+});
 
 /** The status filter names each status as the developer's review surfaces do. */
-export const FilteredByStatus: Story = {
+export const FilteredByStatus = meta.story({
 	args: {
 		status: ["PARTIAL", "FAILED"],
 		feed: feedOf([]),
@@ -479,10 +476,10 @@ export const FilteredByStatus: Story = {
 		await expect(args.onStatusChange).toHaveBeenCalledWith(undefined);
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},
-};
+});
 
 /** Earlier reviews are a press away; the frame scrolls in the body rather than clipping. */
-export const ManyReviews: Story = {
+export const ManyReviews = meta.story({
 	args: {
 		feed: feedOf(
 			Array.from({ length: 30 }, (_, index) => {
@@ -512,10 +509,10 @@ export const ManyReviews: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "View earlier reviews" }));
 		await expect(onLoadMoreOf(args.feed)).toHaveBeenCalled();
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while the table is busy. */
-export const LoadingEarlierReviews: Story = {
+export const LoadingEarlierReviews = meta.story({
 	args: { feed: feedOf(profileReviews, { hasMore: true, isLoadingMore: true }) },
 	play: async () => {
 		await settledDrawerPanel();
@@ -533,10 +530,10 @@ export const LoadingEarlierReviews: Story = {
 			await expect(row.querySelectorAll("td")).toHaveLength(columns);
 		}
 	},
-};
+});
 
 /** A page that did not arrive keeps the rows already read and offers the press back. */
-export const EarlierReviewsFailed: Story = {
+export const EarlierReviewsFailed = meta.story({
 	args: {
 		feed: feedOf(profileReviews, { hasMore: true, loadMoreError: new Error("offline") }),
 	},
@@ -547,9 +544,9 @@ export const EarlierReviewsFailed: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(onLoadMoreOf(args.feed)).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const AskingForAReview: Story = {
+export const AskingForAReview = meta.story({
 	args: { requesting: openItem.id },
 	play: async () => {
 		await settledDrawerPanel();
@@ -559,9 +556,9 @@ export const AskingForAReview: Story = {
 			screen.getAllByRole("button", { name: /^Request another review: /u }),
 		).toHaveLength(new Set(profileReviews.map((entry) => entry.review.item.id)).size - 1);
 	},
-};
+});
 
-export const CouldNotDetermineResults: Story = {
+export const CouldNotDetermineResults = meta.story({
 	args: {
 		feed: feedOf([
 			{
@@ -588,22 +585,22 @@ export const CouldNotDetermineResults: Story = {
 		await expect(screen.getAllByText("1 could not determine")).toHaveLength(2);
 		await expect(screen.queryByText("Nothing to improve")).toBeNull();
 	},
-};
+});
 
 /** A review still going counts no practices yet; its status badge says it runs. */
-export const WhileAReviewIsRunning: Story = {
+export const WhileAReviewIsRunning = meta.story({
 	args: { feed: feedOf([runningProfileReview, ...profileReviews]) },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("No practices yet")).toBeVisible();
 	},
-};
+});
 
 /**
  * A partial review with nothing to improve in what it reached: its row counts what it reached, and
  * its status badge says it was partial.
  */
-export const PartialReview: Story = {
+export const PartialReview = meta.story({
 	args: {
 		feed: feedOf([
 			{
@@ -631,13 +628,13 @@ export const PartialReview: Story = {
 		await expect(args.onOpenReview).not.toHaveBeenCalled();
 		await expect(screen.queryByText("Stopped before it finished")).toBeNull();
 	},
-};
+});
 
 /**
  * A row's ask was accepted, and the list does not show the new review yet: the way to it opens the
  * review over this list.
  */
-export const WithRequestedReview: Story = {
+export const WithRequestedReview = meta.story({
 	parameters: { router: { initialUrl: `/?detail=${detailStackKey(REVIEWS_LEVEL)}` } },
 	args: {
 		requestOutcome: (
@@ -662,28 +659,28 @@ export const WithRequestedReview: Story = {
 		]);
 		await expect(link.getAttribute("href")).not.toMatch(/admin/u);
 	},
-};
+});
 
 /** Nothing has recorded anything about the reader's work yet: the list says what will land here. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { feed: feedOf([]) },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("No reviews of your work yet")).toBeVisible();
 	},
-};
+});
 
 /** A filter that keeps nothing says so, rather than claim no review of the work exists. */
-export const FilteredEmpty: Story = {
+export const FilteredEmpty = meta.story({
 	args: { feed: feedOf([]), kind: ["docs.document"] },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("No reviews match your filters.")).toBeVisible();
 		await expect(screen.queryByText("No reviews of your work yet")).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { feed: { status: "loading" } },
 	play: async () => {
 		await settledDrawerPanel();
@@ -692,18 +689,18 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { feed: { status: "error", error: new Error("offline"), onRetry: fn() } },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("We could not load reviews of your work")).toBeVisible();
 		await expect(screen.queryByRole("table")).toBeNull();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -711,4 +708,4 @@ export const MobileReflow: Story = {
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});

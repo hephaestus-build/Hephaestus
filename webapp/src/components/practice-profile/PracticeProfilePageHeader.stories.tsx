@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { settledPopup } from "@/stories/overlay";
 import { conversation, document, pullRequest } from "@/stories/practice-profile-story-mock-data";
@@ -11,7 +11,7 @@ import { PracticeProfilePageHeader, PROFILE_AUDIENCE } from "./PracticeProfilePa
 /** The ring's legend. */
 const LEGEND = "Practices by standing";
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeProfilePageHeader,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -28,12 +28,9 @@ const meta = {
 		groupCount: 5,
 		isLoading: false,
 	},
-} satisfies Meta<typeof PracticeProfilePageHeader>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice profile");
 		await expect(canvas.getByText("9 September, 2:10 pm")).toBeVisible();
@@ -62,10 +59,10 @@ export const Default: Story = {
 			expect.stringContaining("practice-groups:all"),
 		);
 	},
-};
+});
 
 /** A standing at zero drops out of the legend rather than reading "0 Needs attention". */
-export const SomeStandingsAbsent: Story = {
+export const SomeStandingsAbsent = meta.story({
 	args: {
 		counts: { STRENGTH: 9, MIXED: 0, DEVELOPING: 0, NO_OPPORTUNITY: 0, NOT_OBSERVED: 7 },
 	},
@@ -74,9 +71,9 @@ export const SomeStandingsAbsent: Story = {
 		await expect(within(legend).getAllByRole("listitem")).toHaveLength(2);
 		await expect(within(legend).queryByText("Needs attention")).toBeNull();
 	},
-};
+});
 
-export const NothingReviewedYet: Story = {
+export const NothingReviewedYet = meta.story({
 	args: {
 		latestReview: undefined,
 		counts: { STRENGTH: 0, MIXED: 0, DEVELOPING: 0, NO_OPPORTUNITY: 0, NOT_OBSERVED: 16 },
@@ -91,13 +88,13 @@ export const NothingReviewedYet: Story = {
 		).toEqual(["16No standing yet"]);
 		await expect(canvas.getByRole("link", { name: "See all practice groups" })).toBeVisible();
 	},
-};
+});
 
 /**
  * A work label longer than the chip is cut at the chip's edge rather than widening the page; the
  * link still carries all of it.
  */
-export const LongWorkLabel: Story = {
+export const LongWorkLabel = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -116,10 +113,10 @@ export const LongWorkLabel: Story = {
 		await expect(cut.scrollWidth).toBeGreaterThan(cut.clientWidth);
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** A review is being run now, and the chip says so in words. */
-export const ReviewInProgress: Story = {
+export const ReviewInProgress = meta.story({
 	args: {
 		latestReview: {
 			reviewId: "5d1e2a3b-0000-4000-8000-000000000927",
@@ -133,10 +130,10 @@ export const ReviewInProgress: Story = {
 		await expect(canvas.getByRole("link", { name: /^Review running/u })).toBeVisible();
 		await expect(canvas.getByText("on #905")).toBeVisible();
 	},
-};
+});
 
 /** A review that stopped before it finished says so about the work, not about the machinery. */
-export const LatestReviewFailed: Story = {
+export const LatestReviewFailed = meta.story({
 	args: {
 		latestReview: {
 			reviewId: "5d1e2a3b-0000-4000-8000-000000000925",
@@ -150,10 +147,10 @@ export const LatestReviewFailed: Story = {
 		await expect(canvas.getByText("stopped before it finished")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /^Latest review/u })).toBeVisible();
 	},
-};
+});
 
 /** A workspace with no practices: the chip says no review has run, and the card has nothing to count. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		latestReview: undefined,
 		counts: { STRENGTH: 0, MIXED: 0, DEVELOPING: 0, NO_OPPORTUNITY: 0, NOT_OBSERVED: 0 },
@@ -166,13 +163,13 @@ export const Empty: Story = {
 		await expect(canvas.queryByRole("list", { name: LEGEND })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "See all practice groups" })).toBeVisible();
 	},
-};
+});
 
 /**
  * The title, the introduction with who can see the page, and the destination stand while the counts
  * load; only the chip and the counts wait, and no count is shown as zero in the meantime.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice profile");
@@ -181,23 +178,23 @@ export const Loading: Story = {
 		await expect(canvas.queryByRole("list", { name: LEGEND })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "See all practice groups" })).toBeVisible();
 	},
-};
+});
 
 /**
  * Who can see the page stays beside the intro, a place that does not go away. No admin opens the
  * page, and the results admins see on the work name nobody.
  */
-export const SaysWhoCanSeeIt: Story = {
+export const SaysWhoCanSeeIt = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Who can see this page" }));
 		const popup = within(await settledPopup());
 		await expect(popup.getByText(PROFILE_AUDIENCE)).toBeVisible();
 		await expect(popup.queryByText(/read-only view|per-person/iu)).toBeNull();
 	},
-};
+});
 
 /** The ring says what it counts beside it, and reaches the (i) over the link that covers the box. */
-export const ExplainsTheRing: Story = {
+export const ExplainsTheRing = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "About your standing" }));
 		const panel = within(await settledPopup());
@@ -205,13 +202,13 @@ export const ExplainsTheRing: Story = {
 		await expect(panel.getByText(/Gray means nothing to judge yet/u)).toBeVisible();
 		await expect(panel.getByText(/Related practices form a practice group/u)).toBeVisible();
 	},
-};
+});
 
 /**
  * A first review that has recorded nothing yet: the chip says it is under way, and is no link,
  * because the reviews of the reader's work list a review once it records something.
  */
-export const FirstReviewRunning: Story = {
+export const FirstReviewRunning = meta.story({
 	args: {
 		latestReview: undefined,
 		activeReview: {
@@ -227,10 +224,10 @@ export const FirstReviewRunning: Story = {
 		await expect(canvas.queryByRole("link", { name: /Review running/u })).toBeNull();
 		await expect(canvas.queryByText("No review yet")).toBeNull();
 	},
-};
+});
 
 /** A first review between attempts: the chip says it continues, and how far it got. */
-export const FirstReviewContinuing: Story = {
+export const FirstReviewContinuing = meta.story({
 	args: {
 		latestReview: undefined,
 		activeReview: {
@@ -251,16 +248,16 @@ export const FirstReviewContinuing: Story = {
 		await expect(canvas.getByText("76 of 200 practices finished")).toBeVisible();
 		await expect(canvas.queryByText("Review waiting")).toBeNull();
 	},
-};
+});
 
 /**
  * The five standings at 320 px: the legend wraps and the destination takes the row under it,
  * without widening the page.
  */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ActionConfirmation } from "~/components/action/ActionConfirmation";
 import { READY, READY_ON_GITHUB } from "~/components/report/fixtures";
@@ -14,17 +14,14 @@ const REQUEST: ActionPreview = {
 };
 
 /** The extension's own confirmation window, which a provider page can neither frame nor cover. */
-const meta = {
+const meta = preview.meta({
 	component: ActionConfirmation,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen" },
 	args: { state: { status: "ready", preview: REQUEST }, onConfirm: fn(), onClose: fn() },
-} satisfies Meta<typeof ActionConfirmation>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const RequestReview: Story = {
+export const RequestReview = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
 			"Request a practice review",
@@ -38,19 +35,19 @@ export const RequestReview: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
 		await expect(args.onClose).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const Sending: Story = {
+export const Sending = meta.story({
 	args: { state: { status: "sending", preview: REQUEST } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Requesting review…" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Cancel" })).toBeDisabled();
 	},
-};
+});
 
-export const Requested: Story = {
+export const Requested = meta.story({
 	args: {
 		state: {
 			status: "done",
@@ -62,10 +59,10 @@ export const Requested: Story = {
 		await expect(canvas.getByRole("status", { name: "Review requested" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Request review" })).toBeNull();
 	},
-};
+});
 
 /** A 200 that started nothing is the server's answer, in its own words, not an error to retry. */
-export const RequestRefusedByServer: Story = {
+export const RequestRefusedByServer = meta.story({
 	args: {
 		state: {
 			status: "done",
@@ -83,13 +80,13 @@ export const RequestRefusedByServer: Story = {
 		);
 		await expect(canvas.queryByRole("button", { name: /Retry|Request review/u })).toBeNull();
 	},
-};
+});
 
 /**
  * A newer server can answer with a status that this version does not know. The window claims neither
  * a started nor a refused review, and offers no second request.
  */
-export const AnswerNotRecognized: Story = {
+export const AnswerNotRecognized = meta.story({
 	args: {
 		state: {
 			status: "done",
@@ -103,10 +100,10 @@ export const AnswerNotRecognized: Story = {
 		);
 		await expect(canvas.queryByRole("button", { name: /Retry|Request review/u })).toBeNull();
 	},
-};
+});
 
 /** Refused before anything was sent: the reader may no longer ask, and nothing changed. */
-export const RefusedBeforeSending: Story = {
+export const RefusedBeforeSending = meta.story({
 	args: {
 		state: {
 			status: "refused",
@@ -119,10 +116,10 @@ export const RefusedBeforeSending: Story = {
 			"cannot request a review",
 		);
 	},
-};
+});
 
 /** No answer came back: say so, and offer no second try from here. */
-export const OutcomeUnknown: Story = {
+export const OutcomeUnknown = meta.story({
 	args: { state: { status: "unknown", preview: REQUEST } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -131,9 +128,9 @@ export const OutcomeUnknown: Story = {
 		await expect(canvas.queryByRole("button", { name: /Request review|Retry/u })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Close" })).toBeVisible();
 	},
-};
+});
 
-export const NoLongerValid: Story = {
+export const NoLongerValid = meta.story({
 	args: {
 		state: {
 			status: "invalid",
@@ -144,22 +141,22 @@ export const NoLongerValid: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Nothing to confirm");
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { reflow: true },
 	play: async ({ canvasElement }) => {
 		await expectNoHorizontalOverflow(canvasElement);
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const OnGitLab: Story = {
+export const OnGitLab = meta.story({
 	args: { state: { status: "ready", preview: { ...REQUEST, item: READY.item } } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(/reviews this merge request against the practices/u),
 		).toBeVisible();
 	},
-};
+});

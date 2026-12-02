@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
@@ -54,7 +54,7 @@ async function settledReviewPanel() {
 }
 
 /** Always stacked on the reviews list, so every story mounts it as a drawer's second level. */
-const meta = {
+const meta = preview.meta({
 	component: ProfileReviewLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -108,12 +108,9 @@ const meta = {
 		</DetailDrawerStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ProfileReviewLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const panel = await settledReviewPanel();
 		// The work line is the link to the original; asking for another review is the list's.
@@ -140,9 +137,9 @@ export const Default: Story = {
 		await expect(args.onOpenPractice).toHaveBeenCalledWith("thin-controllers");
 		await expectNoPanelOverflow(panel);
 	},
-};
+});
 
-export const ExactObservationLinks: Story = {
+export const ExactObservationLinks = meta.story({
 	play: async () => {
 		await settledReviewPanel();
 		const table = within(practiceTable());
@@ -150,9 +147,9 @@ export const ExactObservationLinks: Story = {
 		await expect(link).toHaveAttribute("href", expect.stringContaining(focused.id));
 		await expect(table.queryByRole("button", { name: /^Show evidence/u })).toBeNull();
 	},
-};
+});
 
-export const NothingRecorded: Story = {
+export const NothingRecorded = meta.story({
 	args: { state: readyWith({ results: [], feedback: [] }) },
 	play: async () => {
 		await settledReviewPanel();
@@ -163,10 +160,10 @@ export const NothingRecorded: Story = {
 		).toBeVisible();
 		await expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
-};
+});
 
 /** A requested review that kept what it lists: the observations are the earlier review's, and it says so. */
-export const ObservationsKept: Story = {
+export const ObservationsKept = meta.story({
 	args: {
 		state: readyWith({
 			results: detail.results.map((result) => ({ ...result, reviewId: "earlier-review" })),
@@ -177,10 +174,10 @@ export const ObservationsKept: Story = {
 		await expect(panel.getByText("Kept from the last review")).toBeVisible();
 		await expect(panel.getByText(/did not review them again/u)).toBeVisible();
 	},
-};
+});
 
 /** A reused observation beside a new one: the review did look at the work, so it claims no such thing. */
-export const SomeObservationsKept: Story = {
+export const SomeObservationsKept = meta.story({
 	args: {
 		state: readyWith({
 			results: detail.results.map((result, index) =>
@@ -194,9 +191,9 @@ export const SomeObservationsKept: Story = {
 		await expect(practiceTable()).toBeVisible();
 		await expect(panel.queryByText("Kept from the last review")).toBeNull();
 	},
-};
+});
 
-export const RunningWithNothingRecorded: Story = {
+export const RunningWithNothingRecorded = meta.story({
 	args: {
 		state: readyWith({
 			review: { ...review, status: "RUNNING", completedAt: undefined },
@@ -214,13 +211,13 @@ export const RunningWithNothingRecorded: Story = {
 		).toBeVisible();
 		await expect(screen.queryByText(/recorded no observation/u)).toBeNull();
 	},
-};
+});
 
 /**
  * A partial review may have run to the end with a practice failed or withheld, and this view has no
  * stop reason to say which, so its status claims neither. The results it recorded still list.
  */
-export const PartialReview: Story = {
+export const PartialReview = meta.story({
 	args: { state: readyWith({ review: { ...review, status: "PARTIAL" } }) },
 	play: async () => {
 		const panel = within(await settledReviewPanel());
@@ -232,20 +229,20 @@ export const PartialReview: Story = {
 			within(practiceTable()).getByRole("button", { name: focused.practiceName }),
 		).toBeVisible();
 	},
-};
+});
 
 /** A review a schedule started says so in its header, as a requested one does. */
-export const ScheduledReview: Story = {
+export const ScheduledReview = meta.story({
 	args: { state: readyWith({ review: { ...review, origin: "SCHEDULE" } }) },
 	play: async () => {
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByText("Scheduled")).toBeVisible();
 		await expect(panel.queryByText("Requested")).toBeNull();
 	},
-};
+});
 
 /** As GitHub heads a pull request: the title, then its number, muted, as the link to the original. */
-export const TitleWithNumber: Story = {
+export const TitleWithNumber = meta.story({
 	args: {
 		state: readyWith({
 			review: {
@@ -263,10 +260,10 @@ export const TitleWithNumber: Story = {
 			within(heading).getByRole("link", { name: /opens in a new tab/u }),
 		).toHaveTextContent("#19");
 	},
-};
+});
 
 /** A GitLab merge request keeps the provider's own sign, "!", in its number. */
-export const MergeRequestNumber: Story = {
+export const MergeRequestNumber = meta.story({
 	args: {
 		state: readyWith({
 			review: { ...review, item: { ...review.item, title: "Add rate limiting" } },
@@ -280,9 +277,9 @@ export const MergeRequestNumber: Story = {
 			}),
 		).toBeVisible();
 	},
-};
+});
 
-export const UntitledItem: Story = {
+export const UntitledItem = meta.story({
 	args: { state: readyWith({ review: { ...review, item: { ...review.item, title: undefined } } }) },
 	play: async () => {
 		await settledReviewPanel();
@@ -290,18 +287,18 @@ export const UntitledItem: Story = {
 			screen.getByRole("heading", { name: new RegExp(`^Merge request ${review.item.label}`, "u") }),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		await settledReviewPanel();
 		await expect(practiceTable()).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
 /** A server fault is worth repeating, so the level offers Retry and calls it once per press. */
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await settledReviewPanel();
@@ -312,19 +309,19 @@ export const LoadFailed: Story = {
 		}
 		await expect(args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** A review that is not the reader's, or is gone, answers 404, which offers no retry. */
-export const NotFound: Story = {
+export const NotFound = meta.story({
 	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async () => {
 		await settledReviewPanel();
 		await expect(screen.getByText("We could not find this review")).toBeVisible();
 		await expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -332,10 +329,10 @@ export const MobileReflow: Story = {
 	play: async () => {
 		await expectNoPanelOverflow(await settledReviewPanel());
 	},
-};
+});
 
 /** Work without a provider number still links to its original URL through its title. */
-export const DocumentLink: Story = {
+export const DocumentLink = meta.story({
 	args: {
 		state: readyWith({
 			review: {
@@ -360,4 +357,4 @@ export const DocumentLink: Story = {
 			"https://example.com/documents/architecture",
 		);
 	},
-};
+});

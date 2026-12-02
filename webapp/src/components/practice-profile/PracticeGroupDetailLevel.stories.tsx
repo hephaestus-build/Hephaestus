@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { GroupRef } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -27,7 +27,7 @@ const groupOverview = (groupSlug: string) => composeGroupOverview(OVERVIEW_FIXTU
 /**
  * The level has no page of its own, so every story mounts a real drawer over a real page.
  */
-const meta = {
+const meta = preview.meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -70,10 +70,7 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeGroupDetailLevel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A group the overview does not mention: no practice carries a sentence. */
 const otherGroup: GroupRef = {
@@ -91,7 +88,7 @@ const practiceRows = () =>
 			document.body,
 	).getAllByRole("row");
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
 		await expectSettledVisible(table);
@@ -138,26 +135,26 @@ export const Default: Story = {
 		);
 		await expect(args.onOpenPractice).toHaveBeenLastCalledWith(focusedChanges.slug);
 	},
-};
+});
 
 /**
  * Where the reader stands in the group is the header's badge, trend and ring; the level adds no
  * "Where you stand" section over the practices.
  */
-export const Standing: Story = {
+export const Standing = meta.story({
 	play: async () => {
 		await expectSettledVisible(
 			await screen.findByRole("table", { name: "Practices in this group" }),
 		);
 		await expect(screen.queryByRole("region", { name: "Where you stand" })).toBeNull();
 	},
-};
+});
 
 /**
  * The Standing header sorts the practices: needs attention first, pressed again the other way
  * round.
  */
-export const Sorting: Story = {
+export const Sorting = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Practices in this group"));
 		await expect(practiceRows()).toHaveLength(5);
@@ -177,10 +174,10 @@ export const Sorting: Story = {
 		await expect(practiceRows()[0]).toHaveTextContent("Mark the change ready and link its issue");
 		await expect(practiceRows()[4]).toHaveTextContent("Needs attention");
 	},
-};
+});
 
 /** A group the overview does not mention: its practices are listed without a sentence. */
-export const OtherGroup: Story = {
+export const OtherGroup = meta.story({
 	args: {
 		group: otherGroup,
 		standing: { ...packagingStanding, groupSlug: otherGroup.slug, standing: "STRENGTH" },
@@ -191,14 +188,14 @@ export const OtherGroup: Story = {
 		await expect(screen.getByRole("heading", { name: otherGroup.name })).toBeVisible();
 		await expect(screen.queryByText(/^Feedback resolved by the work after/u)).toBeNull();
 	},
-};
+});
 
 /**
  * A group with no practices, or with every one switched off: the profile lists no such group, so
  * only a link lands here. The level names the group and says it has no practices — no card, no
  * tabs, no standing over nothing.
  */
-export const NoPractices: Story = {
+export const NoPractices = meta.story({
 	args: {
 		group: otherGroup,
 		standing: {
@@ -219,13 +216,13 @@ export const NoPractices: Story = {
 		await expect(screen.queryByText(/^Not reviewed/u)).toBeNull();
 		await expect(screen.queryByText("We could not find this practice group")).toBeNull();
 	},
-};
+});
 
 /**
  * The group's own description, as the workspace wrote it, under the header. It is the level's lead,
  * set as a practice's why it matters is: body size, in the ink of the heading.
  */
-export const WithItsDescription: Story = {
+export const WithItsDescription = meta.story({
 	args: {
 		standing: {
 			...packagingStanding,
@@ -246,13 +243,13 @@ export const WithItsDescription: Story = {
 		await expect(Number.parseFloat(getComputedStyle(description).fontSize)).toBe(0.875 * rootSize);
 		await expect(screen.getByText("Practices in this group")).toBeVisible();
 	},
-};
+});
 
 /**
  * With a practice's level open over this one, its row keeps the accent bar on its leading edge,
  * as the open group's row does in the "All practice groups" table; nothing else about the row changes.
  */
-export const OpenPracticeRow: Story = {
+export const OpenPracticeRow = meta.story({
 	args: { openPracticeSlug: focusedChanges.slug },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Practices in this group"));
@@ -264,10 +261,10 @@ export const OpenPracticeRow: Story = {
 		await expect(openRows).toHaveLength(1);
 		await expect(openRow).toHaveTextContent(focusedChanges.name);
 	},
-};
+});
 
 /** The table draws its own shape, so nothing jumps when the level lands. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true, standing: undefined, practices: undefined },
 	play: async () => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
@@ -278,9 +275,9 @@ export const Loading: Story = {
 		await expect(screen.queryByRole("img", { name: "Ask Hephaestus" })).toBeNull();
 		await expect(screen.queryByRole("tab")).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { error: new Error("Unavailable") },
 	play: async ({ args }) => {
 		await expectSettledVisible(
@@ -289,18 +286,18 @@ export const LoadFailed: Story = {
 		await userEvent.click(screen.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A slug the profile does not list, such as a stale address. */
-export const Missing: Story = {
+export const Missing = meta.story({
 	args: { group: undefined, standing: undefined, practices: undefined },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("We could not find this practice group"));
 	},
-};
+});
 
 /** At 320px the standing summary wraps under the title and nothing leaves the panel. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -312,10 +309,10 @@ export const MobileReflow: Story = {
 			title.getBoundingClientRect().bottom,
 		);
 	},
-};
+});
 
 /** Below `sm` the standing summary spans the header under the title rather than hugging its legend. */
-export const MobileSummarySpansHeader: Story = {
+export const MobileSummarySpansHeader = meta.story({
 	parameters: { chromatic: { viewports: [375] } },
 	globals: { viewport: { value: "mobile" } },
 	play: async () => {
@@ -332,7 +329,7 @@ export const MobileSummarySpansHeader: Story = {
 			Math.abs(box.getBoundingClientRect().width - titleColumn.getBoundingClientRect().width),
 		).toBeLessThanOrEqual(1);
 	},
-};
+});
 
 // --- The pattern label and the folds ------------------------------------------------------------
 
@@ -366,7 +363,7 @@ const patternArgs = {
  * does not count it again. It is no control; the row's own link opens the practice. The practice
  * that never applied folds under the table, with no standing yet.
  */
-export const Pattern: Story = {
+export const Pattern = meta.story({
 	args: patternArgs,
 	play: async () => {
 		const label = await screen.findByText("Has open feedback");
@@ -375,23 +372,23 @@ export const Pattern: Story = {
 		await expect(screen.queryByRole("button", { name: /Has open feedback/u })).toBeNull();
 		await expectSettledVisible(screen.getByRole("button", { name: FOLD }));
 	},
-};
+});
 
 /** Without a sentence naming the work, the label reads the same. */
-export const PatternWithoutSentence: Story = {
+export const PatternWithoutSentence = meta.story({
 	args: { ...patternArgs, practiceSentences: {} },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Has open feedback"));
 	},
-};
+});
 
-export const PatternDark: Story = {
-	args: Pattern.args,
+export const PatternDark = meta.story({
+	args: Pattern.input.args,
 	globals: { theme: "dark" },
-};
+});
 
-export const PatternPhone: Story = {
-	args: Pattern.args,
+export const PatternPhone = meta.story({
+	args: Pattern.input.args,
 	globals: { viewport: { value: "mobile" } },
 	play: async () => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
@@ -406,7 +403,7 @@ export const PatternPhone: Story = {
 			await expect(label?.scrollWidth ?? 0).toBeLessThanOrEqual((label?.clientWidth ?? 0) + 1);
 		}
 	},
-};
+});
 
 /** The one fold under the table: practices with no standing yet, whatever the reason. */
 const FOLD = "Practices with no standing yet";
@@ -432,7 +429,7 @@ const notReviewedName = detailPractices.at(-2)?.name ?? "";
  * A practice no review has reviewed yet and one that never applied leave the table for the same
  * folded line: to a developer, both have no standing yet. Each still opens from there.
  */
-export const NoStandingYetPractices: Story = {
+export const NoStandingYetPractices = meta.story({
 	args: { practices: foldedPractices },
 	play: async ({ args }) => {
 		const trigger = await screen.findByRole("button", { name: FOLD });
@@ -452,14 +449,14 @@ export const NoStandingYetPractices: Story = {
 		);
 		await expect(args.onOpenPractice).toHaveBeenCalledWith(detailPractices.at(-2)?.slug);
 	},
-};
+});
 
 /**
  * No practice of the group has a standing yet. The group has practices, so the table does not
  * claim it has none: the fold stands open and its own sentence says why, and the header reads as
  * the rows do.
  */
-export const OnlyNoStandingYetPractices: Story = {
+export const OnlyNoStandingYetPractices = meta.story({
 	args: {
 		standing: {
 			...packagingStanding,
@@ -488,10 +485,10 @@ export const OnlyNoStandingYetPractices: Story = {
 		// The header's trend chip says there is nothing to compare yet; the folded rows stay badge-only.
 		await expect(screen.getAllByText("Not enough to compare")).toHaveLength(1);
 	},
-};
+});
 
 /** Opened, every folded row sits on the columns of the rows above. */
-export const NoStandingYetPracticesOpen: Story = {
+export const NoStandingYetPracticesOpen = meta.story({
 	args: { practices: foldedPractices },
 	globals: { viewport: { value: "desktop" } },
 	play: async () => {
@@ -503,14 +500,14 @@ export const NoStandingYetPracticesOpen: Story = {
 			screen.getByRole("rowgroup", { name: FOLD }),
 		);
 	},
-};
+});
 
-export const NoStandingYetPracticesDark: Story = {
-	...NoStandingYetPracticesOpen,
+export const NoStandingYetPracticesDark = meta.story({
+	...NoStandingYetPracticesOpen.input,
 	globals: { theme: "dark" },
-};
+});
 
-export const NoStandingYetPracticesPhone: Story = {
-	...NoStandingYetPracticesOpen,
+export const NoStandingYetPracticesPhone = meta.story({
+	...NoStandingYetPracticesOpen.input,
 	globals: { viewport: { value: "phone390" } },
-};
+});

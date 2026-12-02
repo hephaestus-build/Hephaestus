@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ASK_HEPHAESTUS_LABEL } from "@/components/brand/HephaestusMark";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
@@ -18,7 +18,7 @@ import { withProvider } from "@/stories/decorators";
 import { DEFAULT_FEEDBACK_TAB } from "./practice-profile-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
 
-const meta = {
+const meta = preview.meta({
 	decorators: [withProvider("GITHUB")],
 	component: PracticeProfilePage,
 	parameters: { layout: "padded" },
@@ -37,12 +37,9 @@ const meta = {
 	argTypes: {
 		latestReview: { control: false },
 	},
-} satisfies Meta<typeof PracticeProfilePage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Practice profile" })).toBeVisible();
 		// The table of every practice is a level over the page, not a section of it.
@@ -110,11 +107,11 @@ export const Default: Story = {
 		await userEvent.click(within(card).getByRole("button", { name: "Packaging work for review" }));
 		await expect(args.onOpenGroup).toHaveBeenLastCalledWith(groups[0]);
 	},
-};
+});
 
 /** Each tab filters the cards in place: open ones, resolved ones in their resolved state, or all. */
 /** When a card appears and goes, and what the group colors mean, beside the cards they explain. */
-export const ExplainsTheCards: Story = {
+export const ExplainsTheCards = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "About feedback cards" }));
 		const panel = within(await settledPopup());
@@ -122,9 +119,9 @@ export const ExplainsTheCards: Story = {
 		await expect(panel.getByText(/come back clean/u)).toBeVisible();
 		await expect(panel.getByText(GROUP_COLORS_NOTE)).toBeVisible();
 	},
-};
+});
 
-export const FeedbackTabs: Story = {
+export const FeedbackTabs = meta.story({
 	render: (args) => (
 		<Stateful initial={args.feedbackTab}>
 			{(tab, setTab) => (
@@ -132,7 +129,7 @@ export const FeedbackTabs: Story = {
 					{...args}
 					feedbackTab={tab}
 					onFeedbackTabChange={(next) => {
-						args.onFeedbackTabChange?.(next);
+						args.onFeedbackTabChange(next);
 						setTab(next);
 					}}
 				/>
@@ -163,9 +160,9 @@ export const FeedbackTabs: Story = {
 		await expect(articles()[0]).toHaveTextContent("Pull requests bundle a fix with a refactor");
 		await expect(within(first()).getByText("New")).toBeVisible();
 	},
-};
+});
 
-export const ColdStart: Story = {
+export const ColdStart = meta.story({
 	args: {
 		latestReview: undefined,
 		practices: [],
@@ -182,13 +179,13 @@ export const ColdStart: Story = {
 		await expect(canvas.queryByText("Latest review")).toBeNull();
 		await expect(canvas.queryByRole("img", { name: ASK_HEPHAESTUS_LABEL })).toBeNull();
 	},
-};
+});
 
 /**
  * Day one with the server's word: the empty feedback list says what starts a review, and the
  * legend waits closed under the introduction.
  */
-export const DayOne: Story = {
+export const DayOne = meta.story({
 	args: {
 		latestReview: undefined,
 		practices: [],
@@ -206,10 +203,10 @@ export const DayOne: Story = {
 		await expect(canvas.getByText("No review of your work yet")).toBeVisible();
 		await expect(canvas.queryByText("No open feedback yet")).toBeNull();
 	},
-};
+});
 
 /** "Resolved and closed" says what would move a card here, rather than repeating the other tabs. */
-export const NothingResolvedYet: Story = {
+export const NothingResolvedYet = meta.story({
 	args: {
 		latestReview: undefined,
 		practices: [],
@@ -224,10 +221,10 @@ export const NothingResolvedYet: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /** The card list is a skeleton of two cards, and the tabs carry no counts yet. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		latestReview: undefined,
 		practices: [],
@@ -239,9 +236,9 @@ export const Loading: Story = {
 		await expect(canvas.getByRole("tab", { name: "Open" })).toBeVisible();
 		await expect(canvas.queryByRole("article")).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		latestReview: undefined,
 		practices: [],
@@ -263,12 +260,12 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

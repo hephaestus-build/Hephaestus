@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { settledPopup } from "@/stories/overlay";
 import { expectTouchTarget } from "@/test/controls";
@@ -12,18 +12,15 @@ import { StatusIcon } from "./StatusTooltip";
  * button so a keyboard reaches the sentence as a pointer does, and the entry's label names it,
  * since the glyph is all that tells one value from another.
  */
-const meta = {
+const meta = preview.meta({
 	component: StatusIcon,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { def: OUTCOME_DEFS.NOT_MET },
-} satisfies Meta<typeof StatusIcon>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Tab to the icon and the sentence opens; it is the registry's words, label first. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.tab();
 		const icon = canvas.getByRole("button", { name: "Not met" });
@@ -35,4 +32,4 @@ export const Default: Story = {
 			"Not met · The applicable practice standard is not met in the reviewed evidence.",
 		);
 	},
-};
+});

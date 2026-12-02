@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SyncResourceState } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -298,7 +298,7 @@ function FacetFallbackHarness(
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSyncResourcesTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -308,12 +308,9 @@ const meta = {
 		syncIntervalSeconds: SYNC_INTERVAL_SECONDS,
 		expectedClassKeys: SCM_CLASS_KEYS,
 	},
-} satisfies Meta<typeof WorkspaceSyncResourcesTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: { resources },
 	play: async ({ canvas }) => {
 		for (const name of ["Issues", "PRs", "Reviews", "Comments", "Commits"]) {
@@ -328,9 +325,9 @@ export const Default: Story = {
 
 		canvas.getByRole("row", { name: /legacy-mirror/u });
 	},
-};
+});
 
-export const WatermarkDivergence: Story = {
+export const WatermarkDivergence = meta.story({
 	args: { resources: divergent },
 	play: async ({ canvas }) => {
 		canvas.getByLabelText(/last synced longer ago/u);
@@ -338,18 +335,18 @@ export const WatermarkDivergence: Story = {
 		await userEvent.hover(canvas.getByText(/ago$/u));
 		await expectSettledVisible(await screen.findByText("Pull requests"));
 	},
-};
+});
 
-export const ZeroCommentsAgainstManyIssues: Story = {
+export const ZeroCommentsAgainstManyIssues = meta.story({
 	args: { resources: zeroCommentsFleet },
 	play: async ({ canvas }) => {
 		const totals = canvas.getByRole("row", { name: /All repositories/u });
 		await userEvent.hover(within(totals).getByText("0"));
 		await expectSettledVisible(await screen.findByText(/pipeline may not be running/iu));
 	},
-};
+});
 
-export const SeventyOneRepositories: Story = {
+export const SeventyOneRepositories = meta.story({
 	args: { resources: manyRepos },
 	play: async ({ canvas, canvasElement }) => {
 		const container = canvasElement.querySelector<HTMLElement>('[data-slot="table-container"]');
@@ -367,9 +364,9 @@ export const SeventyOneRepositories: Story = {
 		await userEvent.type(search, "legacy");
 		canvas.getByText(/1 of 71 repositories/iu);
 	},
-};
+});
 
-export const NeverSynced: Story = {
+export const NeverSynced = meta.story({
 	args: {
 		resources: [
 			{
@@ -389,30 +386,30 @@ export const NeverSynced: Story = {
 		await userEvent.hover(canvas.getByText("Never"));
 		await expectSettledVisible(await screen.findByText(/has not synced yet/iu));
 	},
-};
+});
 
-export const Backfilling: Story = {
+export const Backfilling = meta.story({
 	args: { resources },
 	play: async ({ canvas }) => {
 		canvas.getByText(/backfilling · 62%/iu);
 		canvas.getByRole("progressbar", { name: /backfill progress for ls1intum\/aeolus/iu });
 	},
-};
+});
 
-export const RowHover: Story = {
+export const RowHover = meta.story({
 	args: { resources },
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByText("ls1intum/Artemis"));
 		await expectSettledVisible(await screen.findByText("Records"));
 		await expectSettledVisible(await screen.findByText(/no backfill has run/iu));
 	},
-};
+});
 
 /**
  * Slack channels carry no message counts, since a falling count in a quiet channel would tell who
  * opted out. The table shows no count column and no record total, never a zero.
  */
-export const SlackChannels: Story = {
+export const SlackChannels = meta.story({
 	args: {
 		resources: channels,
 		resourceNoun: "channel",
@@ -430,9 +427,9 @@ export const SlackChannels: Story = {
 		const firstRow = canvas.getByRole("row", { name: /#design/u });
 		within(firstRow).getByRole("button", { name: /very stale/iu });
 	},
-};
+});
 
-export const OutlineCollections: Story = {
+export const OutlineCollections = meta.story({
 	args: {
 		resources: collections,
 		resourceNoun: "collection",
@@ -453,17 +450,17 @@ export const OutlineCollections: Story = {
 		await userEvent.hover(canvas.getByRole("button", { name: /error for archived notes/iu }));
 		await expectSettledVisible(await screen.findByText(/api token was revoked/iu));
 	},
-};
+});
 
-export const NoCadence: Story = {
+export const NoCadence = meta.story({
 	args: { resources, syncIntervalSeconds: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /stale/iu })).not.toBeInTheDocument();
 		canvas.getAllByRole("button", { name: /ago$/u });
 	},
-};
+});
 
-export const FilteredEmpty: Story = {
+export const FilteredEmpty = meta.story({
 	args: { resources },
 	play: async ({ canvas }) => {
 		await userEvent.type(canvas.getByRole("searchbox"), "zzz-no-such-repo");
@@ -472,9 +469,9 @@ export const FilteredEmpty: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /clear filter/iu }));
 		canvas.getByText("ls1intum/Artemis");
 	},
-};
+});
 
-export const AttentionFilter: Story = {
+export const AttentionFilter = meta.story({
 	args: { resources: facetMix },
 	play: async ({ canvas }) => {
 		canvas.getByText("acme/fresh-service");
@@ -488,9 +485,9 @@ export const AttentionFilter: Story = {
 		canvas.getByText("acme/fresh-service");
 		await expect(canvas.queryByText("acme/stale-service")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AttentionFacetFallsBackWhenCleared: Story = {
+export const AttentionFacetFallsBackWhenCleared = meta.story({
 	args: { resources: [] },
 	render: ({ resources: _ownedByTheHarness, ...args }) => <FacetFallbackHarness {...args} />,
 	play: async ({ canvas }) => {
@@ -506,20 +503,20 @@ export const AttentionFacetFallsBackWhenCleared: Story = {
 		).not.toBeInTheDocument();
 		canvas.getByText("acme/fresh-service");
 	},
-};
+});
 
-export const LongNames: Story = { args: { resources: longNames } };
+export const LongNames = meta.story({ args: { resources: longNames } });
 
-export const Loading: Story = { args: { resources: [], isLoading: true } };
+export const Loading = meta.story({ args: { resources: [], isLoading: true } });
 
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: { resources: [], isError: true, error: new Error("Network error"), onRetry: fn() },
-};
+});
 
-export const Empty: Story = { args: { resources: [] } };
+export const Empty = meta.story({ args: { resources: [] } });
 
 /** A failed refresh keeps the rows last read, and their search, under the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		resources,
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -533,9 +530,9 @@ export const RefreshFailed: Story = {
 			canvas.queryByText("We could not load the repository sync state"),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		resources,
 		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
@@ -547,4 +544,4 @@ export const RefreshRetrying: Story = {
 		);
 		canvas.getByText("ls1intum/Artemis");
 	},
-};
+});

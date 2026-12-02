@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { getGroupVisual, groupMark } from "./group-visuals";
 import { PracticeInGroup } from "./PracticeInGroup";
 
 const PACKAGE = getGroupVisual("Package", "sky");
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeInGroup,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -21,19 +21,16 @@ const meta = {
 		practiceGroup: { control: false },
 		groupIcon: { control: false },
 	},
-} satisfies Meta<typeof PracticeInGroup>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * A practice beside its group, as a feedback card's head names it: the practice's words and the
  * group's are one size, so neither reads as the larger.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const practice = canvas.getByText("Explain significant decisions");
 		const group = canvas.getByText("Packaging work for review");
 		await expect(getComputedStyle(practice).fontSize).toBe(getComputedStyle(group).fontSize);
 	},
-};
+});

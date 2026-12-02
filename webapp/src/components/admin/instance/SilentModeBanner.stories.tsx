@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { Gauge } from "lucide-react";
+import preview from "#.storybook/preview";
 
 import type { InstanceSettings } from "@/api/types.gen";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -15,31 +15,28 @@ const engaged: InstanceSettings = {
 	silentModeChangedByAccountId: 42,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: SilentModeBanner,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { settings: engaged },
-} satisfies Meta<typeof SilentModeBanner>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Engaged: Story = {
+export const Engaged = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText(/silent mode is on/iu, { exact: false });
 		canvas.getByText(/incident #42/iu, { exact: false });
 		canvas.getByRole("link", { name: /manage/iu });
 	},
-};
+});
 
-export const WithoutMetadata: Story = {
+export const WithoutMetadata = meta.story({
 	args: {
 		settings: { etag: '"0"', silentModeEngaged: true },
 	},
-};
+});
 
-export const AbovePageContentOnReflow: Story = {
+export const AbovePageContentOnReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -64,4 +61,4 @@ export const AbovePageContentOnReflow: Story = {
 			/>
 		</>
 	),
-};
+});

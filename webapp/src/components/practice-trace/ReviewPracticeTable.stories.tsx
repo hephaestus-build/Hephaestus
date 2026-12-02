@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
@@ -18,7 +18,7 @@ const GROUP_OF_PRACTICE: Record<string, string> = {
 const groupOf = (practiceSlug: string) =>
 	groups.find((group) => group.slug === GROUP_OF_PRACTICE[practiceSlug]);
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewPracticeTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -47,16 +47,13 @@ const meta = {
 		groupOf: { control: false },
 		earlierReviewLink: { control: false },
 	},
-} satisfies Meta<typeof ReviewPracticeTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * With a link to each observation in its practice, the Observation column holds only the link:
  * the practice level shows the words, problems and next steps.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` }),
@@ -82,19 +79,19 @@ export const Default: Story = {
 		const groupName = canvas.getByText("Packaging work for review");
 		await expect(getComputedStyle(groupName).fontSize).toBe("14px");
 	},
-};
+});
 
 /** Without such a link, the column names the observation and counts its problems. */
-export const WithoutObservationLinks: Story = {
+export const WithoutObservationLinks = meta.story({
 	args: { observationLink: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Two controllers query the database directly")).toBeVisible();
 		await expect(canvas.getByText("2 problems")).toBeVisible();
 	},
-};
+});
 
 /** The Outcome head is plain words: the rows keep the review's order and the filter narrows them. */
-export const FilterByOutcome: Story = {
+export const FilterByOutcome = meta.story({
 	args: { filters: { outcome: ["NOT_MET"] } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(
@@ -110,10 +107,10 @@ export const FilterByOutcome: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /^Reset/u }));
 		await expect(args.onFiltersChange).toHaveBeenCalledWith({});
 	},
-};
+});
 
 /** A press anywhere on a row follows its Open observation link; a press on the pill is the pill's. */
-export const RowOpensItsObservation: Story = {
+export const RowOpensItsObservation = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
 		const row = link.closest("tr");
@@ -135,13 +132,13 @@ export const RowOpensItsObservation: Story = {
 		await expect(followed).toBe(1);
 		await expect(args.onOpenPractice).toHaveBeenCalledWith(notMet.practiceSlug);
 	},
-};
+});
 
 /**
  * Back from an observation, its row is the one marked with the accent bar on its leading edge, and
  * says it is the current one.
  */
-export const MarksTheObservationOpenedLast: Story = {
+export const MarksTheObservationOpenedLast = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
 		link.addEventListener("click", (event) => event.preventDefault());
@@ -169,10 +166,10 @@ export const MarksTheObservationOpenedLast: Story = {
 		await expect(other).toHaveAttribute("aria-current", "true");
 		await expect(row).not.toHaveAttribute("aria-current");
 	},
-};
+});
 
 /** After a reload with the observation open over the review, its row is marked from the address. */
-export const MarksTheObservationFromTheAddress: Story = {
+export const MarksTheObservationFromTheAddress = meta.story({
 	args: { openedObservationId: notMet.id },
 	play: async ({ canvas }) => {
 		const row = canvas
@@ -180,56 +177,56 @@ export const MarksTheObservationFromTheAddress: Story = {
 			.closest("tr");
 		await expect(row).toHaveAttribute("aria-current", "true");
 	},
-};
+});
 
-export const ReusedFromAnEarlierReview: Story = {
+export const ReusedFromAnEarlierReview = meta.story({
 	args: { results: [reusedOwnResult] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open the earlier review" })).toBeVisible();
 	},
-};
+});
 
-export const MarkedIncorrect: Story = {
+export const MarkedIncorrect = meta.story({
 	args: { results: [{ ...notMet, markedIncorrectAt: daysBefore(1) }] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Marked incorrect")).toBeVisible();
 	},
-};
+});
 
-export const ExactObservationLink: Story = {
+export const ExactObservationLink = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` }),
 		).toHaveAttribute("href", `#observation-${notMet.id}`);
 		await expect(canvas.queryByRole("button", { name: /^Show evidence/u })).toBeNull();
 	},
-};
+});
 
-export const Filtered: Story = {
+export const Filtered = meta.story({
 	args: { filters: { practice: "thin" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Thin controllers")).toBeVisible();
 		await expect(canvas.queryByText("Product language")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { results: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This review recorded no observation about you.")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	render: () => <ReviewPracticeTableSkeleton rows={3} />,
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("table", { name: "Every practice in this review" }),
 		).toHaveAttribute("aria-busy", "true");
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AuthEventView } from "@/api/types.gen";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -57,7 +57,7 @@ function loaded(rows: AuthEventView[]) {
 	} satisfies AdminAuthAuditPanelProps["list"];
 }
 
-const meta = {
+const meta = preview.meta({
 	component: AdminAuthAuditPanel,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -71,44 +71,41 @@ const meta = {
 		exporting: false,
 		onExport: fn(),
 	},
-} satisfies Meta<typeof AdminAuthAuditPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Sign-in")).toBeVisible();
 		await expect(await canvas.findByText("Failed sign-in")).toBeVisible();
 		await expect(await canvas.findByText("Instance role changed")).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { list: loaded([]), total: 0 },
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: {
 		search: { tab: "signins", outcome: ["FAILURE"], from: "2026-07-01" },
 		list: loaded([]),
 		total: 0,
 	},
-};
+});
 
-export const FiltersFromUrl: Story = {
+export const FiltersFromUrl = meta.story({
 	args: {
 		search: { tab: "signins", eventType: ["LOGIN_FAILED"], outcome: ["FAILURE"] },
 		list: loaded([failedLogin]),
 		total: 1,
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { list: { status: "loading" }, total: undefined },
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		list: {
 			status: "error",
@@ -122,10 +119,10 @@ export const LoadFailed: Story = {
 		},
 		total: undefined,
 	},
-};
+});
 
 /** The CSV export is under way. */
-export const Exporting: Story = {
+export const Exporting = meta.story({
 	args: { exporting: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /export csv/iu })).toHaveAttribute(
@@ -133,4 +130,4 @@ export const Exporting: Story = {
 			"true",
 		);
 	},
-};
+});

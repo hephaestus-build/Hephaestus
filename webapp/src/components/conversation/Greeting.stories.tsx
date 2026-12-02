@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WorkProviderContext } from "@/lib/work-provider-context";
 
@@ -9,18 +9,15 @@ import { Greeting } from "./Greeting";
  * The welcome of a conversation that has not started. Its example questions are about the
  * workspace's practices, so each one works before any review of the developer's work.
  */
-const meta = {
+const meta = preview.meta({
 	component: Greeting,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { onAsk: fn() },
-} satisfies Meta<typeof Greeting>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Selecting an example hands its words to the composer; it sends nothing. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const examples = canvas.getByRole("list", { name: "Example questions" });
 		await expect(examples).toBeVisible();
@@ -29,10 +26,10 @@ export const Default: Story = {
 		);
 		await expect(args.onAsk).toHaveBeenLastCalledWith("Which practices apply in this workspace?");
 	},
-};
+});
 
 /** On GitLab, the example names merge requests. */
-export const GitLabWork: Story = {
+export const GitLabWork = meta.story({
 	decorators: [
 		(Story) => (
 			<WorkProviderContext value="GITLAB">
@@ -47,12 +44,12 @@ export const GitLabWork: Story = {
 			}),
 		).toBeVisible();
 	},
-};
+});
 
 /** Without a way to ask, the welcome offers no examples. */
-export const WithoutExamples: Story = {
+export const WithoutExamples = meta.story({
 	args: { onAsk: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Example questions" })).toBeNull();
 	},
-};
+});

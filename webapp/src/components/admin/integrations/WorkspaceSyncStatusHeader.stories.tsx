@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { OutboundMark } from "@/components/common/outbound-link";
@@ -43,7 +43,7 @@ const runningJob: SyncJob = {
 	itemsTotal: 12,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSyncStatusHeader,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -59,28 +59,25 @@ const meta = {
 		onBackfill: fn(),
 		onCancel: fn(),
 	},
-} satisfies Meta<typeof WorkspaceSyncStatusHeader>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Healthy: Story = {
+export const Healthy = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText(/connection health/iu)).toHaveTextContent("Healthy");
 	},
-};
+});
 
 /** ACTIVE, but the stored credential cannot be read: no health verdict and no trigger to run on it. */
-export const CredentialUnreadable: Story = {
+export const CredentialUnreadable = meta.story({
 	args: { credentialsUnreadableSince: daysBefore(2) },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The credential cannot be read while a job still runs: no new trigger, but the job can be cancelled. */
-export const CredentialUnreadableWithRunningJob: Story = {
+export const CredentialUnreadableWithRunningJob = meta.story({
 	args: {
 		credentialsUnreadableSince: daysBefore(2),
 		status: { ...baseStatus, activeJob: runningJob },
@@ -92,28 +89,28 @@ export const CredentialUnreadableWithRunningJob: Story = {
 			canvas.queryByRole("button", { name: /more sync options/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const StaleFreshness: Story = {
+export const StaleFreshness = meta.story({
 	args: {
 		status: { ...baseStatus, health: "DEGRADED", lastSuccessfulSyncAt: minutesBefore(150) },
 	},
-};
+});
 
-export const VeryStaleFreshness: Story = {
+export const VeryStaleFreshness = meta.story({
 	args: {
 		status: { ...baseStatus, health: "DEGRADED", lastSuccessfulSyncAt: minutesBefore(60 * 11) },
 	},
-};
+});
 
-export const NextRunDue: Story = {
+export const NextRunDue = meta.story({
 	args: { status: { ...baseStatus, nextScheduledSyncAt: minutesBefore(2) } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/next run due/iu);
 	},
-};
+});
 
-export const UnknownCadence: Story = {
+export const UnknownCadence = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -127,13 +124,13 @@ export const UnknownCadence: Story = {
 		await expect(canvas.queryByRole("button", { name: /stale/iu })).not.toBeInTheDocument();
 		canvas.getByText(/ago$/u);
 	},
-};
+});
 
 /**
  * Connected, before any sync has succeeded. The server reports `HEALTHY` because nothing has failed
  * (`SyncStatusService.deriveHealth`); the header does not call it healthy until a sync succeeds.
  */
-export const NeverSynced: Story = {
+export const NeverSynced = meta.story({
 	args: {
 		status: { ...baseStatus, health: "HEALTHY", lastSuccessfulSyncAt: undefined },
 	},
@@ -145,9 +142,9 @@ export const NeverSynced: Story = {
 		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Never synced")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NothingToSyncYet: Story = {
+export const NothingToSyncYet = meta.story({
 	args: {
 		label: "Slack",
 		status: {
@@ -168,23 +165,23 @@ export const NothingToSyncYet: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const WebhookNotRegistered: Story = {
+export const WebhookNotRegistered = meta.story({
 	args: { status: { ...baseStatus, webhookRegistered: false } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/not registered/iu);
 	},
-};
+});
 
-export const NoWebhookEventsYet: Story = {
+export const NoWebhookEventsYet = meta.story({
 	args: { status: { ...baseStatus, lastEventProcessedAt: undefined } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no events yet/iu);
 	},
-};
+});
 
-export const WebhookNotTracked: Story = {
+export const WebhookNotTracked = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -199,9 +196,9 @@ export const WebhookNotTracked: Story = {
 		await expect(canvas.queryByText(/not registered/iu)).not.toBeInTheDocument();
 		canvas.getByText(/rate limit/iu);
 	},
-};
+});
 
-export const NoDiagnosticsAtAll: Story = {
+export const NoDiagnosticsAtAll = meta.story({
 	args: {
 		label: "Slack",
 		status: {
@@ -217,9 +214,9 @@ export const NoDiagnosticsAtAll: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("listitem")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RateLimitNearlyExhausted: Story = {
+export const RateLimitNearlyExhausted = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -232,16 +229,16 @@ export const RateLimitNearlyExhausted: Story = {
 			},
 		},
 	},
-};
+});
 
-export const RateLimitResetTooltip: Story = {
+export const RateLimitResetTooltip = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByText("4,812"));
 		await expectSettledVisible(await screen.findByText(/resets in/iu));
 	},
-};
+});
 
-export const RateLimitThrottled: Story = {
+export const RateLimitThrottled = meta.story({
 	args: {
 		label: "Slack",
 		status: {
@@ -258,9 +255,9 @@ export const RateLimitThrottled: Story = {
 		await expect(reading).toHaveTextContent(/try again in/iu);
 		await expect(canvas.queryByText(/^\/\s*[\d,]+$/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RateLimitCeilingOnly: Story = {
+export const RateLimitCeilingOnly = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -271,9 +268,9 @@ export const RateLimitCeilingOnly: Story = {
 		canvas.getByText(/limit 5,000/iu);
 		await expect(canvas.queryByText(/^\/\s*[\d,]+$/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RateLimitNotReported: Story = {
+export const RateLimitNotReported = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -284,34 +281,34 @@ export const RateLimitNotReported: Story = {
 		await expect(canvas.queryByText(/rate limit/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/throttled/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ScheduledBackfill: Story = {
+export const ScheduledBackfill = meta.story({
 	args: { status: { ...baseStatus, backfill: { state: "IN_PROGRESS", percent: 40 } } },
 	play: async ({ canvas }) => {
 		canvas.getByText("In progress");
 		await expect(canvas.queryByText(/IN_PROGRESS/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const BackfillFromSplitMenu: Story = {
+export const BackfillFromSplitMenu = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /more sync options/iu }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: /run backfill/iu }));
 		await expect(args.onBackfill).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const BackfillUnsupported: Story = {
+export const BackfillUnsupported = meta.story({
 	args: { status: { ...baseStatus, backfillSupported: false } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.queryByRole("button", { name: /more sync options/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const SyncTriggerPending: Story = {
+export const SyncTriggerPending = meta.story({
 	args: { triggeringType: "RECONCILIATION" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /starting…/iu })).toHaveAttribute(
@@ -320,9 +317,9 @@ export const SyncTriggerPending: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: /more sync options/iu })).toBeDisabled();
 	},
-};
+});
 
-export const ActiveJobRunning: Story = {
+export const ActiveJobRunning = meta.story({
 	args: { status: { ...baseStatus, activeJob: runningJob } },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByLabelText(/connection health/iu)).toHaveTextContent("Syncing");
@@ -331,9 +328,9 @@ export const ActiveJobRunning: Story = {
 		await userEvent.click(cancel);
 		await expect(args.onCancel).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const Cancelling: Story = {
+export const Cancelling = meta.story({
 	args: {
 		isCancelling: true,
 		status: { ...baseStatus, activeJob: { ...runningJob, cancelRequested: true } },
@@ -350,9 +347,9 @@ export const Cancelling: Story = {
 			canvas.getByRole("button", { name: /stopping after current step/iu }),
 		).toBeDisabled();
 	},
-};
+});
 
-export const Slack: Story = {
+export const Slack = meta.story({
 	args: {
 		label: "Slack",
 		status: {
@@ -370,9 +367,9 @@ export const Slack: Story = {
 		canvas.getByText(/^webhook$/iu);
 		await expect(canvas.queryByText(/not registered/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const WithActions: Story = {
+export const WithActions = meta.story({
 	args: {
 		actions: (
 			<a
@@ -390,9 +387,9 @@ export const WithActions: Story = {
 		const link = canvas.getByText(/manage installation on github/iu).closest("a");
 		await expect(link).toHaveAttribute("href", "https://github.com/settings/installations");
 	},
-};
+});
 
-export const ConnectionInactive: Story = {
+export const ConnectionInactive = meta.story({
 	args: {
 		isConnectionActive: false,
 		status: { ...baseStatus, connectionState: "SUSPENDED", health: "SUSPENDED" },
@@ -400,13 +397,13 @@ export const ConnectionInactive: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Loading: Story = { args: { status: undefined, isLoading: true } };
+export const Loading = meta.story({ args: { status: undefined, isLoading: true } });
 
-export const Missing: Story = { args: { status: undefined, isConnectionActive: false } };
+export const Missing = meta.story({ args: { status: undefined, isConnectionActive: false } });
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		status: undefined,
 		error: { failedQuery: "connection", cause: new Error("503 Service Unavailable") },
@@ -416,9 +413,9 @@ export const LoadError: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const StatusLoadError: Story = {
+export const StatusLoadError = meta.story({
 	args: {
 		status: undefined,
 		error: { failedQuery: "status", cause: new Error("503 Service Unavailable") },
@@ -426,9 +423,9 @@ export const StatusLoadError: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText(/could not load github sync status/iu);
 	},
-};
+});
 
-export const StoppingBackfill: Story = {
+export const StoppingBackfill = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -439,9 +436,9 @@ export const StoppingBackfill: Story = {
 		await expect(canvas.getByRole("button", { name: "Check and retry backfill" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "More sync options" })).toBeDisabled();
 	},
-};
+});
 
-export const StoppingInitial: Story = {
+export const StoppingInitial = meta.story({
 	args: {
 		status: { ...baseStatus, activeJob: { ...runningJob, type: "INITIAL", cancelRequested: true } },
 	},
@@ -454,9 +451,9 @@ export const StoppingInitial: Story = {
 			canvas.queryByRole("button", { name: /check and retry/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const StoppingUnsupportedBackfill: Story = {
+export const StoppingUnsupportedBackfill = meta.story({
 	args: {
 		status: {
 			...baseStatus,
@@ -473,4 +470,4 @@ export const StoppingUnsupportedBackfill: Story = {
 			canvas.queryByRole("button", { name: /check and retry/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});

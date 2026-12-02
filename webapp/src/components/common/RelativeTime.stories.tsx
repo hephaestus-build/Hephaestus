@@ -1,24 +1,21 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import { RelativeTime } from "./RelativeTime";
 
-const meta = {
+const meta = preview.meta({
 	component: RelativeTime,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { value: minutesBefore(4) },
-} satisfies Meta<typeof RelativeTime>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const HoverRevealsAbsoluteTime: Story = {
+export const HoverRevealsAbsoluteTime = meta.story({
 	args: { value: daysBefore(12) },
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByText("12 days ago");
@@ -27,55 +24,55 @@ export const HoverRevealsAbsoluteTime: Story = {
 			await screen.findByText(/^\d{1,2} \p{L}+ \d{4}, \d{2}:\d{2}:\d{2}$/u),
 		);
 	},
-};
+});
 
-export const Fresh: Story = { args: { value: minutesBefore(4), tone: "fresh" } };
+export const Fresh = meta.story({ args: { value: minutesBefore(4), tone: "fresh" } });
 
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { value: minutesBefore(180), tone: "stale" },
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: /stale/iu });
 	},
-};
+});
 
-export const VeryStale: Story = {
+export const VeryStale = meta.story({
 	args: { value: minutesBefore(60 * 24 * 9), tone: "veryStale" },
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: /very stale/iu });
 	},
-};
+});
 
-export const UnknownCadence: Story = { args: { value: minutesBefore(600), tone: "unknown" } };
+export const UnknownCadence = meta.story({ args: { value: minutesBefore(600), tone: "unknown" } });
 
-export const Never: Story = {
+export const Never = meta.story({
 	args: { value: undefined },
 	play: async ({ canvas }) => {
 		canvas.getByText("–");
 	},
-};
+});
 
-export const CustomFallback: Story = {
+export const CustomFallback = meta.story({
 	args: { value: null, fallback: "not tracked" },
-};
+});
 
 /**
  * The generated client does not revive dates: the wire type says `Date`, runtime hands you an ISO
  * string. Trusting the type renders "Invalid Date" in production and passes in Storybook.
  */
-export const WireString: Story = {
+export const WireString = meta.story({
 	args: { value: daysBefore(12).toISOString() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/invalid date/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const InvalidValue: Story = { args: { value: "not-a-date" } };
+export const InvalidValue = meta.story({ args: { value: "not-a-date" } });
 
-export const WithoutTooltip: Story = {
+export const WithoutTooltip = meta.story({
 	args: { value: minutesBefore(45), tooltip: false, tone: "stale" },
-};
+});
 
-export const AllTones: Story = {
+export const AllTones = meta.story({
 	// Five fixed tones side by side, so there is no single `value` for the control to act on.
 	parameters: { controls: { disable: true } },
 	render: () => (
@@ -102,4 +99,4 @@ export const AllTones: Story = {
 			</dd>
 		</dl>
 	),
-};
+});

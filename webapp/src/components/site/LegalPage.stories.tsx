@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { LEGAL_PAGE_TITLES, type LegalPageId } from "@/lib/legal";
 import { withStandardPage } from "@/stories/decorators";
@@ -59,7 +59,7 @@ const ready = (key: FixtureKey, page: LegalPageId): LegalContentState => ({
 	content: { markdown: FIXTURES[key][page], source: key },
 });
 
-const meta = {
+const meta = preview.meta({
 	component: LegalPage,
 	tags: ["autodocs"],
 	parameters: {
@@ -71,52 +71,49 @@ const meta = {
 			control: false,
 		},
 	},
-} satisfies Meta<typeof LegalPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const OperatorImprint: Story = {
+export const OperatorImprint = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.imprint, state: ready("override", "imprint") },
-};
+});
 
-export const OperatorPrivacy: Story = {
+export const OperatorPrivacy = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: ready("override", "privacy") },
-};
+});
 
-export const DisclaimerImprint: Story = {
+export const DisclaimerImprint = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.imprint, state: ready("disclaimer", "imprint") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"has not published its own legal pages",
 		);
 	},
-};
+});
 
-export const DisclaimerPrivacy: Story = {
+export const DisclaimerPrivacy = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: ready("disclaimer", "privacy") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"has not published its own legal pages",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: { status: "error" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load this page");
 	},
-};
+});
 
-export const PlainTextCode: Story = {
+export const PlainTextCode = meta.story({
 	args: {
 		title: LEGAL_PAGE_TITLES.privacy,
 		state: {
@@ -130,4 +127,4 @@ export const PlainTextCode: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The export includes this identifier.")).toBeVisible();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -20,7 +20,7 @@ import { WorkspacePracticeFormLevel } from "./WorkspacePracticeFormLevel";
 const createSubmit = fn();
 const editSubmit = fn();
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeForm,
 	parameters: {
 		layout: "fullscreen",
@@ -64,12 +64,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof WorkspacePracticeForm>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Create: Story = {
+export const Create = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
 	},
@@ -80,9 +77,9 @@ export const Create: Story = {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 		await expect(screen.queryByText("What the reviews recorded")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const EscapeLeavesACleanEditor: Story = {
+export const EscapeLeavesACleanEditor = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async () => {
 		await settledDrawerPanel();
@@ -95,9 +92,9 @@ export const EscapeLeavesACleanEditor: Story = {
 			expect(document.querySelectorAll('[data-slot="drawer-content"]')).toHaveLength(0),
 		);
 	},
-};
+});
 
-export const Edit: Story = {
+export const Edit = meta.story({
 	args: { mode: "edit", initialData: mockScriptedPractice, onSubmit: editSubmit },
 	play: async () => {
 		await settledDrawerPanel();
@@ -106,7 +103,7 @@ export const Edit: Story = {
 			screen.getByRole("link", { name: "See review outcomes" }).getAttribute("href"),
 		).toMatch(/^\/w\/demo\/admin\/practices\/reviews\/results\?.*commit-discipline/u);
 	},
-};
+});
 
 /** The shipped instructions of "Keep the change reviewable": long Markdown lines and file paths. */
 const SHIPPED_CRITERIA = [
@@ -127,7 +124,7 @@ const SHIPPED_CRITERIA = [
  * The editor as an admin opens it on a desktop: every field and both footer actions sit inside the
  * panel, with nothing to scroll sideways for.
  */
-export const EditAtDesktop: Story = {
+export const EditAtDesktop = meta.story({
 	args: {
 		mode: "edit",
 		onSubmit: editSubmit,
@@ -151,9 +148,9 @@ export const EditAtDesktop: Story = {
 			await expect(button.right).toBeLessThanOrEqual(bounds.right);
 		}
 	},
-};
+});
 
-export const EditConflict: Story = {
+export const EditConflict = meta.story({
 	args: {
 		mode: "edit",
 		initialData: mockScriptedPractice,
@@ -169,13 +166,13 @@ export const EditConflict: Story = {
 		await settledDrawerPanel();
 		await expect(screen.getByRole("alert")).toHaveTextContent(/Nothing was saved/u);
 	},
-};
+});
 
 /**
  * Another admin moved the practice to the practice repository while this draft was open. The draft stays
  * to copy from, with its fields still editable and selectable, and saving is off.
  */
-export const MovedToRepository: Story = {
+export const MovedToRepository = meta.story({
 	args: {
 		mode: "edit",
 		initialData: mockScriptedPractice,
@@ -197,10 +194,10 @@ export const MovedToRepository: Story = {
 		await expect(within(panel).getByRole("textbox", { name: /Name/u })).toBeEnabled();
 		await expect(args.onSubmit).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** A read behind the form failed to refresh. The draft stays open beside the retry. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		mode: "edit",
 		initialData: mockScriptedPractice,
@@ -221,17 +218,17 @@ export const RefreshFailed: Story = {
 			mockScriptedPractice.currentVersion.definition?.name,
 		);
 	},
-};
+});
 
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { isPending: true, onSubmit: fn() },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByRole("textbox", { name: /Name/u })).toBeDisabled();
 	},
-};
+});
 
-export const CreateSends: Story = {
+export const CreateSends = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async () => {
 		await settledDrawerPanel();
@@ -263,4 +260,4 @@ export const CreateSends: Story = {
 			},
 		});
 	},
-};
+});

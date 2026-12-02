@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -9,34 +9,31 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  * A key that the reader can press. The app shows it where a control has a keyboard shortcut, such
  * as the sidebar toggle's tooltip. Inside a tooltip the key takes the tooltip's inverted colours.
  */
-const meta = {
+const meta = preview.meta({
 	component: Kbd,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { children: "⌘B" },
-} satisfies Meta<typeof Kbd>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One key, driven by the controls panel. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("⌘B").tagName).toBe("KBD");
 	},
-};
+});
 
 /** A key with no label still keeps its square, so an icon-only key does not collapse. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { children: undefined },
 	play: async ({ canvasElement }) => {
 		const key = canvasElement.querySelector("[data-slot=kbd]");
 		await expect(key?.getBoundingClientRect().width).toBeGreaterThan(0);
 	},
-};
+});
 
 /** A chord of several keys reads as one shortcut. */
-export const Group: Story = {
+export const Group = meta.story({
 	render: (args) => (
 		<KbdGroup>
 			<Kbd>Ctrl</Kbd>
@@ -49,10 +46,10 @@ export const Group: Story = {
 			canvas.getByText("B").closest("[data-slot=kbd-group]"),
 		);
 	},
-};
+});
 
 /** The sidebar toggle's tooltip names the action and then the key. */
-export const InTooltip: Story = {
+export const InTooltip = meta.story({
 	render: (args) => (
 		<Tooltip>
 			<TooltipTrigger render={<Button variant="outline" aria-keyshortcuts="Control+B Meta+B" />}>
@@ -74,4 +71,4 @@ export const InTooltip: Story = {
 			await expect(key).toBeVisible();
 		});
 	},
-};
+});

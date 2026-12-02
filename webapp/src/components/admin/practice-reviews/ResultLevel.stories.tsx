@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 
 import type { AccountRef, ResultMark, ReviewResultDetail } from "@/api/types.gen";
@@ -90,7 +90,7 @@ const markedAccepted: ReviewResultDetail = {
 	],
 };
 
-const meta = {
+const meta = preview.meta({
 	component: ResultLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -113,12 +113,9 @@ const meta = {
 		forgetLevelFolds("result");
 		return () => forgetLevelFolds("result");
 	},
-} satisfies Meta<typeof ResultLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -159,9 +156,9 @@ export const Default: Story = {
 		await expect(panel.getByRole("button", { name: "Mark accepted" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Remove mark" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ByHand: Story = {
+export const ByHand = meta.story({
 	args: { result: ready({ ...reviewResultDetail, origin: "REQUEST" }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -169,9 +166,9 @@ export const ByHand: Story = {
 		await expect(panel.getByText("Requested")).toBeVisible();
 		panel.getByText("Someone asked for this review.");
 	},
-};
+});
 
-export const MarkdownExplanation: Story = {
+export const MarkdownExplanation = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -188,9 +185,9 @@ export const MarkdownExplanation: Story = {
 		// The typography plugin draws a backtick on each side of inline code unless told not to.
 		await expect(getComputedStyle(code, "::before").content).toBe("none");
 	},
-};
+});
 
-export const Problems: Story = {
+export const Problems = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		// The admin reads the same words the developer does, with the same AI label.
@@ -224,9 +221,9 @@ export const Problems: Story = {
 		await expect(panel.queryByText(/maps every error in one handler/u)).not.toBeInTheDocument();
 		await expect(panel.queryByRole("region", { name: "Open questions" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const OpenQuestions: Story = {
+export const OpenQuestions = meta.story({
 	args: { result: ready(resultDetail("22222222-5555-5555-5555-555555555555")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -249,9 +246,9 @@ export const OpenQuestions: Story = {
 		await expect(panel.queryByRole("list", { name: "Problems" })).not.toBeInTheDocument();
 		await expect(panel.queryByText(/problems?$/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const OneProblem: Story = {
+export const OneProblem = meta.story({
 	args: { result: ready(resultDetail("88888888-8888-8888-8888-888888888888")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -259,9 +256,9 @@ export const OneProblem: Story = {
 		await expect(panel.getAllByText("Trivial").length).toBeGreaterThan(0);
 		await expect(panel.queryByRole("region", { name: "Evidence" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Met: Story = {
+export const Met = meta.story({
 	args: { result: ready(resultDetail("55555555-5555-5555-5555-555555555555")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -271,17 +268,17 @@ export const Met: Story = {
 			"One passage from one source.",
 		);
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const Disagreed: Story = {
+export const Disagreed = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -311,9 +308,9 @@ export const Disagreed: Story = {
 		);
 		panel.getByRole("button", { name: "Mark incorrect" });
 	},
-};
+});
 
-export const NoLongerCurrent: Story = {
+export const NoLongerCurrent = meta.story({
 	args: {
 		result: ready({
 			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
@@ -328,10 +325,10 @@ export const NoLongerCurrent: Story = {
 		panel.getByText("The work changed after this observation.");
 		await expect(panel.queryByRole("alert")).toBeNull();
 	},
-};
+});
 
 /** A deleted review setup ended the observations of its setup; the panel says so, not that the work went away. */
-export const SetupDeleted: Story = {
+export const SetupDeleted = meta.story({
 	args: {
 		result: ready({
 			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
@@ -345,10 +342,10 @@ export const SetupDeleted: Story = {
 		panel.getByText("Its setup was deleted.");
 		await expect(panel.queryByText("The work it is about was removed.")).toBeNull();
 	},
-};
+});
 
 /** Its record is missing or from an earlier review version: the panel says so and names no time. */
-export const UnverifiableRecordMissing: Story = {
+export const UnverifiableRecordMissing = meta.story({
 	args: {
 		result: ready({
 			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
@@ -363,10 +360,10 @@ export const UnverifiableRecordMissing: Story = {
 		panel.getByText(/^The record of what this observation was based on is missing/u);
 		await expect(panel.queryByText("Cannot verify now")).toBeNull();
 	},
-};
+});
 
 /** Its record is there, but the current work could not be read: the panel says which work it is based on. */
-export const UnverifiableWorkUnreadable: Story = {
+export const UnverifiableWorkUnreadable = meta.story({
 	args: {
 		result: ready({
 			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
@@ -383,9 +380,9 @@ export const UnverifiableWorkUnreadable: Story = {
 		);
 		await expect(panel.queryByText(/is missing, or it comes from an earlier version/u)).toBeNull();
 	},
-};
+});
 
-export const EvidenceHidden: Story = {
+export const EvidenceHidden = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -399,9 +396,9 @@ export const EvidenceHidden: Story = {
 		panel.getByText("The evidence of this observation is hidden.");
 		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
 	},
-};
+});
 
-export const MarkIncorrect: Story = {
+export const MarkIncorrect = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -421,7 +418,7 @@ export const MarkIncorrect: Story = {
 		);
 		await waitFor(async () => expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull());
 	},
-};
+});
 
 const unmarked: ReviewResultDetail = { ...reviewResultDetail, disagreements: [], marks: [] };
 const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
@@ -430,7 +427,7 @@ const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
  * Marking from the keyboard. Escape closes only the popover, not the level under it. A mark that
  * saves turns the same trigger into Remove mark, so focus stays where the reader was.
  */
-export const MarkIncorrectByKeyboard: Story = {
+export const MarkIncorrectByKeyboard = meta.story({
 	args: { result: ready(unmarked), onMark: markByKeyboard },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
@@ -498,9 +495,9 @@ export const MarkIncorrectByKeyboard: Story = {
 		await waitFor(async () => expect(trigger).toHaveFocus());
 		await expect(trigger).toHaveAccessibleName("Remove mark");
 	},
-};
+});
 
-export const MarkIncorrectFails: Story = {
+export const MarkIncorrectFails = meta.story({
 	args: {
 		onMark: fn(async () => {
 			throw new Error("409");
@@ -522,9 +519,9 @@ export const MarkIncorrectFails: Story = {
 			"The 404 comes from the router.",
 		);
 	},
-};
+});
 
-export const MarkedIncorrect: Story = {
+export const MarkedIncorrect = meta.story({
 	args: { result: ready(markedIncorrect) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -551,9 +548,9 @@ export const MarkedIncorrect: Story = {
 			expect.stringMatching(/^Marked incorrect.*by Ada Admin/u),
 		]);
 	},
-};
+});
 
-export const RemoveIncorrectMark: Story = {
+export const RemoveIncorrectMark = meta.story({
 	args: { result: ready(markedIncorrect) },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {
@@ -573,9 +570,9 @@ export const RemoveIncorrectMark: Story = {
 			"The router does return the cache's 404.",
 		);
 	},
-};
+});
 
-export const MarkedAccepted: Story = {
+export const MarkedAccepted = meta.story({
 	args: { result: ready(markedAccepted) },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -590,9 +587,9 @@ export const MarkedAccepted: Story = {
 		await userEvent.click(within(popover).getByRole("button", { name: "Remove mark" }));
 		await expect(args.onRemoveMark).toHaveBeenCalledWith("mark-3", "Accepted by mistake.");
 	},
-};
+});
 
-export const Marking: Story = {
+export const Marking = meta.story({
 	args: { isMarking: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -605,9 +602,9 @@ export const Marking: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { result: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -618,9 +615,9 @@ export const Loading: Story = {
 		await expect(panel.queryByText("We could not load this observation")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		result: {
 			status: "error",
@@ -635,11 +632,11 @@ export const LoadFailed: Story = {
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 // A Does not apply that the practice's Applies when check proved quotes nothing. It shows its own
 // reason, not a source denial, and no evidence section.
-export const DoesNotApplyByPathCheck: Story = {
+export const DoesNotApplyByPathCheck = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -670,10 +667,10 @@ export const DoesNotApplyByPathCheck: Story = {
 		await expect(panel.queryByText(RESULT_WORDS_UNAVAILABLE)).not.toBeInTheDocument();
 		await expect(panel.queryByText(/could not be verified/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 // Source denial must not imply that no evidence was captured.
-export const TextUnavailable: Story = {
+export const TextUnavailable = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -693,9 +690,9 @@ export const TextUnavailable: Story = {
 		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
 		panel.getByText(reviewResultDetail.practiceName);
 	},
-};
+});
 
-export const HiddenProblemEvidence: Story = {
+export const HiddenProblemEvidence = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -716,7 +713,7 @@ export const HiddenProblemEvidence: Story = {
 		);
 		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 const WITHHELD_ID = "f0000000-0000-4000-8000-000000000001";
 const CONVERSATION_ID = "f0000000-0000-4000-8000-000000000002";
@@ -728,7 +725,7 @@ const WITHDRAWN_READY_ID = "f0000000-0000-4000-8000-000000000004";
  * opening its own sheet in this one's place. A withdrawn piece says so: one withdrawn after delivery
  * keeps its receipt and gains the flag, one withdrawn while ready is no longer offered as ready.
  */
-export const WithItsFeedback: Story = {
+export const WithItsFeedback = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -798,10 +795,10 @@ export const WithItsFeedback: Story = {
 		await expect(list.getAllByText(FEEDBACK_DECISION_DEFS.WITHDRAW.label)).toHaveLength(1);
 		await expect(list.queryByText("Ready for conversation")).toBeNull();
 	},
-};
+});
 
 /** A result whose record lists no feedback has no feedback section, and claims none. */
-export const WithoutFeedback: Story = {
+export const WithoutFeedback = meta.story({
 	args: { result: ready({ ...reviewResultDetail, feedback: [] }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -810,4 +807,4 @@ export const WithoutFeedback: Story = {
 			panel.queryByRole("list", { name: "Feedback written from this observation" }),
 		).toBeNull();
 	},
-};
+});

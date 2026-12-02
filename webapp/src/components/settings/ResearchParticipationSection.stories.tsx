@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ResearchParticipationSection } from "./ResearchParticipationSection";
 
-const meta = {
+const meta = preview.meta({
 	component: ResearchParticipationSection,
 	parameters: {
 		layout: "centered",
@@ -27,13 +27,9 @@ const meta = {
 		onToggleResearch: fn(),
 		isLoading: false,
 	},
-} satisfies Meta<typeof ResearchParticipationSection>;
+});
 
-export default meta;
-
-type Story = StoryObj<typeof meta>;
-
-export const Enabled: Story = {
+export const Enabled = meta.story({
 	args: {
 		participateInResearch: true,
 	},
@@ -42,22 +38,22 @@ export const Enabled: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
 		await expect(args.onToggleResearch).toHaveBeenCalledWith(false);
 	},
-};
+});
 
-export const NotParticipating: Story = {
+export const NotParticipating = meta.story({
 	args: {
 		participateInResearch: false,
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		participateInResearch: true,
 		isLoading: true,
 	},
-};
+});
 
-export const LoadFailure: Story = {
+export const LoadFailure = meta.story({
 	args: {
 		participateInResearch: false,
 		isError: true,
@@ -68,4 +64,4 @@ export const LoadFailure: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

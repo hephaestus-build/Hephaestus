@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
@@ -12,7 +12,7 @@ const gitlab = {
 };
 const github = { registrationId: "github", providerType: "GITHUB", displayName: "GitHub" };
 
-const meta = {
+const meta = preview.meta({
 	component: ConfirmAccessDialog,
 	tags: ["autodocs"],
 	args: {
@@ -39,13 +39,10 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof ConfirmAccessDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The window arrives in seconds and has to reach the reader as a duration they can act on. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Confirm access" });
 		await expectSettledVisible(dialog);
@@ -54,38 +51,38 @@ export const Default: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Continue with Team GitLab" }));
 		await expect(args.onSignIn).toHaveBeenCalledWith("gitlab-team");
 	},
-};
+});
 
 /** With no window named, the ask stays true rather than inventing a number. */
-export const NoWindowGiven: Story = {
+export const NoWindowGiven = meta.story({
 	args: { maxAgeSeconds: undefined },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Confirm access" });
 		await expect(dialog).toHaveTextContent("This action needs a recent sign-in.");
 		await expect(dialog).not.toHaveTextContent("from the last");
 	},
-};
+});
 
 /** An account may be linked to several registrations of the same provider. */
-export const SeveralLinkedRegistrations: Story = {
+export const SeveralLinkedRegistrations = meta.story({
 	args: { providers: [github, gitlab] },
 	play: async () => {
 		await screen.findByRole("dialog", { name: "Confirm access" });
 		await expect(screen.getAllByRole("button", { name: /^Continue with/u })).toHaveLength(2);
 	},
-};
+});
 
 /** Nothing is clickable until the account's own registrations are known. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { loading: true, providers: [] },
 	play: async () => {
 		await screen.findByText("Loading sign-in options…");
 		await expect(screen.queryByRole("button", { name: /^Continue with/u })).toBeNull();
 	},
-};
+});
 
 /** The list could not be read, so the dialog says so and offers the retry rather than a dead end. */
-export const FailedToLoad: Story = {
+export const FailedToLoad = meta.story({
 	args: { error: true, providers: [] },
 	play: async ({ args }) => {
 		await expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -94,23 +91,23 @@ export const FailedToLoad: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * The account is linked to nothing this instance still offers. Signing in with a registration the
  * account has never used would resolve a different account, so there is no button to offer.
  */
-export const NoLinkedProvider: Story = {
+export const NoLinkedProvider = meta.story({
 	args: { providers: [] },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Confirm access" });
 		await expect(dialog).toHaveTextContent("Contact your instance operator");
 		await expect(screen.queryByRole("button", { name: /^Continue with/u })).toBeNull();
 	},
-};
+});
 
 /** The dialog is the full viewport at 320px, where a long provider name has to wrap. */
-export const LongProviderName: Story = {
+export const LongProviderName = meta.story({
 	args: {
 		providers: [
 			{
@@ -130,18 +127,18 @@ export const LongProviderName: Story = {
 		// The label wraps rather than spilling out of the panel: WCAG 2.2 SC 1.4.10 (Reflow).
 		await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
 	},
-};
+});
 
 /** A refused action is not a trap: dismissing it leaves the action untouched and the page in place. */
-export const Dismiss: Story = {
+export const Dismiss = meta.story({
 	play: async ({ args }) => {
 		await screen.findByRole("dialog", { name: "Confirm access" });
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 	},
-};
+});
 
-export const CustomGitLabRegistration: Story = {
+export const CustomGitLabRegistration = meta.story({
 	args: {
 		providers: [
 			{ registrationId: "company-sso", providerType: "GITLAB", displayName: "Company GitLab" },
@@ -152,4 +149,4 @@ export const CustomGitLabRegistration: Story = {
 		// The provider mark beside the label is decorative, so it adds nothing to the button's name.
 		await expect(button).toHaveAccessibleName("Continue with Company GitLab");
 	},
-};
+});

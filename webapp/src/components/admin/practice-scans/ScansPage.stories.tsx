@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -7,7 +7,7 @@ import { QUEUED_SCAN, SCANS } from "./fixtures";
 
 import { ScansPage } from "./ScansPage";
 
-const meta = {
+const meta = preview.meta({
 	component: ScansPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -19,12 +19,9 @@ const meta = {
 	},
 	argTypes: { scans: { control: false } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof ScansPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Scans, newest first" });
 		await expect(table).toBeVisible();
@@ -41,9 +38,9 @@ export const Default: Story = {
 		await expect(rows.getByText("Scheduled")).toBeVisible();
 		await expect(rows.getAllByText("4 of 6")).toHaveLength(2);
 	},
-};
+});
 
-export const Queued: Story = {
+export const Queued = meta.story({
 	args: {
 		scans: { status: "ready", scans: [QUEUED_SCAN], page: 0, totalPages: 1, onPageChange: fn() },
 	},
@@ -52,9 +49,9 @@ export const Queued: Story = {
 			within(canvas.getByRole("table", { name: "Scans, newest first" })).getByText("Queued"),
 		).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { scans: { status: "ready", scans: [], page: 0, totalPages: 0, onPageChange: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No scans yet" })).toBeVisible();
@@ -73,10 +70,10 @@ export const Empty: Story = {
 		await expect(canvas.queryByRole("link", { name: "Start scan" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Filters that match nothing are not "no scans yet": the list offers to clear them. */
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: {
 		scans: { status: "ready", scans: [], page: 0, totalPages: 0, onPageChange: fn() },
 		filters: { status: "FAILED", repositoryItemId: "42" },
@@ -94,10 +91,10 @@ export const FilteredToNothing: Story = {
 			repositoryItemId: undefined,
 		});
 	},
-};
+});
 
 /** One repository's scans: the filter names it as its scans do, and removing it lists every scan. */
-export const OneRepository: Story = {
+export const OneRepository = meta.story({
 	args: { filters: { status: undefined, repositoryItemId: SCANS[0]?.repository.id } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
@@ -109,10 +106,10 @@ export const OneRepository: Story = {
 			repositoryItemId: undefined,
 		});
 	},
-};
+});
 
 /** The status filter keeps the repository filter and asks for one status. */
-export const FilterByStatus: Story = {
+export const FilterByStatus = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const group = canvas.getByRole("radiogroup", { name: "Status" });
 		await userEvent.click(within(group).getByRole("radio", { name: "Failed" }));
@@ -121,18 +118,18 @@ export const FilterByStatus: Story = {
 			repositoryItemId: undefined,
 		});
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { scans: { status: "loading" } },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Scans, newest first" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.getByRole("columnheader", { name: "Reviewed or reused" })).toBeVisible();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: {
 		scans: {
 			status: "error",
@@ -148,14 +145,14 @@ export const Error: Story = {
 			await expect(args.scans.onRetry).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		scans: {
 			status: "ready",
@@ -171,4 +168,4 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByText("Scans may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});

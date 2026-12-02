@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -20,7 +21,7 @@ const second = releaseProposal({
 	fields: [{ field: "NAME", changedLocally: false, offeredChanged: true, conflict: false }],
 });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceCatalogUpdatesPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -33,10 +34,7 @@ const meta = {
 		onAccept: fn(),
 		onDecline: fn(),
 	},
-} satisfies Meta<typeof WorkspaceCatalogUpdatesPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Every state keeps the page's name, which its tab and the Practice setup button also carry. */
 async function expectHeaderAndWayBack(canvas: StoryContext["canvas"]) {
@@ -47,7 +45,7 @@ async function expectHeaderAndWayBack(canvas: StoryContext["canvas"]) {
 	);
 }
 
-export const Waiting: Story = {
+export const Waiting = meta.story({
 	play: async ({ canvas, args }) => {
 		await expectHeaderAndWayBack(canvas);
 		const list = within(canvas.getByRole("navigation", { name: "Pending catalog updates" }));
@@ -63,13 +61,13 @@ export const Waiting: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Decline this update" }));
 		await expect(args.onDecline).toHaveBeenCalledWith(second);
 	},
-};
+});
 
 /**
  * Its folder in the practice repository holds the practice's definition, so the update can only be
  * declined here. Accept stays in view, unavailable, with the reason beside it.
  */
-export const EditedInRepository: Story = {
+export const EditedInRepository = meta.story({
 	args: { editedInRepositorySlugs: new Set([proposal.practiceSlug]) },
 	play: async ({ canvas, args }) => {
 		const accept = canvas.getByRole("button", { name: "Accept selected fields" });
@@ -86,29 +84,29 @@ export const EditedInRepository: Story = {
 			canvas.getByRole("button", { name: "Accept selected fields" }),
 		).not.toHaveAttribute("aria-disabled", "true");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", proposals: [] } },
 	play: async ({ canvas }) => {
 		await expectHeaderAndWayBack(canvas);
 		await expect(canvas.getByText("No updates to review")).toBeVisible();
 		await expect(canvas.queryByRole("navigation", { name: "Pending catalog updates" })).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expectHeaderAndWayBack(canvas);
 		await expect(canvas.queryByRole("navigation", { name: "Pending catalog updates" })).toBeNull();
 		await expect(canvas.queryByText("No updates to review")).toBeNull();
 	},
-};
+});
 
 const retry = fn();
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -123,4 +121,4 @@ export const LoadFailed: Story = {
 		await userEvent.click(alert.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 	},
-};
+});

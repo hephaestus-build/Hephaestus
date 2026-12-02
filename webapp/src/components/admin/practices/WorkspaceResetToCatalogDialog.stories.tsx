@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -10,7 +10,7 @@ import { WorkspaceResetToCatalogDialog } from "./WorkspaceResetToCatalogDialog";
 const current = definitionOf({ name: "Explain the change", criteria: "Our criteria" });
 const offered = { ...current, criteria: "New catalog criteria", lineNotes: false };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceResetToCatalogDialog,
 	tags: ["autodocs"],
 	args: {
@@ -22,12 +22,9 @@ const meta = {
 		stale: false,
 		onConfirm: fn(),
 	},
-} satisfies Meta<typeof WorkspaceResetToCatalogDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const PracticeDifferences: Story = {
+export const PracticeDifferences = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Reset “Explain the change” to the catalog?",
@@ -43,9 +40,9 @@ export const PracticeDifferences: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const GroupDifferences: Story = {
+export const GroupDifferences = meta.story({
 	args: {
 		name: "Review-ready work",
 		state: {
@@ -69,9 +66,9 @@ export const GroupDifferences: Story = {
 		await expect(within(dialog).getByText("Make each change easy to review.")).toBeVisible();
 		await expect(within(dialog).getByText(/practices stay where they are/u)).toBeVisible();
 	},
-};
+});
 
-export const NoDifferences: Story = {
+export const NoDifferences = meta.story({
 	args: {
 		state: { status: "ready", comparison: { kind: "practice", current, offered: current } },
 	},
@@ -81,9 +78,9 @@ export const NoDifferences: Story = {
 		await expect(within(dialog).getByText("Nothing differs from the catalog.")).toBeVisible();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeDisabled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
@@ -91,9 +88,9 @@ export const Loading: Story = {
 		await expect(within(dialog).queryByRole("table")).toBeNull();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeDisabled();
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new Error("down"), onRetry: fn() } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
@@ -101,9 +98,9 @@ export const LoadError: Story = {
 		await expect(within(dialog).getByText("We could not load the catalog’s version")).toBeVisible();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeDisabled();
 	},
-};
+});
 
-export const Resetting: Story = {
+export const Resetting = meta.story({
 	args: { pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
@@ -114,13 +111,13 @@ export const Resetting: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Keep yours" })).toBeDisabled();
 	},
-};
+});
 
-export const ChangedWhileOpen: Story = {
+export const ChangedWhileOpen = meta.story({
 	args: { stale: true },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).getByRole("alert")).toHaveTextContent(/Nothing was reset/u);
 	},
-};
+});

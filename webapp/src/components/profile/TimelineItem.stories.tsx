@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { daysBefore } from "@/stories/story-clock";
 
 import { TimelineItem, TimelineItemSkeleton } from "./TimelineItem";
 
-const meta = {
+const meta = preview.meta({
 	component: TimelineItem,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
@@ -16,15 +16,12 @@ const meta = {
 			</ol>
 		),
 	],
-} satisfies Meta<typeof TimelineItem>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const row = (text: string) => <div className="rounded-lg border p-3 text-sm">{text}</div>;
 
 /** A one-line label stands level with its dot: the two share one middle. */
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		at: new Date(daysBefore(2)),
 		label: "2 days ago",
@@ -40,13 +37,13 @@ export const Default: Story = {
 			Math.abs(middle(dot.getBoundingClientRect()).y - textMiddle(label)),
 		).toBeLessThanOrEqual(1);
 	},
-};
+});
 
 /**
  * Several rows: the rail is one line through every dot. Each row's rail runs from its top into its
  * dot, where the row before ends, and the first row has nothing above its dot.
  */
-export const OneLineThroughEveryDot: Story = {
+export const OneLineThroughEveryDot = meta.story({
 	args: { at: new Date(daysBefore(1)), label: "1 day ago", children: row("Newest.") },
 	render: (args) => (
 		<>
@@ -84,17 +81,17 @@ export const OneLineThroughEveryDot: Story = {
 			).toBeLessThanOrEqual(1);
 		}
 	},
-};
+});
 
 /** The last row of a collapsed list: the rail continues as a dashed tail, saying more follows. */
-export const ContinuingTail: Story = {
+export const ContinuingTail = meta.story({
 	args: {
 		at: new Date(daysBefore(4)),
 		label: "4 days ago",
 		tailContinues: true,
 		children: row("The newest of the entries below the fold."),
 	},
-};
+});
 
 function middle(box: DOMRect) {
 	return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -111,7 +108,7 @@ function textMiddle(element: Element): number {
  * The dot sits on the rail's axis and on the middle of the card's head (60 px high here, as one
  * observation's head is), level with the middle of the day and time beside it.
  */
-export const DotOnTheCardHead: Story = {
+export const DotOnTheCardHead = meta.story({
 	args: {
 		at: new Date(daysBefore(1)),
 		label: (
@@ -155,10 +152,10 @@ export const DotOnTheCardHead: Story = {
 		}
 		await expect(Math.abs(middle(dotBox).y - textMiddle(label))).toBeLessThanOrEqual(1);
 	},
-};
+});
 
 /** Loading rows keep the same uninterrupted rail as the reviewed work above them. */
-export const LoadingRows: Story = {
+export const LoadingRows = meta.story({
 	args: { at: new Date(daysBefore(1)), label: "1 day ago", children: row("Reviewed work.") },
 	render: (args) => (
 		<>
@@ -188,16 +185,16 @@ export const LoadingRows: Story = {
 			await expect(Math.abs(middle(line).x - middle(point).x)).toBeLessThanOrEqual(0.5);
 		}
 	},
-};
+});
 
-export const LoadingRowsReflow: Story = {
-	...LoadingRows,
+export const LoadingRowsReflow = meta.story({
+	...LoadingRows.input,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
-export const FirstPageLoading: Story = {
-	args: LoadingRows.args,
+export const FirstPageLoading = meta.story({
+	args: LoadingRows.input.args,
 	render: () => (
 		<>
 			<TimelineItemSkeleton />
@@ -211,4 +208,4 @@ export const FirstPageLoading: Story = {
 		}
 		await expect(rail).not.toBeVisible();
 	},
-};
+});

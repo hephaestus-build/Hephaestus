@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
 import { LeaveWorkspaceSection } from "./LeaveWorkspaceSection";
 
-const meta = {
+const meta = preview.meta({
 	component: LeaveWorkspaceSection,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -18,13 +18,10 @@ const meta = {
 		onLeave: fn(async () => undefined),
 		onDismissError: fn(),
 	},
-} satisfies Meta<typeof LeaveWorkspaceSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The member confirms, and the section asks to leave exactly that workspace. */
-export const Leave: Story = {
+export const Leave = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Leave Intro Course" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -32,10 +29,10 @@ export const Leave: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Leave workspace" }));
 		await expect(args.onLeave).toHaveBeenCalledWith("intro-course");
 	},
-};
+});
 
 /** A leave is under way: its row cannot start it again, and the other rows still can. */
-export const Leaving: Story = {
+export const Leaving = meta.story({
 	args: { leavingSlug: "ase" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -43,10 +40,10 @@ export const Leaving: Story = {
 		).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Leave Intro Course" })).toBeEnabled();
 	},
-};
+});
 
 /** The last owner cannot leave, and the confirmation stays open with the server's reason. */
-export const LastOwner: Story = {
+export const LastOwner = meta.story({
 	args: {
 		leaveError:
 			"Applied Software Engineering needs an owner. Make another member an owner first, or delete the workspace.",
@@ -63,32 +60,32 @@ export const LastOwner: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Leave workspace" }));
 		await expect(screen.getByRole("alertdialog")).toBeVisible();
 	},
-};
+});
 
 /** No membership: the section says so instead of an empty list. */
-export const NoWorkspaces: Story = {
+export const NoWorkspaces = meta.story({
 	args: { workspaces: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You are not a member of a workspace.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Leave/u })).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Leave/u })).toBeNull();
 	},
-};
+});
 
 const retry = fn();
 
 /** The list could not be read: Retry reads it again. */
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { loadFailure: { retrying: false, onRetry: retry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load your workspaces.");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},
-};
+});

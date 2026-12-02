@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import {
@@ -51,7 +51,7 @@ const providers: LoginProviderView[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: LoginProvidersTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -67,17 +67,14 @@ const meta = {
 		onRetry: fn(),
 		removedFocusId: "login-providers-heading",
 	},
-} satisfies Meta<typeof LoginProvidersTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Populated, including an env-seeded row (badged "Seeded"). Provider types render as human labels —
  * never the raw `GITHUB` / `OUTLINE` enum — and each row exposes its redirect URI as a readonly,
  * copyable field for registering on the upstream OAuth app.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("ACME GitLab");
 		canvas.getByText("ACME Outline");
@@ -89,10 +86,10 @@ export const Default: Story = {
 		canvas.getByText("Seeded");
 		canvas.getByRole("button", { name: /Copy redirect URI for GitHub/iu });
 	},
-};
+});
 
 /** A row mid-mutation disables its own toggle/edit/delete so concurrent edits can't race. */
-export const RowBusy: Story = {
+export const RowBusy = meta.story({
 	args: { mutatingIds: new Set(["github"]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Edit GitHub/iu })).toBeDisabled();
@@ -102,10 +99,10 @@ export const RowBusy: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** Deleting is a destructive, irreversible action: one hoisted dialog, destructive confirm button. */
-export const ConfirmDelete: Story = {
+export const ConfirmDelete = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Delete ACME Outline/iu }));
 		const dialog = await screen.findByRole("alertdialog");
@@ -119,13 +116,13 @@ export const ConfirmDelete: Story = {
 			expect.objectContaining({ registrationId: "outline-acme" }),
 		);
 	},
-};
+});
 
 /**
  * While the delete is in flight the row's Delete starts nothing, and it stays focusable, so a
  * confirmation dismissed mid-delete has somewhere to return focus.
  */
-export const DeletePending: Story = {
+export const DeletePending = meta.story({
 	args: { mutatingIds: new Set(["outline-acme"]) },
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("button", { name: /Delete ACME Outline/iu });
@@ -133,20 +130,20 @@ export const DeletePending: Story = {
 		trigger.focus();
 		await expect(trigger).toHaveFocus();
 	},
-};
+});
 
 /** Empty state is not a dead end — it carries the Add-provider action. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { providers: [] },
 	play: async ({ args, canvas }) => {
 		canvas.getByText(/No login providers yet/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /Add provider/iu }));
 		await expect(args.onAdd).toHaveBeenCalled();
 	},
-};
+});
 
 /** Failed load → the shared error alert, with a retry. */
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: {
 		providers: [],
 		isError: true,
@@ -158,12 +155,12 @@ export const ErrorState: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalled();
 	},
-};
+});
 
 /** Loading: skeleton rows inside the real table shell, so the layout doesn't jump on arrival. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { providers: [], isLoading: true },
-};
+});
 
 /** The page's part: the delete runs, and the list is read again without the provider. */
 function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) => void }) {
@@ -203,7 +200,7 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
  * Delete. A confirmed delete keeps focus on the action while it runs. Then the row leaves, the dialog
  * closes, and UI SDK returns focus to the neighbouring row's Delete, not to the page.
  */
-export const DeleteByKeyboard: Story = {
+export const DeleteByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => <DeleteThatEnds onDelete={args.onDelete} />,
 	play: async ({ args, canvas }) => {
@@ -223,13 +220,13 @@ export const DeleteByKeyboard: Story = {
 		await expectDismissed("alertdialog");
 		await expect(canvas.queryByRole("button", { name: "Delete ACME Outline" })).toBeNull();
 	},
-};
+});
 
 /**
  * A confirmation dismissed while the delete runs returns focus to the row's Delete, which stays
  * focusable. When the row then leaves, focus goes to the page's heading.
  */
-export const DismissedWhileDeleting: Story = {
+export const DismissedWhileDeleting = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => <DeleteThatEnds onDelete={args.onDelete} />,
 	play: async ({ canvas }) => {
@@ -246,4 +243,4 @@ export const DismissedWhileDeleting: Story = {
 			expect(canvas.getByRole("heading", { name: "Login providers" })).toHaveFocus(),
 		);
 	},
-};
+});

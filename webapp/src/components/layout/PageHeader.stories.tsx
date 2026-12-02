@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { Settings2 } from "lucide-react";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
@@ -7,7 +7,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { PageHeader } from "./PageHeader";
 
-const meta = {
+const meta = preview.meta({
 	component: PageHeader,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -16,20 +16,17 @@ const meta = {
 		title: "Workspace settings",
 		description: "Choose which features workspace members can use.",
 	},
-} satisfies Meta<typeof PageHeader>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const WithAction: Story = {
+export const WithAction = meta.story({
 	args: {
 		actions: <Button variant="outline">Manage access</Button>,
 	},
-};
+});
 
-export const LongContent: Story = {
+export const LongContent = meta.story({
 	args: {
 		title: "Practice review settings for a workspace with a long display name",
 		description:
@@ -41,4 +38,4 @@ export const LongContent: Story = {
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

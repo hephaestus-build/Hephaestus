@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ClipboardCheckIcon } from "lucide-react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PracticeStanding } from "@/api/types.gen";
 import { InfoTip } from "@/components/common/InfoTip";
@@ -40,8 +40,8 @@ const loadingRow = (
  * and its sentence, the row's own "Open …" link. The caller renders its rows from the cells
  * exported beside it and orders them under the sort the header shows.
  */
-const meta = {
-	component: PracticeTable,
+const meta = preview.meta({
+	component: PracticeTable<PracticeStanding>,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
@@ -90,13 +90,10 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeTable<PracticeStanding>>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** What needs attention first; a press on Standing turns the order around. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const links = () => canvas.getAllByRole("button", { name: /^Open practice /u });
 		// Each name starts with the link's visible words, so a reader who speaks them reaches it
@@ -115,13 +112,13 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Standing" }));
 		await expect(names()[0]).toBe("Open practice Mark the change ready and link its issue");
 	},
-};
+});
 
 /**
  * `subjectInfo`, an (i) beside the subject's heading for a page that says nowhere else what the
  * subject is. The heading's words keep the foreground; the (i) opens its sentence.
  */
-export const SubjectInfo: Story = {
+export const SubjectInfo = meta.story({
 	args: {
 		subjectInfo: (
 			<InfoTip label="About practices">A practice is a way of working that reviews check.</InfoTip>
@@ -136,9 +133,9 @@ export const SubjectInfo: Story = {
 			await within(document.body).findByText("A practice is a way of working that reviews check."),
 		);
 	},
-};
+});
 
-export const MobileSort: Story = {
+export const MobileSort = meta.story({
 	decorators: [
 		(Story) => (
 			<div className="w-80 max-w-full">
@@ -162,14 +159,14 @@ export const MobileSort: Story = {
 			canvas.getAllByRole("button", { name: /^Open practice /u })[0],
 		).toHaveAccessibleName("Open practice Mark the change ready and link its issue");
 	},
-};
+});
 
 /**
  * The standing badge and the trend chip are buttons only so their sentences are in reach; they
  * answer nothing of their own, so a mouse press on either is the row's. A tap or a keyboard's
  * Enter on one is not: that reader came for the sentence, and the row's own link is theirs.
  */
-export const OpensFromTheStandingCell: Story = {
+export const OpensFromTheStandingCell = meta.story({
 	play: async ({ canvas }) => {
 		onOpen.mockClear();
 		const row = canvas
@@ -210,10 +207,10 @@ export const OpensFromTheStandingCell: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(onOpen).toHaveBeenCalledWith("describe-what-and-why");
 	},
-};
+});
 
 /** The first load: a few skeleton rows in the caller's own shape, and the table says it is busy. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Practices" })).toHaveAttribute(
@@ -222,23 +219,23 @@ export const Loading: Story = {
 		);
 		await expect(canvas.queryByRole("button", { name: /^Open /u })).toBeNull();
 	},
-};
+});
 
 /**
  * No rows: the empty block every practice surface shows, under the same header, so the columns
  * keep their place.
  */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { rows: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Standing" })).toBeVisible();
 		// One cell across the three columns a row has without `heads`.
 		await expect(canvas.getByRole("cell")).toHaveAttribute("colspan", "3");
 	},
-};
+});
 
 /** The empty block spans the columns the extra heads add as well, however many each covers. */
-export const EmptyUnderHeads: Story = {
+export const EmptyUnderHeads = meta.story({
 	args: { rows: [], heads: [{ label: "Trend", span: 2 }] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Trend" })).toHaveAttribute(
@@ -247,4 +244,4 @@ export const EmptyUnderHeads: Story = {
 		);
 		await expect(canvas.getByRole("cell")).toHaveAttribute("colspan", "5");
 	},
-};
+});

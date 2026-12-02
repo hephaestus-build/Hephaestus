@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ const pageBesideThePanel = (): Element => {
 	return page;
 };
 
-const meta = {
+const meta = preview.meta({
 	component: DetailDrawerStack,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -93,31 +93,28 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof DetailDrawerStack>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const OneLevel: Story = {
+export const OneLevel = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		await expect(popups()).toHaveLength(1);
 	},
-};
+});
 
 /**
  * The body scrolls, so Tab stops on it. It is a region with the level's title as its name, so a
  * screen reader says which level the reader scrolls.
  */
-export const BodyIsNamedByTheTitle: Story = {
+export const BodyIsNamedByTheTitle = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		const body = screen.getByRole("region", { name: "practice · describe-what-and-why" });
 		await expect(body).toHaveAttribute("tabindex", "0");
 	},
-};
+});
 
-export const DismissedLevelSlidesOut: Story = {
+export const DismissedLevelSlidesOut = meta.story({
 	// The play reads the exit while it runs, so the exit needs its own time. Without it, the level is
 	// gone a frame or two after the click, which a slow runner can take before the check.
 	decorators: [withAnimationTime()],
@@ -131,9 +128,9 @@ export const DismissedLevelSlidesOut: Story = {
 		await expect(popup.textContent).toContain("practice · describe-what-and-why");
 		await waitFor(async () => expect(popups()).toHaveLength(0));
 	},
-};
+});
 
-export const PerLevelDataSurvivesDismissal: Story = {
+export const PerLevelDataSurvivesDismissal = meta.story({
 	render: (args) => (
 		<Stateful initial={args.stack}>
 			{(stack, setStack) => {
@@ -167,7 +164,7 @@ export const PerLevelDataSurvivesDismissal: Story = {
 		await waitFor(async () => expect(popups()).toHaveLength(0));
 		await expect(args.onClose).toHaveBeenCalledWith(0);
 	},
-};
+});
 
 /** A level's own state, seeded once at mount the way an editor seeds its form from the entry. */
 function DraftField() {
@@ -183,7 +180,7 @@ function DraftField() {
  * trap `webapp/AGENTS.md` § Seeding a form from props describes, which every editor level relies
  * on the stack to prevent rather than keying itself on the id.
  */
-export const AnotherIdIsAnotherLevel: Story = {
+export const AnotherIdIsAnotherLevel = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
 		<Stateful initial={args.stack}>
@@ -232,9 +229,9 @@ export const AnotherIdIsAnotherLevel: Story = {
 		await expect(popups()).toHaveLength(1);
 		await expect(screen.getByRole("textbox", { name: "Draft" })).toHaveValue("");
 	},
-};
+});
 
-export const PressingThePageDismisses: Story = {
+export const PressingThePageDismisses = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		// A press on the page beside the panel is the fastest way out, and the reason the panel is
@@ -249,9 +246,9 @@ export const PressingThePageDismisses: Story = {
 		await waitFor(async () => expect(popups()).toHaveLength(0));
 		await expect(args.onClose).toHaveBeenCalledWith(0);
 	},
-};
+});
 
-export const GuardedLevelLeavesTheSameWays: Story = {
+export const GuardedLevelLeavesTheSameWays = meta.story({
 	args: { guardedKinds: ["practice"] },
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
@@ -267,9 +264,9 @@ export const GuardedLevelLeavesTheSameWays: Story = {
 		});
 		await waitFor(async () => expect(args.onClose).toHaveBeenCalledWith(0));
 	},
-};
+});
 
-export const ArrivesWithAnEnterTransition: Story = {
+export const ArrivesWithAnEnterTransition = meta.story({
 	args: { stack: [] },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
@@ -316,9 +313,9 @@ export const ArrivesWithAnEnterTransition: Story = {
 		observer.disconnect();
 		await expect(started).toBe(true);
 	},
-};
+});
 
-export const DetailSizeKeepsItsPeek: Story = {
+export const DetailSizeKeepsItsPeek = meta.story({
 	args: {
 		stack: [
 			{ kind: "group", id: "review-ready-work" },
@@ -334,7 +331,7 @@ export const DetailSizeKeepsItsPeek: Story = {
 		// last, so a `--peek` default declared after the size variant silently replaced it.
 		await expect(popupAt(0).className).toContain("[--peek:6rem]");
 	},
-};
+});
 
 /**
  * The Practice profile is the reference every stack follows: each level is the same panel, so a
@@ -342,7 +339,7 @@ export const DetailSizeKeepsItsPeek: Story = {
  * either level is. A wide trace under a narrower sheet left twice the column showing, half of it
  * scaled-down trace, and a sheet kept on a GPU layer at rest drew its text soft.
  */
-export const EveryLevelCoversToTheSameDepth: Story = {
+export const EveryLevelCoversToTheSameDepth = meta.story({
 	args: {
 		stack: [
 			{ kind: "trace", id: "review:42" },
@@ -368,9 +365,9 @@ export const EveryLevelCoversToTheSameDepth: Story = {
 			await expect(getComputedStyle(overlay).backdropFilter).toBe("none");
 		}
 	},
-};
+});
 
-export const DismissedLevelDoesNotComeBack: Story = {
+export const DismissedLevelDoesNotComeBack = meta.story({
 	args: {
 		stack: [
 			{ kind: "group", id: "review-ready-work" },
@@ -413,7 +410,7 @@ export const DismissedLevelDoesNotComeBack: Story = {
 		// The level behind only ever comes forward: a re-opened level would push it back again.
 		await expect(covered.slice(covered.indexOf(false)).includes(true)).toBe(false);
 	},
-};
+});
 
 /** The decision that the story's play delivers, right after the Escape and so inside the exit. */
 let decide: (() => void) | undefined;
@@ -425,7 +422,7 @@ const decision = () => decide;
  * reader pressed Escape. The level swapped in is a level of its own and opens, rather than mounting
  * into a close it never took part in, where it stayed shut and the close never finished.
  */
-export const LevelSwappedInWhileClosingOpens: Story = {
+export const LevelSwappedInWhileClosingOpens = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	// The decision lands inside the exit, so the exit needs its own time.
 	decorators: [withAnimationTime()],
@@ -481,7 +478,7 @@ export const LevelSwappedInWhileClosingOpens: Story = {
 		).toBeVisible();
 		await expect(args.onClose).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** A press at a point of the page, on whatever is drawn there. */
 async function pressAt(clientX: number, clientY: number) {
@@ -499,7 +496,7 @@ async function pressAt(clientX: number, clientY: number) {
  * leave no strip to press, so this story alone restores it in a plain stylesheet — unlayered, so
  * it outranks the utility.
  */
-export const PressingALayerBringsItToTheFront: Story = {
+export const PressingALayerBringsItToTheFront = meta.story({
 	args: {
 		stack: [
 			{ kind: "practices", id: "all" },
@@ -535,7 +532,7 @@ export const PressingALayerBringsItToTheFront: Story = {
 		await waitFor(async () => expect(popups()).toHaveLength(0));
 		await expect(args.onClose).toHaveBeenLastCalledWith(0);
 	},
-};
+});
 
 /**
  * Every region a panel is built from reaches both edges of it, with nothing left over underneath.
@@ -543,7 +540,7 @@ export const PressingALayerBringsItToTheFront: Story = {
  * it inherits that body's padding, so it floats short of each edge and leaves a strip of dead space
  * below itself at the end of the scroll.
  */
-export const RegionsReachThePanelEdges: Story = {
+export const RegionsReachThePanelEdges = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -589,14 +586,14 @@ export const RegionsReachThePanelEdges: Story = {
 		// region is focusable — so the region itself has to be.
 		await expect(popup.querySelector('[data-slot="drawer-body"]')).toHaveAttribute("tabindex", "0");
 	},
-};
+});
 
 /**
  * Closing the last level gives focus back to the control that opened it, even after a Select inside
  * the level was used: its listbox is a popup of its own, so its options must never stand in for the
  * opener.
  */
-export const FocusReturnsToTheOpener: Story = {
+export const FocusReturnsToTheOpener = meta.story({
 	args: { stack: [] },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
@@ -658,16 +655,16 @@ export const FocusReturnsToTheOpener: Story = {
 		await waitFor(async () => expect(popups()).toHaveLength(0));
 		await waitFor(async () => expect(opener).toHaveFocus());
 	},
-};
+});
 
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { stack: [] },
 	play: async () => {
 		await expect(popups()).toHaveLength(0);
 	},
-};
+});
 
-export const TwoLevels: Story = {
+export const TwoLevels = meta.story({
 	args: {
 		stack: [
 			{ kind: "group", id: "review-ready-work" },
@@ -690,9 +687,9 @@ export const TwoLevels: Story = {
 		await userEvent.tab();
 		await expect(parent.contains(document.activeElement)).toBe(true);
 	},
-};
+});
 
-export const NestedFocusReturnsToTheOpener: Story = {
+export const NestedFocusReturnsToTheOpener = meta.story({
 	render: (args) => (
 		<Stateful<DetailStackEntry[]> initial={[]}>
 			{(stack, setStack) => (
@@ -790,9 +787,9 @@ export const NestedFocusReturnsToTheOpener: Story = {
 		await waitFor(async () => expect(popups()).toHaveLength(0));
 		await waitFor(async () => expect(opener).toHaveFocus());
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	args: {
 		stack: [
 			{ kind: "group", id: "review-ready-work" },
@@ -806,9 +803,9 @@ export const NarrowViewport: Story = {
 		const frontmost = popupAt(1);
 		await expect(frontmost.getBoundingClientRect().width).toBe(window.innerWidth);
 	},
-};
+});
 
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	args: {
 		stack: [
 			{ kind: "group", id: "review-ready-work" },
@@ -816,4 +813,4 @@ export const DarkMode: Story = {
 		],
 	},
 	globals: { theme: "dark" },
-};
+});

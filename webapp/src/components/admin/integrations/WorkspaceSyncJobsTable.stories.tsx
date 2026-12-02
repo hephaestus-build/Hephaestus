@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SyncJob } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -130,22 +130,19 @@ const allStatuses: SyncJob[] = [
  * persisted progress report expand — through the same `Collapsible`-as-`tbody` idiom the rest of the
  * surface uses, rather than a second hand-rolled expansion protocol.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSyncJobsTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceSyncJobsTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = { args: { jobs } };
+export const Default = meta.story({ args: { jobs } });
 
 /** Every status the wire can report, including the queued/no-duration and warning edges. */
-export const AllStatuses: Story = { args: { jobs: allStatuses } };
+export const AllStatuses = meta.story({ args: { jobs: allStatuses } });
 
 /** Type and trigger are one phrase, not two columns — the second repeated one word down every row. */
-export const TypeCarriesTrigger: Story = {
+export const TypeCarriesTrigger = meta.story({
 	args: { jobs },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("columnheader", { name: "Trigger" })).toBeNull();
@@ -155,10 +152,10 @@ export const TypeCarriesTrigger: Story = {
 			.filter((cell) => /\S · scheduled$/iu.test(cell.textContent));
 		await expect(phrases.length).toBeGreaterThan(0);
 	},
-};
+});
 
 /** The start time is relative for scanning and absolute for grepping a log — hover gets the instant. */
-export const StartedRevealsAbsoluteTime: Story = {
+export const StartedRevealsAbsoluteTime = meta.story({
 	args: { jobs },
 	play: async ({ canvas }) => {
 		const [firstRelativeStart] = canvas.getAllByText(/ago$/u);
@@ -168,19 +165,19 @@ export const StartedRevealsAbsoluteTime: Story = {
 		await userEvent.hover(firstRelativeStart);
 		await expectSettledVisible(await screen.findByText(/\d{4}, \d{2}:\d{2}:\d{2}$/u));
 	},
-};
+});
 
 /** The error hover surfaces the summary on demand, keyed to the failing row. No click, no focus trap. */
-export const ErrorHover: Story = {
+export const ErrorHover = meta.story({
 	args: { jobs: allStatuses },
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByRole("button", { name: "Show error for sync 10" }));
 		await expectSettledVisible(await screen.findByText(/rate limit exceeded after 3 retries/iu));
 	},
-};
+});
 
 /** A job that persisted a progress report expands to it; one with nothing to show grows no chevron. */
-export const ExpandProgressDetail: Story = {
+export const ExpandProgressDetail = meta.story({
 	args: {
 		jobs: [
 			{
@@ -205,9 +202,9 @@ export const ExpandProgressDetail: Story = {
 		await expectSettledVisible(await canvas.findByText(/backfilling ls1intum\/artemis/iu));
 		canvas.getByText("Pull requests");
 	},
-};
+});
 
-export const WarningDetail: Story = {
+export const WarningDetail = meta.story({
 	args: {
 		jobs: [
 			{
@@ -231,16 +228,16 @@ export const WarningDetail: Story = {
 		canvas.getByText("example-team");
 		await expect(canvas.queryByRole("button", { name: /show error/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Loading: Story = { args: { jobs: [], isLoading: true } };
-export const ErrorState: Story = {
+export const Loading = meta.story({ args: { jobs: [], isLoading: true } });
+export const ErrorState = meta.story({
 	args: { jobs: [], isError: true, error: new Error("Network error"), onRetry: fn() },
-};
-export const Empty: Story = { args: { jobs: [] } };
+});
+export const Empty = meta.story({ args: { jobs: [] } });
 
 /** A failed refresh keeps the jobs last read, with their warnings, under the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		jobs: allStatuses,
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -251,9 +248,9 @@ export const RefreshFailed: Story = {
 		canvas.getByRole("button", { name: "Show error for sync 30" });
 		await expect(canvas.queryByText("We could not load the sync history")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		jobs: allStatuses,
 		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
@@ -265,16 +262,16 @@ export const RefreshRetrying: Story = {
 		);
 		canvas.getByRole("button", { name: "Show error for sync 30" });
 	},
-};
+});
 
-export const Paged: Story = {
+export const Paged = meta.story({
 	args: { jobs, page: 1, totalPages: 4, onPageChange: fn() },
-};
+});
 
-export const FirstPage: Story = {
+export const FirstPage = meta.story({
 	args: { jobs, page: 0, totalPages: 4, onPageChange: fn() },
 	play: async ({ canvas }) => {
 		canvas.getByRole("navigation", { name: "pagination" });
 		await expect(canvas.queryByText(/Page \d+ of \d+/u)).toBeNull();
 	},
-};
+});

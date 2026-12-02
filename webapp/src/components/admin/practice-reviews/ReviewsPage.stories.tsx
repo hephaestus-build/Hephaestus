@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -53,7 +53,7 @@ function reviewsFor(
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewsPage,
 	parameters: {
 		layout: "fullscreen",
@@ -83,12 +83,9 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof ReviewsPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas }) => {
 		const table = await canvas.findByRole("table", LIST);
@@ -106,9 +103,9 @@ export const Default: Story = {
 			levelsOpenedBy(within(table).getByRole("link", { name: /^Open review of #1423,/u })),
 		).toEqual(["review:11111111-1111-1111-1111-111111111111"]);
 	},
-};
+});
 
-export const StatusFilter: Story = {
+export const StatusFilter = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Status/u }));
@@ -123,9 +120,9 @@ export const StatusFilter: Story = {
 		const table = await canvas.findByRole("table", LIST);
 		await expect(within(table).queryByText("Complete")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RequestReviewFromARow: Story = {
+export const RequestReviewFromARow = meta.story({
 	args: { requestReview: storyRequestActions() },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -134,13 +131,13 @@ export const RequestReviewFromARow: Story = {
 			within(table).getAllByRole("button", { name: /^Request review of /u }).length,
 		).toBeGreaterThan(0);
 	},
-};
+});
 
 /**
  * The (i) over the actions column leads each term with its button's icon, so the reader sees which
  * button does what; the icon is decoration, the term and its words stay what a screen reader hears.
  */
-export const RowActionsLegend: Story = {
+export const RowActionsLegend = meta.story({
 	args: { requestReview: storyRequestActions() },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
@@ -161,13 +158,13 @@ export const RowActionsLegend: Story = {
 			);
 		}
 	},
-};
+});
 
 /**
  * A row's ask was accepted before the list reads the new review, or while a filter keeps it out:
  * the way to it stands above the table all the same.
  */
-export const WithRequestedReview: Story = {
+export const WithRequestedReview = meta.story({
 	args: {
 		requestReview: storyRequestActions(),
 		requestOutcome: (
@@ -190,9 +187,9 @@ export const WithRequestedReview: Story = {
 				.flatMap((link) => levelsOpenedBy(link)),
 		).not.toContain(`review:${REQUESTED_REVIEW_ID}`);
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	parameters: {
 		chromatic: { disableSnapshot: true },
 	},
@@ -201,9 +198,9 @@ export const Mobile: Story = {
 		await canvas.findByRole("table", LIST);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { reviews: { status: "loading" } },
 	parameters: { chromatic: { viewports: [1440] } },
 	render: (args) => <ReviewsPage {...args} />,
@@ -212,9 +209,9 @@ export const Loading: Story = {
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		await expect(within(table).queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoReviewsYet: Story = {
+export const NoReviewsYet = meta.story({
 	args: { reviews: loadedList([]) },
 	parameters: { chromatic: { viewports: [1440] } },
 	render: (args) => <ReviewsPage {...args} />,
@@ -224,9 +221,9 @@ export const NoReviewsYet: Story = {
 			canvas.queryByRole("button", { name: "Clear all filters" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoReviewsMatch: Story = {
+export const NoReviewsMatch = meta.story({
 	args: { reviews: loadedList([]), search: { status: ["CANCELLED"] } },
 	parameters: { chromatic: { viewports: [1440] } },
 	render: (args) => <ReviewsPage {...args} />,
@@ -234,9 +231,9 @@ export const NoReviewsMatch: Story = {
 		await canvas.findByText("No reviews match these filters");
 		canvas.getByRole("button", { name: "Clear all filters" });
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		reviews: {
 			status: "error",
@@ -251,9 +248,9 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryReviews).toHaveBeenCalled();
 	},
-};
+});
 
-export const LoadsMoreAtTheEnd: Story = {
+export const LoadsMoreAtTheEnd = meta.story({
 	args: { reviews: loadedList(reviews, { hasMore: true, onLoadMore: loadMoreReviews }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -261,13 +258,13 @@ export const LoadsMoreAtTheEnd: Story = {
 		more.scrollIntoView();
 		await waitFor(async () => expect(loadMoreReviews).toHaveBeenCalled());
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { reviews: loadedList(reviews, { hasMore: true, isLoadingMore: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", LIST));
 	},
-};
+});

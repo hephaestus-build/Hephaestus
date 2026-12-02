@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
@@ -38,7 +38,7 @@ const expired: ResearchOpenDataset = {
 	removals: [],
 };
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceResearchDisclosureList,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -48,13 +48,10 @@ const meta = {
 		onRecordRemoved: fn(),
 		onClose: fn(),
 	},
-} satisfies Meta<typeof InstanceResearchDisclosureList>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Owed removals name the key and the reason; an ended use period asks for closure. */
-export const OwedRemovalsAndEndedUse: Story = {
+export const OwedRemovalsAndEndedUse = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Withdrew consent")).toBeVisible();
 		await expect(canvas.getByText("Account erased")).toBeVisible();
@@ -67,19 +64,19 @@ export const OwedRemovalsAndEndedUse: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 		await expect(args.onRecordRemoved).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Nothing is read until the operator checks; each check loads the current records. */
-export const NotCheckedYet: Story = {
+export const NotCheckedYet = meta.story({
 	args: { state: { status: "unchecked" } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText(/Each check loads the current records/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Check open datasets" }));
 		await expect(args.onCheck).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Checking: Story = {
+export const Checking = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Checking…" })).toHaveAttribute(
@@ -87,14 +84,14 @@ export const Checking: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const NoOpenDatasets: Story = {
+export const NoOpenDatasets = meta.story({
 	args: { state: { status: "ready", revision: 1, datasets: [] } },
-};
+});
 
 /** A refused check shows no earlier list. */
-export const CheckRefused: Story = {
+export const CheckRefused = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -105,18 +102,18 @@ export const CheckRefused: Story = {
 		await expect(canvas.getByText("We could not check the open datasets")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Close dataset…" })).toBeNull();
 	},
-};
+});
 
 /** A failed attestation names its uncertain outcome, not a refusal. */
-export const AttestationUnconfirmed: Story = {
+export const AttestationUnconfirmed = meta.story({
 	args: { actionError: { status: 502, title: "Bad gateway" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not confirm whether this was recorded")).toBeVisible();
 		await expect(canvas.getByText(/Record it again only if it is still owed there/u)).toBeVisible();
 	},
-};
+});
 
-export const ClosureInFlight: Story = {
+export const ClosureInFlight = meta.story({
 	args: { pendingDatasetId: expired.datasetId },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Recording…" })).toHaveAttribute(
@@ -124,4 +121,4 @@ export const ClosureInFlight: Story = {
 			"true",
 		);
 	},
-};
+});

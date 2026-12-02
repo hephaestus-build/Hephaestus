@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	definitionOf,
@@ -24,7 +24,7 @@ const definition = definitionOf({
 	script: practiceScript(),
 });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeDefinitionPreview,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	// A real bundled practice, not invented copy: the layout claims below are about its size.
@@ -35,12 +35,9 @@ const meta = {
 		options: mockDefinitionOptions,
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspacePracticeDefinitionPreview>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Complete: Story = {
+export const Complete = meta.story({
 	args: { kind: "scm.pull_request", definition, version: 4 },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
@@ -72,10 +69,10 @@ export const Complete: Story = {
 		await expect(canvas.getByRole("button", { name: "Copy practice script" })).toBeEnabled();
 		await expect(precedes(settings, decides)).toBe(true);
 	},
-};
+});
 
 /** A migrated practice bound to an event of another kind of work: Hephaestus never selects it. */
-export const NotRunnable: Story = {
+export const NotRunnable = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: definitionOf({
@@ -89,33 +86,33 @@ export const NotRunnable: Story = {
 			/Pull request review submitted, which this kind of work does not offer/u,
 		);
 	},
-};
+});
 
-export const BuiltInScript: Story = {
+export const BuiltInScript = meta.story({
 	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Built-in")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Practice script" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const IncludedInScans: Story = {
+export const IncludedInScans = meta.story({
 	args: { kind: "scm.pull_request", definition: { ...definition, scan: mockScan } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Include: **/*.ts, **/*.tsx")).toBeVisible();
 		await expect(canvas.getByText("Exclude: **/*.gen.ts")).toBeVisible();
 	},
-};
+});
 
-export const ScansUnsupported: Story = {
+export const ScansUnsupported = meta.story({
 	args: { kind: "scm.issue", definition: definitionOf({ reviewOn: { events: [], state: {} } }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Scans do not review this kind of work")).toBeVisible();
 		await expect(canvas.getByText("Only when someone asks")).toBeVisible();
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: definitionOf({
@@ -131,9 +128,9 @@ export const ReviewedByPeople: Story = {
 		await expect(canvas.getByText("People")).toBeVisible();
 		await expect(canvas.getByText("Design choices need a person.")).toBeVisible();
 	},
-};
+});
 
-export const ReviewedByNobody: Story = {
+export const ReviewedByNobody = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: definitionOf({
@@ -147,9 +144,9 @@ export const ReviewedByNobody: Story = {
 			canvas.getByText("This practice offers guidance without automated review."),
 		).toBeVisible();
 	},
-};
+});
 
-export const ScopedMerger: Story = {
+export const ScopedMerger = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: definitionOf({
@@ -165,16 +162,16 @@ export const ScopedMerger: Story = {
 		await expect(canvas.getByText("Changes a path matching **/*.swift")).toBeVisible();
 		await expect(canvas.getByText("Otherwise: The change has no Swift code.")).toBeVisible();
 	},
-};
+});
 
-export const AboutTheWork: Story = {
+export const AboutTheWork = meta.story({
 	args: { kind: "scm.pull_request", definition: definitionOf({ about: null }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The work")).toBeVisible();
 	},
-};
+});
 
-export const LongContentInDarkMode: Story = {
+export const LongContentInDarkMode = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: {
@@ -192,13 +189,13 @@ export const LongContentInDarkMode: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/connects the implementation/u)).toBeVisible();
 	},
-};
+});
 
 /**
  * Every bundled practice writes `criteria` as markdown, and the editor promises it is supported.
  * Rendered as one paragraph it reached the reader as literal `##` and `-` characters.
  */
-export const CriteriaIsMarkdown: Story = {
+export const CriteriaIsMarkdown = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: {
@@ -221,10 +218,10 @@ export const CriteriaIsMarkdown: Story = {
 		await expect(canvas.getByText("end to end").tagName).toBe("EM");
 		await expect(canvas.queryByText(/^## /u)).not.toBeInTheDocument();
 	},
-};
+});
 
 // Adoption needs the rationale first; model instructions belong behind the criteria disclosure.
-export const RationaleLeadsTheCriteriaFollow: Story = {
+export const RationaleLeadsTheCriteriaFollow = meta.story({
 	play: async ({ canvas }) => {
 		const rationale = canvas.getByText(realPracticeDefinition.guidance.whyItMatters);
 		await expect(rationale).toBeVisible();
@@ -234,9 +231,9 @@ export const RationaleLeadsTheCriteriaFollow: Story = {
 		const criteria = canvas.getByRole("button", { name: "How it decides" });
 		await expect(precedes(rationale, criteria)).toBe(true);
 	},
-};
+});
 
-export const RationaleOnly: Story = {
+export const RationaleOnly = meta.story({
 	args: {
 		definition: {
 			...realPracticeDefinition,
@@ -249,29 +246,29 @@ export const RationaleOnly: Story = {
 			canvas.queryByRole("heading", { name: "What good looks like" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const UnknownItemKind: Story = {
+export const UnknownItemKind = meta.story({
 	args: { options: { ...mockDefinitionOptions, itemTypes: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("docs.document.core (required in full)")).toBeVisible();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});
 
 /**
  * With a visual, what good looks like captions the picture instead of standing under a heading,
  * exactly as the developer's practice level shows it. The guide follows in full under its label, so
  * the admin reads all that developers will.
  */
-export const WithVisualAndGuide: Story = {
+export const WithVisualAndGuide = meta.story({
 	args: {
 		kind: "scm.pull_request",
 		definition: {
@@ -297,20 +294,20 @@ export const WithVisualAndGuide: Story = {
 			true,
 		);
 	},
-};
+});
 
 /**
  * Under a record sheet's `h3` section (the admin's practice sheet), every label and fold steps down
  * one level, so the outline skips none; Practice setup and the catalog keep the levels above.
  */
-export const UnderASheetSection: Story = {
+export const UnderASheetSection = meta.story({
 	args: {
-		...WithVisualAndGuide.args,
+		...WithVisualAndGuide.input.args,
 		headingLevel: 4,
 		definition: {
 			...definition,
 			script: null,
-			criteria: CriteriaIsMarkdown.args?.definition?.criteria ?? "",
+			criteria: CriteriaIsMarkdown.input.args.definition.criteria,
 			guidance: { ...definition.guidance, ...bundledPractice, guide: bundledGuidance.guide },
 		},
 	},
@@ -327,4 +324,4 @@ export const UnderASheetSection: Story = {
 			await canvas.findByRole("heading", { name: "The standard", level: 5 }),
 		).toBeVisible();
 	},
-};
+});

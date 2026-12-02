@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	MONTH_OVERVIEW,
@@ -23,7 +23,7 @@ import { ActivityTiles } from "./ActivityTiles";
  * a faint track so an empty week reads as zero, with only the peak's value written on it. A shape to
  * read against the tile's own number, never against the tile beside it.
  */
-const meta = {
+const meta = preview.meta({
 	component: ActivityTiles,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -31,10 +31,7 @@ const meta = {
 		state: readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY),
 		providerType: "GITHUB",
 	},
-} satisfies Meta<typeof ActivityTiles>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** How many columns a tile's chart draws: one per week, each with its track, empty or not. */
 function columns(tile: HTMLElement): number {
@@ -56,7 +53,7 @@ const MONTH_WEEKS = weekStarts(spanOf("30d").from, spanOf("30d").to).length;
  * A reviewer's month: 1 issue, 3 merged, 12 pull requests reviewed and 142 comments, set against
  * the month before.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const pullRequests = canvas.getByRole("link", { name: /^Pull requests/u });
 		await expect(within(pullRequests).getByText("2 more than the previous 30 days")).toBeVisible();
@@ -77,10 +74,10 @@ export const Default: Story = {
 		}
 		await expect(canvas.getByRole("link", { name: /^Issues\s*1\s*opened/u })).toBeVisible();
 	},
-};
+});
 
 /** A quiet month: three merges in two weeks, each week a track, the busier week labelled. */
-export const Sparse: Story = {
+export const Sparse = meta.story({
 	args: { state: readyOverview(SPARSE_OVERVIEW, "30d") },
 	play: async ({ canvas }) => {
 		const pullRequests = canvas.getByRole("link", { name: /^Pull requests\s*3\s*merged/u });
@@ -91,19 +88,19 @@ export const Sparse: Story = {
 		// Nothing else happened: those tiles stay quiet and do not open.
 		await expect(canvas.getAllByRole("link")).toHaveLength(2);
 	},
-};
+});
 
 /** A first week: nothing opens, and no tile draws bars for nothing. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: readyOverview(QUIET_OVERVIEW, "30d") },
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(0);
 	},
-};
+});
 
 /** Twelve months, one column per week they touch. */
-export const TwelveMonths: Story = {
+export const TwelveMonths = meta.story({
 	args: { state: readyOverview(YEAR_OVERVIEW, "1y") },
 	play: async ({ canvas }) => {
 		const comments = canvas.getByRole("link", { name: /^Comments/u });
@@ -113,34 +110,34 @@ export const TwelveMonths: Story = {
 		await expect(within(comments).getByText(/^\d+ \w{3} \d{4}$/u)).toBeVisible();
 		await expect(within(comments).getByText("Today")).toBeVisible();
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Merge requests\s*3\s*merged/u })).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const DarkGitLab: Story = {
+export const DarkGitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	globals: { theme: "dark" },
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** While another range loads, the previous range's tiles stay, drained of colour and marked busy. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { state: { status: "ready", overview: MONTH_OVERVIEW, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list")).toHaveAttribute("aria-busy", "true");
@@ -148,22 +145,22 @@ export const Stale: Story = {
 		// A stale figure is set against nothing.
 		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list")).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

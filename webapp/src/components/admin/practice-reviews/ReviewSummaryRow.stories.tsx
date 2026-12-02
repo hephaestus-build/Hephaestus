@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
 import { ReviewDayTable } from "@/components/practice-trace/ReviewDayTable";
@@ -10,7 +11,11 @@ import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-conten
 
 import { reviews, withheldReview } from "./fixtures";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
-import { REVIEW_SUMMARY_COLUMNS, ReviewSummaryRow } from "./ReviewSummaryRow";
+import {
+	REVIEW_SUMMARY_COLUMNS,
+	ReviewSummaryRow,
+	type ReviewSummaryRowProps,
+} from "./ReviewSummaryRow";
 
 function review(id: string): ReviewSummary {
 	const found = reviews.find((candidate) => candidate.id === id);
@@ -33,13 +38,13 @@ const requested: ReviewSummary = {
 };
 const requestReview = fn();
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewSummaryRow,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	tags: ["autodocs"],
 	args: { review: completed },
 	decorators: [
-		(Story, { args }) => (
+		(Story, { args }: StoryContext<ReviewSummaryRowProps>) => (
 			<ReviewDayTable
 				aria-label="Practice reviews, newest first"
 				timeLabel="Created"
@@ -52,12 +57,9 @@ const meta = {
 			/>
 		),
 	],
-} satisfies Meta<typeof ReviewSummaryRow>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Complete: Story = {
+export const Complete = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Complete").parentElement).toHaveAttribute("title", "Complete");
 		await expect(canvas.queryByRole("button", { name: "Complete" })).not.toBeInTheDocument();
@@ -68,48 +70,48 @@ export const Complete: Story = {
 			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of #1423,/u })),
 		).toEqual([`review:${completed.id}`]);
 	},
-};
+});
 
 /** A team review names the kind of work only, and says that its findings stay with the team. */
-export const TeamReview: Story = {
+export const TeamReview = meta.story({
 	args: { review: withheldReview(completed, "HIDDEN") },
 	play: async ({ canvas }) => {
 		canvas.getByText(WITHHELD_CONTENT.HIDDEN);
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 		canvas.getByRole("link", { name: /^Open review of Team work,/u });
 	},
-};
+});
 
 /** A review of a submitted version that ended names no cause and shows no evidence. */
-export const EvidenceNoLongerAvailable: Story = {
+export const EvidenceNoLongerAvailable = meta.story({
 	args: { review: withheldReview(completed, "UNAVAILABLE") },
 	play: async ({ canvas }) => {
 		canvas.getByText(WITHHELD_CONTENT.UNAVAILABLE);
 		await expect(canvas.queryByText(WITHHELD_CONTENT.HIDDEN)).toBeNull();
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 	},
-};
+});
 
 /** A requested review names its origin, never who asked: a staff list names nobody (ADR 0125). */
-export const Requested: Story = {
+export const Requested = meta.story({
 	args: { review: requested },
 	play: async ({ canvas }) => {
 		canvas.getByText("Requested");
 		await expect(canvas.queryByText("Grace Hopper")).toBeNull();
 		await expect(canvas.queryByRole("img", { name: /Grace/u })).toBeNull();
 	},
-};
+});
 
 /** A scheduled review names its origin, not a person. */
-export const Scheduled: Story = {
+export const Scheduled = meta.story({
 	args: { review: { ...completed, origin: "SCHEDULE" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Scheduled");
 		await expect(canvas.queryByText("Grace Hopper")).toBeNull();
 	},
-};
+});
 
-export const RequestAnotherReview: Story = {
+export const RequestAnotherReview = meta.story({
 	args: { request: { work: "pull request #1423", onRequest: requestReview } },
 	play: async ({ canvas, userEvent }) => {
 		requestReview.mockClear();
@@ -118,9 +120,9 @@ export const RequestAnotherReview: Story = {
 		);
 		await expect(requestReview).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const RequestBlockedWhileRunning: Story = {
+export const RequestBlockedWhileRunning = meta.story({
 	args: {
 		review: running,
 		request: { work: "pull request #1436", blocked: REQUEST_BLOCKED.active },
@@ -131,10 +133,10 @@ export const RequestBlockedWhileRunning: Story = {
 		await userEvent.hover(button);
 		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible());
 	},
-};
+});
 
 /** Between two attempts on a slow provider: the row says it moved on, and how far. */
-export const Continuing: Story = {
+export const Continuing = meta.story({
 	args: {
 		review: {
 			...running,
@@ -151,30 +153,30 @@ export const Continuing: Story = {
 		await expect(canvas.getByText("76 of 200 practices finished")).toBeVisible();
 		canvas.getByText("Continuing");
 	},
-};
+});
 
-export const AConversation: Story = {
+export const AConversation = meta.story({
 	args: { review: conversation },
 	play: async ({ canvas }) => {
 		canvas.getByRole("link", { name: /^Open review of #engineering,/u });
 	},
-};
+});
 
-export const StillRunning: Story = {
+export const StillRunning = meta.story({
 	args: { review: running },
 	play: async ({ canvas }) => {
 		canvas.getByText("Running");
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { review: failed },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Failed")).toHaveLength(2);
 	},
-};
+});
 
-export const PartialScan: Story = {
+export const PartialScan = meta.story({
 	args: { review: scan },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Partial")).toHaveLength(2);
@@ -183,19 +185,19 @@ export const PartialScan: Story = {
 			"Its observations cover only the work it reached. The scan’s budget was used up.",
 		);
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const OpenInThePanel: Story = {
+export const OpenInThePanel = meta.story({
 	args: { open: true },
 	play: async ({ canvas }) => {
 		const row = canvas.getByRole("row", { name: /#1423/u });
 		await expect(row).toHaveAttribute("data-state", "open");
 	},
-};
+});

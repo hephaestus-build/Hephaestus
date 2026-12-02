@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { Table, TableBody } from "@/components/ui/table";
@@ -16,7 +16,7 @@ import { OutlineCollectionRow } from "./OutlineCollectionRow";
  * `WorkspaceSyncResourcesTable` the Outline page mounts above the collections card, so the same fact is never
  * printed twice from two independently-polled queries in two different visual languages.
  */
-const meta = {
+const meta = preview.meta({
 	component: OutlineCollectionRow,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -34,10 +34,7 @@ const meta = {
 		onResume: fn(),
 		onRemove: fn(),
 	},
-} satisfies Meta<typeof OutlineCollectionRow>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const base: OutlineCollection = {
 	id: "1",
@@ -58,7 +55,7 @@ const base: OutlineCollection = {
 };
 
 /** Steady state — mirroring, up to date, Pause offered in the row menu. */
-export const Mirroring: Story = {
+export const Mirroring = meta.story({
 	args: { collection: base },
 	play: async ({ canvas }) => {
 		canvas.getByText("Mirroring");
@@ -71,10 +68,10 @@ export const Mirroring: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /actions for engineering/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /^pause$/iu }));
 	},
-};
+});
 
 /** Paused — syncing frozen, documents kept; the menu offers Resume instead of Pause. */
-export const Paused: Story = {
+export const Paused = meta.story({
 	args: {
 		collection: {
 			...base,
@@ -91,10 +88,10 @@ export const Paused: Story = {
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /resume/iu }));
 		await expect(screen.queryByRole("menuitem", { name: /^pause$/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** First pass still running — a PENDING collection with no clean sync yet. */
-export const Syncing: Story = {
+export const Syncing = meta.story({
 	args: {
 		collection: {
 			...base,
@@ -115,10 +112,10 @@ export const Syncing: Story = {
 		// "Never synced" is the sync ledger's reading, not this row's.
 		await expect(canvas.queryByText("Never")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The last sync failed — the detail opens on click (a tooltip never opens on touch) and is selectable. */
-export const SyncError: Story = {
+export const SyncError = meta.story({
 	args: {
 		collection: {
 			...base,
@@ -135,14 +132,14 @@ export const SyncError: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /sync error for legacy wiki/iu }));
 		await expectSettledVisible(await screen.findByText(/the bot user lost access/iu));
 	},
-};
+});
 
 /**
  * The last pass hit the shared export budget. The skip is a property of that pass, so it sits with the
  * pass's other outcome (the sync error) in the Sync cell rather than beside a coverage count — that
  * count is the ledger's to report.
  */
-export const BudgetSkipped: Story = {
+export const BudgetSkipped = meta.story({
 	args: {
 		collection: {
 			...base,
@@ -166,4 +163,4 @@ export const BudgetSkipped: Story = {
 		);
 		await expectSettledVisible(await screen.findByText(/next sync picks up anything skipped/iu));
 	},
-};
+});

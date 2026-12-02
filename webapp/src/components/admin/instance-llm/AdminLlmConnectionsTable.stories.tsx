@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LlmConnection } from "@/api/types.gen";
 
@@ -33,7 +33,7 @@ const mockConnections: LlmConnection[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: AdminLlmConnectionsTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -50,12 +50,9 @@ const meta = {
 		onDelete: fn(),
 		onAdd: fn(),
 	},
-} satisfies Meta<typeof AdminLlmConnectionsTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const reason = "To delete a connection, delete its models first.";
 		const keeps = canvas.getByRole("button", { name: "Delete OpenAI production" });
@@ -64,37 +61,37 @@ export const Default: Story = {
 		await expect(canvas.getByText(reason)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Delete On-prem GPU (vLLM)" })).toBeEnabled();
 	},
-};
+});
 
-export const NothingKeepsModels: Story = {
+export const NothingKeepsModels = meta.story({
 	args: { modelCounts: {} },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Delete OpenAI production" })).toBeEnabled();
 		await expect(canvas.queryByText(/delete its models first/u)).toBeNull();
 	},
-};
+});
 
-export const SelectedRow: Story = {
+export const SelectedRow = meta.story({
 	args: { selectedId: 1 },
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
-};
+});
 
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: { isError: true, error: new Error("Network error") },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { connections: [], modelCounts: {} },
-};
+});
 
-export const DeleteConfirm: Story = {
+export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delete On-prem GPU (vLLM)" }));
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(dialog).toHaveTextContent("You cannot undo this.");
 		await expect(dialog).not.toHaveTextContent(/models/u);
 	},
-};
+});

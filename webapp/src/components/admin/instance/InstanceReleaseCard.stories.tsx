@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { visibleText } from "@/test/dom";
@@ -47,17 +47,14 @@ function ready(
 	};
 }
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceReleaseCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { state: ready({}) },
-} satisfies Meta<typeof InstanceReleaseCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not checked yet")).toBeVisible();
 		await expect(canvas.getByText(/running in/iu)).toHaveTextContent("Running in production.");
@@ -65,9 +62,9 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Check now" }));
 		await expect(onCheck).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const UpToDate: Story = {
+export const UpToDate = meta.story({
 	args: {
 		state: ready({
 			status: "CURRENT",
@@ -81,9 +78,9 @@ export const UpToDate: Story = {
 		await expect(canvas.getByText("Up to date")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /release notes/iu })).toBeNull();
 	},
-};
+});
 
-export const UpdateAvailable: Story = {
+export const UpdateAvailable = meta.story({
 	args: {
 		state: ready({
 			status: "UPDATE_AVAILABLE",
@@ -101,9 +98,9 @@ export const UpdateAvailable: Story = {
 		);
 		await expect(canvas.getByText(/includes schema migrations/iu)).toBeVisible();
 	},
-};
+});
 
-export const UpdateAvailableWithoutMigrations: Story = {
+export const UpdateAvailableWithoutMigrations = meta.story({
 	args: {
 		state: ready({
 			status: "UPDATE_AVAILABLE",
@@ -111,9 +108,9 @@ export const UpdateAvailableWithoutMigrations: Story = {
 			latest: { ...latest, schemaMigrations: false },
 		}),
 	},
-};
+});
 
-export const UpdateAvailableMigrationsUnknown: Story = {
+export const UpdateAvailableMigrationsUnknown = meta.story({
 	args: {
 		state: ready({
 			status: "UPDATE_AVAILABLE",
@@ -124,9 +121,9 @@ export const UpdateAvailableMigrationsUnknown: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/read the release notes/iu)).toBeVisible();
 	},
-};
+});
 
-export const CheckFailedAfterASuccess: Story = {
+export const CheckFailedAfterASuccess = meta.story({
 	args: {
 		state: ready({
 			status: "FAILED",
@@ -143,9 +140,9 @@ export const CheckFailedAfterASuccess: Story = {
 		await expect(canvas.queryByText("Update available")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Check now" })).toBeEnabled();
 	},
-};
+});
 
-export const RateLimited: Story = {
+export const RateLimited = meta.story({
 	args: {
 		state: ready({
 			status: "FAILED",
@@ -159,9 +156,9 @@ export const RateLimited: Story = {
 		await expect(canvas.getByText(/rate-limited/u)).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Check now" }));
 	},
-};
+});
 
-export const Checking: Story = {
+export const Checking = meta.story({
 	args: { state: ready({}, { status: "pending" }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Checking…" })).toHaveAttribute(
@@ -169,13 +166,13 @@ export const Checking: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const CheckRequestFailed: Story = {
+export const CheckRequestFailed = meta.story({
 	args: { state: ready({}, { status: "error", error: new Error("Network Error") }) },
-};
+});
 
-export const CommitBuild: Story = {
+export const CommitBuild = meta.story({
 	args: {
 		state: ready({
 			status: "NOT_APPLICABLE",
@@ -187,9 +184,9 @@ export const CommitBuild: Story = {
 		await expect(canvas.getByText("commit ccccccc")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Check now" })).toBeNull();
 	},
-};
+});
 
-export const DevelopmentBuild: Story = {
+export const DevelopmentBuild = meta.story({
 	args: {
 		state: ready({
 			status: "NOT_APPLICABLE",
@@ -206,9 +203,9 @@ export const DevelopmentBuild: Story = {
 		await expect(canvas.getAllByText("not reported")).toHaveLength(2);
 		await expect(canvas.getByText("server")).toBeVisible();
 	},
-};
+});
 
-export const IdentityExpandedOnAPhone: Story = {
+export const IdentityExpandedOnAPhone = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, canvasElement }) => {
@@ -216,9 +213,9 @@ export const IdentityExpandedOnAPhone: Story = {
 		await expect(canvas.getByText(running.image)).toBeVisible();
 		await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
 	},
-};
+});
 
-export const WithHistory: Story = {
+export const WithHistory = meta.story({
 	args: {
 		state: ready({
 			status: "CURRENT",
@@ -244,9 +241,9 @@ export const WithHistory: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/an entry without a revision/iu)).toBeNull();
 	},
-};
+});
 
-export const HistoryOfServerStarts: Story = {
+export const HistoryOfServerStarts = meta.story({
 	args: {
 		state: ready({
 			status: "CURRENT",
@@ -264,36 +261,36 @@ export const HistoryOfServerStarts: Story = {
 		await expect(canvas.queryByText(/^revision/iu)).toBeNull();
 		await expect(canvas.getByText(/an entry without a revision is a server start/iu)).toBeVisible();
 	},
-};
+});
 
-export const ChecksDisabled: Story = {
+export const ChecksDisabled = meta.story({
 	args: { state: ready({ status: "DISABLED" }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checks disabled")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Check now" })).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { state: { status: "error", error: new Error("Network Error"), onRetry: fn() } },
-};
+});
 
 /** A refused read shows no release and offers no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/ask a workspace admin or instance admin/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Check now" })).toBeNull();
 	},
-};
+});
 
 /** A failed refresh keeps the last release on screen and says it may be out of date. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: ready({ status: "CURRENT", lastSuccess: hoursBefore(2) }, IDLE_CHECK, {
 			error: { status: 503 },
@@ -306,9 +303,9 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.getByText("v1.2.3")).toBeVisible();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		state: ready({ status: "CURRENT", lastSuccess: hoursBefore(2) }, IDLE_CHECK, {
 			error: { status: 503 },
@@ -323,10 +320,10 @@ export const RefreshRetrying: Story = {
 		);
 		await expect(canvas.getByText("v1.2.3")).toBeVisible();
 	},
-};
+});
 
 /** A newer server can name a status or a channel that this build does not know: the card says so. */
-export const UnrecognizedStatusAndChannel: Story = {
+export const UnrecognizedStatusAndChannel = meta.story({
 	args: {
 		state: ready({
 			status: "PAUSED",
@@ -338,14 +335,14 @@ export const UnrecognizedStatusAndChannel: Story = {
 		await expect(canvas.getAllByText(/does not recognize this value/u)[0]).toBeVisible();
 		await expect(canvas.getByText("1.4.0-nightly.7")).toBeVisible();
 	},
-};
+});
 
 /** A failed check whose cause this build does not know still says that the check failed, and when. */
-export const UnrecognizedFailure: Story = {
+export const UnrecognizedFailure = meta.story({
 	args: {
 		state: ready({ status: "FAILED", failure: "TLS_REJECTED", lastAttempt: minutesBefore(5) }),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/The check failed/u)).toBeVisible();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import storybookPreview from "#.storybook/preview";
 
 import { definitionOf, mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
 import type { PracticeAdoptionPreview } from "@/components/admin/practices/catalog-adoption";
@@ -52,7 +52,7 @@ const ready = (over: Partial<ReadyState> = {}): ReadyState => ({
 /**
  * The panel has no page of its own, so every story mounts a real drawer over a real page.
  */
-const meta = {
+const meta = storybookPreview.meta({
 	component: WorkspacePracticeAdoptionPanel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -74,12 +74,9 @@ const meta = {
 		</InLevelStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspacePracticeAdoptionPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Available: Story = {
+export const Available = meta.story({
 	play: async ({ args }) => {
 		const adopt = await screen.findByRole("button", { name: "Add practice" });
 		await expectSettledVisible(adopt);
@@ -88,9 +85,9 @@ export const Available: Story = {
 		await userEvent.click(adopt);
 		await expect(args.onAdopt).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const ReusesExistingGroup: Story = {
+export const ReusesExistingGroup = meta.story({
 	args: {
 		state: ready({
 			preview: { ...preview, group: { ...preview.group, disposition: "REUSE_EXISTING_GROUP" } },
@@ -99,9 +96,9 @@ export const ReusesExistingGroup: Story = {
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Join “Review-ready work”"));
 	},
-};
+});
 
-export const AlreadyAdded: Story = {
+export const AlreadyAdded = meta.story({
 	args: { state: ready({ preview: { ...preview, availability: "ADOPTED" } }) },
 	play: async () => {
 		const open = await screen.findByRole("link", { name: "Open workspace practice" });
@@ -113,9 +110,9 @@ export const AlreadyAdded: Story = {
 			new URL(open.getAttribute("href") ?? "", "https://example.test").searchParams.get("detail"),
 		).toContain("practice:describe-what-and-why");
 	},
-};
+});
 
-export const NameUnavailable: Story = {
+export const NameUnavailable = meta.story({
 	args: { state: ready({ preview: { ...preview, availability: "SLUG_CONFLICT" } }) },
 	play: async () => {
 		// Words, colour and icon all come from one registry entry, so the alert and the chip agree.
@@ -123,25 +120,25 @@ export const NameUnavailable: Story = {
 		await expect(screen.getAllByText("Name in use")).toHaveLength(2);
 		await expect(screen.queryByRole("button", { name: "Add practice" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Adding: Story = {
+export const Adding = meta.story({
 	args: { state: ready({ action: "adding" }) },
 	play: async () => {
 		await expectGenuinelyDisabled(await screen.findByRole("button", { name: "Adding…" }));
 	},
-};
+});
 
-export const PreviewWentStale: Story = {
+export const PreviewWentStale = meta.story({
 	args: { state: ready({ action: "stale" }) },
 	play: async () => {
 		await expectSettledVisible(
 			await screen.findByText("The catalog changed while you were reading"),
 		);
 	},
-};
+});
 
-export const UnassignedAndOff: Story = {
+export const UnassignedAndOff = meta.story({
 	args: {
 		state: ready({
 			preview: {
@@ -160,9 +157,9 @@ export const UnassignedAndOff: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		// A skeleton holding the shape the definition will take, so nothing jumps when it lands.
@@ -174,9 +171,9 @@ export const Loading: Story = {
 			"Loading catalog practice",
 		);
 	},
-};
+});
 
-export const FailedToLoad: Story = {
+export const FailedToLoad = meta.story({
 	args: {
 		state: { status: "error", error: new Error("offline"), onRetry: fn() },
 	},
@@ -187,9 +184,9 @@ export const FailedToLoad: Story = {
 		const { state } = args;
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const LongContent: Story = {
+export const LongContent = meta.story({
 	args: {
 		state: ready({
 			preview: {
@@ -202,16 +199,16 @@ export const LongContent: Story = {
 			},
 		}),
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
-};
+});

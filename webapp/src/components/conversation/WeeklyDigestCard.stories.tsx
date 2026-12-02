@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	NOTHING_TO_SHOW_DIGEST,
@@ -10,7 +10,7 @@ import {
 } from "./fixtures";
 import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
-const meta = {
+const meta = preview.meta({
 	component: WeeklyDigestCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -22,13 +22,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof WeeklyDigestCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Feedback that reached the developer on their work and in conversation, what changed on the profile, and the cards that wait. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("5–11 October 2026")).toBeVisible();
 		// Headings, not landmarks: a conversation with many digests would repeat the same two names.
@@ -61,10 +58,10 @@ export const Default: Story = {
 		);
 		await expect(args.onReplyInThread).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** Only unread cards: the digest still says where they wait. */
-export const WaitingOnly: Story = {
+export const WaitingOnly = meta.story({
 	args: { digest: WAITING_ONLY_DIGEST },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list")).toBeNull();
@@ -72,13 +69,13 @@ export const WaitingOnly: Story = {
 			canvas.getByText("One piece of feedback is new on your", { exact: false }),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * Empty: the developer read the week's Practice page cards since, or its feedback no longer shows.
  * The digest stays and says only that nothing is left to show, never that feedback was taken back.
  */
-export const NothingToShow: Story = {
+export const NothingToShow = meta.story({
 	args: { digest: NOTHING_TO_SHOW_DIGEST },
 	play: async ({ canvas }) => {
 		await expect(
@@ -86,13 +83,13 @@ export const NothingToShow: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/taken back/u)).toBeNull();
 	},
-};
+});
 
 /**
  * A withdrawn card keeps only its practice and links nowhere; feedback replaced since stays
  * listed, since it reached the developer that week, and links to the current feedback.
  */
-export const WithdrawnItem: Story = {
+export const WithdrawnItem = meta.story({
 	args: { digest: WITHDRAWN_DIGEST },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Withdrawn")).toBeVisible();
@@ -101,21 +98,21 @@ export const WithdrawnItem: Story = {
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 		await expect(canvas.getByText(/Newer feedback replaced it/u)).toBeVisible();
 	},
-};
+});
 
 /** Error: the server could not read the digest. The thread still takes replies. */
-export const Unreadable: Story = {
+export const Unreadable = meta.story({
 	args: { digest: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not show this weekly digest.")).toBeVisible();
 	},
-};
+});
 
 /** Inside its own thread, the digest offers no reply and does not invite one. */
-export const InItsThread: Story = {
+export const InItsThread = meta.story({
 	args: { onReplyInThread: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Reply in thread/u })).toBeNull();
 		await expect(canvas.queryByText(/Reply in a thread/u)).toBeNull();
 	},
-};
+});

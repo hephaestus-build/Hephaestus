@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -45,7 +45,7 @@ function pageMaxWidth(heading: HTMLElement): string | undefined {
 	return page === null ? undefined : getComputedStyle(page).maxWidth;
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -60,12 +60,9 @@ const meta = {
 		timeline: readyTimeline(),
 	},
 	argTypes: { account: { control: false } },
-} satisfies Meta<typeof ActivityPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		// The standard workspace width, as on Workspace activity; loading and error states use it too.
 		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Activity" }))).toBe(
@@ -87,22 +84,22 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as Markdown" }));
 		await expect(onCopy).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * While another range loads, the previous range's figures stand in, drained of colour and marked
  * busy — and, after a moment, the range control says so in words too.
  */
-export const Updating: Story = {
+export const Updating = meta.story({
 	args: { overview: { status: "ready", overview: OVERVIEW, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Updating…", undefined, { timeout: 3000 })).toBeVisible();
 		await expect(canvas.getByRole("status")).toHaveTextContent("Updating…");
 	},
-};
+});
 
 /** A first week: nothing open, nothing done, every region saying so in a line. */
-export const FirstWeek: Story = {
+export const FirstWeek = meta.story({
 	args: {
 		openWork: { status: "ready", openWork: NOTHING_OPEN, login: ada.login },
 		overview: readyOverview(QUIET_OVERVIEW),
@@ -115,9 +112,9 @@ export const FirstWeek: Story = {
 			canvas.queryByRole("button", { name: "Copy as Markdown" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const TwelveMonths: Story = {
+export const TwelveMonths = meta.story({
 	args: {
 		period: { kind: "preset", preset: "1y" },
 		overview: readyOverview(YEAR_OVERVIEW, "1y"),
@@ -125,10 +122,10 @@ export const TwelveMonths: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2, name: "Last 12 months" })).toBeVisible();
 	},
-};
+});
 
 /** A custom range names its days, and no preset is pressed. */
-export const CustomRange: Story = {
+export const CustomRange = meta.story({
 	args: {
 		period: { kind: "custom", from: daysBefore(60), to: daysBefore(31) },
 	},
@@ -141,9 +138,9 @@ export const CustomRange: Story = {
 			"false",
 		);
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
@@ -153,20 +150,20 @@ export const GitLab: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Merge requests/u })).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** Until the membership says whose activity this is, every region holds its shape. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		account: { status: "loading" },
 		openWork: { status: "loading" },
@@ -180,9 +177,9 @@ export const Loading: Story = {
 			STANDARD_PAGE_WIDTH,
 		);
 	},
-};
+});
 
-export const MembershipFailed: Story = {
+export const MembershipFailed = meta.story({
 	args: { account: { status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
@@ -193,9 +190,9 @@ export const MembershipFailed: Story = {
 			STANDARD_PAGE_WIDTH,
 		);
 	},
-};
+});
 
-export const NoConnectedAccount: Story = {
+export const NoConnectedAccount = meta.story({
 	args: {
 		account: {
 			status: "none",
@@ -216,4 +213,4 @@ export const NoConnectedAccount: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
 	},
-};
+});

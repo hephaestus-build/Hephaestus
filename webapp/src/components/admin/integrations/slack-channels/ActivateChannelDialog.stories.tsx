@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -21,7 +21,7 @@ const channel: SlackMonitoredChannel = {
  * activation posts a public announcement, begins reading messages forward-only, and lets members
  * opt out. The dialog is portalled, so the plays query the document rather than the story canvas.
  */
-const meta = {
+const meta = preview.meta({
 	component: ActivateChannelDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -30,13 +30,10 @@ const meta = {
 		onOpenChange: fn(),
 		onConfirm: fn(),
 	},
-} satisfies Meta<typeof ActivateChannelDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Open — the three consequences are spelled out and confirming reports the channel back. */
-export const Open: Story = {
+export const Open = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
 		dialog.getByText(/post a visible announcement/iu);
@@ -46,19 +43,19 @@ export const Open: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /activate monitoring/iu }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(channel);
 	},
-};
+});
 
 /** Falls back to the stable id when Slack never gave the channel a name. */
-export const NoChannelName: Story = {
+export const NoChannelName = meta.story({
 	args: { channel: { ...channel, channelName: null } },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expect(dialog.getAllByText(/#C02PENDING02/u).length).toBeGreaterThan(0);
 	},
-};
+});
 
 /** A rejected activation keeps the dialog open so the admin can retry. */
-export const Rejected: Story = {
+export const Rejected = meta.story({
 	args: {
 		onConfirm: fn(async () => {
 			throw new Error("slack rejected the activation");
@@ -69,21 +66,21 @@ export const Rejected: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /activate monitoring/iu }));
 		await expectSettledVisible(await screen.findByRole("dialog"));
 	},
-};
+});
 
 /** Closed — nothing is rendered until a channel is chosen for activation. */
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { channel: null },
 	play: async () => {
 		await expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * FAILED — the activation outbox failed; the dialog title and button reflect the retry intent,
  * and confirming reports the channel back so the activation can be queued again.
  */
-export const Retry: Story = {
+export const Retry = meta.story({
 	args: {
 		channel: { ...channel, consentState: "FAILED" },
 	},
@@ -95,4 +92,4 @@ export const Retry: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /^retry activation$/iu }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ ...channel, consentState: "FAILED" });
 	},
-};
+});

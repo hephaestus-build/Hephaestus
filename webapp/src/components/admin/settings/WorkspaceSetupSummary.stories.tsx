@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -51,19 +51,16 @@ function rowOf(link: HTMLElement): HTMLElement {
 	return row;
 }
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSetupSummary,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	parameters: { chromatic: { viewports: [320, 1440] } },
 	args: { workspaceSlug: "ase", state: { status: "ready", facts: ready } },
-} satisfies Meta<typeof WorkspaceSetupSummary>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Everything a member needs is in place. Each row links to the page that changes it. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
@@ -81,10 +78,10 @@ export const Default: Story = {
 		);
 		await expect(canvas.getByText("12 repositories synced.")).toBeVisible();
 	},
-};
+});
 
 /** A workspace just created: nothing is set up, and the first review waits for an admin. */
-export const FreshWorkspace: Story = {
+export const FreshWorkspace = meta.story({
 	args: { state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
@@ -101,10 +98,10 @@ export const FreshWorkspace: Story = {
 		);
 		await expect(canvas.getByText(/Hephaestus never starts it by itself\./u)).toBeVisible();
 	},
-};
+});
 
 /** Connected but never synced, with no sync running yet: the row says it waits, never that it syncs. */
-export const WaitingForFirstSync: Story = {
+export const WaitingForFirstSync = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -117,10 +114,10 @@ export const WaitingForFirstSync: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/^Syncing/u)).toBeNull();
 	},
-};
+});
 
 /** The first sync is still running: the row reports the server's progress and is not done. */
-export const Syncing: Story = {
+export const Syncing = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -139,10 +136,10 @@ export const Syncing: Story = {
 			canvas.getByText("Syncing · 40%. Work appears after the first sync."),
 		).toBeVisible();
 	},
-};
+});
 
 /** Practice reviews are off, so members get none however the rest is set up. */
-export const ReviewsOff: Story = {
+export const ReviewsOff = meta.story({
 	args: { state: { status: "ready", facts: { ...ready, practiceReviews: { status: "off" } } } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
@@ -150,10 +147,10 @@ export const ReviewsOff: Story = {
 		);
 		await expect(canvas.getByText("Off. Members get no practice reviews.")).toBeVisible();
 	},
-};
+});
 
 /** Reviews start only when someone asks: set up, but not for every piece of work. */
-export const OnRequestOnly: Story = {
+export const OnRequestOnly = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -165,10 +162,10 @@ export const OnRequestOnly: Story = {
 			"Incomplete",
 		);
 	},
-};
+});
 
 /** A review model serves In-house members, but none serves Cloud members or those who have not chosen. */
-export const NoModelForAChoice: Story = {
+export const NoModelForAChoice = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -184,10 +181,10 @@ export const NoModelForAChoice: Story = {
 		);
 		await expect(canvas.getByText(/^No review model for Cloud members/u)).toBeVisible();
 	},
-};
+});
 
 /** Practices differ in feedback mode, so the row counts each. */
-export const MixedFeedbackModes: Story = {
+export const MixedFeedbackModes = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -211,11 +208,11 @@ export const MixedFeedbackModes: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /** One fact could not be read. Its row says so and never reads as done. */
 /** Connected, but a finished sync found no repository: members have no work to review yet. */
-export const ConnectedWithoutRepositories: Story = {
+export const ConnectedWithoutRepositories = meta.story({
 	args: { state: { status: "ready", facts: { ...ready, repositories: { status: "empty" } } } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
@@ -223,10 +220,10 @@ export const ConnectedWithoutRepositories: Story = {
 		);
 		await expect(canvas.getByText("Connected, but no repository is added yet.")).toBeVisible();
 	},
-};
+});
 
 /** Reviews are on, but neither automatic reviews nor reviews on request can start one. */
-export const NoReviewTrigger: Story = {
+export const NoReviewTrigger = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -239,10 +236,10 @@ export const NoReviewTrigger: Story = {
 		);
 		await expect(canvas.getByText(/^On, but nothing starts a review\./u)).toBeVisible();
 	},
-};
+});
 
 /** Every practice has feedback Off: reviews record observations, but nobody gets feedback. */
-export const FeedbackOff: Story = {
+export const FeedbackOff = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -265,10 +262,10 @@ export const FeedbackOff: Story = {
 		);
 		await expect(canvas.getByText(/^Off\. Off keeps observations/u)).toBeVisible();
 	},
-};
+});
 
 /** Every practice sends feedback without waiting for approval. */
-export const FeedbackAutomatic: Story = {
+export const FeedbackAutomatic = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -293,9 +290,9 @@ export const FeedbackAutomatic: Story = {
 			canvas.getByText("Automatic. Feedback is sent without waiting for approval."),
 		).toBeVisible();
 	},
-};
+});
 
-export const UnknownRow: Story = {
+export const UnknownRow = meta.story({
 	args: {
 		state: { status: "ready", facts: { ...ready, reviewModel: { status: "unknown" } } },
 	},
@@ -306,9 +303,9 @@ export const UnknownRow: Story = {
 		await expect(canvas.getByText("We could not read this.")).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(5);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Setup summary" })).toHaveAttribute(
@@ -317,10 +314,10 @@ export const Loading: Story = {
 		);
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
 /** No fact could be read at all. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		state: { status: "error", error: new Error("Network error"), onRetry: fn() },
 	},
@@ -331,4 +328,4 @@ export const LoadError: Story = {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
 	},
-};
+});

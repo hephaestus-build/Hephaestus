@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -21,29 +22,26 @@ import { expectSolidFocusLine } from "@/stories/focus";
  *
  * @see https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html
  */
-const meta = {
+const meta = preview.meta({
 	component: Toggle,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { children: "Set by hand", variant: "outline" },
-} satisfies Meta<typeof Toggle>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One toggle, driven by the controls panel. */
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** The same toggle holding the chosen value. */
-export const Pressed: Story = {
+export const Pressed = meta.story({
 	args: { defaultPressed: true },
-};
+});
 
 /**
  * Focus draws a solid line in the ring colour as the outline, outside the border, so a selected
  * toggle shows its focus and keeps its selected border.
  */
-export const FocusedWhilePressed: Story = {
+export const FocusedWhilePressed = meta.story({
 	// No transition, so the play reads the settled colours.
 	args: { defaultPressed: true, className: "transition-none" },
 	play: async ({ canvas, userEvent }) => {
@@ -53,7 +51,7 @@ export const FocusedWhilePressed: Story = {
 		await expectSolidFocusLine(toggle);
 		await expect(getComputedStyle(toggle).borderTopColor).toBe(restEdge);
 	},
-};
+});
 
 /**
  * The hover specimen wears `bg-muted text-foreground` — the two utilities the base recipe applies on
@@ -152,7 +150,7 @@ async function expectSegmentsJoinOnce(canvas: StoryContext["canvas"]) {
 }
 
 /** Every state side by side, so a treatment that collides with another one is visible at a glance. */
-export const States: Story = {
+export const States = meta.story({
 	// A board of fixed states, not one toggle: there is no single set of args for the panel to drive,
 	// so it says so rather than offering controls that edit nothing.
 	parameters: { controls: { disable: true } },
@@ -161,14 +159,14 @@ export const States: Story = {
 		await expectOneChannelPerState(canvas);
 		await expectSegmentsJoinOnce(canvas);
 	},
-};
+});
 
 /**
  * The same board on the dark palette, where `--primary` inverts from near-black to white. The class
  * sits on a wrapper rather than on the theme global so that the Docs page can show both palettes at
  * once instead of repainting itself.
  */
-export const StatesOnDark: Story = {
+export const StatesOnDark = meta.story({
 	parameters: { controls: { disable: true } },
 	render: () => (
 		<div className="dark rounded-lg border border-border bg-background p-4 text-foreground">
@@ -179,4 +177,4 @@ export const StatesOnDark: Story = {
 		await expectOneChannelPerState(canvas);
 		await expectSegmentsJoinOnce(canvas);
 	},
-};
+});

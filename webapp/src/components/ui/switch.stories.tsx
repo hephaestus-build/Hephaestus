@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Switch } from "@/components/ui/switch";
 
@@ -10,20 +10,17 @@ const SPINNER = '[data-slot="spinner"]';
  * `pending` marks a switch whose change is in flight: it turns read-only at once and keeps its
  * focus, and its spinner shows in the thumb only after a second.
  */
-const meta = {
+const meta = preview.meta({
 	component: Switch,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { "aria-label": "Show contributors", onCheckedChange: fn() },
-} satisfies Meta<typeof Switch>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** A change that has taken longer than a second: the spinner shows inside the switch, which stays put. */
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { pending: true, defaultChecked: true },
 	play: async ({ args, canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: "Show contributors" });
@@ -36,4 +33,4 @@ export const Pending: Story = {
 		await expect(args.onCheckedChange).not.toHaveBeenCalled();
 		await expect(control).toBeChecked();
 	},
-};
+});

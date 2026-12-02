@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -11,7 +11,7 @@ const unavailable = Object.assign(new Error("request failed"), {
 	detail: "GitLab is unavailable.",
 });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceGitLabProjectSelection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -24,12 +24,9 @@ const meta = {
 		onRetry: fn(),
 		onSelectionChange: fn(async () => true),
 	},
-} satisfies Meta<typeof WorkspaceGitLabProjectSelection>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const AllProjects: Story = {
+export const AllProjects = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();
 		await expect(
@@ -38,9 +35,9 @@ export const AllProjects: Story = {
 		canvas.getByText(/members come from those projects and the subgroups that contain them/iu);
 		canvas.getByText(/Projects you stopped stay stopped/u);
 	},
-};
+});
 
-export const SelectedProjects: Story = {
+export const SelectedProjects = meta.story({
 	args: { selection: "SELECTED" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -49,19 +46,19 @@ export const SelectedProjects: Story = {
 		canvas.getByText(/New projects in the group are not added/u);
 		canvas.getByText(/To change the list, use Manage repositories below\./u);
 	},
-};
+});
 
 /** The choice's shape before it reads: no option is offered, and none is shown as chosen. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { selection: undefined, isLoading: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading the project choice…");
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Saving keeps the stored choice shown and accepts no second change until the server answers. */
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { selection: "ALL", isSaving: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Saving the project choice…");
@@ -71,9 +68,9 @@ export const Saving: Story = {
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toHaveAttribute("data-disabled");
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { selection: undefined, error: unavailable },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the project choice");
@@ -81,10 +78,10 @@ export const LoadError: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A refused read offers no choice and no Retry. */
-export const LoadRefused: Story = {
+export const LoadRefused = meta.story({
 	args: {
 		selection: undefined,
 		error: Object.assign(new Error("request failed"), {
@@ -97,10 +94,10 @@ export const LoadRefused: Story = {
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed refresh keeps the choice last read, still changeable, beside the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		selection: "SELECTED",
 		refreshFailure: { error: unavailable, pending: false, onRetry: fn() },
@@ -115,10 +112,10 @@ export const RefreshFailed: Story = {
 			canvas.queryByText("We could not load the project choice"),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A refused change leaves the stored choice in place and says why, so choosing again retries it. */
-export const SaveFailed: Story = {
+export const SaveFailed = meta.story({
 	args: {
 		selection: "ALL",
 		saveError: Object.assign(new Error("request failed"), {
@@ -135,10 +132,10 @@ export const SaveFailed: Story = {
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).not.toHaveAttribute("data-disabled");
 	},
-};
+});
 
 /** Widening asks first, and says that stopped projects stay stopped. */
-export const WideningConfirmation: Story = {
+export const WideningConfirmation = meta.story({
 	args: { selection: "SELECTED" },
 	play: async ({ canvas }) => {
 		// Taken before the modal opens: the open dialog makes the page behind it inert.
@@ -157,10 +154,10 @@ export const WideningConfirmation: Story = {
 		await expect(within(dialog).getByRole("button", { name: "Add new projects" })).toBeEnabled();
 		await expect(selected).toBeChecked();
 	},
-};
+});
 
 /** Cancel closes the question and leaves the stored choice as it was. */
-export const WideningCancelled: Story = {
+export const WideningCancelled = meta.story({
 	args: { selection: "SELECTED" },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "All projects in the group" }));
@@ -176,10 +173,10 @@ export const WideningCancelled: Story = {
 			canvas.getByRole("radio", { name: "All projects in the group" }),
 		).not.toBeChecked();
 	},
-};
+});
 
 /** The narrowest supported width: every line wraps inside the card instead of widening the page. */
-export const Phone320: Story = {
+export const Phone320 = meta.story({
 	args: {
 		selection: "SELECTED",
 		saveError: Object.assign(new Error("request failed"), {
@@ -205,4 +202,4 @@ export const Phone320: Story = {
 		);
 		await expect(explanation.getBoundingClientRect().right).toBeLessThanOrEqual(width);
 	},
-};
+});

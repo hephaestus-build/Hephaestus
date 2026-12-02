@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createColumnHelper, FlexRender, useTable } from "@tanstack/react-table";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { type DataTableFeatures, dataTableFeatures } from "@/components/common/data-table";
 import { Table, TableBody, TableCaption, TableCell, TableRow } from "@/components/ui/table";
@@ -77,15 +77,12 @@ function GroupedTable() {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	parameters: { layout: "padded" },
 	render: () => <GroupedTable />,
-} satisfies Meta;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const GroupedColumns: Story = {
+export const GroupedColumns = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const table = within(await canvas.findByRole("table", { name: "Spend by practice" }));
 		const group = table.getByRole("columnheader", { name: "Shared models" });
@@ -118,4 +115,4 @@ export const GroupedColumns: Story = {
 		await userEvent.click(within(practice).getByRole("button", { name: "Practice" }));
 		await expect(practice).toHaveAttribute("aria-sort", "ascending");
 	},
-};
+});

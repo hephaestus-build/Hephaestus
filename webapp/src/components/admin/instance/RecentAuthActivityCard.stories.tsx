@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AuthEventView } from "@/api/types.gen";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -47,17 +47,14 @@ const events: AuthEventView[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: RecentAuthActivityCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { events },
-} satisfies Meta<typeof RecentAuthActivityCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Failed sign-in");
 		await expect(canvas.getByRole("link", { name: "View audit log" })).toHaveAttribute(
@@ -65,32 +62,32 @@ export const Default: Story = {
 			"/admin/audit?tab=signins",
 		);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { events: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no activity yet/iu);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { events: [], isLoading: true },
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { events: [], error: { status: 500 }, onRetry: fn() },
 	play: async ({ canvas }) => {
 		// The failure must not read as "no activity"; a 5xx is retryable so the affordance shows.
 		await expect(canvas.queryByText(/no activity yet/iu)).not.toBeInTheDocument();
 		canvas.getByRole("button", { name: /retry/iu });
 	},
-};
+});
 
 /** A 403 cannot be retried into success, so the alert must not offer a button that always fails. */
-export const Forbidden: Story = {
+export const Forbidden = meta.story({
 	args: { events: [], error: { status: 403 }, onRetry: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});

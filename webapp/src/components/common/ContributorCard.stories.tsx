@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { STORY_CONTRIBUTOR, STORY_LONG_NAME_CONTRIBUTOR } from "@/stories/people-story-data";
 
@@ -9,7 +9,7 @@ import { ContributorCard } from "./ContributorCard";
  * ContributorCard component for displaying individual contributor information
  * with avatar, name, and GitHub profile link.
  */
-const meta = {
+const meta = preview.meta({
 	component: ContributorCard,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -24,15 +24,12 @@ const meta = {
 			description: "Additional CSS classes",
 		},
 	},
-} satisfies Meta<typeof ContributorCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Default contributor card with medium size.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		contributor: STORY_CONTRIBUTOR,
 	},
@@ -41,34 +38,34 @@ export const Default: Story = {
 		await expect(await canvas.findByRole("img", { name: "ada-lindqvist’s avatar" })).toBeVisible();
 		await expect(canvas.queryByText("AL")).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Small contributor card for compact layouts.
  */
-export const Small: Story = {
+export const Small = meta.story({
 	args: {
 		contributor: STORY_CONTRIBUTOR,
 		size: "sm",
 	},
-};
+});
 
 /**
  * Card with longer name and username to test text wrapping.
  */
-export const LongName: Story = {
+export const LongName = meta.story({
 	args: {
 		contributor: STORY_LONG_NAME_CONTRIBUTOR,
 		size: "md",
 	},
-};
+});
 
 /**
  * Small card with long name to test compact layout handling.
  */
-export const LongNameSmall: Story = {
+export const LongNameSmall = meta.story({
 	args: {
 		contributor: STORY_LONG_NAME_CONTRIBUTOR,
 		size: "sm",
 	},
-};
+});

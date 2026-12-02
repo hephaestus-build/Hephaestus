@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InstancePublicActivityCard } from "./InstancePublicActivityCard";
 
-const meta = {
+const meta = preview.meta({
 	component: InstancePublicActivityCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -11,31 +11,28 @@ const meta = {
 		state: { status: "ready", allowed: false, pending: false },
 		onAllowedChange: fn(),
 	},
-} satisfies Meta<typeof InstancePublicActivityCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const SWITCH = "Allow public activity pages";
 
-export const Off: Story = {
+export const Off = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Off. No workspace can publish a page.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(true);
 	},
-};
+});
 
-export const On: Story = {
+export const On = meta.story({
 	args: { state: { status: "ready", allowed: true, pending: false } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(false);
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { status: "ready", allowed: true, pending: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toHaveAttribute(
@@ -43,24 +40,24 @@ export const Saving: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},
-};
+});
 
 /** A failed refresh keeps the last setting, says so, and offers Retry. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -74,10 +71,10 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeEnabled();
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 	},
-};
+});
 
 /** A refused setting shows no switch and no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -86,8 +83,8 @@ export const Refused: Story = {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /Retry/u })).toBeNull();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
-};
+});

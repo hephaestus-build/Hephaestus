@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ACTED_ON_RECORD, DISMISSED_RECORD, OPEN_RECORD } from "./decision-fixtures";
 import { TeamDecisionList } from "./TeamDecisionList";
 
-const meta = {
+const meta = preview.meta({
 	component: TeamDecisionList,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -19,13 +19,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof TeamDecisionList>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One current record per problem, newest first, with who can see them said before anyone records one. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
@@ -36,27 +33,27 @@ export const Default: Story = {
 		await expect(records).toHaveLength(2);
 		await expect(records[0]).toHaveAccessibleName(/Ideate phase/u);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading", rows: 2 } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Team decisions" })).toBeVisible();
 		await expect(canvas.queryByRole("article")).toBeNull();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { state: { status: "error", error: new globalThis.Error("Network error") } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Team decisions could not load")).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", records: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No team decisions yet" })).toBeVisible();
 		await expect(canvas.getByText(/only a member records it/u)).toBeVisible();
 	},
-};
+});

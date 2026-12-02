@@ -1,28 +1,25 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
 
-const meta = {
+const meta = preview.meta({
 	component: BudgetExhaustedAlert,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { scope: "own", context: "models", workspaceSlug: "acme" },
-} satisfies Meta<typeof BudgetExhaustedAlert>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A cap that is reached needs no explanation beyond the reset day, so no docs link. */
-export const ProviderCapReached: Story = {
+export const ProviderCapReached = meta.story({
 	args: { scope: "own", verdict: "EXHAUSTED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link", { name: /no confirmed cost/u })).toBeNull();
 	},
-};
+});
 
 /** "Unverified measurements" is explained only in the admin guide, so the alert links it. */
-export const ProviderCapUnenforceable: Story = {
+export const ProviderCapUnenforceable = meta.story({
 	args: { scope: "own", verdict: "UNVERIFIABLE" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -32,14 +29,14 @@ export const ProviderCapUnenforceable: Story = {
 			expect.stringMatching(/\/admin\/ai-providers#missing-prices-and-unverified-measurements$/u),
 		);
 	},
-};
+});
 
-export const SharedBudgetReached: Story = {
+export const SharedBudgetReached = meta.story({
 	args: { scope: "shared", verdict: "EXHAUSTED" },
-};
+});
 
 /** Only an instance admin can price a shared model, so the workspace admin reads why in the admin guide. */
-export const SharedBudgetUnverifiable: Story = {
+export const SharedBudgetUnverifiable = meta.story({
 	args: { scope: "shared", verdict: "UNVERIFIABLE" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -49,12 +46,12 @@ export const SharedBudgetUnverifiable: Story = {
 			expect.stringMatching(/\/admin\/ai-providers#missing-prices-and-unverified-measurements$/u),
 		);
 	},
-};
+});
 
-export const ProviderCapReachedOnUsagePage: Story = {
+export const ProviderCapReachedOnUsagePage = meta.story({
 	args: { scope: "own", verdict: "EXHAUSTED", context: "usage" },
-};
+});
 
-export const SharedBudgetReachedOnUsagePage: Story = {
+export const SharedBudgetReachedOnUsagePage = meta.story({
 	args: { scope: "shared", verdict: "EXHAUSTED", context: "usage" },
-};
+});

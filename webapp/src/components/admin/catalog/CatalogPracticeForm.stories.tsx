@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -17,7 +17,7 @@ import { Stateful } from "@/stories/stateful";
 
 import { catalogPracticeLevel, GUARDED_CATALOG_LEVEL_KINDS } from "./catalog-search";
 import { CatalogFormLevel } from "./CatalogFormLevel";
-import { CatalogPracticeForm } from "./CatalogPracticeForm";
+import { CatalogPracticeForm, type CatalogPracticeFormProps } from "./CatalogPracticeForm";
 import { catalogPractice, catalogPracticeDefinition } from "./fixtures";
 
 const groups = [
@@ -31,23 +31,9 @@ const practice = catalogPractice({
 	definition: catalogPracticeDefinition({ name: "Write a clear pull request description" }),
 });
 
-const meta = {
-	component: CatalogPracticeForm,
-	parameters: {
-		layout: "fullscreen",
-		chromatic: { viewports: [1440] },
-	},
-	decorators: [withPageBehind],
-	tags: ["autodocs"],
-	args: {
-		definitionOptions: mockPracticeDefinitionOptions,
-		cancel: <LevelCancel />,
-		groups,
-		isPending: false,
-		onSubmit: fn(),
-	},
-	argTypes: { cancel: { control: false } },
-	render: (args) => (
+/** The form in its catalog drawer, as the catalog opens it. */
+function PracticeFormInDrawer(args: CatalogPracticeFormProps) {
+	return (
 		<Stateful
 			initial={[catalogPracticeLevel(args.mode === "edit" ? args.practice.slug : undefined)]}
 		>
@@ -72,13 +58,29 @@ const meta = {
 				</DetailDrawerStack>
 			)}
 		</Stateful>
-	),
-} satisfies Meta<typeof CatalogPracticeForm>;
+	);
+}
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+const meta = preview.meta({
+	component: CatalogPracticeForm,
+	parameters: {
+		layout: "fullscreen",
+		chromatic: { viewports: [1440] },
+	},
+	decorators: [withPageBehind],
+	tags: ["autodocs"],
+	args: {
+		definitionOptions: mockPracticeDefinitionOptions,
+		cancel: <LevelCancel />,
+		groups,
+		isPending: false,
+		onSubmit: fn(),
+	},
+	argTypes: { cancel: { control: false } },
+	render: (args) => <PracticeFormInDrawer {...args} />,
+});
 
-export const Create: Story = {
+export const Create = meta.story({
 	args: { mode: "create" },
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
@@ -87,17 +89,17 @@ export const Create: Story = {
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const Edit: Story = {
+export const Edit = meta.story({
 	args: { mode: "edit", practice },
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const MergerWithAppliesWhen: Story = {
+export const MergerWithAppliesWhen = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -116,9 +118,9 @@ export const MergerWithAppliesWhen: Story = {
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -140,9 +142,9 @@ export const ReviewedByPeople: Story = {
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const CustomScriptWithScan: Story = {
+export const CustomScriptWithScan = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -163,18 +165,18 @@ export const CustomScriptWithScan: Story = {
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const StaleEdit: Story = {
+export const StaleEdit = meta.story({
 	args: { mode: "edit", practice, conflict: true, onContinueWithDraft: fn() },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("This practice changed while you were editing")).toBeVisible();
 		await expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
-};
+});
 
-export const RestoringTheHephaestusDefault: Story = {
+export const RestoringTheHephaestusDefault = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -195,7 +197,7 @@ export const RestoringTheHephaestusDefault: Story = {
 		);
 		await expect(args.onUseHephaestusVersion).toHaveBeenCalledOnce();
 	},
-};
+});
 
 const customized = catalogPractice({
 	...practice,
@@ -208,26 +210,26 @@ const customized = catalogPractice({
  * confirmed restore closes it, and its button keeps focus while the restore runs. Then the button
  * is gone, and focus goes to the panel's heading.
  */
-export const RestoreDefaultByKeyboard: Story = {
+export const RestoreDefaultByKeyboard = meta.story({
 	args: { mode: "edit", practice: customized, onUseHephaestusVersion: fn() },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
 		<Stateful initial={{ practice: customized, restoring: false }}>
-			{(current, set) =>
-				meta.render({
-					...args,
-					mode: "edit",
-					practice: current.practice,
-					isResetPending: current.restoring,
-					onUseHephaestusVersion: () => {
+			{(current, set) => (
+				<PracticeFormInDrawer
+					{...args}
+					mode="edit"
+					practice={current.practice}
+					isResetPending={current.restoring}
+					onUseHephaestusVersion={() => {
 						args.onUseHephaestusVersion?.();
 						set({ ...current, restoring: true });
 						void standInRequest().then(() => {
 							set({ practice: catalogPractice({ ...practice }), restoring: false });
 						});
-					},
-				})
-			}
+					}}
+				/>
+			)}
 		</Stateful>
 	),
 	play: async ({ args }) => {
@@ -248,9 +250,9 @@ export const RestoreDefaultByKeyboard: Story = {
 			expect(within(panel).getByRole("heading", { name: "Uses Hephaestus default" })).toHaveFocus(),
 		);
 	},
-};
+});
 
-export const HephaestusUpdateAvailable: Story = {
+export const HephaestusUpdateAvailable = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -273,17 +275,17 @@ export const HephaestusUpdateAvailable: Story = {
 			screen.queryByRole("button", { name: "Keep saved version" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { mode: "edit", practice, isPending: true },
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		mode: "edit",
 		practice,
@@ -303,4 +305,4 @@ export const RefreshFailed: Story = {
 			practice.definition.name,
 		);
 	},
-};
+});

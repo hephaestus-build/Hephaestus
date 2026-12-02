@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { mockMergeReviewFields, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
@@ -39,7 +39,7 @@ const shipped = shippedPractice({
 	lineNotes: false,
 });
 
-const meta = {
+const meta = preview.meta({
 	component: HephaestusVersionPanel,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -51,21 +51,18 @@ const meta = {
 		onUseHephaestusVersion: fn(),
 		onKeepCurrentDefinition: fn(),
 	},
-} satisfies Meta<typeof HephaestusVersionPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const UsesDefault: Story = {
+export const UsesDefault = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Uses Hephaestus default")).toBeVisible();
 		await expect(
 			canvas.queryByRole("button", { name: "Apply Hephaestus update" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Customized: Story = {
+export const Customized = meta.story({
 	args: { status: status({ state: "EDITED_HERE" }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Restore Hephaestus default" })).toBeVisible();
@@ -73,9 +70,9 @@ export const Customized: Story = {
 			canvas.queryByRole("button", { name: "Keep saved version" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const UpdateChangesReviewRules: Story = {
+export const UpdateChangesReviewRules = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }), shipped },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/would change review rules/u)).toBeVisible();
@@ -94,9 +91,9 @@ export const UpdateChangesReviewRules: Story = {
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Keep saved version" })).toBeVisible();
 	},
-};
+});
 
-export const BuiltInScript: Story = {
+export const BuiltInScript = meta.story({
 	args: {
 		status: status({ state: "EDITED_HERE" }),
 		shipped: shippedPractice(),
@@ -106,9 +103,9 @@ export const BuiltInScript: Story = {
 		await expect(await canvas.findByText("Built-in")).toBeVisible();
 		await expect(canvas.getByText("Not included in scans")).toBeVisible();
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: {
 		status: status({ state: "EDITED_HERE" }),
 		shipped: shippedPractice({
@@ -128,16 +125,16 @@ export const ReviewedByPeople: Story = {
 			await canvas.findByText("People: Only the team knows the product context."),
 		).toBeVisible();
 	},
-};
+});
 
-export const WordingOnlyUpdate: Story = {
+export const WordingOnlyUpdate = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "WORDING" }), shipped },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/review rules would stay the same/iu)).toBeVisible();
 	},
-};
+});
 
-export const GroupAppearanceUpdate: Story = {
+export const GroupAppearanceUpdate = meta.story({
 	args: {
 		kind: "group",
 		status: status({ state: "UPDATE_WAITING", changeKind: "PRESENTATION" }),
@@ -153,13 +150,13 @@ export const GroupAppearanceUpdate: Story = {
 			canvas.getByText(/would change the group’s name, description, icon, or color/u),
 		).toBeVisible();
 	},
-};
+});
 
-export const NoHephaestusDefault: Story = {
+export const NoHephaestusDefault = meta.story({
 	args: { kind: "group", status: status({ state: "YOURS" }) },
-};
+});
 
-export const RemovedFromDefaults: Story = {
+export const RemovedFromDefaults = meta.story({
 	args: { status: status({ state: "NO_LONGER_SHIPPED" }) },
 	play: async ({ canvas }) => {
 		await expect(
@@ -169,34 +166,34 @@ export const RemovedFromDefaults: Story = {
 			canvas.queryByRole("button", { name: "Apply Hephaestus update" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const TakingTheUpdate: Story = {
+export const TakingTheUpdate = meta.story({
 	args: {
 		status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }),
 		shipped,
 		isResetPending: true,
 	},
-};
+});
 
-export const KeepingSavedVersion: Story = {
+export const KeepingSavedVersion = meta.story({
 	args: {
 		status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }),
 		shipped,
 		isKeepPending: true,
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }), shipped },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});
 
-export const DefaultWithVisualAndGuide: Story = {
+export const DefaultWithVisualAndGuide = meta.story({
 	args: {
 		status: status({ state: "EDITED_HERE" }),
 		shipped: shippedPractice({
@@ -213,14 +210,14 @@ export const DefaultWithVisualAndGuide: Story = {
 		await expect(canvas.getByText(/^## How to do it/u)).toBeVisible();
 		await expect(canvas.queryByText(/<svg/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Keeping the saved version from the keyboard. The button keeps focus while the request runs. Then
  * the entry is customized, the button is gone, and focus goes to the panel's heading, not to the
  * page.
  */
-export const KeepByKeyboard: Story = {
+export const KeepByKeyboard = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }), shipped },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
@@ -231,7 +228,7 @@ export const KeepByKeyboard: Story = {
 					status={current.status}
 					isKeepPending={current.keeping}
 					onKeepCurrentDefinition={() => {
-						args.onKeepCurrentDefinition?.();
+						args.onKeepCurrentDefinition();
 						set({ ...current, keeping: true });
 						void standInRequest().then(() => {
 							set({ status: status({ state: "EDITED_HERE" }), keeping: false });
@@ -252,4 +249,4 @@ export const KeepByKeyboard: Story = {
 		);
 		await expect(canvas.queryByRole("button", { name: "Keep saved version" })).toBeNull();
 	},
-};
+});

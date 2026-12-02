@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	expectPendingKeepsFocus,
@@ -29,17 +29,13 @@ const connected = {
 	isDisconnecting: false,
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSlackConnectionSettings,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	args: connected,
-} satisfies Meta<typeof WorkspaceSlackConnectionSettings>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: connected,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Slack…" }));
@@ -50,7 +46,7 @@ export const Default: Story = {
 		await expect(onDisconnect).toHaveBeenCalledOnce();
 		await expectDismissed("alertdialog");
 	},
-};
+});
 
 /**
  * The page's part: the disconnect runs, and the page reads Slack as disconnected before the request
@@ -86,7 +82,7 @@ function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
  * focus on the action while it runs. Then the connected controls leave, and focus goes to the card's
  * heading, above Connect Slack workspace, not to the page.
  */
-export const DisconnectByKeyboard: Story = {
+export const DisconnectByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: () => <DisconnectThatEnds request={onDisconnect} />,
 	play: async ({ canvas, userEvent }) => {
@@ -106,10 +102,10 @@ export const DisconnectByKeyboard: Story = {
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 		await expect(canvas.getByRole("button", { name: /Connect Slack workspace/u })).toBeVisible();
 	},
-};
+});
 
 /** A disconnect that fails keeps the dialog open, so the admin can try again from where they were. */
-export const DisconnectRejected: Story = {
+export const DisconnectRejected = meta.story({
 	args: { ...connected, onDisconnect: onRejectedDisconnect },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Slack…" }));
@@ -119,23 +115,23 @@ export const DisconnectRejected: Story = {
 		await expect(onRejectedDisconnect).toHaveBeenCalledOnce();
 		await expect(screen.getByRole("alertdialog", { name: "Disconnect Slack?" })).toBeVisible();
 	},
-};
+});
 
 /** The server has not named the connection, so there is nothing a disconnect could act on. */
-export const WithoutConnectionId: Story = {
+export const WithoutConnectionId = meta.story({
 	args: { ...connected, onDisconnect: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /Disconnect/u })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Reconnect Slack" })).toBeEnabled();
 	},
-};
+});
 
-export const NotConnected: Story = {
+export const NotConnected = meta.story({
 	args: { state: "disconnected", onConnect: fn(), isConnecting: false },
-};
+});
 
 /** This instance has not enabled Slack: the card offers no install, and says why. */
-export const NotEnabled: Story = {
+export const NotEnabled = meta.story({
 	args: { state: "not-enabled" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Slack is not enabled on this instance")).toBeVisible();
@@ -143,9 +139,9 @@ export const NotEnabled: Story = {
 			canvas.queryByRole("button", { name: /connect slack workspace/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Connecting: Story = {
+export const Connecting = meta.story({
 	args: { state: "disconnected", onConnect: fn(), isConnecting: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Redirecting to Slack…" })).toHaveAttribute(
@@ -153,10 +149,10 @@ export const Connecting: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** Reconnecting replaces the token in place, so it asks for no confirmation and erases nothing. */
-export const CredentialUnreadable: Story = {
+export const CredentialUnreadable = meta.story({
 	args: { ...connected, credentialsUnreadableSince: new Date("2026-09-20T08:00:00Z") },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Token unreadable")).toBeVisible();
@@ -166,13 +162,13 @@ export const CredentialUnreadable: Story = {
 		await expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 		await expect(onDisconnect).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * A token from an authorization before Hephaestus asked for a scope lacks it until an admin reconnects,
  * so the card names the scope and makes Reconnect the main action.
  */
-export const MissingScopes: Story = {
+export const MissingScopes = meta.story({
 	args: { ...connected, scopeCheck: { state: "checked", missingScopes: ["reactions:write"] } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Permissions missing")).toBeVisible();
@@ -188,20 +184,20 @@ export const MissingScopes: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Reconnect Slack" }));
 		await expect(onReconnect).toHaveBeenCalled();
 	},
-};
+});
 
 /** Until Slack answers, the card claims neither that the token can post nor that it lacks a scope. */
-export const CheckingPermissions: Story = {
+export const CheckingPermissions = meta.story({
 	args: { ...connected, scopeCheck: { state: "checking" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checking permissions")).toBeVisible();
 		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/can post in Slack/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A check that failed says so and can run again; it claims no missing scope. */
-export const PermissionCheckFailed: Story = {
+export const PermissionCheckFailed = meta.story({
 	args: {
 		...connected,
 		scopeCheck: { state: "failed", onRetry: onRetryScopes, isRetrying: false },
@@ -212,9 +208,9 @@ export const PermissionCheckFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Check again" }));
 		await expect(onRetryScopes).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const PermissionCheckRetrying: Story = {
+export const PermissionCheckRetrying = meta.story({
 	args: {
 		...connected,
 		scopeCheck: { state: "failed", onRetry: onRetryScopes, isRetrying: true },
@@ -225,10 +221,10 @@ export const PermissionCheckRetrying: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** While the page leaves for Slack, neither action can start a second request. */
-export const Reconnecting: Story = {
+export const Reconnecting = meta.story({
 	args: {
 		...connected,
 		credentialsUnreadableSince: new Date("2026-09-20T08:00:00Z"),
@@ -241,4 +237,4 @@ export const Reconnecting: Story = {
 		);
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Disconnect Slack…" }));
 	},
-};
+});

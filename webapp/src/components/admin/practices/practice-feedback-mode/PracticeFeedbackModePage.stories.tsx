@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { withWidePage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -143,7 +143,7 @@ const idle = {
 	bulk: null,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeFeedbackModePage,
 	parameters: {
 		layout: "padded",
@@ -183,12 +183,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeFeedbackModePage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const WorkspaceDefaultUnset: Story = {
+export const WorkspaceDefaultUnset = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
 		await expect(canvas.getByText("Not chosen yet, so Approve first applies.")).toBeVisible();
@@ -196,19 +193,19 @@ export const WorkspaceDefaultUnset: Story = {
 		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** One tab answers when feedback reaches developers: the mode, then whether it is sent at all. */
-export const SendingUnderTheWorkspaceDefault: Story = {
+export const SendingUnderTheWorkspaceDefault = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 		await expect(headings.slice(0, 2)).toEqual(["Workspace default", "Sending feedback"]);
 		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
 		await expect(args.onSetSending).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
 	},
-};
+});
 
-export const WorkspaceDefaultSet: Story = {
+export const WorkspaceDefaultSet = meta.story({
 	args: from(chosenByTheWorkspace),
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
@@ -223,9 +220,9 @@ export const WorkspaceDefaultSet: Story = {
 		);
 		await expect(args.onClearWorkspaceDefault).toHaveBeenCalled();
 	},
-};
+});
 
-export const GroupSetByHand: Story = {
+export const GroupSetByHand = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const testing = canvas.getByRole("radiogroup", {
 			name: "Feedback mode for Testing",
@@ -246,9 +243,9 @@ export const GroupSetByHand: Story = {
 			within(unassigned).queryByRole("radiogroup", { name: /Feedback mode for/u }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const WorkspaceAutomaticCanBeCancelled: Story = {
+export const WorkspaceAutomaticCanBeCancelled = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const workspace = canvas.getByRole("radiogroup", {
 			name: "Workspace feedback mode",
@@ -258,9 +255,9 @@ export const WorkspaceAutomaticCanBeCancelled: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 		await expect(args.onSetWorkspaceDefault).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const PracticeAutomaticRequiresConfirmation: Story = {
+export const PracticeAutomaticRequiresConfirmation = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
 		const row = canvas.getByText("States the motivation").closest("li");
@@ -276,9 +273,9 @@ export const PracticeAutomaticRequiresConfirmation: Story = {
 			"AUTOMATIC",
 		);
 	},
-};
+});
 
-export const PracticeSetByHandWithReset: Story = {
+export const PracticeSetByHandWithReset = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
 		const row = canvas.getByText("Links the issue it closes").closest("li");
@@ -308,9 +305,9 @@ export const PracticeSetByHandWithReset: Story = {
 			"pull-request-hygiene-links-the-issue-it-closes",
 		);
 	},
-};
+});
 
-export const PracticeContext: Story = {
+export const PracticeContext = meta.story({
 	args: from(oneDescribedAndOneBare),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Documentation/u }));
@@ -339,9 +336,9 @@ export const PracticeContext: Story = {
 		).not.toHaveAttribute("data-slot", "hover-card-trigger");
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const PracticeDetailOnKeyboardFocus: Story = {
+export const PracticeDetailOnKeyboardFocus = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: from(oneDescribedPractice),
 	play: async ({ canvas, userEvent }) => {
@@ -358,9 +355,9 @@ export const PracticeDetailOnKeyboardFocus: Story = {
 		await expect(link).toHaveFocus();
 		await expectSettledVisible(await screen.findByText(/reads as arbitrary six months later/u));
 	},
-};
+});
 
-export const SetByHandOnly: Story = {
+export const SetByHandOnly = meta.story({
 	args: { overridesOnly: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Links the issue it closes")).toBeVisible();
@@ -369,16 +366,16 @@ export const SetByHandOnly: Story = {
 		await expect(canvas.getByText("No practices here were set by hand")).toBeVisible();
 		await expect(canvas.queryByText("Handles the error state")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const SetByHandOnlyEmpty: Story = {
+export const SetByHandOnlyEmpty = meta.story({
 	args: { overridesOnly: true, ...from(nothingSetByHand) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing was set by hand")).toBeVisible();
 	},
-};
+});
 
-export const BulkSet: Story = {
+export const BulkSet = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
@@ -398,14 +395,14 @@ export const BulkSet: Story = {
 			"APPROVE_FIRST",
 		);
 	},
-};
+});
 
 const SELECTED_HYGIENE = [
 	"pull-request-hygiene-states-the-motivation",
 	"pull-request-hygiene-links-the-issue-it-closes",
 ];
 
-export const BulkReviewedByNobody: Story = {
+export const BulkReviewedByNobody = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
@@ -417,9 +414,9 @@ export const BulkReviewedByNobody: Story = {
 		await userEvent.click(await menu.findByRole("menuitem", { name: "Nobody" }));
 		await expect(args.onBulkSetReviewer).toHaveBeenCalledWith(SELECTED_HYGIENE, { by: "NOBODY" });
 	},
-};
+});
 
-export const BulkReviewedByPeopleAsksForAReason: Story = {
+export const BulkReviewedByPeopleAsksForAReason = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
 		await userEvent.click(
@@ -443,9 +440,9 @@ export const BulkReviewedByPeopleAsksForAReason: Story = {
 			reason: "Mentors review these in class.",
 		});
 	},
-};
+});
 
-export const BulkReviewedByPeopleCancelled: Story = {
+export const BulkReviewedByPeopleCancelled = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
@@ -459,9 +456,9 @@ export const BulkReviewedByPeopleCancelled: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 		await expect(args.onBulkSetReviewer).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const BulkAutomaticRequiresConfirmation: Story = {
+export const BulkAutomaticRequiresConfirmation = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
 		await userEvent.click(
@@ -486,9 +483,9 @@ export const BulkAutomaticRequiresConfirmation: Story = {
 			"AUTOMATIC",
 		);
 	},
-};
+});
 
-export const BulkClearToInherited: Story = {
+export const BulkClearToInherited = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
@@ -506,17 +503,17 @@ export const BulkClearToInherited: Story = {
 			null,
 		);
 	},
-};
+});
 
-export const BulkInFlight: Story = {
+export const BulkInFlight = meta.story({
 	args: { pending: { ...idle, bulk: { done: 7, total: 24 } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Changing 7 of 24…")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Change selected practices" })).toBeDisabled();
 	},
-};
+});
 
-export const AtScale: Story = {
+export const AtScale = meta.story({
 	args: from(atScale),
 	play: async ({ canvas }) => {
 		await expect(
@@ -532,9 +529,9 @@ export const AtScale: Story = {
 		await expect(canvas.queryByRole("checkbox", { name: /^Select /u })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const DecisionsShareOneColumn: Story = {
+export const DecisionsShareOneColumn = meta.story({
 	args: from(atScale),
 	globals: { viewport: { value: "desktop" } },
 	parameters: { chromatic: { disableSnapshot: true } },
@@ -551,13 +548,13 @@ export const DecisionsShareOneColumn: Story = {
 		await expect(lefts.length).toBeGreaterThan(25);
 		await expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(2);
 	},
-};
+});
 
 /**
  * A group whose practices are all set by hand: its own setting reaches none of them, and the page
  * says so beside it with the way back. At desktop width the three mode names fit whole.
  */
-export const EveryPracticeSetByHand: Story = {
+export const EveryPracticeSetByHand = meta.story({
 	args: from(everyPracticeSetByHand),
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas, userEvent, args }) => {
@@ -584,18 +581,18 @@ export const EveryPracticeSetByHand: Story = {
 			null,
 		);
 	},
-};
+});
 
-export const AtScaleSetByHandOnly: Story = {
+export const AtScaleSetByHandOnly = meta.story({
 	args: { overridesOnly: true, ...from(atScale) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("checkbox", { name: /^Select /u })).toHaveLength(2);
 		await expect(canvas.getByText(/^Security: links the issue it closes/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const OffDirectAndInherited: Story = {
+export const OffDirectAndInherited = meta.story({
 	args: from(offByGroup),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Testing\b/u }));
@@ -611,9 +608,9 @@ export const OffDirectAndInherited: Story = {
 		await expect(within(direct).getByText("Set here.")).toBeVisible();
 		await expect(within(direct).getByText(off)).toBeVisible();
 	},
-};
+});
 
-export const NotReviewedByHephaestus: Story = {
+export const NotReviewedByHephaestus = meta.story({
 	args: from(notReviewedByHephaestus),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Observability/u }));
@@ -634,9 +631,9 @@ export const NotReviewedByHephaestus: Story = {
 			canvas.getByRole("radiogroup", { name: "Feedback mode for Alerts a human on failure" }),
 		).toBeVisible();
 	},
-};
+});
 
-export const PracticesLoading: Story = {
+export const PracticesLoading = meta.story({
 	args: { tree: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
@@ -645,12 +642,12 @@ export const PracticesLoading: Story = {
 			canvas.queryByRole("radiogroup", { name: "Filter practices" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 const retryPractices = fn();
 
 /** A failed practice list keeps the workspace settings: pause and resume never wait on it. */
-export const PracticesLoadFailed: Story = {
+export const PracticesLoadFailed = meta.story({
 	args: { tree: { status: "error", error: { status: 503 }, onRetry: retryPractices } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the practices")).toBeVisible();
@@ -659,9 +656,9 @@ export const PracticesLoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryPractices).toHaveBeenCalled();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: from(noPractices),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practices yet")).toBeVisible();
@@ -669,4 +666,4 @@ export const Empty: Story = {
 		// Sending is a workspace setting, so it stays reachable before any practice exists.
 		await expect(canvas.getByRole("switch", { name: "Send feedback" })).toBeVisible();
 	},
-};
+});

@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react";
+import type { StoryContext } from "@storybook/react";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -28,7 +29,7 @@ function rowOf(canvas: Scope, name: string): HTMLElement {
 	return row;
 }
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceMembersTable,
 	parameters: {
 		layout: "fullscreen",
@@ -45,12 +46,9 @@ const meta = {
 		view: { q: "", team: "all", sort: "name", desc: false, page: 0, size: 10 },
 		onViewChange: fn(),
 	},
-} satisfies Meta<typeof WorkspaceMembersTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: "Search members" })).toBeVisible();
 		// The sort lives in the URL, so a column is always sorted — and which one has to be legible
@@ -64,9 +62,9 @@ export const Default: Story = {
 			"none",
 		);
 	},
-};
+});
 
-export const MultiProviderAccount: Story = {
+export const MultiProviderAccount = meta.story({
 	args: { members: workspaceMemberRows([multiProviderMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Alice Johnson"));
@@ -75,16 +73,16 @@ export const MultiProviderAccount: Story = {
 		await expect(row.getByText("(GitLab)")).toBeVisible();
 		await expect(canvas.getByText("Showing 1 of 1 member")).toBeVisible();
 	},
-};
+});
 
-export const UnclaimedAccount: Story = {
+export const UnclaimedAccount = meta.story({
 	args: { members: workspaceMemberRows([unclaimedMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Bob Smith"));
 		await expect(row.getByText("Unclaimed")).toBeVisible();
 		await expect(row.queryByText("Active")).not.toBeInTheDocument();
 	},
-};
+});
 
 const erinWhoLeft = membership(
 	memberAccount("21", {
@@ -95,7 +93,7 @@ const erinWhoLeft = membership(
 );
 
 /** A removed member keeps a row that says when they left, and the Actions menu adds them back. */
-export const MemberWhoLeft: Story = {
+export const MemberWhoLeft = meta.story({
 	args: { rowCount: 1, members: workspaceMemberRows([erinWhoLeft]) },
 	play: async ({ args, canvas, userEvent }) => {
 		const row = within(rowOf(canvas, "Erin Former"));
@@ -110,21 +108,21 @@ export const MemberWhoLeft: Story = {
 			actions,
 		);
 	},
-};
+});
 
 /**
  * Review scope shows whether the workspace's review scope admits the member's work. It is the fact that
  * Review settings counts: with All eligible members, every eligible member is included.
  */
-export const InReviewScope: Story = {
+export const InReviewScope = meta.story({
 	args: { members: workspaceMemberRows([unclaimedMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Included")).toBeVisible();
 	},
-};
+});
 
 /** A member whom the review scope does not admit: not selected, or not eligible for practice review. */
-export const OutOfReviewScope: Story = {
+export const OutOfReviewScope = meta.story({
 	args: {
 		members: workspaceMemberRows([
 			membership(unclaimedMember.account, {
@@ -137,14 +135,14 @@ export const OutOfReviewScope: Story = {
 	play: async ({ canvas }) => {
 		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Excluded")).toBeVisible();
 	},
-};
+});
 
 /** A workspace that does not publish public activity has no answers to show, so it has no column. */
-export const NoPublicActivityPage: Story = {
+export const NoPublicActivityPage = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("columnheader", { name: "Public activity" })).toBeNull();
 	},
-};
+});
 
 function grace(publicActivityAnswered: boolean) {
 	return workspaceMemberRows([
@@ -159,7 +157,7 @@ function grace(publicActivityAnswered: boolean) {
 }
 
 /** Where the workspace publishes, an admin sees who has not answered yet, and may follow up. */
-export const PublicActivityNotAnswered: Story = {
+export const PublicActivityNotAnswered = meta.story({
 	args: { members: grace(false), rowCount: 1 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Public activity" })).toBeVisible();
@@ -171,10 +169,10 @@ export const PublicActivityNotAnswered: Story = {
 			"They have not answered this workspace’s question.",
 		);
 	},
-};
+});
 
 /** A member who answered draws nothing: the column does not show which way anyone chose. */
-export const PublicActivityAnswered: Story = {
+export const PublicActivityAnswered = meta.story({
 	args: { members: grace(true), rowCount: 1 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Public activity" })).toBeVisible();
@@ -182,18 +180,18 @@ export const PublicActivityAnswered: Story = {
 		await expect(row.queryByRole("button", { name: /^Not answered yet/u })).toBeNull();
 		await expect(row.queryByText(/Shown|Hidden/u)).toBeNull();
 	},
-};
+});
 
-export const RoleChangePending: Story = {
+export const RoleChangePending = meta.story({
 	args: { pendingRoleAccountId: unclaimedMember.account.id },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Role of Bob Smith" })).toBeDisabled();
 		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toBeEnabled();
 	},
-};
+});
 
 /** Remove asks first: the table hands the member and the menu, where focus returns, to the caller. */
-export const RemoveMember: Story = {
+export const RemoveMember = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const actions = canvas.getByRole("button", { name: "Actions for Bob Smith" });
 		await userEvent.click(actions);
@@ -205,13 +203,13 @@ export const RemoveMember: Story = {
 			actions,
 		);
 	},
-};
+});
 
 /**
  * Only the members whose removal is in flight wait. Their menu button keeps focus, so focus can return
  * to it, but it does not open, so nothing fires twice; their role waits too.
  */
-export const RemovalPending: Story = {
+export const RemovalPending = meta.story({
 	args: { removingAccountIds: new Set([unclaimedMember.account.id]) },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("combobox", { name: "Role of Bob Smith" })).toBeDisabled();
@@ -222,20 +220,20 @@ export const RemovalPending: Story = {
 		await userEvent.click(actions);
 		await expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Leaving would lock the reader out of this page, so their own row offers no removal. */
-export const OwnRowOffersNoRemoval: Story = {
+export const OwnRowOffersNoRemoval = meta.story({
 	args: { readerAccountId: multiProviderMember.account.id },
 	play: async ({ canvas }) => {
 		const own = within(rowOf(canvas, "Alice Johnson"));
 		await expect(own.queryByRole("button", { name: /^Actions for/u })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Actions for Bob Smith" })).toBeEnabled();
 	},
-};
+});
 
 /** An admin manages admins and members only: an owner's row is read-only, and Owner is not offered. */
-export const AdminCannotAssignOwner: Story = {
+export const AdminCannotAssignOwner = meta.story({
 	args: { assignableRoles: ["ADMIN", "MEMBER"] },
 	play: async ({ args, canvas, userEvent }) => {
 		const owner = within(rowOf(canvas, "Charlie Brown"));
@@ -254,9 +252,9 @@ export const AdminCannotAssignOwner: Story = {
 			canvas.getByRole("combobox", { name: "Role of Alice Johnson" }),
 		);
 	},
-};
+});
 
-export const RoleFromTheProvider: Story = {
+export const RoleFromTheProvider = meta.story({
 	args: {
 		members: workspaceMemberRows([unclaimedMember]),
 		rowCount: 1,
@@ -268,9 +266,9 @@ export const RoleFromTheProvider: Story = {
 		await expect(row.getByText("From GitHub")).toBeVisible();
 		await expect(row.queryByRole("button", { name: /^Use GitHub role/u })).toBeNull();
 	},
-};
+});
 
-export const RoleSetInHephaestus: Story = {
+export const RoleSetInHephaestus = meta.story({
 	args: {
 		members: workspaceMemberRows([multiProviderMember]),
 		rowCount: 1,
@@ -285,9 +283,9 @@ export const RoleSetInHephaestus: Story = {
 			expect.objectContaining({ name: "Alice Johnson" }),
 		);
 	},
-};
+});
 
-export const OwnerRoleSetInHephaestus: Story = {
+export const OwnerRoleSetInHephaestus = meta.story({
 	args: {
 		members: workspaceMemberRows([ownerMember]),
 		rowCount: 1,
@@ -300,9 +298,9 @@ export const OwnerRoleSetInHephaestus: Story = {
 		// An owner's role is always set by a person, so it never follows the provider.
 		await expect(row.queryByRole("button", { name: /^Use GitLab role/u })).toBeNull();
 	},
-};
+});
 
-export const FollowProviderPending: Story = {
+export const FollowProviderPending = meta.story({
 	args: {
 		members: workspaceMemberRows([multiProviderMember]),
 		rowCount: 1,
@@ -315,17 +313,17 @@ export const FollowProviderPending: Story = {
 			canvas.getByRole("button", { name: "Use GitHub role for Alice Johnson" }),
 		).toHaveAttribute("aria-disabled", "true");
 	},
-};
+});
 
-export const NoProviderSetsRoles: Story = {
+export const NoProviderSetsRoles = meta.story({
 	args: { providerLabel: undefined, onFollowProvider: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Set in Hephaestus")).toBeNull();
 		await expect(canvas.queryByText(/^From /u)).toBeNull();
 	},
-};
+});
 
-export const FilteredByTeam: Story = {
+export const FilteredByTeam = meta.story({
 	args: {
 		members: workspaceMemberRows([multiProviderMember]),
 		rowCount: 1,
@@ -335,23 +333,23 @@ export const FilteredByTeam: Story = {
 		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
 		await expect(canvas.queryByText("Charlie Brown")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AtTwoHundredPercentZoom: Story = {
+export const AtTwoHundredPercentZoom = meta.story({
 	globals: { viewport: { value: "zoom200" } },
 	play: expectNoPageOverflow,
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		isLoading: true,
 		members: [],
 		rowCount: 0,
 	},
-};
+});
 
 /** A new search is on its way: the rows already read stay readable, and only the table says it is busy. */
-export const Updating: Story = {
+export const Updating = meta.story({
 	args: {
 		updating: true,
 		view: { q: "bob", team: "all", sort: "name", desc: false, page: 0, size: 10 },
@@ -364,9 +362,9 @@ export const Updating: Story = {
 		await canvas.findByText("Updating members…", {}, { timeout: 3000 });
 		await expect(canvas.getByRole("status")).toHaveTextContent("Updating members…");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
@@ -375,9 +373,9 @@ export const Empty: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();
 	},
-};
+});
 
-export const EmptyPage: Story = {
+export const EmptyPage = meta.story({
 	args: {
 		members: [],
 		rowCount: 2,
@@ -387,9 +385,9 @@ export const EmptyPage: Story = {
 		await expect(canvas.getByText("No members on this page")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Go to first page" })).toBeVisible();
 	},
-};
+});
 
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
 	args: {
 		onRoleChange: undefined,
 		onToggleHidden: undefined,
@@ -401,9 +399,9 @@ export const ReadOnly: Story = {
 		await expect(canvas.queryByRole("button", { name: /^Actions for/u })).toBeNull();
 		await expect(canvas.getByText("Owner")).toBeVisible();
 	},
-};
+});
 
-export const ManyMembers: Story = {
+export const ManyMembers = meta.story({
 	args: {
 		rowCount: 50,
 		members: workspaceMemberRows(
@@ -417,4 +415,4 @@ export const ManyMembers: Story = {
 			),
 		),
 	},
-};
+});

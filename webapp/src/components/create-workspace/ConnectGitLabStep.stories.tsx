@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fireEvent, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ConnectGitLabStep } from "./ConnectGitLabStep";
 import { withWizardState } from "./stories-utils";
@@ -11,7 +11,7 @@ const serverUrl = "https://gitlab.example.com";
  * Shows the GitLab instance the server reads from and collects an access token for it,
  * asks the route to check it, and shows the answer.
  */
-const meta = {
+const meta = preview.meta({
 	component: ConnectGitLabStep,
 	args: { onValidate: fn() },
 	parameters: {
@@ -32,16 +32,13 @@ const meta = {
 		),
 	],
 	tags: ["autodocs"],
-} satisfies Meta<typeof ConnectGitLabStep>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Empty initial state — no token entered yet. */
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** User has entered a token but hasn't validated yet. */
-export const FilledNotValidated: Story = {
+export const FilledNotValidated = meta.story({
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -49,13 +46,13 @@ export const FilledNotValidated: Story = {
 			personalAccessToken: "glpat-abc123def456",
 		}),
 	],
-};
+});
 
 /**
  * Enter also confirms an input method's conversion, as when typing in Japanese, so an Enter while
  * composing does not check the token. An Enter after it does.
  */
-export const EnterWhileComposingDoesNotCheck: Story = {
+export const EnterWhileComposingDoesNotCheck = meta.story({
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -76,10 +73,10 @@ export const EnterWhileComposingDoesNotCheck: Story = {
 			serverUrl,
 		});
 	},
-};
+});
 
 /** Token validated successfully — shows green success alert with username. */
-export const TokenValid: Story = {
+export const TokenValid = meta.story({
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -88,10 +85,10 @@ export const TokenValid: Story = {
 			preflightResult: { valid: true, username: "admin" },
 		}),
 	],
-};
+});
 
 /** Token validation failed — shows destructive alert with error message. */
-export const TokenInvalid: Story = {
+export const TokenInvalid = meta.story({
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -103,10 +100,10 @@ export const TokenInvalid: Story = {
 			},
 		}),
 	],
-};
+});
 
 /** Token validation failed with no specific error message. */
-export const TokenInvalidGenericError: Story = {
+export const TokenInvalidGenericError = meta.story({
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -115,10 +112,10 @@ export const TokenInvalidGenericError: Story = {
 			preflightResult: { valid: false },
 		}),
 	],
-};
+});
 
 /** The check is under way: the button shows a spinner and sends no second check. */
-export const Validating: Story = {
+export const Validating = meta.story({
 	args: { validating: true },
 	decorators: [
 		withWizardState({
@@ -127,10 +124,10 @@ export const Validating: Story = {
 			personalAccessToken: "glpat-abc123def456",
 		}),
 	],
-};
+});
 
 /** The GitLab instance did not answer the last check of this token. */
-export const Unreachable: Story = {
+export const Unreachable = meta.story({
 	args: { checkFailure: "The GitLab instance did not answer. Try again in a moment." },
 	decorators: [
 		withWizardState({
@@ -139,10 +136,10 @@ export const Unreachable: Story = {
 			personalAccessToken: "glpat-abc123def456",
 		}),
 	],
-};
+});
 
 /** The server turned the check away because this account checked too often; its words name the wait. */
-export const RateLimited: Story = {
+export const RateLimited = meta.story({
 	args: { checkFailure: "Too many requests. Wait 420 seconds, then try again." },
 	decorators: [
 		withWizardState({
@@ -151,4 +148,4 @@ export const RateLimited: Story = {
 			personalAccessToken: "glpat-abc123def456",
 		}),
 	],
-};
+});

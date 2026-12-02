@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PracticeGroup } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -18,16 +18,13 @@ const reviewReady = practiceGroup();
 const communication = practiceGroup({ id: "2", slug: "communication", name: "Communication" });
 
 /** Confirms deleting a practice group on the workspace's practices page. */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceDeletePracticeGroupDialog,
 	tags: ["autodocs"],
 	args: { group: reviewReady, pending: false, onOpenChange: fn(), onConfirm: fn() },
-} satisfies Meta<typeof WorkspaceDeletePracticeGroupDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Delete group “Submitting review-ready work”?",
@@ -35,10 +32,10 @@ export const Default: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(reviewReady);
 	},
-};
+});
 
 /** While the delete runs, the action says so. It stays focusable and starts nothing. */
-export const Deleting: Story = {
+export const Deleting = meta.story({
 	args: { pending: true },
 	play: async ({ args }) => {
 		const deleting = await screen.findByRole("button", { name: "Deleting…" });
@@ -48,7 +45,7 @@ export const Deleting: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The page's part: each group's menu opens the dialog, and a deleted group leaves the list. */
 function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => void }) {
@@ -100,7 +97,7 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => vo
  * A confirmed delete keeps focus on the action while it runs. Then the group leaves, the dialog
  * closes, and UI SDK returns focus to the neighbouring group, not to the page.
  */
-export const DeleteByKeyboard: Story = {
+export const DeleteByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => <DeleteThatEnds onConfirm={args.onConfirm} />,
 	play: async ({ args, canvas }) => {
@@ -119,4 +116,4 @@ export const DeleteByKeyboard: Story = {
 			expect(canvas.getByRole("button", { name: "Delete Communication…" })).toHaveFocus(),
 		);
 	},
-};
+});

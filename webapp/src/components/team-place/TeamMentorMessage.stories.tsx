@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { precedes } from "@/test/dom";
 
@@ -7,7 +7,7 @@ import { ANSWER, CHOICE_POINT, STALE_ANSWER } from "./fixtures";
 import { TeamChoicePoint } from "./TeamChoicePoint";
 import { TeamMentorMessage } from "./TeamMentorMessage";
 
-const meta = {
+const meta = preview.meta({
 	component: TeamMentorMessage,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -19,13 +19,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof TeamMentorMessage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** An answer cites places in the reviewed version, then lists What Hephaestus used. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus", { exact: true })).toBeVisible();
 		await expect(canvas.getByText("AI", { exact: true })).toBeVisible();
@@ -36,18 +33,18 @@ export const Default: Story = {
 		const used = canvas.getByRole("button", { name: /^What Hephaestus used/u });
 		await expect(precedes(lastCitation, used)).toBe(true);
 	},
-};
+});
 
 /** The feedback posted when the review sealed renders the same way. */
-export const ReviewFeedback: Story = {
+export const ReviewFeedback = meta.story({
 	args: { message: { ...ANSWER, kind: "REVIEW_FEEDBACK" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("region", { name: "Cited in the work" })).toBeVisible();
 	},
-};
+});
 
 /** Options and other parts that a caller adds sit between the citations and What Hephaestus used. */
-export const WithOptions: Story = {
+export const WithOptions = meta.story({
 	render: (args) => (
 		<TeamMentorMessage {...args}>
 			<p className="text-sm">An option from the caller</p>
@@ -58,10 +55,10 @@ export const WithOptions: Story = {
 		const used = canvas.getByRole("button", { name: /^What Hephaestus used/u });
 		await expect(precedes(option, used)).toBe(true);
 	},
-};
+});
 
 /** Hephaestus did not write the review's feedback: one fixed line, with no cause. */
-export const NotMentoringThisReview: Story = {
+export const NotMentoringThisReview = meta.story({
 	args: {
 		message: {
 			...ANSWER,
@@ -77,18 +74,18 @@ export const NotMentoringThisReview: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
-};
+});
 
 /** Hephaestus did not answer a question: the refusal says only that it cannot answer here. */
-export const CannotAnswerHere: Story = {
+export const CannotAnswerHere = meta.story({
 	args: { message: { ...ANSWER, status: "NOT_COMPOSED", body: undefined, citations: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus cannot answer here.")).toBeVisible();
 	},
-};
+});
 
 /** A message that rests on a source that is gone arrives redacted, and shows one fixed line. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { message: STALE_ANSWER },
 	play: async ({ canvas }) => {
 		await expect(
@@ -99,13 +96,13 @@ export const Stale: Story = {
 		await expect(canvas.queryByRole("region", { name: "Cited in the work" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
-};
+});
 
 /**
  * A message whose choice was about a problem that was then deleted. The server redacts it like any message whose
  * source is gone, so no options or way to record a decision show, even when a caller passes the choice.
  */
-export const ChoiceProblemDeleted: Story = {
+export const ChoiceProblemDeleted = meta.story({
 	// Only review feedback can carry a choice.
 	args: { message: { ...STALE_ANSWER, kind: "REVIEW_FEEDBACK" } },
 	render: (args) => (
@@ -122,4 +119,4 @@ export const ChoiceProblemDeleted: Story = {
 		await expect(canvas.queryByRole("region", { name: "A choice for the team" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Record a decision" })).toBeNull();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
@@ -105,7 +105,7 @@ const idlePending = {
 	creatingGroup: false,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeCatalog,
 	parameters: {
 		layout: "padded",
@@ -169,22 +169,19 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof WorkspacePracticeCatalog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Populated: Story = {
+export const Populated = meta.story({
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		// The page's own `<h1>` sits above this component, so a group is a level-2 heading, not the
 		// level 3 an accordion defaults to — axe cannot see the skip with no `<h1>` in the story.
 		await expect(canvas.getAllByRole("heading", { level: 2 })).toHaveLength(groups.length);
 	},
-};
+});
 
 /** Each group header is one button, so its provenance badge has to be plain text inside it. */
-export const WithCatalogProvenance: Story = {
+export const WithCatalogProvenance = meta.story({
 	args: {
 		groups: groups.map((group) => ({ ...group, catalogOrigin: catalogOrigin(group.slug) })),
 		practices: practices.map((practice) => ({
@@ -196,9 +193,9 @@ export const WithCatalogProvenance: Story = {
 		await expect(canvas.getAllByText("Same as the catalog")).not.toHaveLength(0);
 		await expect(canvas.getAllByText("Catalog update waiting")).not.toHaveLength(0);
 	},
-};
+});
 
-export const GroupResetToCatalog: Story = {
+export const GroupResetToCatalog = meta.story({
 	args: {
 		groups: [
 			{ ...longNamedGroup, catalogOrigin: catalogOrigin(longNamedGroup.slug, "EDITED_HERE") },
@@ -220,9 +217,9 @@ export const GroupResetToCatalog: Story = {
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Reset to catalog" }));
 		await expect(args.onResetGroup).toHaveBeenCalledWith(longNamedGroup.slug);
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: {
 		practices: [
 			withDefinition(
@@ -241,9 +238,9 @@ export const ReviewedByPeople: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Reviewed by people")).toHaveLength(1);
 	},
-};
+});
 
-export const WithInstanceCatalog: Story = {
+export const WithInstanceCatalog = meta.story({
 	args: {
 		library: {
 			open: true,
@@ -281,10 +278,10 @@ export const WithInstanceCatalog: Story = {
 			canvas.getAllByRole("link", { name: /Explain what changed and why/u }),
 		).toHaveLength(1);
 	},
-};
+});
 
-export const NarrowContainer: Story = {
-	args: WithInstanceCatalog.args,
+export const NarrowContainer = meta.story({
+	args: WithInstanceCatalog.input.args,
 	decorators: [
 		(Story) => (
 			<div className="w-full max-w-md">
@@ -310,11 +307,11 @@ export const NarrowContainer: Story = {
 		}
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
-export const At640: Story = {
-	args: WithInstanceCatalog.args,
+export const At640 = meta.story({
+	args: WithInstanceCatalog.input.args,
 	globals: { viewport: { value: "zoom200" } },
 	parameters: { chromatic: { viewports: [640] } },
 	play: async ({ canvas, userEvent }) => {
@@ -336,10 +333,10 @@ export const At640: Story = {
 			await expect(highlight?.width).toBeCloseTo(chosen.width, 0);
 		});
 	},
-};
+});
 
 /** The library is a section of this page, so its failure must not take the tree down with it. */
-export const InstanceCatalogFailed: Story = {
+export const InstanceCatalogFailed = meta.story({
 	args: {
 		library: {
 			open: true,
@@ -359,9 +356,9 @@ export const InstanceCatalogFailed: Story = {
 		const state = args.library?.state;
 		await expect(state?.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const InstanceCatalogLoading: Story = {
+export const InstanceCatalogLoading = meta.story({
 	args: {
 		library: { open: true, onOpenChange: fn(), state: { status: "loading" } },
 	},
@@ -374,27 +371,27 @@ export const InstanceCatalogLoading: Story = {
 				.querySelectorAll('[data-slot="skeleton"]').length,
 		).toBeGreaterThan(0);
 	},
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: { focusFilter: "docs.document" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("No practices match this filter")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Clear the filter" }));
 		await expect(args.onFocusFilterChange).toHaveBeenCalledWith("ALL");
 	},
-};
+});
 
-export const AtScale: Story = {
+export const AtScale = meta.story({
 	args: { groups: scaleGroups, practices: scalePractices },
 	parameters: { chromatic: { viewports: [320, 1440] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("button", { name: /^Reorder /u })).toHaveLength(40);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const PracticeNameOpensTheDetailLevel: Story = {
+export const PracticeNameOpensTheDetailLevel = meta.story({
 	args: {
 		practices: [
 			{ ...prDescriptionPractice, groupSlug: longNamedGroup.slug, position: 0 },
@@ -408,9 +405,9 @@ export const PracticeNameOpensTheDetailLevel: Story = {
 			new URL(link.getAttribute("href") ?? "", "https://example.test").searchParams.get("detail"),
 		).toBe("practice:pr-description-quality");
 	},
-};
+});
 
-export const Filtered: Story = {
+export const Filtered = meta.story({
 	args: { focusFilter: "scm.issue" },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -424,9 +421,9 @@ export const Filtered: Story = {
 			canvas.getByRole("button", { name: `Reorder ${longNamedGroup.name}` }),
 		).toBeVisible();
 	},
-};
+});
 
-export const MoveToUnassigned: Story = {
+export const MoveToUnassigned = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -435,9 +432,9 @@ export const MoveToUnassigned: Story = {
 		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
 		await expect(args.onMovePractice).toHaveBeenCalledWith(mockPracticeLongText.slug, null, 1);
 	},
-};
+});
 
-export const DownloadAsFiles: Story = {
+export const DownloadAsFiles = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -448,9 +445,9 @@ export const DownloadAsFiles: Story = {
 			expect.objectContaining({ slug: mockPracticeLongText.slug }),
 		);
 	},
-};
+});
 
-export const MoveWithoutDragging: Story = {
+export const MoveWithoutDragging = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -463,9 +460,9 @@ export const MoveWithoutDragging: Story = {
 			1,
 		);
 	},
-};
+});
 
-export const MoveGroupWithoutDragging: Story = {
+export const MoveGroupWithoutDragging = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -477,7 +474,7 @@ export const MoveGroupWithoutDragging: Story = {
 			longNamedGroup.slug,
 		]);
 	},
-};
+});
 
 /**
  * Space picks the first row up, Arrow Down moves it past the next row, Space drops it there. The
@@ -486,7 +483,7 @@ export const MoveGroupWithoutDragging: Story = {
  * for the move to reach the second place, and real key presses let dnd-kit's keyboard sensor, which
  * starts listening a task after the pick-up, take every key.
  */
-export const KeyboardReordering: Story = {
+export const KeyboardReordering = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		const name = nameOf(mockPracticeLongText);
@@ -504,9 +501,9 @@ export const KeyboardReordering: Story = {
 			1,
 		);
 	},
-};
+});
 
-export const Reordering: Story = {
+export const Reordering = meta.story({
 	args: {
 		pending: {
 			...idlePending,
@@ -525,9 +522,9 @@ export const Reordering: Story = {
 			}),
 		).toBeEnabled();
 	},
-};
+});
 
-export const DeletingGroup: Story = {
+export const DeletingGroup = meta.story({
 	args: {
 		pending: {
 			...idlePending,
@@ -550,18 +547,18 @@ export const DeletingGroup: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		groups: [],
 		practices: [],
 		library: { open: false, onOpenChange: fn(), state: { status: "loading" } },
 	},
 	parameters: { chromatic: { viewports: [1440] } },
-};
+});
 
-export const EmptyDestinations: Story = {
+export const EmptyDestinations = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [],
@@ -577,9 +574,9 @@ export const EmptyDestinations: Story = {
 		await expect(canvas.getByText("Nothing unassigned")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const CrossGroupDrag: Story = {
+export const CrossGroupDrag = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [{ ...prDescriptionPractice, groupSlug: reviewReadyGroup.slug }],
@@ -613,7 +610,7 @@ export const CrossGroupDrag: Story = {
 			},
 		]);
 		await expect(handle).toBeVisible();
-		const preview = await waitFor(async () => {
+		const dragPreview = await waitFor(async () => {
 			const rows = screen
 				.getAllByText(nameOf(prDescriptionPractice))
 				.map((name) => name.closest('[data-slot="item"]'))
@@ -626,7 +623,7 @@ export const CrossGroupDrag: Story = {
 			return previewRow;
 		});
 		await expect(
-			Math.abs(preview.getBoundingClientRect().width - sourceRow.getBoundingClientRect().width),
+			Math.abs(dragPreview.getBoundingClientRect().width - sourceRow.getBoundingClientRect().width),
 		).toBeLessThan(1);
 		await userEvent.pointer([
 			{
@@ -642,9 +639,9 @@ export const CrossGroupDrag: Story = {
 			0,
 		);
 	},
-};
+});
 
-export const BetweenRowsDrag: Story = {
+export const BetweenRowsDrag = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [
@@ -688,9 +685,9 @@ export const BetweenRowsDrag: Story = {
 			1,
 		);
 	},
-};
+});
 
-export const BlockedDestinationDrag: Story = {
+export const BlockedDestinationDrag = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [{ ...prDescriptionPractice, groupSlug: null }],
@@ -731,14 +728,14 @@ export const BlockedDestinationDrag: Story = {
 
 		await expect(args.onMovePractice).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * A practice edited in the practice repository takes its definition and group from its folder there.
  * Its menu keeps those actions in view but unavailable, under the label that says why; its order
  * inside the group stays the workspace's.
  */
-export const EditedInRepository: Story = {
+export const EditedInRepository = meta.story({
 	args: {
 		practices: practices.map((practice) =>
 			practice.slug === longTextPractice.slug
@@ -783,9 +780,9 @@ export const EditedInRepository: Story = {
 			1,
 		);
 	},
-};
+});
 
-export const RepositoryPracticeDragStaysInItsGroup: Story = {
+export const RepositoryPracticeDragStaysInItsGroup = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [{ ...prDescriptionPractice, groupSlug: null, editedIn: "REPOSITORY" }],
@@ -822,9 +819,9 @@ export const RepositoryPracticeDragStaysInItsGroup: Story = {
 
 		await expect(args.onMovePractice).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const FeedbackModeLevels: Story = {
+export const FeedbackModeLevels = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [
@@ -865,9 +862,9 @@ export const FeedbackModeLevels: Story = {
 		}
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const FeedbackModeIsReadOnlyHere: Story = {
+export const FeedbackModeIsReadOnlyHere = meta.story({
 	args: {
 		groups: mockGroups,
 		practices: [
@@ -895,4 +892,4 @@ export const FeedbackModeIsReadOnlyHere: Story = {
 			await expect(menu.queryByRole("menuitem", { name: label })).not.toBeInTheDocument();
 		}
 	},
-};
+});

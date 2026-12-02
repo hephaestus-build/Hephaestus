@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
 import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
@@ -56,7 +57,7 @@ const loaded = (scan: ScanSummary, report: ScanReport) => ({
 	report,
 });
 
-const meta = {
+const meta = preview.meta({
 	component: ScanReportPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -96,12 +97,10 @@ const meta = {
 		</StatefulPatch>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ScanReportPage>;
-
-export default meta;
+});
 type Story = StoryObj<typeof meta>;
 
-export const Complete: Story = {
+export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
@@ -113,9 +112,9 @@ export const Complete: Story = {
 		await expect(args.onTabChange).toHaveBeenCalledWith("practices");
 		await expect(canvas.getByRole("table", { name: "Practices in this scan" })).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		state: loaded(
 			{ ...COMPLETE_SCAN, counts: { ...EMPTY_COUNTS, files: 0, practiceItemPairs: 0 } },
@@ -137,9 +136,9 @@ export const Empty: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText("Not counted")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Queued: Story = {
+export const Queued = meta.story({
 	args: {
 		state: loaded(QUEUED_SCAN, scanReport(QUEUED_SCAN)),
 		problems: list([]),
@@ -149,9 +148,9 @@ export const Queued: Story = {
 		await expect(canvas.getByRole("button", { name: "Cancel scan" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Running: Story = {
+export const Running = meta.story({
 	args: { state: loaded(RUNNING_SCAN, RUNNING_REPORT) },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(
@@ -177,9 +176,9 @@ export const Running: Story = {
 		);
 		await expect(args.cancel.onRun).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Canceling: Story = {
+export const Canceling = meta.story({
 	args: {
 		state: loaded(RUNNING_SCAN, RUNNING_REPORT),
 		cancel: { pending: true, onRun: fn() },
@@ -190,7 +189,7 @@ export const Canceling: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /**
  * The page's part: the cancel runs, then the scan is read again as cancelled. Cancel scan and its
@@ -201,7 +200,7 @@ function CancelThatStops(props: Story["args"] & { onCancel: () => void }) {
 	const [state, setState] = useState({ cancelled: false, pending: false });
 	return (
 		<ScanReportPage
-			{...meta.args}
+			{...meta.input.args}
 			{...args}
 			state={
 				state.cancelled
@@ -231,7 +230,7 @@ const onCancel = fn();
  * A confirmed cancel keeps focus on the action while it runs. Then the scan stops, Cancel scan and
  * its dialog leave, and focus goes to Export SARIF, which takes their place, not to the page.
  */
-export const CancelByKeyboard: Story = {
+export const CancelByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => <CancelThatStops {...args} onCancel={onCancel} />,
 	play: async ({ canvas, userEvent }) => {
@@ -251,9 +250,9 @@ export const CancelByKeyboard: Story = {
 		);
 		await expectDismissed("alertdialog");
 	},
-};
+});
 
-export const CancelFailed: Story = {
+export const CancelFailed = meta.story({
 	args: {
 		state: loaded(RUNNING_SCAN, RUNNING_REPORT),
 		cancel: {
@@ -266,9 +265,9 @@ export const CancelFailed: Story = {
 		await expect(canvas.getByText("We could not cancel the scan")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Cancel scan" })).toBeEnabled();
 	},
-};
+});
 
-export const Partial: Story = {
+export const Partial = meta.story({
 	args: { state: loaded(PARTIAL_SCAN, PARTIAL_REPORT) },
 	play: async ({ canvas }) => {
 		await expect(
@@ -279,7 +278,7 @@ export const Partial: Story = {
 		await expect(canvas.getByText("Not comparable")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Export SARIF" })).toBeEnabled();
 	},
-};
+});
 
 const metPairCounts = { ...EMPTY_COUNTS, files: 1, practiceItemPairs: 1, reviewed: 1, met: 1 };
 const withheldPairCounts = { ...EMPTY_COUNTS, files: 1, practiceItemPairs: 1, withheld: 1 };
@@ -309,7 +308,7 @@ partialWithheldReport.practices = partialWithheldReport.practices.map((practice)
  * A partial scan that reviewed every file and withheld some results, with no problem recorded. The
  * note and the Problems tab name what its results cover; neither says the scan stopped.
  */
-export const PartialWithheldNoProblems: Story = {
+export const PartialWithheldNoProblems = meta.story({
 	args: {
 		state: loaded(partialWithheldScan, partialWithheldReport),
 		problems: list([]),
@@ -342,21 +341,21 @@ export const PartialWithheldNoProblems: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText("This scan recorded no problems")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Cancelled: Story = {
+export const Cancelled = meta.story({
 	args: { state: loaded(CANCELLED_SCAN, CANCELLED_REPORT), problems: list([]), files: list([]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Started by Scheduled")).toBeVisible();
 		await expect(canvas.getByText(/A workspace admin cancelled it\./u)).toBeVisible();
 	},
-};
+});
 
 /**
  * A first scan that failed while listing the repository. Every statement on the page must hold for
  * a scan that reviewed nothing: one error explains it, and no tab or figure reads as a clean result.
  */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: loaded(FAILED_SCAN, FAILED_REPORT), problems: list([]), files: list([]) },
 	play: async ({ canvas, userEvent }) => {
 		const alerts = canvas.getAllByRole("alert");
@@ -379,9 +378,9 @@ export const Failed: Story = {
 			canvas.getByRole("heading", { name: "This scan reached no practice" }),
 		).toBeVisible();
 	},
-};
+});
 
-export const FirstBaseline: Story = {
+export const FirstBaseline = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, FIRST_BASELINE_REPORT),
 		problems: list(PROBLEM_ENTRIES.slice(0, 1)),
@@ -390,9 +389,9 @@ export const FirstBaseline: Story = {
 		await expect(canvas.getByText("First scan")).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: "New (3)" })).toBeVisible();
 	},
-};
+});
 
-export const MethodChanged: Story = {
+export const MethodChanged = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, METHOD_CHANGED_REPORT),
 		problems: list(PROBLEM_ENTRIES.slice(0, 1).map((entry) => ({ ...entry, baselineState: null }))),
@@ -405,17 +404,17 @@ export const MethodChanged: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText("Now met")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const SuspectListing: Story = {
+export const SuspectListing = meta.story({
 	args: { state: loaded(COMPLETE_SCAN, SUSPECT_LISTING_REPORT) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Listing not trusted")).toBeVisible();
 		await expect(canvas.getByText(/12 of 40 earlier files were missing\./u)).toBeVisible();
 	},
-};
+});
 
-export const WithheldNoProblems: Story = {
+export const WithheldNoProblems = meta.story({
 	args: {
 		state: loaded(WITHHELD_NO_PROBLEMS_REPORT.scan, WITHHELD_NO_PROBLEMS_REPORT),
 		problems: list([]),
@@ -431,9 +430,9 @@ export const WithheldNoProblems: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const ExcludedFiles: Story = {
+export const ExcludedFiles = meta.story({
 	args: {
 		state: loaded(
 			COMPLETE_REPORT.scan,
@@ -451,9 +450,9 @@ export const ExcludedFiles: Story = {
 		await expect(region).toHaveTextContent("1 · Larger than the 2 MiB a review can read");
 		await expect(region).toHaveTextContent("2 · Binary files, so no practice reviews them.");
 	},
-};
+});
 
-export const Expired: Story = {
+export const Expired = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, {
 			...COMPLETE_REPORT,
@@ -472,9 +471,9 @@ export const Expired: Story = {
 		await expect(canvas.getByRole("region", { name: "Counts" })).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Export SARIF" }));
 	},
-};
+});
 
-export const Exporting: Story = {
+export const Exporting = meta.story({
 	args: { exportSarif: { pending: true, onRun: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Exporting SARIF…" })).toHaveAttribute(
@@ -482,9 +481,9 @@ export const Exporting: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const ExportFailed: Story = {
+export const ExportFailed = meta.story({
 	args: {
 		exportSarif: {
 			pending: false,
@@ -498,24 +497,24 @@ export const ExportFailed: Story = {
 		await expect(canvas.getByRole("region", { name: "Counts" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Export SARIF" })).toBeEnabled();
 	},
-};
+});
 
-export const FilesTab: Story = {
+export const FilesTab = meta.story({
 	args: { tab: "files" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Files and practices" })).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Loading scan report")).toHaveClass("sr-only");
 		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("We could not load this scan")).toBeVisible();
@@ -524,23 +523,23 @@ export const Error: Story = {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
-export const NotFound: Story = {
+export const NotFound = meta.story({
 	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not find this scan")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Scans" })).toBeVisible();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			...loaded(COMPLETE_SCAN, COMPLETE_REPORT),
@@ -553,10 +552,10 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByText("Scan details may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 /** A team scan: where it stands and who started it, and no report, problems, files or export. */
-export const TeamScan: Story = {
+export const TeamScan = meta.story({
 	args: {
 		state: { status: "withheld", scan: scanDetail(teamScan(COMPLETE_SCAN), { practices: [] }) },
 	},
@@ -569,4 +568,4 @@ export const TeamScan: Story = {
 		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("tab", { name: "Problems" })).not.toBeInTheDocument();
 	},
-};
+});

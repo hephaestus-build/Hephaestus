@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { RemovableToken } from "@/components/common/RemovableToken";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,7 @@ const conversation = (
 	/>
 );
 
-const meta = {
+const meta = preview.meta({
 	component: ConversationPanel,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
@@ -89,13 +89,10 @@ const meta = {
 			</main>
 		</div>
 	),
-} satisfies Meta<typeof ConversationPanel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The header button: the mark at icon size, named and tooltipped Ask Hephaestus. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Ask Hephaestus" });
 		const mark = button.querySelector("svg");
@@ -107,10 +104,10 @@ export const Default: Story = {
 		});
 		await expectSettledVisible(tooltip);
 	},
-};
+});
 
 /** An answer landed while the panel was closed: a dot on the button, which also says so by name and tooltip. */
-export const Unread: Story = {
+export const Unread = meta.story({
 	args: { unread: true },
 	play: async ({ canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Ask Hephaestus, new answer" });
@@ -121,10 +118,10 @@ export const Unread: Story = {
 		});
 		await expectSettledVisible(tooltip);
 	},
-};
+});
 
 /** The same conversation as the Hephaestus page; Open full page takes it there. */
-export const Open: Story = {
+export const Open = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Ask Hephaestus" });
 		await userEvent.click(button);
@@ -142,7 +139,7 @@ export const Open: Story = {
 		await expectDismissed();
 		await expect(button).toHaveFocus();
 	},
-};
+});
 
 /** Opens a thread from inside the open panel, as a summary button in the conversation does. */
 function OpensThread(args: ConversationPanelProps) {
@@ -167,7 +164,7 @@ function OpensThread(args: ConversationPanelProps) {
  * On a tablet the panel stays one column of at most 28rem. A thread replaces the conversation in it
  * rather than squeezing beside it, its title takes focus, and Back returns to the conversation.
  */
-export const ThreadOnTablet: Story = {
+export const ThreadOnTablet = meta.story({
 	args: { children: threadTimeline() },
 	globals: { viewport: { value: "tablet" } },
 	render: (args) => <OpensThread {...args} />,
@@ -184,10 +181,10 @@ export const ThreadOnTablet: Story = {
 		await userEvent.click(within(panel).getByRole("button", { name: "Back to the conversation" }));
 		await expect(await screen.findByRole("button", { name: "1 reply" })).toBeVisible();
 	},
-};
+});
 
 /** A thread is pushed over the conversation; Back returns to it. */
-export const ThreadPushed: Story = {
+export const ThreadPushed = meta.story({
 	args: {
 		thread: { onBack: fn(), focusTitle: false },
 		children: threadTimeline(),
@@ -199,14 +196,14 @@ export const ThreadPushed: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Back to the conversation" }));
 		await expect(args.thread?.onBack).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Escape takes one level at a time, as a stack of detail drawers does: out of the thread to the
  * conversation, then out of the panel. Closing the whole panel from a thread would lose the
  * reader's place one press too early.
  */
-export const EscapeInThread: Story = {
+export const EscapeInThread = meta.story({
 	args: { children: threadTimeline() },
 	render: (args) => <OpensThread {...args} />,
 	play: async ({ canvas, userEvent }) => {
@@ -221,4 +218,4 @@ export const EscapeInThread: Story = {
 		await expectDismissed();
 		await expect(button).toHaveFocus();
 	},
-};
+});

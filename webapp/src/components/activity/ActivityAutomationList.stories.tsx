@@ -1,23 +1,20 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { AUTOMATION } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
 
 import { ActivityAutomationList } from "./ActivityAutomationList";
 
-const meta = {
+const meta = preview.meta({
 	component: ActivityAutomationList,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: { automation: AUTOMATION },
-} satisfies Meta<typeof ActivityAutomationList>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** In name order, with no position, and each says why it is automation. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
 			"dependabot[bot]",
@@ -26,13 +23,13 @@ export const Default: Story = {
 		await expect(canvas.getByText("Bot")).toBeVisible();
 		await expect(canvas.getByText("Treated as automation")).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { automation: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });

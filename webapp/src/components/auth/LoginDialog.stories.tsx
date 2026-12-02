@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectDismissed } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 
 import { LoginDialog } from "./LoginDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: LoginDialog,
 	args: {
 		open: true,
@@ -36,12 +36,10 @@ const meta = {
 		</Stateful>
 	),
 	parameters: { layout: "fullscreen" },
-} satisfies Meta<typeof LoginDialog>;
-export default meta;
-type Story = StoryObj<typeof meta>;
-export const Default: Story = {};
+});
+export const Default = meta.story();
 /** The dialog holds the providers and nothing else; where a press leads is the route's contract. */
-export const ChooseProvider: Story = {
+export const ChooseProvider = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expect(dialog.getByRole("button", { name: "Continue with GitLab" })).toBeEnabled();
@@ -52,20 +50,20 @@ export const ChooseProvider: Story = {
 			/AI writes it and can make mistakes/u,
 		);
 	},
-};
-export const Dismiss: Story = {
+});
+export const Dismiss = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("button", { name: "Close" }));
 		await expectDismissed();
 	},
-};
-export const Narrow: Story = {
+});
+export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
-export const LongProviderName: Story = {
+export const LongProviderName = meta.story({
 	args: {
 		options: {
 			status: "ready",
@@ -80,4 +78,4 @@ export const LongProviderName: Story = {
 	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { withPageBehind } from "@/stories/decorators";
@@ -17,7 +17,7 @@ import { forgetLevelFolds } from "./level-folds";
 import { ProblemLevel } from "./ProblemLevel";
 import { problemLevel } from "./review-levels";
 
-const meta = {
+const meta = preview.meta({
 	component: ProblemLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -37,12 +37,9 @@ const meta = {
 		forgetLevelFolds("problem");
 		return () => forgetLevelFolds("problem");
 	},
-} satisfies Meta<typeof ProblemLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -66,7 +63,7 @@ export const Default: Story = {
 		).toEqual([`result:${reviewProblemDetail.resultId}`]);
 		await expect(panel.queryByRole("button", { name: /^Mark/u })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** As the live review recorded it: the work's own title and description, read from its capture. */
 const METADATA = "context/metadata.json";
@@ -97,7 +94,7 @@ const metadataProblem = {
 };
 
 /** A capture file is not a place in the work: no Location fact, no path, and no placeholder. */
-export const CitedOnTheWorkItself: Story = {
+export const CitedOnTheWorkItself = meta.story({
 	args: { problem: { status: "ready", problem: metadataProblem } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -107,9 +104,9 @@ export const CitedOnTheWorkItself: Story = {
 		panel.getByRole("heading", { name: "The reviewed work itself", level: 4 });
 		await expect(panel.getByText(quotedTitle)).toBeVisible();
 	},
-};
+});
 
-export const EvidenceHidden: Story = {
+export const EvidenceHidden = meta.story({
 	args: { problem: { status: "ready", problem: evidenceHiddenProblemDetail } },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -122,16 +119,16 @@ export const EvidenceHidden: Story = {
 		panel.getByRole("heading", { name: "What it is", level: 3 });
 		await expect(panel.queryByRole("heading", { name: "Evidence" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { problem: { status: "loading" } },
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { problem: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("We could not load this problem");
 	},
-};
+});

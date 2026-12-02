@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WorkspaceSupportResourcesSection } from "./WorkspaceSupportResourcesSection";
 
 const LABEL = "This workspace’s support resources";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSupportResourcesSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -20,23 +20,20 @@ const meta = {
 		},
 		onSave: fn(),
 	},
-} satisfies Meta<typeof WorkspaceSupportResourcesSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Emptying the workspace's own text sends null, so the instance's applies again. */
-export const OwnText: Story = {
+export const OwnText = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.clear(canvas.getByLabelText(LABEL));
 		await userEvent.type(canvas.getByLabelText(LABEL), "  ");
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		await expect(args.onSave).toHaveBeenCalledWith(null);
 	},
-};
+});
 
 /** The instance's text applies: the field is empty and shows what members read now. */
-export const InstanceText: Story = {
+export const InstanceText = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -54,31 +51,31 @@ export const InstanceText: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		await expect(args.onSave).toHaveBeenCalledWith("Ask Dana");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", pending: false, resources: {} } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Neither this workspace nor the instance has support resources yet."),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
-};
+});

@@ -1,26 +1,23 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { HephaestusMark } from "./HephaestusMark";
 
-const meta = {
+const meta = preview.meta({
 	component: HephaestusMark,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { size: 32 },
 	argTypes: { size: { control: { type: "range", min: 12, max: 80, step: 2 } } },
-} satisfies Meta<typeof HephaestusMark>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const LightAndDark: Story = {
+export const LightAndDark = meta.story({
 	render: () => (
 		<div className="grid overflow-hidden rounded-2xl border sm:grid-cols-2">
 			<div className="flex size-48 items-center justify-center bg-background text-muted-foreground">
@@ -32,16 +29,16 @@ export const LightAndDark: Story = {
 			</div>
 		</div>
 	),
-};
+});
 
-export const Informative: Story = {
+export const Informative = meta.story({
 	args: { label: "Ask Hephaestus" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "Ask Hephaestus" })).toBeVisible();
 	},
-};
+});
 
-export const WorkStates: Story = {
+export const WorkStates = meta.story({
 	args: { size: 48 },
 	render: ({ size }) => (
 		<div className="flex gap-4">
@@ -58,4 +55,4 @@ export const WorkStates: Story = {
 		await expect(working.querySelector("circle")).toHaveAttribute("r", "1.6");
 		await expect(quiet.querySelector("circle")).toHaveStyle({ visibility: "hidden" });
 	},
-};
+});

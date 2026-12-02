@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	AUTOMATION,
@@ -23,7 +23,7 @@ const onCopy = fn(async () => {
 	/* the copy is the route's */
 });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -66,12 +66,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof WorkspaceActivityPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
@@ -89,10 +86,10 @@ export const Default: Story = {
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
 		await expect(args.onTeamChange).toHaveBeenCalledWith("payments");
 	},
-};
+});
 
 /** Automation stays out of the people and their positions. */
-export const AutomationApart: Story = {
+export const AutomationApart = meta.story({
 	play: async ({ canvas }) => {
 		const people = canvas.getByRole("table", { name: "People" });
 		await expect(within(people).queryByText("dependabot[bot]")).not.toBeInTheDocument();
@@ -101,19 +98,19 @@ export const AutomationApart: Story = {
 		await expect(automation.getByText("Treated as automation")).toBeVisible();
 		await expect(automation.getByText("14 contributions")).toBeVisible();
 	},
-};
+});
 
 /** 250 people: the table renders 50 rows, and more as its end scrolls into view. */
-export const LargeWorkspace: Story = {
+export const LargeWorkspace = meta.story({
 	args: { people: readyPeople(peopleOf(LARGE_PEOPLE)) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("250 people")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
 	},
-};
+});
 
 /** While the next period loads, everything that counts it is marked as the previous one's. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: {
 		people: {
 			status: "ready",
@@ -129,10 +126,10 @@ export const Stale: Story = {
 		const automation = canvas.getByRole("region", { name: "Automation" });
 		await expect(automation.querySelector("[aria-busy='true']")).not.toBeNull();
 	},
-};
+});
 
 /** Some repositories' history is complete: the note says since when, and for how many. */
-export const PartialHistory: Story = {
+export const PartialHistory = meta.story({
 	args: {
 		people: readyPeople({
 			...peopleOf(PEOPLE),
@@ -142,10 +139,10 @@ export const PartialHistory: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^History since .* for 1 of 2 repositories\.$/u)).toBeVisible();
 	},
-};
+});
 
 /** No repository's history is complete yet, so the counts can be low, and the page says so. */
-export const NoCompleteHistory: Story = {
+export const NoCompleteHistory = meta.story({
 	args: {
 		people: readyPeople({
 			...peopleOf(PEOPLE),
@@ -159,66 +156,66 @@ export const NoCompleteHistory: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /** A workspace with no teams has no team to pick. */
-export const NoTeams: Story = {
+export const NoTeams = meta.story({
 	args: { facets: { teams: [], repositories: REPOSITORIES } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Team/u })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const OneTeam: Story = {
+export const OneTeam = meta.story({
 	args: { team: "payments" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Team: Platform / Payments" })).toBeVisible();
 	},
-};
+});
 
 /** Nobody contributed in the period; the period and the team can still change. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { people: readyPeople(peopleOf([])) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Team: Everyone" })).toBeVisible();
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
 	},
-};
+});
 
-export const GitLabDark: Story = {
+export const GitLabDark = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	globals: { theme: "dark" },
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** Wide screens keep the page to its readable width, so names and figures stay close. */
-export const Wide: Story = {
+export const Wide = meta.story({
 	parameters: { chromatic: { viewports: [1920] } },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "People" })).toHaveAttribute(
@@ -226,11 +223,11 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
 const retry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		team: "gone",
 		people: { status: "error", error: new Error("Team not found"), onRetry: retry },
@@ -244,10 +241,10 @@ export const Failed: Story = {
 		// The team still says what the page asked for, so the reader can pick another.
 		await expect(canvas.getByRole("button", { name: "Team: gone" })).toBeVisible();
 	},
-};
+});
 
 /** Changing views keeps a person's search and the shared scope controls. */
-export const SwitchViews: Story = {
+export const SwitchViews = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "Ada");
@@ -282,9 +279,9 @@ export const SwitchViews: Story = {
 			canvas.getByRole("table", { name: "People" }).querySelectorAll("tbody tr"),
 		).toHaveLength(1);
 	},
-};
+});
 
-export const TimelineFiltersFailed: Story = {
+export const TimelineFiltersFailed = meta.story({
 	args: {
 		view: "timeline",
 		team: "payments",
@@ -297,13 +294,13 @@ export const TimelineFiltersFailed: Story = {
 		await expect(canvas.getByRole("button", { name: "Team: payments" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as Markdown" })).toBeVisible();
 	},
-};
+});
 
-export const TimelineLoading: Story = {
+export const TimelineLoading = meta.story({
 	args: { view: "timeline", timeline: { status: "loading" } },
-};
+});
 
-export const TimelineEmpty: Story = {
+export const TimelineEmpty = meta.story({
 	args: {
 		view: "timeline",
 		timeline: {
@@ -316,11 +313,11 @@ export const TimelineEmpty: Story = {
 			onCopy,
 		},
 	},
-};
+});
 
-export const TimelineFailed: Story = {
+export const TimelineFailed = meta.story({
 	args: {
 		view: "timeline",
 		timeline: { status: "error", error: new Error("Network down"), onRetry: retry },
 	},
-};
+});

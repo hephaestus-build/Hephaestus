@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectTablePlaceholders } from "@/stories/loading-more";
@@ -16,7 +16,7 @@ const ready = (entries = ITEM_ENTRIES, hasNext = false) => ({
 	onLoadMore: fn(),
 });
 
-const meta = {
+const meta = preview.meta({
 	component: ScanItemTable,
 	decorators: [withStandardPage],
 	args: {
@@ -42,12 +42,9 @@ const meta = {
 		</StatefulPatch>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ScanItemTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
 		const [judged, reused, withheld, notReviewed, removed] = rows;
@@ -89,9 +86,9 @@ export const Default: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Waiting: Story = {
+export const Waiting = meta.story({
 	args: { state: ready([LISTED_ENTRY, WITHHELD_ENTRY], true) },
 	play: async ({ canvas }) => {
 		const [listed] = canvas.getAllByRole("row").slice(1);
@@ -101,10 +98,10 @@ export const Waiting: Story = {
 		}
 		await expect(canvas.getByRole("button", { name: "Show more files" })).toBeVisible();
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { state: { ...ready(ITEM_ENTRIES, true), loadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table", { name: "Files and practices" }));
@@ -113,9 +110,9 @@ export const LoadingMore: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const LoadMoreFailed: Story = {
+export const LoadMoreFailed = meta.story({
 	args: {
 		state: { ...ready([LISTED_ENTRY, WITHHELD_ENTRY], true), loadMoreError: { status: 500 } },
 	},
@@ -127,18 +124,18 @@ export const LoadMoreFailed: Story = {
 			await expect(args.state.onLoadMore).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
-export const NoFilesYet: Story = {
+export const NoFilesYet = meta.story({
 	args: { state: ready([]), progress: "active" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No files listed yet" })).toBeVisible();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A scan that failed while listing: the empty list is not a repository without files. */
-export const NoFilesBeforeTheScanStopped: Story = {
+export const NoFilesBeforeTheScanStopped = meta.story({
 	args: { state: ready([]), progress: "stopped" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No files were listed" })).toBeVisible();
@@ -147,16 +144,16 @@ export const NoFilesBeforeTheScanStopped: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/yet/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoMatches: Story = {
+export const NoMatches = meta.story({
 	args: { state: ready([]), filter: "NOT_REVIEWED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No files match this filter" })).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Files and practices" })).toHaveAttribute(
@@ -164,12 +161,12 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the files")).toBeVisible();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
-};
+});

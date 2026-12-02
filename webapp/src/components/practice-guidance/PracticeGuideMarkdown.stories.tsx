@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { largestLabelSize } from "@/test/dom";
@@ -11,7 +12,7 @@ import { PracticeGuideMarkdown } from "./PracticeGuideMarkdown";
  * under the surface's own, so each renders as an `h4`; its one image form is the guide's own figure,
  * drawn bare at the introduction's width, so its labels are the size of the guide's text.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeGuideMarkdown,
 	parameters: { layout: "padded" },
 	args: { guide: bundledGuidance.guide },
@@ -20,11 +21,8 @@ const meta = {
 		guide: { control: false },
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeGuideMarkdown>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
-type StoryCanvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
+});
+type StoryCanvas = StoryContext["canvas"];
 
 /**
  * The figure stays in the guide's column and stops at 40 of its ems, so its largest labels are no
@@ -55,7 +53,7 @@ function colorOf(root: HTMLElement, className: string) {
 }
 
 /** The bundled guide, with its figure drawn where the Markdown names it. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expectFigureAtTextSize(canvas);
 		// The bullet markers take the muted foreground of the bullets in the profile's tables.
@@ -64,12 +62,12 @@ export const Default: Story = {
 			colorOf(canvasElement, "text-muted-foreground"),
 		);
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** At 320px the figure scales down with the column; nothing leaves it. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, canvasElement }) => {
@@ -77,10 +75,10 @@ export const MobileReflow: Story = {
 		const root = canvasElement.firstElementChild ?? canvasElement;
 		await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
 	},
-};
+});
 
 /** A link to a source outside the app says that it leaves: the icon and the new-tab text, in the text colour at rest. */
-export const ExternalSourceLink: Story = {
+export const ExternalSourceLink = meta.story({
 	args: {
 		guide: {
 			...bundledGuidance.guide,
@@ -94,4 +92,4 @@ export const ExternalSourceLink: Story = {
 		await expect(link.querySelector("svg")).not.toBeNull();
 		await expect(getComputedStyle(link).color).toBe(colorOf(canvasElement, "text-foreground"));
 	},
-};
+});

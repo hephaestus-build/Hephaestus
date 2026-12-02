@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { StatefulPatch } from "@/stories/stateful";
@@ -9,7 +9,7 @@ import { PracticeGuideEditor } from "./PracticeGuideEditor";
 
 const figureSvg = bundledGuidance.guide.figures["split-order"];
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeGuideEditor,
 	parameters: { layout: "padded" },
 	decorators: [
@@ -44,13 +44,10 @@ const meta = {
 		</StatefulPatch>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeGuideEditor>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** No guide yet, so there is nothing to remove. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: "Guide text" })).toHaveValue("");
 		await expect(canvas.queryByRole("button", { name: "Remove guide" })).toBeNull();
@@ -60,19 +57,19 @@ export const Empty: Story = {
 			canvas.getByRole("link", { name: "Write a guide and its figures (opens in a new tab)" }),
 		).toHaveAttribute("href", expect.stringMatching(/\/user\/practices#add-a-guide$/u));
 	},
-};
+});
 
 /** The bundled guide and its one figure. */
-export const WithGuide: Story = {
+export const WithGuide = meta.story({
 	args: { value: bundledGuidance.guide },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("figures/split-order.svg")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Remove guide" })).toBeVisible();
 	},
-};
+});
 
 /** Preview shows the guide as a developer reads it in the Guide tab, with its figure drawn bare. */
-export const Preview: Story = {
+export const Preview = meta.story({
 	args: { value: bundledGuidance.guide },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("tab", { name: "Preview" }));
@@ -82,13 +79,13 @@ export const Preview: Story = {
 			canvas.getAllByRole("img", { name: /^Three changes follow in order/u }),
 		).toHaveLength(2);
 	},
-};
+});
 
 /**
  * A second file of the same name gets the next free name, and its line goes after the text the
  * cursor was in, on a paragraph of its own.
  */
-export const AddFigure: Story = {
+export const AddFigure = meta.story({
 	args: {
 		value: { markdown: "Split the work in this order.", figures: { "split-order": figureSvg } },
 	},
@@ -103,10 +100,10 @@ export const AddFigure: Story = {
 		});
 		await expect(canvas.getByText("figures/split-order-2.svg")).toBeVisible();
 	},
-};
+});
 
 /** Removing a figure takes the lines that show it out of the text too. */
-export const RemoveFigure: Story = {
+export const RemoveFigure = meta.story({
 	args: { value: bundledGuidance.guide },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Remove figure split-order" }));
@@ -116,9 +113,9 @@ export const RemoveFigure: Story = {
 		await expect(text.value).toContain("## How to do it");
 		await expect(canvas.queryByRole("list", { name: "Figures" })).toBeNull();
 	},
-};
+});
 
-export const RemoveGuide: Story = {
+export const RemoveGuide = meta.story({
 	args: { value: bundledGuidance.guide },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Remove guide" }));
@@ -126,10 +123,10 @@ export const RemoveGuide: Story = {
 		await expect(canvas.getByRole("textbox", { name: "Guide text" })).toHaveValue("");
 		await expect(canvas.queryByRole("list", { name: "Figures" })).toBeNull();
 	},
-};
+});
 
 /** At four figures the guide is full, and the editor says what to do about it. */
-export const FullOfFigures: Story = {
+export const FullOfFigures = meta.story({
 	args: {
 		value: {
 			markdown: ["one", "two", "three", "four"]
@@ -144,10 +141,10 @@ export const FullOfFigures: Story = {
 			canvas.getByText("A guide shows at most 4 figures. Remove one to add another."),
 		).toBeVisible();
 	},
-};
+});
 
 /** A refused save names the problem beside the text. */
-export const WithError: Story = {
+export const WithError = meta.story({
 	args: {
 		value: { markdown: "", figures: { "split-order": figureSvg } },
 		error: "Write the guide, or remove it.",
@@ -157,10 +154,10 @@ export const WithError: Story = {
 			/Write the guide, or remove it\./u,
 		);
 	},
-};
+});
 
 /** A CommonMark reference image can be removed without rewriting the guide's code example. */
-export const ReferenceFigure: Story = {
+export const ReferenceFigure = meta.story({
 	args: {
 		value: {
 			markdown:
@@ -172,4 +169,4 @@ export const ReferenceFigure: Story = {
 		await expect(canvas.getByRole("img", { name: "Three changes" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Remove figure split-order" })).toBeEnabled();
 	},
-};
+});

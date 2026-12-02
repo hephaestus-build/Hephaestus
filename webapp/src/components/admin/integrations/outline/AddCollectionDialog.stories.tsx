@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -7,7 +7,7 @@ import { expectSettledVisible } from "@/stories/overlay";
 import { deferred } from "@/test/async";
 import { AddCollectionDialog } from "./AddCollectionDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: AddCollectionDialog,
 	parameters: {
 		layout: "centered",
@@ -21,10 +21,7 @@ const meta = {
 		onOpenChange: fn(),
 		onRegister: fn(),
 	},
-} satisfies Meta<typeof AddCollectionDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const candidates: OutlineCollectionCandidate[] = [
 	{
@@ -62,9 +59,9 @@ const read = (items: readonly OutlineCollectionCandidate[]) => ({
 	onRetry: fn(),
 });
 
-export const Loading: Story = {};
+export const Loading = meta.story();
 
-export const ProbeFailed: Story = {
+export const ProbeFailed = meta.story({
 	args: {
 		candidates: {
 			isLoading: false,
@@ -82,9 +79,9 @@ export const ProbeFailed: Story = {
 		await expectSettledVisible(await within(dialog).findByText(/outline did not respond/iu));
 		within(dialog).getByRole("button", { name: /^retry$/iu });
 	},
-};
+});
 
-export const NoVisibleCollections: Story = {
+export const NoVisibleCollections = meta.story({
 	args: { candidates: read([]) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -93,9 +90,9 @@ export const NoVisibleCollections: Story = {
 		);
 		within(dialog).getByText(/add the bot user/iu);
 	},
-};
+});
 
-export const PopulatedSearchable: Story = {
+export const PopulatedSearchable = meta.story({
 	args: { candidates: read(candidates) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -114,9 +111,9 @@ export const PopulatedSearchable: Story = {
 		await userEvent.click(within(dialog).getByRole("option", { name: /design system/iu }));
 		await expect(within(dialog).getByRole("button", { name: /add 1 collection/iu })).toBeEnabled();
 	},
-};
+});
 
-export const MultiSelect: Story = {
+export const MultiSelect = meta.story({
 	args: { candidates: read(candidates) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -146,9 +143,9 @@ export const MultiSelect: Story = {
 		await userEvent.click(await within(dialog).findByRole("option", { name: /product/iu }));
 		await expect(within(dialog).getByRole("button", { name: /add 1 collection/iu })).toBeEnabled();
 	},
-};
+});
 
-export const KeyboardNavigation: Story = {
+export const KeyboardNavigation = meta.story({
 	args: { candidates: read(candidates) },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
@@ -176,9 +173,9 @@ export const KeyboardNavigation: Story = {
 			within(dialog).getByRole("button", { name: /^add collections$/iu }),
 		).toBeDisabled();
 	},
-};
+});
 
-export const EmptySearchResult: Story = {
+export const EmptySearchResult = meta.story({
 	args: { candidates: read(candidates) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -189,9 +186,9 @@ export const EmptySearchResult: Story = {
 		await waitFor(() => expect(within(dialog).getByText(/no collections match your search/iu)));
 		await expect(within(dialog).queryByRole("option")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AllAlreadyMirrored: Story = {
+export const AllAlreadyMirrored = meta.story({
 	args: { candidates: read(candidates.map((c) => ({ ...c, alreadyMirrored: true }))) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -200,9 +197,9 @@ export const AllAlreadyMirrored: Story = {
 		);
 		await expect(within(dialog).queryByRole("listbox")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RegisteringSequentially: Story = {
+export const RegisteringSequentially = meta.story({
 	args: {
 		candidates: read(candidates),
 		// Each registration takes a visible moment in the story.
@@ -221,4 +218,4 @@ export const RegisteringSequentially: Story = {
 		await expectSettledVisible(await within(dialog).findByText(/adding 1 of 2…/iu));
 		await expectSettledVisible(await within(dialog).findByText(/adding 2 of 2…/iu));
 	},
-};
+});

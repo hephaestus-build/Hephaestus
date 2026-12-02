@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -45,7 +45,7 @@ const editingOutline: LoginProviderView = {
 	updatedAt: new Date("2026-07-02T00:00:00Z"),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: LoginProviderFormDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -57,20 +57,17 @@ const meta = {
 		onCreate: fn(),
 		onUpdate: fn(),
 	},
-} satisfies Meta<typeof LoginProviderFormDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Create: Story = {
+export const Create = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Add login provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeEnabled();
 		screen.getByLabelText("Instance base URL");
 	},
-};
+});
 
-export const CreateOutline: Story = {
+export const CreateOutline = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("combobox", { name: "Provider type" }));
 		await userEvent.click(await screen.findByRole("option", { name: /Outline/iu }));
@@ -79,18 +76,18 @@ export const CreateOutline: Story = {
 		screen.getByText(/nobody signs in to Hephaestus with it/iu);
 		screen.getByText(/Settings → Applications/u);
 	},
-};
+});
 
-export const EditSlack: Story = {
+export const EditSlack = meta.story({
 	args: { editing: editingSlack },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
 		await expect(screen.queryByLabelText("Instance base URL")).not.toBeInTheDocument();
 		screen.getByText(/Use the same Slack app client ID and secret/u);
 	},
-};
+});
 
-export const EditOutline: Story = {
+export const EditOutline = meta.story({
 	args: { editing: editingOutline },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
@@ -100,15 +97,15 @@ export const EditOutline: Story = {
 		);
 		screen.getByText(editingOutline.redirectUri);
 	},
-};
+});
 
-export const Edit: Story = {
+export const Edit = meta.story({
 	args: { editing },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeDisabled();
 	},
-};
+});
 
 const editingOidc: LoginProviderView = {
 	registrationId: "school",
@@ -124,7 +121,7 @@ const editingOidc: LoginProviderView = {
 };
 
 /** An OpenID Connect provider asks for its issuer and names the client settings to register. */
-export const CreateOpenIdConnect: Story = {
+export const CreateOpenIdConnect = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("combobox", { name: "Provider type" }));
 		await userEvent.click(await screen.findByRole("option", { name: /OpenID Connect/iu }));
@@ -136,10 +133,10 @@ export const CreateOpenIdConnect: Story = {
 			"openid profile email",
 		);
 	},
-};
+});
 
 /** The issuer keys every identity that the provider signed in, so it cannot change. */
-export const EditOpenIdConnect: Story = {
+export const EditOpenIdConnect = meta.story({
 	args: { editing: editingOidc },
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
@@ -151,4 +148,4 @@ export const EditOpenIdConnect: Story = {
 			expect.objectContaining({ baseUrl: undefined }),
 		);
 	},
-};
+});

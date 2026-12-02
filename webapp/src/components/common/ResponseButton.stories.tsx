@@ -1,27 +1,24 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ResponseButton, type ResponseTone } from "./ResponseButton";
 
-const meta = {
+const meta = preview.meta({
 	component: ResponseButton,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { tone: "positive", pressed: false, children: "Helpful" },
-} satisfies Meta<typeof ResponseButton>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One response at rest: an outline button that says what it is not pressed. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Helpful" })).toHaveAttribute(
 			"aria-pressed",
 			"false",
 		);
 	},
-};
+});
 
 /** What each tone is called where a reader meets it, so a row reads as the real choices. */
 const TONE_LABELS: Record<ResponseTone, string> = {
@@ -49,7 +46,7 @@ function restAndPressed(buttons: HTMLElement[]): [HTMLElement, HTMLElement] {
  * outline. The grounds are read off the rendered buttons: the outline variant paints its own
  * `aria-pressed:bg-muted`, and only the computed colour says whose ground won.
  */
-export const Responses: Story = {
+export const Responses = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-2 p-4">
 			{[false, true].map((pressed) => (
@@ -79,23 +76,23 @@ export const Responses: Story = {
 		// reads as agreement.
 		await expect(pressedGrounds.size).toBe(TONES.length);
 	},
-};
+});
 
 /**
  * The same responses in the dark theme, where the outline paints a ground and a border of its own:
  * each tint restates both there, so a pressed response still reads in its tone and never as the
  * outline's own pressed muted ground.
  */
-export const ResponsesDark: Story = {
-	...Responses,
+export const ResponsesDark = meta.story({
+	...Responses.input,
 	globals: { theme: "dark" },
-};
+});
 
 /**
  * Quiet responses, as the practice feedback card draws its ratings: no border and no ground at
  * rest, so they sit below the card's action, and the same tint as an outlined response once pressed.
  */
-export const Quiet: Story = {
+export const Quiet = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-2 p-4">
 			{[false, true].map((pressed) => (
@@ -119,4 +116,4 @@ export const Quiet: Story = {
 			await expect(groundOf(pressed)).not.toBe(groundOf(rest));
 		}
 	},
-};
+});

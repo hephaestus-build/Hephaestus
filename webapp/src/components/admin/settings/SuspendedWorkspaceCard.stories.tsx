@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
 import { SuspendedWorkspaceCard } from "./SuspendedWorkspaceCard";
 
-const meta = {
+const meta = preview.meta({
 	component: SuspendedWorkspaceCard,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -16,13 +16,10 @@ const meta = {
 		resuming: false,
 		onResume: fn(),
 	},
-} satisfies Meta<typeof SuspendedWorkspaceCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** An admin reads what suspension stops and resumes the workspace. */
-export const Suspended: Story = {
+export const Suspended = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getByText("Applied Software Engineering is suspended", { exact: false }),
@@ -30,10 +27,10 @@ export const Suspended: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Resume workspace" }));
 		await expect(args.onResume).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The resume is under way: the button cannot send it twice. */
-export const Resuming: Story = {
+export const Resuming = meta.story({
 	args: { resuming: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Resuming…" })).toHaveAttribute(
@@ -41,18 +38,18 @@ export const Resuming: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** A GitLab workspace: no provider suspends it, so the card says nothing about GitHub. */
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	args: { github: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/GitHub/u)).toBeNull();
 	},
-};
+});
 
 /** The server refused the resume and says why. The admin can try again. */
-export const ResumeFailed: Story = {
+export const ResumeFailed = meta.story({
 	args: {
 		resumeError:
 			"GitHub has suspended the Hephaestus app for this workspace. Unsuspend the app in the GitHub settings of the organization or account. The workspace then resumes by itself.",
@@ -61,4 +58,4 @@ export const ResumeFailed: Story = {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not resume the workspace/iu);
 		await expect(canvas.getByRole("button", { name: "Resume workspace" })).toBeEnabled();
 	},
-};
+});

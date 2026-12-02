@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import {
 	getProviderSlug,
@@ -13,7 +13,7 @@ import { getPullRequestStateIcon, type PullRequestState } from "./provider-icons
  * Shows every state (open, draft, merged, closed) for each provider
  * with their correct icons and color tokens.
  */
-const meta = {
+const meta = preview.meta({
 	tags: ["autodocs"],
 	parameters: {
 		layout: "centered",
@@ -24,10 +24,7 @@ const meta = {
 			},
 		},
 	},
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const STATES = [
 	{ state: "OPEN", isDraft: false, label: "Open" },
@@ -66,28 +63,28 @@ function IconRow({ provider, size = 20 }: { provider: ProviderType; size?: numbe
  * GitHub pull request icons in all four states: open, draft, merged, closed.
  * Uses `@primer/octicons-react` icons with GitHub color tokens.
  */
-export const GitHub: Story = {
+export const GitHub = meta.story({
 	render: () => <IconRow provider="GITHUB" />,
-};
+});
 
 /**
  * GitLab merge request icons in all four states: open, draft, merged, closed.
  * Uses custom GitLab SVG wrappers with Pajamas color tokens.
  */
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	render: () => (
 		<div data-provider={getProviderSlug("GITLAB")}>
 			<IconRow provider="GITLAB" />
 		</div>
 	),
-};
+});
 
 /**
  * Side-by-side comparison of icons at the default size.
  * Highlights the visual differences between providers — different icons and
  * different color palettes (e.g. GitHub purple vs GitLab blue for merged).
  */
-export const Comparison: Story = {
+export const Comparison = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-8">
 			<IconRow provider="GITHUB" />
@@ -104,7 +101,7 @@ export const Comparison: Story = {
 			},
 		},
 	},
-};
+});
 
 interface ColorToken {
 	token: string;
@@ -174,7 +171,7 @@ function ColorSwatches({ provider }: { provider: ProviderType }) {
  * Provider color tokens side by side. Shows the background and foreground colors
  * for each semantic token (open, merged, closed, danger, success, muted).
  */
-export const ColorTokens: Story = {
+export const ColorTokens = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-8">
 			<ColorSwatches provider="GITHUB" />
@@ -191,13 +188,13 @@ export const ColorTokens: Story = {
 			},
 		},
 	},
-};
+});
 
 /**
  * Icons rendered at multiple sizes (12, 16, 20, 24, 32) for both providers.
  * Useful for verifying icon clarity at different scales.
  */
-export const Sizes: Story = {
+export const Sizes = meta.story({
 	render: () => {
 		const sizes = [12, 16, 20, 24, 32];
 		return (
@@ -236,14 +233,14 @@ export const Sizes: Story = {
 			},
 		},
 	},
-};
+});
 
 /**
  * Demonstrates the accessibility behavior of GitLab icons.
  * Decorative icons (no label) get `aria-hidden="true"`.
  * Labelled icons get `role="img"` and the provided `aria-label`.
  */
-export const Accessibility: Story = {
+export const Accessibility = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-6" data-provider={getProviderSlug("GITLAB")}>
 			<div className="flex items-center gap-3">
@@ -284,4 +281,4 @@ export const Accessibility: Story = {
 			},
 		},
 	},
-};
+});

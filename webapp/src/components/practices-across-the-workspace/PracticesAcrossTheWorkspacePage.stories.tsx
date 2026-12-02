@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	ACROSS_WORKSPACE,
@@ -29,7 +29,7 @@ import {
 	type PracticesAcrossTheWorkspacePageProps,
 } from "./PracticesAcrossTheWorkspacePage";
 
-const meta = {
+const meta = preview.meta({
 	component: PracticesAcrossTheWorkspacePage,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen" },
@@ -40,10 +40,7 @@ const meta = {
 		onWindowChange: fn(),
 		onOpenGroup: fn(),
 	},
-} satisfies Meta<typeof PracticesAcrossTheWorkspacePage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const groupsTable = (canvas: {
 	getByRole: (role: "table", options: { name: string }) => HTMLElement;
@@ -74,7 +71,7 @@ async function closeTip() {
 	await userEvent.keyboard("{Escape}");
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText(/21 developers with a standing/u)).toBeVisible();
 		// A standing is an AI reading of the work, never a grade: the page says so before any count,
@@ -124,10 +121,10 @@ export const Default: Story = {
 		);
 		await expect(args.onOpenGroup).toHaveBeenCalledWith("review-ready-work");
 	},
-};
+});
 
 /** The row whose practices are open over the page keeps a bar on its leading edge. */
-export const GroupOpen: Story = {
+export const GroupOpen = meta.story({
 	args: { openGroupSlug: "review-ready-work" },
 	play: async ({ canvas }) => {
 		const row = groupsTable(canvas)
@@ -135,10 +132,10 @@ export const GroupOpen: Story = {
 			.find((each) => each.textContent.startsWith("Packaging work for review"));
 		await expect(row).toHaveAttribute("data-state", "open");
 	},
-};
+});
 
 /** The reader is the only developer: fewer than 5, so the split, the count and the band stay hidden. */
-export const OneDeveloper: Story = {
+export const OneDeveloper = meta.story({
 	args: {
 		state: { status: "ready", overview: ONE_DEVELOPER_WORKSPACE },
 		tiles: { status: "ready", tiles: ONE_DEVELOPER_TILES },
@@ -153,10 +150,10 @@ export const OneDeveloper: Story = {
 		await expect(canvas.getByText(/Fewer than 5 developers with a standing/u)).toBeVisible();
 		await expect(canvas.queryByText(/Typical range:/u)).toBeNull();
 	},
-};
+});
 
 /** Two developers, the reader one of them: still fewer than 5, so the split stays hidden. */
-export const TwoDevelopers: Story = {
+export const TwoDevelopers = meta.story({
 	args: { state: { status: "ready", overview: TWO_DEVELOPERS_WORKSPACE } },
 	play: async ({ canvas }) => {
 		await expect(groupsTable(canvas).queryByRole("img")).toBeNull();
@@ -166,10 +163,10 @@ export const TwoDevelopers: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /** The reader has no standing that counts: the bars count the others, and mark nobody. */
-export const ReaderNotCounted: Story = {
+export const ReaderNotCounted = meta.story({
 	args: { state: { status: "ready", overview: READER_NOT_COUNTED_WORKSPACE } },
 	play: async ({ canvas }) => {
 		const table = groupsTable(canvas);
@@ -180,13 +177,13 @@ export const ReaderNotCounted: Story = {
 		).toBeVisible();
 		await expect(table.queryByText("You")).toBeNull();
 	},
-};
+});
 
 /**
  * Some counted standings rest on earlier reviews: the page says so once, and the reader's own row
  * carries the same words as their Practice profile.
  */
-export const EarlierReviews: Story = {
+export const EarlierReviews = meta.story({
 	args: { state: { status: "ready", overview: EARLIER_REVIEWS_WORKSPACE } },
 	play: async ({ canvas }) => {
 		// One quiet line, not an alert: nothing is wrong, so a screen reader is not interrupted.
@@ -200,16 +197,16 @@ export const EarlierReviews: Story = {
 		// The words are the whole message, so none of them is cut off.
 		await expect(mark.scrollWidth).toBeLessThanOrEqual(mark.clientWidth);
 	},
-};
+});
 
 /** On a phone, the mark still reads in full. */
-export const EarlierReviewsPhone: Story = {
-	...EarlierReviews,
+export const EarlierReviewsPhone = meta.story({
+	...EarlierReviews.input,
 	globals: { viewport: { value: "phone390" } },
-};
+});
 
 /** Nobody has a standing yet: no tile has a range, and no bar counts anybody. */
-export const NobodyYet: Story = {
+export const NobodyYet = meta.story({
 	args: {
 		state: { status: "ready", overview: NOBODY_WORKSPACE },
 		tiles: { status: "ready", tiles: NOBODY_TILES },
@@ -221,19 +218,19 @@ export const NobodyYet: Story = {
 		// Once for the whole table, not once per group.
 		await expect(canvas.getAllByText("No developer has a standing yet.")).toHaveLength(1);
 	},
-};
+});
 
 /** Many groups: the table lists every one, as the Practice profile does, with no paging. */
-export const ManyGroups: Story = {
+export const ManyGroups = meta.story({
 	args: { state: { status: "ready", overview: MANY_GROUPS_WORKSPACE } },
 	play: async ({ canvas }) => {
 		const table = groupsTable(canvas);
 		await expect(table.getAllByRole("button", { name: /^Open group /u })).toHaveLength(26);
 	},
-};
+});
 
 /** Another window on its way: the last figures stay, and only their section is busy. */
-export const SwitchingWindow: Story = {
+export const SwitchingWindow = meta.story({
 	args: {
 		tiles: { status: "ready", tiles: ACROSS_WORKSPACE_TILES, stale: true },
 		window: "DAYS_90",
@@ -243,16 +240,16 @@ export const SwitchingWindow: Story = {
 		await expect(figuresSection(canvas)).toHaveAttribute("aria-busy", "true");
 		await expect(groupsSection(canvas)).not.toHaveAttribute("aria-busy");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", overview: EMPTY_WORKSPACE } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practices set up yet")).toBeVisible();
 		// No group, no colors to explain.
 		await expect(canvas.queryByText(/colors of the group names/u)).toBeNull();
 	},
-};
+});
 
 const LOADING_ARGS = {
 	state: { status: "loading" },
@@ -263,7 +260,7 @@ const LOADING_ARGS = {
  * While the server reads: the skeletons in the loaded page's shape and every region busy, as the
  * Practice profile loads; no counting line and no wait note.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: LOADING_ARGS,
 	play: async ({ canvas }) => {
 		await expect(figuresSection(canvas)).toHaveAttribute("aria-busy", "true");
@@ -271,21 +268,21 @@ export const Loading: Story = {
 		await expect(canvas.queryByText(/^Counting /u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "About the wait" })).toBeNull();
 	},
-};
+});
 
-export const LoadingDark: Story = {
+export const LoadingDark = meta.story({
 	args: LOADING_ARGS,
 	globals: { theme: "dark" },
-};
+});
 
 /** At 390px the skeletons keep to the page. */
-export const LoadingPhone: Story = {
+export const LoadingPhone = meta.story({
 	args: LOADING_ARGS,
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** The page as the route draws it: loading until the counts arrive. The button stands in for them. */
 function CountsArrive(props: PracticesAcrossTheWorkspacePageProps) {
@@ -301,7 +298,7 @@ function CountsArrive(props: PracticesAcrossTheWorkspacePageProps) {
 }
 
 /** When the counts arrive the regions stop being busy, and the figures keep their height. */
-export const LoadingToLoaded: Story = {
+export const LoadingToLoaded = meta.story({
 	render: (args) => <CountsArrive {...args} />,
 	play: async ({ canvas }) => {
 		const tileHeights = () =>
@@ -315,12 +312,12 @@ export const LoadingToLoaded: Story = {
 		await expect(groupsSection(canvas)).not.toHaveAttribute("aria-busy");
 		await expect(tileHeights()).toStrictEqual(loading);
 	},
-};
+});
 
 const onRetryOverview = fn();
 
 /** Every region reads the overview, so its failure takes the page, with no window toggle to press. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: onRetryOverview } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(GROUPS_LOAD_ERROR)).toBeVisible();
@@ -328,12 +325,12 @@ export const LoadError: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetryOverview).toHaveBeenCalledOnce();
 	},
-};
+});
 
 const onRetryTiles = fn();
 
 /** The window's figures failed: their section says so, and the bars, which read no window, stay. */
-export const TilesLoadError: Story = {
+export const TilesLoadError = meta.story({
 	args: { tiles: { status: "error", error: new Error("Network down"), onRetry: onRetryTiles } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(FIGURES_LOAD_ERROR)).toBeVisible();
@@ -341,9 +338,9 @@ export const TilesLoadError: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetryTiles).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: { state: { status: "ready", overview: EARLIER_REVIEWS_WORKSPACE } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -354,17 +351,17 @@ export const Reflow: Story = {
 			await expect(table.offsetWidth).toBeLessThanOrEqual(table.parentElement?.clientWidth ?? 0);
 		}
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { state: { status: "ready", overview: EARLIER_REVIEWS_WORKSPACE } },
 	globals: { theme: "dark" },
-};
+});
 
 const onSwitchToProfile = fn();
 
 /** Under the table of every group, the way to the same list in the reader's own Practice profile. */
-export const FocusFooter: Story = {
+export const FocusFooter = meta.story({
 	args: {
 		focusFooter: (
 			<PracticeFocusFooter
@@ -381,4 +378,4 @@ export const FocusFooter: Story = {
 		await userEvent.click(button);
 		await expect(onSwitchToProfile).toHaveBeenCalledOnce();
 	},
-};
+});

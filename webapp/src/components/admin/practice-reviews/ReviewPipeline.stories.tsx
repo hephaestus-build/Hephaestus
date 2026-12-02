@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -56,7 +56,7 @@ const PREVIOUS_READY: PreviousReviewPeriodState = {
  * on a practice surface — and the bars are hidden from assistive technology, since the total and
  * its legend say the same in words.
  */
-const meta = {
+const meta = preview.meta({
 	component: ReviewPipeline,
 	parameters: { layout: "padded" },
 	decorators: [withStandardPage],
@@ -71,12 +71,9 @@ const meta = {
 		state: { control: false },
 		previous: { control: false },
 	},
-} satisfies Meta<typeof ReviewPipeline>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const stages = canvas.getByRole("list", { name: "Stages" });
 		await expect(stages).not.toHaveAttribute("aria-busy");
@@ -125,13 +122,13 @@ export const Default: Story = {
 			),
 		).toHaveTextContent("3 marked incorrect");
 	},
-};
+});
 
 /**
  * Each card's title opens its tab in the card's scope: the title is where one clicks, the tabs sit
  * far above. It reads as a title, underlined on hover and focus only.
  */
-export const TitlesOpenTheirTabs: Story = {
+export const TitlesOpenTheirTabs = meta.story({
 	args: { workspaceSlug: "demo" },
 	play: async ({ canvas, userEvent }) => {
 		for (const [title, path] of [
@@ -158,13 +155,13 @@ export const TitlesOpenTheirTabs: Story = {
 		await expect(getComputedStyle(reviews).textDecorationLine).toBe("underline");
 		await expect(getComputedStyle(reviews).color).not.toBe(restColor);
 	},
-};
+});
 
 /**
  * Replaced feedback is no loss: it leaves the withheld count and stands apart in a neutral word.
  * Why feedback was withheld is the Feedback list's to say, so the tile gives the count alone.
  */
-export const WithheldCountOnly: Story = {
+export const WithheldCountOnly = meta.story({
 	args: { state: readyOf(COURSE_DAY) },
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }))
@@ -174,13 +171,13 @@ export const WithheldCountOnly: Story = {
 		await expect(legend).toContain("20 replaced by newer");
 		await expect(canvas.queryByText(/lost to timing/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * The period before is still on its way: each total stands, and the line its comparison will take is
  * held, so the tile does not move when it lands.
  */
-export const ComparisonLoading: Story = {
+export const ComparisonLoading = meta.story({
 	args: { previous: { status: "loading" } },
 	play: async ({ canvas, canvasElement }) => {
 		canvas.getByText("78");
@@ -188,10 +185,10 @@ export const ComparisonLoading: Story = {
 		// One held line per tile.
 		await expect(canvasElement.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
 	},
-};
+});
 
 /** The period before could not be read: the totals stand without a comparison, and nothing is held. */
-export const WithoutComparison: Story = {
+export const WithoutComparison = meta.story({
 	args: {
 		previous: {
 			status: "error",
@@ -204,34 +201,34 @@ export const WithoutComparison: Story = {
 		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
 		await expect(canvasElement.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
 	},
-};
+});
 
 /** Below the container's breakpoint the three tiles stack rather than squeezing. */
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("list", { name: "Stages" });
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /**
  * The range just changed and its counts are on their way: the previous range's stand in, drained of
  * colour and marked busy, rather than the region collapsing to skeletons. Nothing is set against
  * them — the period before belongs to the range just chosen — but its line is held for it.
  */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { state: { status: "ready", overview: practiceReviewOverview, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Stages" })).toHaveAttribute("aria-busy", "true");
 		canvas.getByText("78");
 		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A quiet range: each tile is a nought with no chart and no legend. */
-export const NothingReviewed: Story = {
+export const NothingReviewed = meta.story({
 	args: {
 		state: { status: "ready", overview: quietPracticeReviewOverview, stale: false },
 		previous: {
@@ -244,12 +241,12 @@ export const NothingReviewed: Story = {
 		await expect(canvas.queryByRole("list", { name: /\bby\b/u })).not.toBeInTheDocument();
 		canvas.getByText("Feedback");
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Stages" })).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});

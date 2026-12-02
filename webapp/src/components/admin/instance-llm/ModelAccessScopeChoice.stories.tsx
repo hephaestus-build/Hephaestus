@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ModelAccessScopeChoice } from "./ModelAccessScopeChoice";
 
-const meta = {
+const meta = preview.meta({
 	component: ModelAccessScopeChoice,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -20,10 +20,7 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ModelAccessScopeChoice>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
@@ -39,7 +36,7 @@ function cardOf(name: RegExp): HTMLElement {
  * The tint is a `has-data-checked:` rule on `FieldLabel`, so it only pays out if the checked radio
  * really is a descendant of that label — hence computed style rather than a class name.
  */
-export const AllWorkspaces: Story = {
+export const AllWorkspaces = meta.story({
 	play: async () => {
 		const chosen = cardOf(/^All workspaces/iu);
 		const other = cardOf(/^Selected workspaces/iu);
@@ -53,9 +50,9 @@ export const AllWorkspaces: Story = {
 			getComputedStyle(other).borderTopColor,
 		);
 	},
-};
+});
 
-export const SelectedWorkspaces: Story = {
+export const SelectedWorkspaces = meta.story({
 	args: { value: "SELECTED" },
 	play: async () => {
 		const chosen = cardOf(/^Selected workspaces/iu);
@@ -64,4 +61,4 @@ export const SelectedWorkspaces: Story = {
 		await expect(getComputedStyle(chosen).backgroundColor).not.toBe(TRANSPARENT);
 		await expect(getComputedStyle(other).backgroundColor).toBe(TRANSPARENT);
 	},
-};
+});

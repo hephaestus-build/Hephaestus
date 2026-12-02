@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WorkspaceProviderChoice } from "./WorkspaceProviderChoice";
 
@@ -8,7 +8,7 @@ import { WorkspaceProviderChoice } from "./WorkspaceProviderChoice";
  * shows, so a speech-input user can say what they see. CI runs with GitLab off, so the GitLab card
  * reaches the accessibility check only through these stories.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceProviderChoice,
 	args: { providers: ["github", "gitlab"] },
 	decorators: [
@@ -19,13 +19,10 @@ const meta = {
 		),
 	],
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceProviderChoice>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Both providers. Each link is named by the text on its card, the provider first. */
-export const GitHubAndGitLab: Story = {
+export const GitHubAndGitLab = meta.story({
 	play: async ({ canvas }) => {
 		const gitlab = canvas.getByRole("link", { name: /^GitLab Connect with an access token/u });
 		await expect(gitlab).toHaveAttribute("href", "/workspaces/new/gitlab");
@@ -36,10 +33,10 @@ export const GitHubAndGitLab: Story = {
 			canvas.getByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
 		).toHaveAttribute("href", "/workspaces/new/github");
 	},
-};
+});
 
 /** GitLab alone, as on an instance without a GitHub App. */
-export const GitLabOnly: Story = {
+export const GitLabOnly = meta.story({
 	args: { providers: ["gitlab"] },
 	play: async ({ canvas }) => {
 		await expect(
@@ -49,28 +46,28 @@ export const GitLabOnly: Story = {
 			canvas.queryByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
 		).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = { args: { providers: [], loading: true } };
+export const Loading = meta.story({ args: { providers: [], loading: true } });
 
-export const NoProviders: Story = {
+export const NoProviders = meta.story({
 	args: { providers: [] },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("No providers are available. Contact an instance admin."),
 		).toBeVisible();
 	},
-};
+});
 
-export const AdminOnly: Story = {
+export const AdminOnly = meta.story({
 	args: { adminOnly: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Workspace creation is admin-only")).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { providers: [], failed: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the provider options")).toBeVisible();
@@ -78,4 +75,4 @@ export const LoadFailed: Story = {
 			canvas.queryByText("No providers are available. Contact an instance admin."),
 		).toBeNull();
 	},
-};
+});

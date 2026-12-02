@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { expectUnavailable } from "@/test/controls";
@@ -8,7 +8,7 @@ import { WorkspaceFeedbackSendingSettings } from "./WorkspaceFeedbackSendingSett
 
 const settings = reviewSettings({ deliverToMerged: false });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceFeedbackSendingSettings,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
 	tags: ["autodocs"],
@@ -43,12 +43,9 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof WorkspaceFeedbackSendingSettings>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Sending: Story = {
+export const Sending = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Sending feedback" })).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: "Send feedback" })).toBeChecked();
@@ -58,9 +55,9 @@ export const Sending: Story = {
 		await expect(canvas.getByText("Sending is paused")).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: "Send feedback" })).not.toBeChecked();
 	},
-};
+});
 
-export const SendingPausedInDarkMode: Story = {
+export const SendingPausedInDarkMode = meta.story({
 	args: { settings: { ...settings, deliveryStatus: "PAUSED" } },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	parameters: {
@@ -77,9 +74,9 @@ export const SendingPausedInDarkMode: Story = {
 		await expect(canvas.queryByText("Sending is paused")).not.toBeInTheDocument();
 		await expect(send).toBeChecked();
 	},
-};
+});
 
-export const PostAfterMergeSetHere: Story = {
+export const PostAfterMergeSetHere = meta.story({
 	args: {
 		settings: { ...settings, deliverToMerged: true, deliverToMergedOverride: true },
 	},
@@ -92,12 +89,12 @@ export const PostAfterMergeSetHere: Story = {
 		await expect(args.onClearDeliverToMerged).toHaveBeenCalledOnce();
 		await expect(canvas.getByText("Default: On")).toBeVisible();
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { saving: true },
 	play: async ({ canvas }) => {
 		await expectUnavailable(canvas.getByRole("switch", { name: "Send feedback" }));
 		await expectUnavailable(canvas.getByRole("switch", { name: "Post feedback after merge" }));
 	},
-};
+});

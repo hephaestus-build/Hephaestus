@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
@@ -9,7 +9,7 @@ import { FeedbackBody } from "./FeedbackBody";
 const body =
 	"## What worked\n\nThe controller stays focused on HTTP concerns.\n\n[Read the guide](https://example.com/guide).";
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackBody,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 768] } },
 	tags: ["autodocs"],
@@ -24,17 +24,14 @@ const meta = {
 	args: {
 		feedback: { body, destination: "ON_WORK", textHidden: false },
 	},
-} satisfies Meta<typeof FeedbackBody>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The ordinary case wears no badge: text that reached the developer needs no marking, and the page
  * this card sits on says so once already. The header row is then the view switch alone, sitting on
  * the same left edge as the note below it.
  */
-export const OnTheWork: Story = {
+export const OnTheWork = meta.story({
 	play: async ({ canvas }) => {
 		// The renderer loads on first use, so the Markdown arrives after the card.
 		await canvas.findByRole("heading", { level: 4, name: "What worked" });
@@ -42,14 +39,14 @@ export const OnTheWork: Story = {
 		canvas.getByRole("tablist", { name: "How to show the feedback" });
 		await expect(canvas.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
 	},
-};
+});
 
 /**
  * Switching views, and the wiring a screen reader needs to follow it: the two views are named, the
  * one being shown says so in `aria-selected` rather than only in colour, and the body announces the
  * view it belongs to.
  */
-export const SwitchToSource: Story = {
+export const SwitchToSource = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByRole("heading", { level: 4, name: "What worked" });
 		const views = within(canvas.getByRole("tablist", { name: "How to show the feedback" }));
@@ -83,27 +80,27 @@ export const SwitchToSource: Story = {
 		await canvas.findByRole("heading", { level: 4, name: "What worked" });
 		await expect(rendered).toHaveAttribute("aria-selected", "true");
 	},
-};
+});
 
 // Source denial withholds private prose even when the caller supplies it.
-export const ForConversation: Story = {
+export const ForConversation = meta.story({
 	args: { feedback: { body, destination: "CONVERSATION", textHidden: true } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/withheld from admins/u);
 		await expect(canvas.queryByText("What worked")).toBeNull();
 		await expect(canvas.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
-};
+});
 
-export const ForPracticePage: Story = {
+export const ForPracticePage = meta.story({
 	args: { feedback: { body, destination: "PRACTICE_PAGE", textHidden: true } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/written for the developer’s own practice pages/u);
 		await expect(canvas.queryByText("What worked")).toBeNull();
 	},
-};
+});
 
-export const NoRecordedText: Story = {
+export const NoRecordedText = meta.story({
 	args: {
 		feedback: { body: null, destination: "ON_WORK", textHidden: false },
 	},
@@ -111,7 +108,7 @@ export const NoRecordedText: Story = {
 		canvas.getByText("No feedback text is recorded here.");
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 	},
-};
+});
 
 const UUID = "0b7d3c2e-8f14-4a6b-9c5d-2e1f0a3b4c5d";
 const marker = `<!-- hephaestus:practice-review:${UUID} -->`;
@@ -131,7 +128,7 @@ const postedBody = [
  * rendered view and the footer reads as words and links, while the source shows the stored text
  * exactly and a code block quoting either keeps it.
  */
-export const AsPostedOnTheWork: Story = {
+export const AsPostedOnTheWork = meta.story({
 	args: { feedback: { body: postedBody, destination: "ON_WORK", textHidden: false } },
 	play: async ({ canvas, userEvent }) => {
 		const rendered = canvas.getByRole("tabpanel", { name: "Rendered" });
@@ -150,13 +147,13 @@ export const AsPostedOnTheWork: Story = {
 		await userEvent.click(canvas.getByRole("tab", { name: "Source" }));
 		await expect(canvas.getByRole("tabpanel", { name: "Source" }).textContent).toBe(postedBody);
 	},
-};
+});
 
 /**
  * A composed body is model output that quotes a developer's own text, so it is rendered as untrusted
  * Markdown: images are dropped entirely and only `http(s)` links stay links.
  */
-export const UntrustedMarkdown: Story = {
+export const UntrustedMarkdown = meta.story({
 	args: {
 		feedback: {
 			body: [
@@ -181,9 +178,9 @@ export const UntrustedMarkdown: Story = {
 		await expect(canvas.queryByRole("link", { name: /outside link/u })).not.toBeInTheDocument();
 		canvas.getByText("https://attacker.example/?q=context");
 	},
-};
+});
 
-export const HiddenSource: Story = {
+export const HiddenSource = meta.story({
 	args: { feedback: { body, destination: "ON_WORK", textHidden: true } },
 	play: async ({ canvas }) => {
 		canvas.getByText(
@@ -192,4 +189,4 @@ export const HiddenSource: Story = {
 		await expect(canvas.queryByText("What worked")).toBeNull();
 		await expect(canvas.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
-};
+});

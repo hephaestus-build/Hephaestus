@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { EvidenceCitation } from "@/api/types.gen";
 import { knownEvidenceSourceKinds } from "@/components/practice-vocabulary/evidence-source-defs";
@@ -96,7 +96,7 @@ function citation(sourceKind: string, overrides: Partial<EvidenceCitation> = {})
 	};
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ResultEvidence,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	tags: ["autodocs"],
@@ -113,12 +113,9 @@ const meta = {
 			citation("scm.review-threads"),
 		],
 	},
-} satisfies Meta<typeof ResultEvidence>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("3 passages from 2 sources.");
 		canvas.getByRole("heading", { name: "The code changes", level: 4 });
@@ -132,10 +129,10 @@ export const Default: Story = {
 		// An object passage has no header, so its copy button floats over the quote.
 		await expect(canvas.getByRole("button", { name: "Copy passage" })).toBeEnabled();
 	},
-};
+});
 
 // Keep expected labels independent of the registry so missing labels cannot agree with themselves.
-export const EverySource: Story = {
+export const EverySource = meta.story({
 	args: {
 		citations: knownEvidenceSourceKinds().map((kind) => citation(kind)),
 	},
@@ -167,10 +164,10 @@ export const EverySource: Story = {
 		);
 		await expect(canvas.queryByText(/Message from Ada Lovelace:\d/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 // Object coordinates identify serialized context; only a code locator names a place in the work.
-export const LineNumbersOnlyWhereTheyAreReal: Story = {
+export const LineNumbersOnlyWhereTheyAreReal = meta.story({
 	args: {
 		citations: [
 			citation("scm.repository.tree"),
@@ -185,10 +182,10 @@ export const LineNumbersOnlyWhereTheyAreReal: Story = {
 		await expect(canvas.queryByText(/context\/metadata\.json/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Location not recorded")).not.toBeInTheDocument();
 	},
-};
+});
 
 // A withheld object passage has no location to keep, so the notice claims none.
-export const RedactedObjectQuote: Story = {
+export const RedactedObjectQuote = meta.story({
 	args: {
 		citations: [citation("scm.pull-request.core", { path: "context/metadata.json", quote: null })],
 	},
@@ -198,9 +195,9 @@ export const RedactedObjectQuote: Story = {
 		await expect(canvas.queryByText("Location not recorded")).not.toBeInTheDocument();
 		await expect(canvasElement.querySelector("pre")).toBeNull();
 	},
-};
+});
 
-export const RedactedQuote: Story = {
+export const RedactedQuote = meta.story({
 	args: {
 		citations: [citation("scm.pull-request.diff", { quote: null })],
 	},
@@ -209,9 +206,9 @@ export const RedactedQuote: Story = {
 		canvas.getByText("webapp/src/components/admin/practice-reviews/ReviewRow.tsx:12–13");
 		await expect(canvasElement.querySelector("pre")).toBeNull();
 	},
-};
+});
 
-export const UnknownSource: Story = {
+export const UnknownSource = meta.story({
 	args: {
 		citations: [
 			{
@@ -232,9 +229,9 @@ export const UnknownSource: Story = {
 		canvas.getByText("A source this version of the app has no description for.");
 		await expect(canvas.queryByText(/wiki\.page/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoEvidence: Story = {
+export const NoEvidence = meta.story({
 	args: { citations: [] },
 	play: async ({ canvas }) => {
 		await expect(
@@ -242,9 +239,9 @@ export const NoEvidence: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	args: {
 		citations: [
 			citation("scm.pull-request.diff", {
@@ -262,18 +259,18 @@ export const Mobile: Story = {
 		canvas.getByRole("heading", { name: "The code changes", level: 4 });
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const HistoricalSource: Story = {
+export const HistoricalSource = meta.story({
 	args: {
 		citations: [citation("scm.repository.tree", { commit: "b".repeat(40) })],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("b".repeat(40))).toBeVisible();
 	},
-};
+});
 
-export const WithoutALocation: Story = {
+export const WithoutALocation = meta.story({
 	args: {
 		citations: [citation("scm.pull-request.diff", { path: null, startLine: null, endLine: null })],
 	},
@@ -281,9 +278,9 @@ export const WithoutALocation: Story = {
 		canvas.getByText("Location not recorded");
 		await expect(canvas.queryByText(/:12/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const HiddenSource: Story = {
+export const HiddenSource = meta.story({
 	args: { citations: [], hidden: true },
 	play: async ({ canvas }) => {
 		canvas.getByText(
@@ -291,4 +288,4 @@ export const HiddenSource: Story = {
 		);
 		await expect(canvas.queryByText(/Nothing was quoted/u)).toBeNull();
 	},
-};
+});

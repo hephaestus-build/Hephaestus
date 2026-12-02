@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -25,7 +25,7 @@ function LegendInToolbar(props: TraceLegendProps) {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: TraceLegend,
 	tags: ["autodocs"],
 	decorators: [
@@ -40,13 +40,10 @@ const meta = {
 		onOpenChange: fn(),
 	},
 	render: (args) => <LegendInToolbar {...args} />,
-} satisfies Meta<typeof TraceLegend>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Closed: only the button, in the toolbar where the reader finds it. */
-export const Closed: Story = {
+export const Closed = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Legend" });
 		await expect(button).toHaveAttribute("aria-expanded", "false");
@@ -56,10 +53,10 @@ export const Closed: Story = {
 		// The popover fades in, so it is asserted once it has settled.
 		await expectSettledVisible(await screen.findByRole("dialog", { name: "Legend" }));
 	},
-};
+});
 
 /** Opened by the button, it opens at its top: focus lands on the title, not on a term far down. */
-export const FocusesItsTitleWhenOpened: Story = {
+export const FocusesItsTitleWhenOpened = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Legend" }));
@@ -69,9 +66,9 @@ export const FocusesItsTitleWhenOpened: Story = {
 			await expect(dialog.getByRole("heading", { name: "How to read the trace" })).toHaveFocus();
 		});
 	},
-};
+});
 
-export const Open: Story = {
+export const Open = meta.story({
 	args: { open: true },
 	play: async () => {
 		const region = await screen.findByRole("dialog", { name: "Legend" });
@@ -111,10 +108,10 @@ export const Open: Story = {
 		const cannot = legend.getByRole("heading", { name: "What the trace cannot show" });
 		await expect(cannot.nextElementSibling?.querySelectorAll("li")).toHaveLength(3);
 	},
-};
+});
 
 /** The phone: one column, inside the screen, scrolling on its own. */
-export const OpenOnAPhone: Story = {
+export const OpenOnAPhone = meta.story({
 	args: { open: true },
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
@@ -122,4 +119,4 @@ export const OpenOnAPhone: Story = {
 		await expectSettledVisible(region);
 		await expect(region.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
 	},
-};
+});

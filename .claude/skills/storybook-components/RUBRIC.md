@@ -83,15 +83,15 @@ condition, not an achievement**.
 
 ## Dimension 4 — Do the Controls drive the real component?
 
-- **D** — `meta` names a `component` but is typed bare `Meta`. (Already a build failure:
-  `hephaestus/typed-story-meta`.)
+- **D** — the stories show one component, but the meta names no `component`.
+  Docgen then finds no props, and the Controls panel and `autodocs` stay empty.
 - **C** — `render: () => <Thing fixed={…} />` — the args object is ignored, so the Controls panel edits
   nothing and `autodocs` publishes an API nobody can exercise.
 - **B** — Every story is `args`-driven, or `render: (args) => <Harness {...args} />`. At least one story
-  in the file is `export const Default: Story = {};`.
+  in the file is `export const Default = meta.story();`.
 - **A** — B, and a controlled component closes its own loop through `Stateful` / `StatefulPatch` (`webapp/src/stories/stateful.tsx`).
   The control moves the component, and the `fn()` spy still fires.
-- **A+** — `argTypes` correct wrong inference rather than restating what `react-docgen` produced.
+- **A+** — `argTypes` correct wrong inference rather than restating what docgen produced.
   Examples include a union typed as `text` or an object arg set to `control: false`.
 
 ```
@@ -100,7 +100,7 @@ grep -rn "render: (args" webapp/src --include="*.stories.tsx"     # the shape th
 grep -rln "argTypes" webapp/src --include="*.stories.tsx"
 ```
 Read the three counts against the story-file total (`find webapp/src -name '*.stories.tsx' | wc -l`).
-Nearly every meta is `satisfies Meta<typeof>`. A minority of files use `argTypes`, and **that minority
+Nearly every meta is `preview.meta({ component })`. A minority of files use `argTypes`, and **that minority
 is not a gap** — a component whose prop is one domain object has nothing explorable.
 
 **Anti-criterion — the swallowed spy.** A stateful wrapper that *overrides* a callback from `args` makes
@@ -126,9 +126,9 @@ is the shape that survives: spread `{...args}`, call the spy, patch only the pro
   Only a story with `globals: { theme: "dark" }` renders dark.
   Without one, nothing asserts that component's dark contrast.
 
-`grep -c "^export const .*: Story" <file>`, against
-`grep -rc "^export const .*: Story" webapp/src --include="*.stories.tsx"` for the distribution it sits
-in. A file far above the median is a maintenance question, not an achievement.
+`grep -cE "^export const .*(: Story| = meta\.story\()" <file>`, against
+`grep -rcE "^export const .*(: Story| = meta\.story\()" webapp/src --include="*.stories.tsx"` for the
+distribution it sits in. A file far above the median is a maintenance question, not an achievement.
 
 **A primitive is not an exception.** `webapp/src/components/ui/` is our primitive layer (ADR 0171).
 A primitive's story proves its keyboard and ARIA contract (`webapp/DESIGN.md` § Component contract).

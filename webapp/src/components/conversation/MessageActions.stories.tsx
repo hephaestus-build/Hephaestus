@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { MessageActions } from "./MessageActions";
 
-const meta = {
+const meta = preview.meta({
 	component: MessageActions,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -22,13 +22,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof MessageActions>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Under Hephaestus's message: copy, the two votes and a reply in thread, reachable from the keyboard though hidden at rest. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const copy = canvas.getByRole("button", { name: "Copy message (Hephaestus, 10:42)" });
 		await userEvent.tab();
@@ -39,15 +36,15 @@ export const Default: Story = {
 			"Your team asks for pull request descriptions that explain significant decisions.",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Not helpful (Hephaestus, 10:42)" }));
-		await expect(args.vote?.onChange).toHaveBeenCalledWith("NOT_HELPFUL");
+		await expect(args.vote.onChange).toHaveBeenCalledWith("NOT_HELPFUL");
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Reply in thread (Hephaestus, 10:42)" }),
 		);
 		await expect(args.onReply).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Voted: Story = {
+export const Voted = meta.story({
 	args: { vote: { value: "HELPFUL", onChange: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		const helpful = canvas.getByRole("button", { name: "Helpful (Hephaestus, 10:42)" });
@@ -56,12 +53,12 @@ export const Voted: Story = {
 			canvas.getByRole("button", { name: "Not helpful (Hephaestus, 10:42)" }),
 		).toHaveAttribute("aria-pressed", "false");
 		await userEvent.click(helpful);
-		await expect(args.vote?.onChange).toHaveBeenCalledWith(null);
+		await expect(args.vote.onChange).toHaveBeenCalledWith(null);
 	},
-};
+});
 
 /** Under the developer's own message: no votes, and Delete. */
-export const OwnMessage: Story = {
+export const OwnMessage = meta.story({
 	args: { subject: "Ada Lovelace, 10:41", vote: undefined, onDelete: fn() },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: /^Helpful/u })).toBeNull();
@@ -70,10 +67,10 @@ export const OwnMessage: Story = {
 		);
 		await expect(args.onDelete).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A question and its answers can be shared with support; the action opens the preview first. */
-export const ShareWithSupport: Story = {
+export const ShareWithSupport = meta.story({
 	args: { onShareWithSupport: fn() },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -81,4 +78,4 @@ export const ShareWithSupport: Story = {
 		);
 		await expect(args.onShareWithSupport).toHaveBeenCalledOnce();
 	},
-};
+});

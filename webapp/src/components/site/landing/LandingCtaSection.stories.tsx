@@ -1,21 +1,18 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "storybook/test";
+import preview from "#.storybook/preview";
 import { LandingCtaSection } from "./LandingCtaSection";
 
-const meta = {
+const meta = preview.meta({
 	component: LandingCtaSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
 		onSignIn: fn(),
 	},
-} satisfies Meta<typeof LandingCtaSection>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
-};
+});

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { FeatureFlagDevToolsPanel } from "./FeatureFlagDevTools";
 import { mockFeatureFlags } from "./testing";
@@ -11,7 +11,7 @@ import { mockFeatureFlags } from "./testing";
  * In production this component renders nothing. The stories demonstrate the
  * presentational inner panel directly.
  */
-const meta = {
+const meta = preview.meta({
 	component: FeatureFlagDevToolsPanel,
 	parameters: {
 		layout: "fullscreen",
@@ -33,26 +33,23 @@ const meta = {
 			control: "boolean",
 		},
 	},
-} satisfies Meta<typeof FeatureFlagDevToolsPanel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Default collapsed state — only the small "Flags" button is visible.
  * All flags disabled.
  */
-export const Collapsed: Story = {
+export const Collapsed = meta.story({
 	args: {
 		flags: mockFeatureFlags(),
 		isLoading: false,
 	},
-};
+});
 
 /**
  * All flags enabled — full green badges.
  */
-export const AllEnabled: Story = {
+export const AllEnabled = meta.story({
 	args: {
 		flags: mockFeatureFlags({
 			PAGE_EXPERIENCE_METRICS: true,
@@ -60,25 +57,25 @@ export const AllEnabled: Story = {
 		}),
 		isLoading: false,
 	},
-};
+});
 
 /**
  * Loading state — shows "Loading…" text when the panel is open.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		flags: undefined,
 		isLoading: true,
 	},
-};
+});
 
 /**
  * Unauthenticated state — shows "Not authenticated" when flags are undefined
  * and loading is complete.
  */
-export const NotAuthenticated: Story = {
+export const NotAuthenticated = meta.story({
 	args: {
 		flags: undefined,
 		isLoading: false,
 	},
-};
+});

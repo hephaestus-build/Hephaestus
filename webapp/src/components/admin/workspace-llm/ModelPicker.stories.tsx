@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Label } from "@/components/ui/label";
 import { expectGenuinelyDisabled } from "@/test/controls";
@@ -7,7 +7,7 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 import { mockAvailableModels } from "./fixtures";
 import { ModelPicker } from "./ModelPicker";
 
-const meta = {
+const meta = preview.meta({
 	component: ModelPicker,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -28,31 +28,28 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ModelPicker>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const SharedSelected: Story = {
+export const SharedSelected = meta.story({
 	args: { value: { scope: "SHARED", id: 1 } },
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("combobox");
 		await expect(trigger).toHaveTextContent(/^GPT-5\W?$/u);
 		await expect(trigger).not.toHaveTextContent("OpenAI production");
 	},
-};
+});
 
-export const OwnProviderSelected: Story = {
+export const OwnProviderSelected = meta.story({
 	args: { value: { scope: "WORKSPACE", id: 10 } },
-};
+});
 
-export const NoModelsYet: Story = {
+export const NoModelsYet = meta.story({
 	args: { availableModels: [] },
-};
+});
 
-export const Invalid: Story = {
+export const Invalid = meta.story({
 	args: { invalid: true, "aria-describedby": "model-picker-error" },
 	render: (args) => (
 		<div className="space-y-2">
@@ -62,9 +59,9 @@ export const Invalid: Story = {
 			</p>
 		</div>
 	),
-};
+});
 
-export const OpensAndListsGroups: Story = {
+export const OpensAndListsGroups = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("combobox"));
 		await expect(await screen.findByRole("option", { name: /^GPT-5 .*Cloud$/u })).toBeVisible();
@@ -74,9 +71,9 @@ export const OpensAndListsGroups: Story = {
 		await expect(screen.getByText("Shared models")).toBeVisible();
 		await expect(screen.getByText("Own provider")).toBeVisible();
 	},
-};
+});
 
-export const FilteredToTier: Story = {
+export const FilteredToTier = meta.story({
 	args: { tier: "IN_HOUSE" },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("combobox"));
@@ -85,14 +82,14 @@ export const FilteredToTier: Story = {
 		).toBeVisible();
 		await expect(screen.getAllByRole("option")).toHaveLength(1);
 	},
-};
+});
 
 /**
  * With nothing to list the picker disables itself; the row around it says what an empty list means
  * for that tier, in the shape shown here, because only the caller knows whether the reader can add
  * a model.
  */
-export const NoModelsForTier: Story = {
+export const NoModelsForTier = meta.story({
 	args: {
 		tier: "CLOUD",
 		availableModels: mockAvailableModels.filter((model) => model.dataHandlingTier !== "CLOUD"),
@@ -111,4 +108,4 @@ export const NoModelsForTier: Story = {
 		await expectGenuinelyDisabled(canvas.getByRole("combobox"));
 		await expect(screen.queryByRole("option")).not.toBeInTheDocument();
 	},
-};
+});

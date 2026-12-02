@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { withStandardPage } from "@/stories/decorators";
@@ -51,7 +52,7 @@ async function termsOf(canvas: Canvas) {
  * developer, the words a
  * review's trace uses. The developer's own time before they read the feedback is never part of it.
  */
-const meta = {
+const meta = preview.meta({
 	component: ReviewTimeCard,
 	decorators: [
 		(Story) => (
@@ -82,17 +83,14 @@ const meta = {
 		},
 	},
 	argTypes: { state: { control: false } },
-} satisfies Meta<typeof ReviewTimeCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The local data: the median, then its split into the four stages, which add up to it. The row under
  * it holds only what opens its reviews, the finished ones. Counts the Reviews list cannot open, such as
  * the reviews finished after the merge, are shown nowhere, not even in the (i).
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		// The title is no link: the Reviews tab opens the same list.
 		await expect(canvas.queryByRole("link", { name: /^Review time/u })).not.toBeInTheDocument();
@@ -153,13 +151,13 @@ export const Default: Story = {
 		await expect(canvas.queryByText(/after merge/u)).toBeNull();
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 	},
-};
+});
 
 /**
  * What finished follows the range on screen, under the range's name, first in the row of figures,
  * and opens the Reviews table filtered to those reviews.
  */
-export const FinishedInTheRange: Story = {
+export const FinishedInTheRange = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("region", { name: "Review time" })).toHaveTextContent(
 			/^Last 30 days/u,
@@ -183,10 +181,10 @@ export const FinishedInTheRange: Story = {
 			"counts the reviews created in the range that completed, failed or timed out",
 		);
 	},
-};
+});
 
 /** The queue backs up: its part of the median grows, and the row says so. */
-export const SlowQueue: Story = {
+export const SlowQueue = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -218,9 +216,9 @@ export const SlowQueue: Story = {
 			"To developer3 s",
 		]);
 	},
-};
+});
 
-export const FinishedAfterMerge: Story = {
+export const FinishedAfterMerge = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -237,13 +235,13 @@ export const FinishedAfterMerge: Story = {
 		await expect(canvas.queryByText(/after merge/u)).toBeNull();
 		await expect(await infoOf(canvas)).not.toContain("merge");
 	},
-};
+});
 
 /**
  * Twenty-one comments were ready only after the work merged. No list opens exactly those, so they are
  * neither a figure nor a sentence in the (i).
  */
-export const CommentsLostToMerge: Story = {
+export const CommentsLostToMerge = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -260,7 +258,7 @@ export const CommentsLostToMerge: Story = {
 		).toEqual(["34 finished"]);
 		await expect(await infoOf(canvas)).not.toContain("merge");
 	},
-};
+});
 
 const NO_TIME = {
 	...practiceReviewTiming,
@@ -278,7 +276,7 @@ const NO_TIME = {
 };
 
 /** No review got past the queue, so there is no time to show and nothing to warn about. */
-export const NoData: Story = {
+export const NoData = meta.story({
 	args: {
 		state: { status: "ready", stale: false, timing: NO_TIME },
 		finished: {
@@ -293,13 +291,13 @@ export const NoData: Story = {
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Reviews finished, but none has a measured time, such as one started by an event whose time was not
  * recorded. The card says the time is missing and still counts and opens the reviews that finished.
  */
-export const FinishedWithoutMeasuredTime: Story = {
+export const FinishedWithoutMeasuredTime = meta.story({
 	args: {
 		state: { status: "ready", stale: false, timing: NO_TIME },
 		finished: {
@@ -313,7 +311,7 @@ export const FinishedWithoutMeasuredTime: Story = {
 		await expect(canvas.getByRole("link", { name: "3 finished" })).toHaveTextContent("3");
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 	},
-};
+});
 
 /**
  * No comment on the work has a measured time: the course's feedback goes to the practice pages, or
@@ -321,7 +319,7 @@ export const FinishedWithoutMeasuredTime: Story = {
  * still have been delivered, so the card says only that their time is missing, and measures the
  * reviews to their end, never "to comment".
  */
-export const NoComment: Story = {
+export const NoComment = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -360,13 +358,13 @@ export const NoComment: Story = {
 			"Execution9 min",
 		]);
 	},
-};
+});
 
 /**
  * Part of the range ran before reviews recorded when their execution started: their whole run is
  * its own part of the bar, "Run (not split)", and the (i) says why. Split runs stay split.
  */
-export const OlderReviewsNotSplit: Story = {
+export const OlderReviewsNotSplit = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -398,46 +396,46 @@ export const OlderReviewsNotSplit: Story = {
 			"Run (not split) the whole run of older reviews that did not record when their execution started.",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading the review time…");
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the review time");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 /** The previous range's figures, drained of colour, while the range just chosen loads. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { state: { status: "ready", timing: practiceReviewTiming, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("median, start to comment").closest("[aria-busy]"),
 		).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("median, start to comment");
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** The link and the line about the stages keep their contrast on the dark surface. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(figureOf(canvas, "finished")).toHaveTextContent("34");
 	},
-};
+});

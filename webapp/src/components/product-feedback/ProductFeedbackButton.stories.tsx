@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ProductFeedbackButton } from "./ProductFeedbackButton";
 
-const meta = {
+const meta = preview.meta({
 	component: ProductFeedbackButton,
 	args: { onSendFeedback: fn() },
 	tags: ["autodocs"],
@@ -15,20 +15,18 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ProductFeedbackButton>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Send feedback about Hephaestus" }),
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Feedback options" })).toBeNull();
 	},
-};
+});
 
-export const Compact: Story = {
+export const Compact = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -36,4 +34,4 @@ export const Compact: Story = {
 			canvas.getByRole("button", { name: "Send feedback about Hephaestus" }),
 		).toBeVisible();
 	},
-};
+});

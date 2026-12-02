@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Badge } from "@/components/ui/badge";
 
 import { MetaRow } from "./MetaRow";
 
-const meta = {
+const meta = preview.meta({
 	component: MetaRow,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -13,12 +13,9 @@ const meta = {
 		captions: ["Pull or merge request", "Follows the workspace default"],
 		badges: <Badge variant="secondary">Review before sending</Badge>,
 	},
-} satisfies Meta<typeof MetaRow>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Pull or merge request")).toBeVisible();
 		// The separator is decoration: it must not reach a screen reader as a word.
@@ -27,24 +24,24 @@ export const Default: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** One caption needs no separator. */
-export const SingleCaption: Story = {
+export const SingleCaption = meta.story({
 	args: { captions: ["Issue"] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("·")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const BadgesOnly: Story = {
+export const BadgesOnly = meta.story({
 	args: { captions: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review before sending")).toBeVisible();
 	},
-};
+});
 
-export const Crowded: Story = {
+export const Crowded = meta.story({
 	args: {
 		badges: (
 			<>
@@ -54,6 +51,6 @@ export const Crowded: Story = {
 			</>
 		),
 	},
-};
+});
 
-export const DarkMode: Story = { globals: { theme: "dark" } };
+export const DarkMode = meta.story({ globals: { theme: "dark" } });

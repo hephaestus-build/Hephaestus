@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
@@ -17,7 +17,7 @@ const readyFeed = {
 	onLoadMore,
 } satisfies ReviewFeedState;
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewFeed,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
@@ -27,19 +27,16 @@ const meta = {
 		emptyTitle: "No reviews yet",
 		emptyDescription: "Reviews appear here once your work has been reviewed.",
 	},
-} satisfies Meta<typeof ReviewFeed>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "View earlier reviews" })).toBeNull();
 	},
-};
+});
 
-export const LoadMore: Story = {
+export const LoadMore = meta.story({
 	args: { feed: { ...readyFeed, hasMore: true } },
 	play: async ({ canvas, userEvent }) => {
 		const press = canvas.getByRole("button", { name: "View earlier reviews" });
@@ -49,10 +46,10 @@ export const LoadMore: Story = {
 		await userEvent.click(press);
 		await expect(onLoadMore).toHaveBeenCalledTimes(before + 1);
 	},
-};
+});
 
 /** The next page's placeholder cards continue the timeline, in its own shape, while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { feed: { ...readyFeed, hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("list", { name: "Reviews" });
@@ -65,9 +62,9 @@ export const LoadingMore: Story = {
 		);
 		await expect(onLoadMore).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const LoadMoreFailed: Story = {
+export const LoadMoreFailed = meta.story({
 	args: { feed: { ...readyFeed, hasMore: true, loadMoreError: new Error("network") } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load earlier reviews.")).toBeVisible();
@@ -75,9 +72,9 @@ export const LoadMoreFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onLoadMore).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { feed: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Loading reviews…").closest("[aria-busy]")).toHaveAttribute(
@@ -86,26 +83,26 @@ export const Loading: Story = {
 		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const NoReviews: Story = {
+export const NoReviews = meta.story({
 	args: { feed: { ...readyFeed, reviews: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "View earlier reviews" })).toBeNull();
 	},
-};
+});
 
-export const NarrowedToNothing: Story = {
+export const NarrowedToNothing = meta.story({
 	args: {
 		feed: { ...readyFeed, reviews: [] },
 		emptyDescription: "No reviews mention Scope the change to one concern.",
 		emptyAction: <button type="button">Show every review in this group</button>,
 	},
-};
+});
 
 // Empty loaded pages cannot establish an empty filtered feed while earlier pages remain.
-export const NarrowedToNothingSoFar: Story = {
+export const NarrowedToNothingSoFar = meta.story({
 	args: {
 		feed: { ...readyFeed, hasMore: true },
 		reviews: [],
@@ -120,10 +117,10 @@ export const NarrowedToNothingSoFar: Story = {
 		await waitFor(async () => expect(onLoadMore).toHaveBeenCalledOnce());
 		await expect(canvas.getByRole("button", { name: "View earlier reviews" })).toBeVisible();
 	},
-};
+});
 
 /** With no result loaded yet, the placeholders of the earlier reviews stand at full width. */
-export const NarrowedToNothingLoadingMore: Story = {
+export const NarrowedToNothingLoadingMore = meta.story({
 	args: {
 		feed: { ...readyFeed, hasMore: true, isLoadingMore: true },
 		reviews: [],
@@ -136,11 +133,11 @@ export const NarrowedToNothingLoadingMore: Story = {
 		await expect(frame).not.toBeNull();
 		await expect(list.getBoundingClientRect().width).toBe(frame?.getBoundingClientRect().width);
 	},
-};
+});
 
 const retryRefresh = fn();
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		feed: {
 			...readyFeed,
@@ -153,9 +150,9 @@ export const RefreshFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const RefreshFailedWhileEmpty: Story = {
+export const RefreshFailedWhileEmpty = meta.story({
 	args: {
 		feed: {
 			...readyFeed,
@@ -168,9 +165,9 @@ export const RefreshFailedWhileEmpty: Story = {
 		await expect(canvas.getByText("No reviews yet")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { feed: { status: "error", error: new Error("network"), onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load reviews")).toBeVisible();
@@ -180,4 +177,4 @@ export const Failed: Story = {
 		}
 		await expect(args.feed.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

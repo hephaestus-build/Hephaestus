@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion";
 
 /**
  * Tab moves between the triggers, and Enter or Space opens and closes a panel. One panel is open at a time unless `multiple` is set.
  */
-const meta = {
+const meta = preview.meta({
 	component: AccordionItem,
 	parameters: { layout: "padded" },
 	args: { value: "decides", variant: "default" },
@@ -22,12 +22,9 @@ const meta = {
 			</AccordionItem>
 		</Accordion>
 	),
-} satisfies Meta<typeof AccordionItem>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Keyboard: Story = {
+export const Keyboard = meta.story({
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
 		const script = canvas.getByRole("button", { name: "Practice script" });
@@ -50,10 +47,10 @@ export const Keyboard: Story = {
 		await userEvent.keyboard(" ");
 		await expect(script).toHaveAttribute("aria-expanded", "false");
 	},
-};
+});
 
 /** Under a record sheet's `h3` section, the trigger is an `h4`. */
-export const HeadingLevel: Story = {
+export const HeadingLevel = meta.story({
 	render: () => (
 		<Accordion>
 			<AccordionItem value="decides">
@@ -66,18 +63,18 @@ export const HeadingLevel: Story = {
 		const heading = canvas.getByRole("heading", { level: 4, name: "How it decides" });
 		await expect(heading).toContainElement(canvas.getByRole("button", { name: "How it decides" }));
 	},
-};
+});
 
-export const Card: Story = {
+export const Card = meta.story({
 	args: { variant: "card" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "How it decides" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Practice script" })).toBeVisible();
 	},
-};
+});
 
 /** A disabled trigger stays in the tab order, so a keyboard reader still finds it, and stays shut. */
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
@@ -88,10 +85,10 @@ export const Disabled: Story = {
 		await expect(decides).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.queryByRole("region", { name: "How it decides" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** UI SDK issue #1057: a panel closed while it opens must not stay on the page. */
-export const ClosedWhileOpening: Story = {
+export const ClosedWhileOpening = meta.story({
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
 		decides.click();
@@ -104,4 +101,4 @@ export const ClosedWhileOpening: Story = {
 		});
 		await expect(canvas.queryByText(/explains why/u)).not.toBeInTheDocument();
 	},
-};
+});

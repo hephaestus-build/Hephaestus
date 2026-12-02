@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSolidFocusLine } from "@/stories/focus";
 import { settledPopup } from "@/stories/overlay";
 
 import { InfoTip } from "./InfoTip";
 
-const meta = {
+const meta = preview.meta({
 	component: InfoTip,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -17,26 +17,23 @@ const meta = {
 			<InfoTip {...args} />
 		</div>
 	),
-} satisfies Meta<typeof InfoTip>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The (i) button has no border, so its focus line is the outline: a solid line in the ring colour
  * under the same half-transparent ring a `Button` wears.
  */
-export const KeyboardFocus: Story = {
+export const KeyboardFocus = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "About your figures" });
 		await expect(getComputedStyle(button).outlineStyle).toBe("none");
 		await userEvent.tab();
 		await expectSolidFocusLine(button);
 	},
-};
+});
 
 /** The panel can lead with an explanation while its button keeps a short accessible name. */
-export const WithLead: Story = {
+export const WithLead = meta.story({
 	args: { lead: "These figures describe your reviewed work." },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: args.label }));
@@ -47,10 +44,10 @@ export const WithLead: Story = {
 		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
 		await expect(panel.queryByText(args.label, { exact: true, ignore: ".sr-only" })).toBeNull();
 	},
-};
+});
 
 /** Without a lead, the short label heads the panel, above the explanation. */
-export const DefaultLead: Story = {
+export const DefaultLead = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: args.label }));
 		const popup = await settledPopup();
@@ -59,4 +56,4 @@ export const DefaultLead: Story = {
 		await expect(panel.getByText(args.label, { exact: true })).toBeVisible();
 		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
 	},
-};
+});

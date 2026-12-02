@@ -253,17 +253,12 @@ const fixtures: Fixture[] = [
 	{
 		path: preferPath,
 		code: "hephaestus(prefer-auto-story-title)",
-		source: `const meta = { title: "Kit/Button", component: Button } satisfies Meta<typeof Button>; export default meta;`,
+		source: `const meta = preview.meta({ title: "Kit/Button", component: Button });`,
 	},
 	{
 		path: "src/lint-contract-svg.tsx",
 		code: "hephaestus(svg-needs-accessible-name)",
 		source: 'const icon = <svg><path d="M0 0" /></svg>; void icon;',
-	},
-	{
-		path: story("meta"),
-		code: "hephaestus(typed-story-meta)",
-		source: "const meta = { component: Button } satisfies Meta; export default meta;",
 	},
 	{
 		path: "src/lint-contract-unsafe.ts",

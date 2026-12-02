@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackChannelCandidate } from "@/api/types.gen";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +31,7 @@ const candidates: SlackChannelCandidate[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: SlackChannelCombobox,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -46,12 +46,9 @@ const meta = {
 		candidates,
 		onSelect: fn(),
 	},
-} satisfies Meta<typeof SlackChannelCombobox>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 
@@ -62,9 +59,9 @@ export const Default: Story = {
 			expect.objectContaining({ slackChannelId: "C05GENERAL5" }),
 		);
 	},
-};
+});
 
-export const Searching: Story = {
+export const Searching = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		const search = await screen.findByPlaceholderText(/search channels/iu);
@@ -80,9 +77,9 @@ export const Searching: Story = {
 		await expectSettledVisible(await screen.findByRole("option", { name: /#general/iu }));
 		await expect(screen.queryByRole("option", { name: /#team-standup/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const KeyboardNavigation: Story = {
+export const KeyboardNavigation = meta.story({
 	play: async ({ args, canvas }) => {
 		const trigger = canvas.getByRole("button", { name: /^Slack channel/u });
 		await userEvent.click(trigger);
@@ -107,9 +104,9 @@ export const KeyboardNavigation: Story = {
 		);
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
 	},
-};
+});
 
-export const AccessibleStructure: Story = {
+export const AccessibleStructure = meta.story({
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("button", { name: /^Slack channel/u });
@@ -131,27 +128,27 @@ export const AccessibleStructure: Story = {
 			"Search Slack channels",
 		);
 	},
-};
+});
 
-export const Selected: Story = {
+export const Selected = meta.story({
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /^Slack channel/u })).toHaveTextContent(
 			"#general",
 		);
 	},
-};
+});
 
-export const PastedIdNoName: Story = {
+export const PastedIdNoName = meta.story({
 	args: { selectedChannelId: "C0974LJBPBK" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /^Slack channel/u })).toHaveTextContent(
 			"C0974LJBPBK",
 		);
 	},
-};
+});
 
-export const WithDisabledReasons: Story = {
+export const WithDisabledReasons = meta.story({
 	args: {
 		getDisabledReason: (candidate) => (candidate.archived === true ? "Archived" : undefined),
 		renderBadges: (candidate) =>
@@ -174,25 +171,25 @@ export const WithDisabledReasons: Story = {
 		await expect(args.onSelect).not.toHaveBeenCalled();
 		await expect(archived).toHaveAttribute("aria-selected", "false");
 	},
-};
+});
 
-export const PrivateChannel: Story = {
+export const PrivateChannel = meta.story({
 	args: { selectedChannelId: "C06STANDUP6" },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		await expectSettledVisible(await screen.findByRole("img", { name: /private/iu }));
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { candidates: [] },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		await expectSettledVisible(await screen.findByText(/no channels found/iu));
 	},
-};
+});
 
-export const EmptySearchResult: Story = {
+export const EmptySearchResult = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		await userEvent.type(
@@ -202,8 +199,8 @@ export const EmptySearchResult: Story = {
 		await expectSettledVisible(await screen.findByText(/no channels found/iu));
 		await expect(screen.queryByRole("option")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Disabled: Story = { args: { disabled: true } };
+export const Disabled = meta.story({ args: { disabled: true } });
 
-export const Invalid: Story = { args: { invalid: true } };
+export const Invalid = meta.story({ args: { invalid: true } });

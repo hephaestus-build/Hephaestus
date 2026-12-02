@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LoginPage } from "./LoginPage";
 
-const meta = {
+const meta = preview.meta({
 	component: LoginPage,
 	args: {
 		onSignIn: fn(),
@@ -19,11 +19,9 @@ const meta = {
 		},
 	},
 	parameters: { layout: "fullscreen" },
-} satisfies Meta<typeof LoginPage>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Continue with GitHub" })).toBeEnabled();
 		await expect(screen.getByRole("link", { name: /privacy notice/iu })).toHaveAttribute(
@@ -45,9 +43,9 @@ export const Default: Story = {
 			expect.stringMatching(/\/user\/privacy#who-can-see-what$/u),
 		);
 	},
-};
+});
 /** After the person deleted their own account: the notice stays until they leave the page. */
-export const AccountDeleted: Story = {
+export const AccountDeleted = meta.story({
 	args: { notice: "account-deleted" },
 	play: async () => {
 		const notice = await screen.findByRole("note");
@@ -55,24 +53,26 @@ export const AccountDeleted: Story = {
 		await expect(notice).toHaveTextContent("nobody can sign in to this account again");
 		await expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeEnabled();
 	},
-};
-export const Cancelled: Story = { args: { error: "access_denied" } };
-export const ProviderUnavailable: Story = { args: { error: "idp_unavailable" } };
-export const UnknownError: Story = { args: { error: "unknown" } };
-export const Loading: Story = { args: { options: { status: "loading" } } };
-export const Empty: Story = { args: { options: { status: "ready", providers: [] } } };
-export const DiscoveryFailed: Story = { args: { options: { status: "error", onRetry: fn() } } };
-export const DevelopmentSignIn: Story = {
+});
+export const Cancelled = meta.story({ args: { error: "access_denied" } });
+export const ProviderUnavailable = meta.story({ args: { error: "idp_unavailable" } });
+export const UnknownError = meta.story({ args: { error: "unknown" } });
+export const Loading = meta.story({ args: { options: { status: "loading" } } });
+export const Empty = meta.story({ args: { options: { status: "ready", providers: [] } } });
+export const DiscoveryFailed = meta.story({
+	args: { options: { status: "error", onRetry: fn() } },
+});
+export const DevelopmentSignIn = meta.story({
 	args: {
 		options: {
 			status: "ready",
 			providers: [{ registrationId: "dev", displayName: "Development", providerType: "DEV" }],
 		},
 	},
-};
+});
 
 /** A provider name long enough to wrap, at the narrowest supported width. */
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
@@ -89,22 +89,22 @@ export const Narrow: Story = {
 			],
 		},
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const AccountErasurePending: Story = {
+export const AccountErasurePending = meta.story({
 	args: { notice: "account-erasure-pending" },
 	play: async () => {
 		await expect(screen.getByRole("note")).toHaveTextContent("Your deletion request was accepted");
 	},
-};
+});
 
-export const AccountErasureNeedsAdmin: Story = {
+export const AccountErasureNeedsAdmin = meta.story({
 	args: { notice: "account-erasure-needs-admin" },
 	play: async () => {
 		await expect(screen.getByRole("note")).toHaveTextContent(
 			"Your deletion request needs an administrator",
 		);
 	},
-};
+});

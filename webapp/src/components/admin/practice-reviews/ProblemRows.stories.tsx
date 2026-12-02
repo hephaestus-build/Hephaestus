@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewProblem } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -32,7 +32,7 @@ const retry = fn();
 
 const TABLE = { name: "Problems" } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: ProblemRows,
 	parameters: {
 		layout: "padded",
@@ -42,12 +42,9 @@ const meta = {
 	args: {
 		state: { status: "ready", problems: reviewProblems },
 	},
-} satisfies Meta<typeof ProblemRows>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Ready: Story = {
+export const Ready = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", TABLE);
 		await expect(within(table).getAllByRole("link", { name: /^Open problem/u })).toHaveLength(
@@ -63,7 +60,7 @@ export const Ready: Story = {
 		await expect(shown).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
 const code = reviewProblems.find((row) => row.sourceKind === "scm.pull-request.diff");
 const codePath = code?.path;
@@ -71,7 +68,7 @@ if (!code || codePath === undefined || codePath === null) {
 	throw new Error("The review fixtures must contain a problem cited on the diff");
 }
 
-export const Places: Story = {
+export const Places = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -105,9 +102,9 @@ export const Places: Story = {
 		await expect(within(table).queryByText(/review_threads\.json/u)).toBeNull();
 		await expect(within(table).getAllByRole("link", { name: /^Open problem/u })).toHaveLength(3);
 	},
-};
+});
 
-export const EvidenceHidden: Story = {
+export const EvidenceHidden = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -135,9 +132,9 @@ export const EvidenceHidden: Story = {
 			).toBe(2);
 		}
 	},
-};
+});
 
-export const ResultMarkedIncorrect: Story = {
+export const ResultMarkedIncorrect = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -148,33 +145,33 @@ export const ResultMarkedIncorrect: Story = {
 		const table = canvas.getByRole("table", TABLE);
 		await expect(within(table).getByText("Marked incorrect")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", TABLE)).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "empty", filtered: false } },
 	play: async ({ canvas }) => {
 		await expect(
 			within(canvas.getByRole("table", TABLE)).getByText("No problems yet"),
 		).toBeVisible();
 	},
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -187,4 +184,4 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},
-};
+});

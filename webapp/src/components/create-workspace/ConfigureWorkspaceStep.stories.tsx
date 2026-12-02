@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { GitLabGroup } from "@/api/types.gen";
 
@@ -30,7 +30,7 @@ const allProjects = (
  * Shows display name and slug inputs with live validation, the projects to monitor,
  * plus a summary panel of all prior selections.
  */
-const meta = {
+const meta = preview.meta({
 	component: ConfigureWorkspaceStep,
 	args: { projects: allProjects },
 	parameters: {
@@ -55,25 +55,22 @@ const meta = {
 		),
 	],
 	tags: ["autodocs"],
-} satisfies Meta<typeof ConfigureWorkspaceStep>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Default state — auto-populates name from group, generates slug, and monitors all projects.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^All projects/u })).toBeChecked();
 		await expect(canvas.getByText("All projects", { selector: "dd" })).toBeVisible();
 	},
-};
+});
 
 /**
  * Two projects chosen: the summary counts them, whichever page they were chosen on.
  */
-export const SelectedProjects: Story = {
+export const SelectedProjects = meta.story({
 	args: {
 		projects: (
 			<ProjectScopeField
@@ -110,12 +107,12 @@ export const SelectedProjects: Story = {
 		await expect(canvas.getByText("2 selected projects", { selector: "dd" })).toBeVisible();
 		await expect(canvas.getByRole("checkbox", { name: "API" })).toBeChecked();
 	},
-};
+});
 
 /**
  * Pre-filled with a custom display name and slug already set.
  */
-export const PreFilled: Story = {
+export const PreFilled = meta.story({
 	decorators: [
 		withWizardState({
 			step: 3,
@@ -126,13 +123,13 @@ export const PreFilled: Story = {
 			preflightResult: { valid: true, username: "admin-user" },
 		}),
 	],
-};
+});
 
 /**
  * Typing inside the slug keeps the caret where the typing is. The field keeps what was typed, and
  * leaving it shows the slug the workspace gets: lowercase, with hyphens for spaces.
  */
-export const TypingInsideTheSlug: Story = {
+export const TypingInsideTheSlug = meta.story({
 	decorators: [
 		withWizardReducer({
 			step: 3,
@@ -157,12 +154,12 @@ export const TypingInsideTheSlug: Story = {
 		await expect(slug).toHaveValue("my-New-custom-workspace");
 		await expect(slug.selectionStart).toBe(4);
 	},
-};
+});
 
 /**
  * Self-hosted GitLab instance — summary shows custom server URL.
  */
-export const SelfHosted: Story = {
+export const SelfHosted = meta.story({
 	decorators: [
 		withWizardState({
 			step: 3,
@@ -171,12 +168,12 @@ export const SelfHosted: Story = {
 			preflightResult: { valid: true, username: "devops-lead" },
 		}),
 	],
-};
+});
 
 /**
  * Group with a long name to test truncation in the summary panel.
  */
-export const LongGroupName: Story = {
+export const LongGroupName = meta.story({
 	decorators: [
 		withWizardState({
 			step: 3,
@@ -188,7 +185,7 @@ export const LongGroupName: Story = {
 			preflightResult: { valid: true, username: "admin-user" },
 		}),
 	],
-};
+});
 
 /** The short-slug problem, as a reader sees it under the field. */
 const shortSlug = "Enter a short name of 3 to 51 characters: a to z, 0 to 9, or hyphens";
@@ -206,7 +203,7 @@ const shortName = withWizardState({
  * A short name makes a slug that is too short. The step opens quietly, and the slug says what to fix
  * once the reader leaves it.
  */
-export const SlugTooShortFromName: Story = {
+export const SlugTooShortFromName = meta.story({
 	decorators: [shortName],
 	play: async ({ canvas }) => {
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
@@ -219,10 +216,10 @@ export const SlugTooShortFromName: Story = {
 		await expect(slug).toBeInvalid();
 		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/qa ${shortSlug}`);
 	},
-};
+});
 
 /** The same step after the reader pressed "Create workspace": every field shows its problem. */
-export const SlugTooShortAfterCreate: Story = {
+export const SlugTooShortAfterCreate = meta.story({
 	args: { showErrors: true },
 	decorators: [shortName],
 	play: async ({ canvas }) => {
@@ -232,13 +229,13 @@ export const SlugTooShortAfterCreate: Story = {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(shortSlug);
 		await expect(canvas.getByRole("textbox", { name: "Display name" })).toBeValid();
 	},
-};
+});
 
 /**
  * A name with no letters from a to z makes no slug at all. After "Create workspace", the field says
  * what to enter, and the address under it is only an example.
  */
-export const SlugEmptyFromNonLatinNameAfterCreate: Story = {
+export const SlugEmptyFromNonLatinNameAfterCreate = meta.story({
 	args: { showErrors: true },
 	decorators: [
 		withWizardState({
@@ -257,10 +254,10 @@ export const SlugEmptyFromNonLatinNameAfterCreate: Story = {
 			`Used in URLs, such as /w/my-workspace. ${shortSlug}`,
 		);
 	},
-};
+});
 
 /** A slug the reader enters stays quiet until they leave the field, then says what to fix. */
-export const SlugEnteredNotYetLeft: Story = {
+export const SlugEnteredNotYetLeft = meta.story({
 	decorators: [
 		withWizardState({
 			step: 3,
@@ -282,4 +279,4 @@ export const SlugEnteredNotYetLeft: Story = {
 		await expect(slug).toBeInvalid();
 		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/he ${shortSlug}`);
 	},
-};
+});

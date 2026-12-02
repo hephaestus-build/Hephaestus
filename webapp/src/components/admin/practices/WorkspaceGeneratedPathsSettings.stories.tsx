@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 import { Button } from "@/components/ui/button";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { Stateful } from "@/stories/stateful";
@@ -7,7 +7,7 @@ import { pending } from "@/test/async";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceGeneratedPathsSettings,
 	tags: ["autodocs"],
 	parameters: {
@@ -27,12 +27,10 @@ const meta = {
 		isSaving: false,
 		onSave: fn(async () => undefined),
 	},
-} satisfies Meta<typeof WorkspaceGeneratedPathsSettings>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const EmptyPatterns: Story = {};
-export const Configured: Story = {
+export const EmptyPatterns = meta.story();
+export const Configured = meta.story({
 	args: {
 		settings: reviewSettings({
 			generatedPaths: {
@@ -49,11 +47,13 @@ export const Configured: Story = {
 			"client/**",
 		);
 	},
-};
-export const NoRepositories: Story = { args: { repositories: { status: "ready", options: [] } } };
-export const LoadingRepositories: Story = { args: { repositories: { status: "loading" } } };
+});
+export const NoRepositories = meta.story({
+	args: { repositories: { status: "ready", options: [] } },
+});
+export const LoadingRepositories = meta.story({ args: { repositories: { status: "loading" } } });
 /** The next page's placeholder rows continue the list of repositories, in their shape, while it is busy. */
-export const LoadingMoreRepositories: Story = {
+export const LoadingMoreRepositories = meta.story({
 	args: {
 		repositories: {
 			status: "ready",
@@ -75,11 +75,11 @@ export const LoadingMoreRepositories: Story = {
 			"true",
 		);
 	},
-};
-export const FailedRepositories: Story = {
+});
+export const FailedRepositories = meta.story({
 	args: { repositories: { status: "error", error: new Error("Unavailable"), onRetry: fn() } },
-};
-export const Saving: Story = {
+});
+export const Saving = meta.story({
 	args: { onSave: fn(pending) },
 	play: async ({ canvas }) => {
 		// Nothing is saved for it, so its row starts closed.
@@ -94,8 +94,8 @@ export const Saving: Story = {
 		);
 		await expect(canvas.getByRole("textbox", { name: "owner/repo" })).toBeDisabled();
 	},
-};
-export const SaveFailed: Story = {
+});
+export const SaveFailed = meta.story({
 	args: {
 		onSave: fn(async () => {
 			throw new Error("Settings changed");
@@ -111,8 +111,8 @@ export const SaveFailed: Story = {
 		await expect(canvas.getByText(/We could not save generated paths/u)).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "owner/repo" })).toHaveValue("generated/**");
 	},
-};
-export const InvalidPatternLength: Story = {
+});
+export const InvalidPatternLength = meta.story({
 	play: async ({ canvas }) => {
 		// Nothing is saved for it, so its row starts closed.
 		await userEvent.click(canvas.getByRole("button", { name: "Generated paths for owner/repo" }));
@@ -124,9 +124,9 @@ export const InvalidPatternLength: Story = {
 			canvas.getByRole("button", { name: "Save generated paths for owner/repo" }),
 		).toBeDisabled();
 	},
-};
+});
 
-export const SavedPatternsChanged: Story = {
+export const SavedPatternsChanged = meta.story({
 	render: (args) => (
 		<Stateful initial={args.settings}>
 			{(settings, setSettings) => (
@@ -164,7 +164,7 @@ export const SavedPatternsChanged: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Use saved patterns" }));
 		await expect(canvas.getByRole("textbox", { name: "owner/repo" })).toHaveValue("other/**");
 	},
-};
+});
 
 const RETAINED = Array.from({ length: 74 }, (_, index) => ({
 	itemId: String(200 + index),
@@ -177,7 +177,7 @@ const RETAINED = Array.from({ length: 74 }, (_, index) => ({
  * One repository with saved patterns among 74 retained items with no repository record: only the
  * saved one opens, every other row is a closed line named by its item ID, and a search finds one.
  */
-export const ManyRetainedRepositories: Story = {
+export const ManyRetainedRepositories = meta.story({
 	args: {
 		settings: reviewSettings({ generatedPaths: { "101": ["client/**"] } }),
 		repositories: {
@@ -201,4 +201,4 @@ export const ManyRetainedRepositories: Story = {
 			canvas.queryByRole("button", { name: "Generated paths for Repository 201" }),
 		).toBeNull();
 	},
-};
+});

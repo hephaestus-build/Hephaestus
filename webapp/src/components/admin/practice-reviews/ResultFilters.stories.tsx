@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { StatefulPatch } from "@/stories/stateful";
@@ -16,7 +16,7 @@ const UNFILTERED = {
 	disagreed: undefined,
 } satisfies ResultsSearch;
 
-const meta = {
+const meta = preview.meta({
 	component: ResultFilters,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -52,19 +52,16 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof ResultFilters>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Unfiltered: Story = {
+export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("12 observations.");
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const FilteredCountReadsDifferently: Story = {
+export const FilteredCountReadsDifferently = meta.story({
 	args: {
 		search: { ...UNFILTERED, severity: ["MAJOR"] },
 		total: 2,
@@ -73,9 +70,9 @@ export const FilteredCountReadsDifferently: Story = {
 		canvas.getByText("2 observations match your filters.");
 		canvas.getByRole("button", { name: "Reset" });
 	},
-};
+});
 
-export const ReportsAChosenSeverity: Story = {
+export const ReportsAChosenSeverity = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Severity" }));
@@ -83,10 +80,10 @@ export const ReportsAChosenSeverity: Story = {
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Major/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ severity: ["MAJOR"] });
 	},
-};
+});
 
 // "Most actionable first" follows the shared time order in the scope bar's select, as this list's own.
-export const OwnOrderAfterTheTimeOrder: Story = {
+export const OwnOrderAfterTheTimeOrder = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
 		await userEvent.click(within(scope).getByRole("combobox", { name: /Sort/u }));
@@ -99,10 +96,10 @@ export const OwnOrderAfterTheTimeOrder: Story = {
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ order: "OLDEST" });
 	},
-};
+});
 
 // Sorting does not narrow the list, so Reset must preserve it.
-export const SortIsNotAFilter: Story = {
+export const SortIsNotAFilter = meta.story({
 	args: {
 		search: { ...UNFILTERED, severity: ["MAJOR"] },
 		total: 2,
@@ -117,9 +114,9 @@ export const SortIsNotAFilter: Story = {
 			"Most actionable first",
 		);
 	},
-};
+});
 
-export const WhileTheCatalogueLoads: Story = {
+export const WhileTheCatalogueLoads = meta.story({
 	args: {
 		groups: { options: [], isLoading: true, isError: false },
 		practices: { options: [], isLoading: true, isError: false },
@@ -128,9 +125,9 @@ export const WhileTheCatalogueLoads: Story = {
 		await expect(canvas.getByRole("button", { name: "Group" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Practice" })).toBeDisabled();
 	},
-};
+});
 
-export const TheCatalogueCouldNotBeLoaded: Story = {
+export const TheCatalogueCouldNotBeLoaded = meta.story({
 	args: {
 		groups: { options: [], isLoading: false, isError: true },
 		practices: { options: [], isLoading: false, isError: true },
@@ -139,9 +136,9 @@ export const TheCatalogueCouldNotBeLoaded: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
 		await screen.findByText("We could not load groups");
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	args: {
 		search: { ...UNFILTERED, severity: ["MAJOR"] },
 		total: 2,
@@ -151,9 +148,9 @@ export const Mobile: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByTitle("Severity: Major");
 	},
-};
+});
 
-export const UnassessedStatuses: Story = {
+export const UnassessedStatuses = meta.story({
 	args: {
 		search: {
 			...UNFILTERED,
@@ -167,18 +164,18 @@ export const UnassessedStatuses: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ReportsAChosenOutcome: Story = {
+export const ReportsAChosenOutcome = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Outcome" }));
 		const listbox = await screen.findByRole("listbox", { name: "Outcome options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Not met/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ outcome: ["NOT_MET"] });
 	},
-};
+});
 
-export const AnOutcomeFromTheOverview: Story = {
+export const AnOutcomeFromTheOverview = meta.story({
 	args: {
 		search: {
 			...UNFILTERED,
@@ -195,9 +192,9 @@ export const AnOutcomeFromTheOverview: Story = {
 		await expect(args.onPatch).toHaveBeenCalledWith({ outcome: undefined });
 		await expect(canvas.queryByTitle("Outcome: Met")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const OnlyResultsMarkedIncorrect: Story = {
+export const OnlyResultsMarkedIncorrect = meta.story({
 	args: {
 		search: {
 			markedIncorrect: true,
@@ -216,18 +213,18 @@ export const OnlyResultsMarkedIncorrect: Story = {
 		await expect(canvas.queryByTitle("Marked incorrect: Only")).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ReportsAChosenDisagreement: Story = {
+export const ReportsAChosenDisagreement = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagreement" }));
 		const listbox = await screen.findByRole("listbox", { name: "Disagreement options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Disagreed/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ disagreed: true });
 	},
-};
+});
 
-export const ADisagreementOnAPhone: Story = {
+export const ADisagreementOnAPhone = meta.story({
 	args: { search: { ...UNFILTERED, disagreed: false }, total: 2 },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -238,16 +235,16 @@ export const ADisagreementOnAPhone: Story = {
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
 		await expect(canvas.queryByTitle("Disagreement: No disagreement")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const SetFacetShowsItsValue: Story = {
+export const SetFacetShowsItsValue = meta.story({
 	args: { search: { ...UNFILTERED, severity: ["MAJOR"] }, total: 2 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Severity/u })).toHaveTextContent("Major");
 	},
-};
+});
 
-export const ScopeCarriedFromAnotherTab: Story = {
+export const ScopeCarriedFromAnotherTab = meta.story({
 	args: {
 		search: {
 			...UNFILTERED,
@@ -276,9 +273,9 @@ export const ScopeCarriedFromAnotherTab: Story = {
 			within(scope).queryByRole("button", { name: "Clear scope" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AGroupNarrowsThePractices: Story = {
+export const AGroupNarrowsThePractices = meta.story({
 	args: { search: { ...UNFILTERED, groupSlug: [practiceGroups[0]?.slug ?? ""] } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
@@ -289,9 +286,9 @@ export const AGroupNarrowsThePractices: Story = {
 		);
 		await expect(offered).toHaveLength(inGroup.length);
 	},
-};
+});
 
-export const TurnedOffPracticesHidden: Story = {
+export const TurnedOffPracticesHidden = meta.story({
 	args: {
 		practices: {
 			...STORY_PRACTICES,
@@ -308,10 +305,10 @@ export const TurnedOffPracticesHidden: Story = {
 		await userEvent.click(show);
 		await within(options).findByRole("option", { name: /Thin controllers/u });
 	},
-};
+});
 
 // An unavailable selected practice must remain visible so the reader can clear it.
-export const ChosenTurnedOffPracticeStays: Story = {
+export const ChosenTurnedOffPracticeStays = meta.story({
 	args: {
 		search: { ...UNFILTERED, practiceSlug: ["thin-controllers"] },
 		practices: {
@@ -326,4 +323,4 @@ export const ChosenTurnedOffPracticeStays: Story = {
 		const options = await screen.findByRole("listbox", { name: "Practice options" });
 		await within(options).findByRole("option", { name: /Thin controllers/u });
 	},
-};
+});

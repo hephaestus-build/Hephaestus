@@ -16,6 +16,7 @@ it.each([
 	["/repo/node_modules/storybook/dist/preview/runtime.js", 1_300_000],
 	[String.raw`C:\repo\node_modules\axe-core\axe.js`, 672_000],
 	["/repo/node_modules/@storybook/addon-docs/dist/blocks.js", 536_000],
+	["/repo/webapp/.storybook/preview.tsx", 540_000],
 ])("budgets the exact upstream module %s", (id, limit) => {
 	expect(checkChunkBudget("a".repeat(limit), [id])).toContain(`${limit}/${limit} bytes`);
 	expect(() => checkChunkBudget("a".repeat(limit + 1), [id])).toThrow("exceeds its tooling budget");

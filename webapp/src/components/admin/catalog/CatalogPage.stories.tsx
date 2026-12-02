@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
 import { mockIssueReviewFields } from "@/mocks/fixtures/practice";
@@ -100,7 +100,7 @@ const practices: CatalogPractice[] = [
 	}),
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: CatalogPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withStandardPage],
@@ -116,15 +116,12 @@ const meta = {
 		onResetOrder: fn(),
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof CatalogPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Everything: Story = {};
+export const Everything = meta.story();
 
 /** A screen reader hears the save: the row's live region is there before it and then names the group. */
-export const SavingIsAnnounced: Story = {
+export const SavingIsAnnounced = meta.story({
 	render: (args) => <GroupSave {...args} />,
 	play: async ({ canvas }) => {
 		const regions = canvas.getAllByRole("status");
@@ -151,25 +148,25 @@ export const SavingIsAnnounced: Story = {
 		);
 		await expect(regions).toContain(announced);
 	},
-};
+});
 
-export const ReviewsByPeopleAndNobodyAreVisible: Story = {
+export const ReviewsByPeopleAndNobodyAreVisible = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Guidance only")).toBeVisible();
 		await expect(canvas.getByText("Reviewed by people")).toBeVisible();
 	},
-};
+});
 
-export const PendingChangesAreSummarized: Story = {
+export const PendingChangesAreSummarized = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("3 Hephaestus changes need review")).toBeVisible();
 		await expect(canvas.getByText("1 update would change review rules")).toBeVisible();
 		await expect(canvas.getByText("1 update would change wording or guidance")).toBeVisible();
 		await expect(canvas.getByText("1 entry is no longer in Hephaestus defaults")).toBeVisible();
 	},
-};
+});
 
-export const RestoringTheHephaestusOrder: Story = {
+export const RestoringTheHephaestusOrder = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Use Hephaestus order" }));
 		const dialog = await screen.findByRole("alertdialog");
@@ -177,11 +174,11 @@ export const RestoringTheHephaestusOrder: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Use Hephaestus order" }));
 		await expect(args.onResetOrder).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const OnlyIncluded: Story = { args: { search: { status: "OFFERED" } } };
+export const OnlyIncluded = meta.story({ args: { search: { status: "OFFERED" } } });
 
-export const APracticeWhoseGroupIsGone: Story = {
+export const APracticeWhoseGroupIsGone = meta.story({
 	play: async ({ args, canvas }) => {
 		await canvas.findByText("Outlived the group it was filed under");
 		await canvas.findByText("Group no longer exists");
@@ -209,9 +206,9 @@ export const APracticeWhoseGroupIsGone: Story = {
 		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
 		await expect(args.onPlacePractice).toHaveBeenCalledWith("orphaned-practice", null, 1);
 	},
-};
+});
 
-export const UnavailableMoveDestinationIsNamed: Story = {
+export const UnavailableMoveDestinationIsNamed = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
 		await userEvent.click(
@@ -221,7 +218,7 @@ export const UnavailableMoveDestinationIsNamed: Story = {
 			name: "Legacy conventions (excluded)",
 		});
 	},
-};
+});
 
 /** Marks the group a switch saves as pending, as the route does while the write runs. */
 function GroupSave(props: ComponentProps<typeof CatalogPage>) {
@@ -243,7 +240,7 @@ function FilterTransition(props: ComponentProps<typeof CatalogPage>) {
 	return <CatalogPage {...props} search={search} onSearchChange={setSearch} />;
 }
 
-export const FilteringOpensMatchingGroups: Story = {
+export const FilteringOpensMatchingGroups = meta.story({
 	render: (args) => <FilterTransition {...args} />,
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
@@ -255,16 +252,16 @@ export const FilteringOpensMatchingGroups: Story = {
 		await expect(group).toHaveAttribute("aria-expanded", "true");
 		await expect(group).toHaveAttribute("aria-disabled", "true");
 	},
-};
+});
 
-export const SearchOpensTheGroupHoldingTheMatch: Story = {
+export const SearchOpensTheGroupHoldingTheMatch = meta.story({
 	args: { search: { q: "release note" } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("Write the release note with the change");
 	},
-};
+});
 
-export const NothingHasBeenChanged: Story = {
+export const NothingHasBeenChanged = meta.story({
 	args: {
 		practices: practices.map((practice) => ({
 			...practice,
@@ -282,9 +279,9 @@ export const NothingHasBeenChanged: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/Hephaestus changes? needs? review/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ExcludingAGroupListsItsPractices: Story = {
+export const ExcludingAGroupListsItsPractices = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
 		await userEvent.click(
@@ -296,9 +293,9 @@ export const ExcludingAGroupListsItsPractices: Story = {
 		await within(dialog).findByText(/also excludes 3 included practices/u);
 		await within(dialog).findByText("Say what changed and why");
 	},
-};
+});
 
-export const PracticeInsideExcludedGroup: Story = {
+export const PracticeInsideExcludedGroup = meta.story({
 	args: {
 		groups: [excludedGroup],
 		practices: [
@@ -323,9 +320,9 @@ export const PracticeInsideExcludedGroup: Story = {
 		await expect(directlyExcludedSwitch).not.toBeChecked();
 		await expect(directlyExcludedSwitch).toHaveAttribute("aria-disabled", "true");
 	},
-};
+});
 
-export const ExcludingAGroupCountsOnlyIncludedPractices: Story = {
+export const ExcludingAGroupCountsOnlyIncludedPractices = meta.story({
 	args: {
 		groups: [reviewReadyGroup],
 		practices: [smallFocusedPrs, { ...explainsTheChange, excluded: true, offered: false }],
@@ -342,9 +339,9 @@ export const ExcludingAGroupCountsOnlyIncludedPractices: Story = {
 		await within(dialog).findByText("Keep a change to one concern");
 		await expect(within(dialog).queryByText("Say what changed and why")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ExcludingAGroupDoesNotRecountExcludedPractices: Story = {
+export const ExcludingAGroupDoesNotRecountExcludedPractices = meta.story({
 	args: {
 		groups: [reviewReadyGroup],
 		practices: [{ ...smallFocusedPrs, excluded: true, offered: false }],
@@ -358,17 +355,17 @@ export const ExcludingAGroupDoesNotRecountExcludedPractices: Story = {
 		);
 		await screen.findByText(/No additional practices are affected/u);
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		groups: [],
 		practices: [],
@@ -376,4 +373,4 @@ export const Empty: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The catalog is empty")).toBeVisible();
 	},
-};
+});

@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import type { ProviderResourceRepair } from "@/api/types.gen";
 
 import { hoursBefore } from "@/stories/story-clock";
 
 import { ProviderResourceRepairs } from "./ProviderResourceRepairs";
 
-const meta = {
+const meta = preview.meta({
 	component: ProviderResourceRepairs,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -14,9 +14,7 @@ const meta = {
 		state: { status: "ready", items: [] },
 		onRelease: fn(async () => undefined),
 	},
-} satisfies Meta<typeof ProviderResourceRepairs>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const repair = {
 	id: "9f79394d-f5ab-4bbf-a6c7-4fde97bb8180",
@@ -32,18 +30,18 @@ const repair = {
 	owners: [],
 } satisfies ProviderResourceRepair;
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No pending provider removals.")).toBeVisible();
 	},
-};
-export const Loading: Story = {
+});
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText("Loading provider removals")).toBeVisible();
 	},
-};
-export const Error: Story = {
+});
+export const Error = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -54,8 +52,8 @@ export const Error: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load provider removals")).toBeVisible();
 	},
-};
-export const WorkspaceAdministrator: Story = {
+});
+export const WorkspaceAdministrator = meta.story({
 	args: { state: { status: "ready", items: [{ repair, release: "instance-admin" }] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Confirm removal" })).not.toBeInTheDocument();
@@ -65,8 +63,8 @@ export const WorkspaceAdministrator: Story = {
 			),
 		).toBeVisible();
 	},
-};
-export const InstanceAdministratorOnConnection: Story = {
+});
+export const InstanceAdministratorOnConnection = meta.story({
 	args: { state: { status: "ready", items: [{ repair, release: "available" }] } },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Confirm removal" }));
@@ -75,8 +73,8 @@ export const InstanceAdministratorOnConnection: Story = {
 		await userEvent.click(body.getByRole("checkbox"));
 		await expect(body.getByRole("button", { name: "Release block" })).toBeEnabled();
 	},
-};
-export const Registering: Story = {
+});
+export const Registering = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -90,16 +88,16 @@ export const Registering: Story = {
 			),
 		).toBeVisible();
 	},
-};
-export const AuthorizationNeeded: Story = {
+});
+export const AuthorizationNeeded = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			items: [{ repair: { ...repair, state: "NEEDS_AUTHORIZATION" }, release: "instance-admin" }],
 		},
 	},
-};
-export const SlackBotUser: Story = {
+});
+export const SlackBotUser = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -117,8 +115,8 @@ export const SlackBotUser: Story = {
 			],
 		},
 	},
-};
-export const FreshReplacement: Story = {
+});
+export const FreshReplacement = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -130,16 +128,16 @@ export const FreshReplacement: Story = {
 			canvas.getByText("A connection is using a different resource while this removal stays open."),
 		).toBeVisible();
 	},
-};
-export const AwaitingLateRemoval: Story = {
+});
+export const AwaitingLateRemoval = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			items: [{ repair: { ...repair, state: "CONFIRMATION_REQUIRED" }, release: "available" }],
 		},
 	},
-};
-export const Reflow: Story = {
+});
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -160,9 +158,9 @@ export const Reflow: Story = {
 		page: 0,
 		onPageChange: fn(),
 	},
-};
+});
 
-export const InstanceAdministratorOrphan: Story = {
+export const InstanceAdministratorOrphan = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -186,9 +184,9 @@ export const InstanceAdministratorOrphan: Story = {
 		await expect(canvas.getByText("App installation")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Confirm removal" })).toBeEnabled();
 	},
-};
+});
 
-export const InstanceOverviewWithOwner: Story = {
+export const InstanceOverviewWithOwner = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -211,9 +209,9 @@ export const InstanceOverviewWithOwner: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/An instance admin can release/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const UncertainSlackAuthorization: Story = {
+export const UncertainSlackAuthorization = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -236,4 +234,4 @@ export const UncertainSlackAuthorization: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Slack authorization")).toBeVisible();
 	},
-};
+});

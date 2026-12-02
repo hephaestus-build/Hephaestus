@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { ModeToggle } from "./ModeToggle";
 
@@ -7,7 +7,7 @@ import { ModeToggle } from "./ModeToggle";
  * theme preferences. It provides a dropdown menu with theme options and displays
  * the appropriate sun/moon icon based on the current theme.
  */
-const meta = {
+const meta = preview.meta({
 	component: ModeToggle,
 	parameters: {
 		layout: "centered",
@@ -19,13 +19,10 @@ const meta = {
 		},
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof ModeToggle>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Default mode toggle component with dropdown for theme selection.
  * The component requires ThemeProvider context to function properly.
  */
-export const Default: Story = {};
+export const Default = meta.story();

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackChannelCandidate } from "@/api/types.gen";
 import { pending } from "@/test/async";
@@ -44,7 +44,7 @@ const candidates: SlackChannelCandidate[] = [
  *
  * The dialog is portalled, so the plays query the document rather than the story canvas.
  */
-const meta = {
+const meta = preview.meta({
 	component: AddChannelDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -54,13 +54,10 @@ const meta = {
 		onSubmit: fn(),
 		candidates,
 	},
-} satisfies Meta<typeof AddChannelDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Slack listed channels — pick one; disabled options keep a visible reason. */
-export const WithCandidates: Story = {
+export const WithCandidates = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("button", { name: /^channel$/iu }));
@@ -82,10 +79,10 @@ export const WithCandidates: Story = {
 			channelName: "general",
 		});
 	},
-};
+});
 
 /** Nothing chosen — submit stays enabled and says what is missing instead of going dead. */
-export const NothingChosen: Story = {
+export const NothingChosen = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
 		const submit = dialog.getByRole("button", { name: /^add channel$/iu });
@@ -96,10 +93,10 @@ export const NothingChosen: Story = {
 		await expect(args.onSubmit).not.toHaveBeenCalled();
 		dialog.getByText(/select a channel from the list/iu);
 	},
-};
+});
 
 /** Slack listed nothing (no channels yet, or the bot was never invited) — paste is the path. */
-export const NoCandidates: Story = {
+export const NoCandidates = meta.story({
 	args: { candidates: [] },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -114,20 +111,20 @@ export const NoCandidates: Story = {
 			channelName: undefined,
 		});
 	},
-};
+});
 
 /** A pasted value that is not a Slack channel reference is rejected in place, before submit. */
-export const InvalidPaste: Story = {
+export const InvalidPaste = meta.story({
 	args: { candidates: [] },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.type(dialog.getByLabelText(/paste a channel link or id/iu), "not-a-channel");
 		dialog.getByText(/paste a slack channel link, mention, or id/iu);
 	},
-};
+});
 
 /** Slack's channel list is still loading: its slot holds a placeholder, and paste stays one click away. */
-export const CandidatesLoading: Story = {
+export const CandidatesLoading = meta.story({
 	args: { candidates: [], candidatesLoading: true },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -135,10 +132,10 @@ export const CandidatesLoading: Story = {
 		await expect(dialog.queryByLabelText(/paste a channel link or id/iu)).not.toBeInTheDocument();
 		dialog.getByRole("button", { name: /paste a channel link or id instead/iu });
 	},
-};
+});
 
 /** Slack's channel list could not be read: the picker says so and offers Retry; paste still works. */
-export const CandidatesFailed: Story = {
+export const CandidatesFailed = meta.story({
 	args: {
 		candidates: [],
 		candidatesFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
@@ -149,10 +146,10 @@ export const CandidatesFailed: Story = {
 		await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
 		dialog.getByLabelText(/paste a channel link or id/iu);
 	},
-};
+});
 
 /** Slack's channel list was refused: no Retry that would be refused again, and paste still works. */
-export const CandidatesRefused: Story = {
+export const CandidatesRefused = meta.story({
 	args: {
 		candidates: [],
 		candidatesFailure: { error: { status: 403 }, onRetry: fn(), pending: false },
@@ -163,10 +160,10 @@ export const CandidatesRefused: Story = {
 		await expect(dialog.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		dialog.getByLabelText(/paste a channel link or id/iu);
 	},
-};
+});
 
 /** While an Add is pending, the dialog cannot be dismissed, so its draft and answer stay together. */
-export const SubmitPending: Story = {
+export const SubmitPending = meta.story({
 	args: { candidates: [], onSubmit: fn(async (): Promise<void> => pending()) },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -181,14 +178,14 @@ export const SubmitPending: Story = {
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 		await expect(dialog.getByLabelText(/paste a channel link or id/iu)).toHaveValue("C0974LJBPBK");
 	},
-};
+});
 
 const rejectedSubmit = fn(async () => {
 	throw new Error("slack rejected the channel");
 });
 
 /** A rejected registration keeps the dialog open so the admin can fix and retry. */
-export const SubmitRejected: Story = {
+export const SubmitRejected = meta.story({
 	args: { candidates: [], onSubmit: rejectedSubmit },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -206,4 +203,4 @@ export const SubmitRejected: Story = {
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 		await expect(dialog.getByLabelText(/paste a channel link or id/iu)).toHaveValue("C0974LJBPBK");
 	},
-};
+});

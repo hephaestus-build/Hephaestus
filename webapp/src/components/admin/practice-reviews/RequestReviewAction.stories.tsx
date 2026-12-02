@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Stateful } from "@/stories/stateful";
 
 import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 
-const meta = {
+const meta = preview.meta({
 	component: RequestReviewAction,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -33,16 +33,13 @@ const meta = {
 			}}
 		</Stateful>
 	),
-} satisfies Meta<typeof RequestReviewAction>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * A row's icon button asks on one press, with no dialog. It keeps the focus, and its name says the
  * ask is in flight; a second press while it waits asks nothing.
  */
-export const InARow: Story = {
+export const InARow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Request review of pull request #1423" });
 		button.focus();
@@ -55,10 +52,10 @@ export const InARow: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(args.request.onRequest).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A sheet's labelled button asks on one press and says it is requesting. */
-export const InASheet: Story = {
+export const InASheet = meta.story({
 	args: { label: "Request another review" },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Request another review" }));
@@ -69,10 +66,10 @@ export const InASheet: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** While a review of the work is queued or running, it stays in place and says why. */
-export const BlockedWhileActive: Story = {
+export const BlockedWhileActive = meta.story({
 	args: {
 		label: "Request review",
 		request: { work: "Pull request #1423", onRequest: fn(), blocked: REQUEST_BLOCKED.active },
@@ -85,10 +82,10 @@ export const BlockedWhileActive: Story = {
 		await userEvent.hover(button);
 		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible());
 	},
-};
+});
 
 /** Work of a kind nobody can ask about names the kinds that can be asked about. */
-export const KindNobodyCanAskAbout: Story = {
+export const KindNobodyCanAskAbout = meta.story({
 	args: { request: { work: "Commit 3f2a9c1" } },
 	play: async ({ canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Request review of commit 3f2a9c1" });
@@ -96,4 +93,4 @@ export const KindNobodyCanAskAbout: Story = {
 		await userEvent.hover(button);
 		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.kind)).toBeVisible());
 	},
-};
+});

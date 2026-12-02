@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,19 +10,16 @@ import { toast } from "@/lib/toast";
  * story raises messages from a button and has no Controls. A failure, and a message that offers Undo,
  * stays until the reader closes it. A plain success leaves after a few seconds.
  */
-const meta = {
+const meta = preview.meta({
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	beforeEach: () => () => {
 		toast.dismiss();
 	},
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A failed write stays until the reader closes it, so a reader who looked away still finds it. */
-export const Failure: Story = {
+export const Failure = meta.story({
 	render: () => (
 		<Button
 			onClick={() => {
@@ -41,10 +38,10 @@ export const Failure: Story = {
 			expect(screen.queryByText("We could not save the budget. Try again.")).toBeNull(),
 		);
 	},
-};
+});
 
 /** A partial failure reads as a warning and stays like a failure. */
-export const PartialFailure: Story = {
+export const PartialFailure = meta.story({
 	render: () => (
 		<Button
 			onClick={() => {
@@ -59,10 +56,10 @@ export const PartialFailure: Story = {
 		await screen.findByText("Changed 2 of 3. 1 could not be changed.");
 		screen.getByRole("button", { name: "Close message" });
 	},
-};
+});
 
 /** Undo stays until the reader uses it or closes the message: the way back has no timer. */
-export const WithUndo: Story = {
+export const WithUndo = meta.story({
 	render: () => (
 		<Button
 			onClick={() => {
@@ -85,13 +82,13 @@ export const WithUndo: Story = {
 		await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
 		await screen.findByText("Ada Lovelace is shown again");
 	},
-};
+});
 
 /**
  * A message raised over a modal dialog shows above it, and its Undo takes the press: the dialog
  * neither covers the message nor closes when the reader presses Undo.
  */
-export const UndoOverAnOpenDialog: Story = {
+export const UndoOverAnOpenDialog = meta.story({
 	render: () => (
 		<Dialog defaultOpen>
 			<DialogContent>
@@ -128,11 +125,11 @@ export const UndoOverAnOpenDialog: Story = {
 		await screen.findByText("Ada Lovelace is shown again");
 		await expect(dialog).toBeVisible();
 	},
-};
+});
 
 /** A keyboard user sees where focus is on the toast's Undo button. */
-export const UndoShowsItsFocus: Story = {
-	render: WithUndo.render,
+export const UndoShowsItsFocus = meta.story({
+	render: WithUndo.input.render,
 	play: async ({ canvas }) => {
 		// Raised by keyboard, so the browser shows focus the way it does for a keyboard user.
 		canvas.getByRole("button", { name: "Hide from activity" }).focus();
@@ -145,15 +142,15 @@ export const UndoShowsItsFocus: Story = {
 		await expect(outlineStyle).toBe("solid");
 		await expect(Number.parseFloat(outlineWidth)).toBeGreaterThan(0);
 	},
-};
+});
 
-export const UndoShowsItsFocusInDarkMode: Story = {
-	...UndoShowsItsFocus,
+export const UndoShowsItsFocusInDarkMode = meta.story({
+	...UndoShowsItsFocus.input,
 	globals: { theme: "dark" },
-};
+});
 
 /** A plain success confirms what the page already shows, so it leaves on its own after 4 seconds. */
-export const Success: Story = {
+export const Success = meta.story({
 	render: () => (
 		<Button
 			onClick={() => {
@@ -168,13 +165,13 @@ export const Success: Story = {
 		await screen.findByText("Budget saved");
 		screen.getByRole("button", { name: "Close message" });
 	},
-};
+});
 
 /**
  * Alt+T moves focus from the page to the messages, and Tab walks through them. Closing one with Enter
  * keeps focus among the others. Closing the last one returns focus to where the reader was.
  */
-export const KeyboardDismiss: Story = {
+export const KeyboardDismiss = meta.story({
 	render: () => (
 		<Button
 			onClick={() => {
@@ -211,4 +208,4 @@ export const KeyboardDismiss: Story = {
 		await expect(screen.queryByText("We could not save the budget")).toBeNull();
 		await expect(screen.queryByText("We could not save the cap")).toBeNull();
 	},
-};
+});

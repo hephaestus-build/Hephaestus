@@ -1,17 +1,14 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
 import { RepositoryLabelsToggle } from "./RepositoryLabelsToggle";
 
-const meta = {
+const meta = preview.meta({
 	component: RepositoryLabelsToggle,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof RepositoryLabelsToggle>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const mockRepo: RepositoryInfo = {
 	id: 100,
@@ -61,18 +58,18 @@ const catalog: LabelInfo[] = [
 	},
 ];
 
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		team: mockTeam,
 		repository: mockRepo,
 		catalogLabels: catalog,
 	},
-};
+});
 
-export const WithFilter: Story = {
+export const WithFilter = meta.story({
 	args: {
 		team: mockTeam,
 		repository: mockRepo,
 		catalogLabels: catalog,
 	},
-};
+});

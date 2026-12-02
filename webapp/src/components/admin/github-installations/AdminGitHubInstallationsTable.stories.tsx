@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { GitHubInstallationRequest } from "@/api/types.gen";
 import { STORY_NOW } from "@/stories/story-clock";
@@ -53,7 +53,7 @@ const adoptedWorkspaceDeleted: GitHubInstallationRequest = {
 	decidedAt: at,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: AdminGitHubInstallationsTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -64,16 +64,13 @@ const meta = {
 		onAdopt: fn(),
 		onDecline: fn(),
 	},
-} satisfies Meta<typeof AdminGitHubInstallationsTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * A waiting installation can be adopted or declined. A declined one can still be adopted. An adopted one opens
  * its workspace, or says that its workspace is deleted.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Adopt the installation on octo-org" }),
@@ -106,10 +103,10 @@ export const Default: Story = {
 			canvas.queryByText(/^(?:PENDING|DECLINED|ADOPTED|USER|ORGANIZATION)$/u),
 		).toBeNull();
 	},
-};
+});
 
 /** A decision on its way holds that installation's actions, and only those. */
-export const Deciding: Story = {
+export const Deciding = meta.story({
 	args: { deciding: new Set([101]) },
 	play: async ({ canvas }) => {
 		await expect(
@@ -122,21 +119,21 @@ export const Deciding: Story = {
 			canvas.getByRole("button", { name: "Adopt the installation on mona" }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { installations: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText("No GitHub App installations yet");
 	},
-};
+});
 
 /** A first read failed. Nothing is listed, and Retry asks again. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		installations: [],
 		loadFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
@@ -146,10 +143,10 @@ export const LoadError: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).toBeNull();
 	},
-};
+});
 
 /** A failed refresh keeps the installations last read, with their actions, under the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		canvas.getByText("These installations may be out of date");
@@ -157,4 +154,4 @@ export const RefreshFailed: Story = {
 			canvas.getByRole("button", { name: "Adopt the installation on octo-org" }),
 		).toBeEnabled();
 	},
-};
+});

@@ -1,30 +1,27 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { hoursBefore } from "@/stories/story-clock";
 
 import Footer from "./Footer";
 
-const meta = {
+const meta = preview.meta({
 	component: Footer,
 	parameters: {
 		layout: "fullscreen",
 	},
 	globals: { viewport: { value: "desktop" } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof Footer>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		buildInfo: undefined,
 	},
-};
+});
 
 /** While this server publishes Hephaestus in numbers, the footer links it. */
-export const WithHephaestusInNumbers: Story = {
+export const WithHephaestusInNumbers = meta.story({
 	args: { buildInfo: undefined, showPublicUsage: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Hephaestus in numbers" })).toHaveAttribute(
@@ -32,9 +29,9 @@ export const WithHephaestusInNumbers: Story = {
 			"/usage",
 		);
 	},
-};
+});
 
-export const Preview: Story = {
+export const Preview = meta.story({
 	args: {
 		buildInfo: {
 			branch: "feat/new-footer-design",
@@ -42,18 +39,18 @@ export const Preview: Story = {
 			deployedAt: hoursBefore(3).toISOString(),
 		},
 	},
-};
+});
 
-export const PreviewNoTime: Story = {
+export const PreviewNoTime = meta.story({
 	args: {
 		buildInfo: {
 			branch: "fix/mobile-layout",
 			commit: "9876543",
 		},
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	args: {
 		buildInfo: {
 			branch: "fix/mobile-layout",
@@ -67,4 +64,4 @@ export const Mobile: Story = {
 			isRotated: false,
 		},
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AdoptablePractice } from "@/components/admin/practices/catalog-adoption";
 
@@ -46,18 +46,15 @@ const practices: AdoptablePractice[] = [describeWhatAndWhy, reviewScope, issueCo
  * flags: the one caller would have typed both as literals, which is the shape a flag argument takes
  * just before it stops being one.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceAvailablePracticeList,
 	parameters: { layout: "padded" },
 	args: { practices, existingGroupSlugs: new Set(["review-ready-work"]) },
 	argTypes: { existingGroupSlugs: { control: false } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceAvailablePracticeList>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Available")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Name in use")).toBeVisible();
@@ -69,9 +66,9 @@ export const Default: Story = {
 			"catalog-group:review-ready-work",
 		);
 	},
-};
+});
 
-export const DeletedGroupStillHasSomethingToAdd: Story = {
+export const DeletedGroupStillHasSomethingToAdd = meta.story({
 	args: { existingGroupSlugs: new Set() },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Add group · 1 practice/u })).toBeVisible();
@@ -79,30 +76,30 @@ export const DeletedGroupStillHasSomethingToAdd: Story = {
 			detailParamOf(canvas.getByRole("link", { name: /Keep pull requests focused/u })),
 		).toBe("practice:review-scope");
 	},
-};
+});
 
-export const DeletedGroupCanOnlyBeRestored: Story = {
+export const DeletedGroupCanOnlyBeRestored = meta.story({
 	args: { practices: [reviewScope], existingGroupSlugs: new Set() },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Restore group · 1 practice/u })).toBeVisible();
 	},
-};
+});
 
-export const EverythingAdded: Story = {
+export const EverythingAdded = meta.story({
 	args: { practices: [reviewScope] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Everything is already added")).toBeVisible();
 	},
-};
+});
 
-export const NothingOffered: Story = {
+export const NothingOffered = meta.story({
 	args: { practices: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing to add")).toBeVisible();
 	},
-};
+});
 
-export const LongContent: Story = {
+export const LongContent = meta.story({
 	args: {
 		practices: [
 			{
@@ -112,13 +109,13 @@ export const LongContent: Story = {
 			},
 		],
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
-};
+});

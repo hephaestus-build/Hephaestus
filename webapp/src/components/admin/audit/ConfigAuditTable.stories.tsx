@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
@@ -101,7 +101,7 @@ function loaded(rows: ConfigAuditEntryView[]) {
 	} satisfies ConfigAuditTableProps["state"];
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ConfigAuditTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -110,34 +110,31 @@ const meta = {
 		hasFilter: false,
 		onFilterActor: fn(),
 	},
-} satisfies Meta<typeof ConfigAuditTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText(/cooldownMinutes: 30 → 10/u);
 		await expect(canvas.getAllByText(/GPT reviewer/u).length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const Impersonation: Story = {
+export const Impersonation = meta.story({
 	args: { state: loaded([impersonatedUpdate]) },
 	play: async ({ canvas }) => {
 		canvas.getByText(/acting as Ada Lovelace/u);
 		canvas.getByText(/not set → ••••••/u);
 	},
-};
+});
 
-export const SystemActor: Story = {
+export const SystemActor = meta.story({
 	args: { state: loaded([systemCreate]) },
 	play: async ({ canvas }) => {
 		canvas.getByText("System");
 	},
-};
+});
 
-export const WithWorkspaceColumn: Story = {
+export const WithWorkspaceColumn = meta.story({
 	args: {
 		showWorkspace: true,
 		resolveWorkspaceName: (id) => (id === 12 ? "Acme Engineering" : undefined),
@@ -145,9 +142,9 @@ export const WithWorkspaceColumn: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Acme Engineering").length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const RowDetail: Story = {
+export const RowDetail = meta.story({
 	play: async ({ canvas }) => {
 		const opener = canvas.getByRole("button", {
 			name: "View details for Review settings #12, updated",
@@ -175,16 +172,16 @@ export const RowDetail: Story = {
 			await expect(opener).toHaveFocus();
 		});
 	},
-};
+});
 
-export const EmptyWithFilter: Story = {
+export const EmptyWithFilter = meta.story({
 	args: { state: loaded([]), hasFilter: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("No changes match your filters");
 	},
-};
+});
 
-export const EmptyInitial: Story = {
+export const EmptyInitial = meta.story({
 	args: { state: loaded([]) },
 	play: async ({ canvas }) => {
 		canvas.getByText("No settings changes yet");
@@ -192,39 +189,39 @@ export const EmptyInitial: Story = {
 			"Changes to settings, member roles, feature flags, and AI configuration will appear here.",
 		);
 	},
-};
+});
 
 /** The first read is on its way: the real columns, with no empty state. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" }, showWorkspace: true },
 	play: async ({ canvas }) => {
 		canvas.getByRole("columnheader", { name: "Workspace" });
 		await expect(canvas.queryByText("No settings changes yet")).toBeNull();
 	},
-};
+});
 
 /** The first read failed; nothing was read to show, so nothing claims there are no changes. */
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/We could not load the audit log/iu);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No settings changes yet")).toBeNull();
 	},
-};
+});
 
 /** A refused read says why and offers no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the audit log");
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 		await expect(canvas.queryByRole("table")).toBeNull();
 	},
-};
+});
 
 /** A refresh failed: the changes already read stay, marked as possibly out of date. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			...loaded(entries),
@@ -239,10 +236,10 @@ export const RefreshFailed: Story = {
 		);
 		canvas.getByText(/cooldownMinutes: 30 → 10/u);
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadMore: Story = {
+export const LoadMore = meta.story({
 	args: { state: { ...loaded(entries), hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Load more/iu })).toHaveAttribute(
@@ -251,35 +248,35 @@ export const LoadMore: Story = {
 		);
 		await expectTablePlaceholders(canvas.getByRole("table"));
 	},
-};
+});
 
 /** The next page failed: the first stays readable, and Load more asks again. */
-export const LoadMoreFailed: Story = {
+export const LoadMoreFailed = meta.story({
 	args: { state: { ...loaded(entries), hasMore: true, loadMoreError: { status: 503 } } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load more changes.");
 		await expect(canvas.getByRole("button", { name: "Load more" })).toBeEnabled();
 		canvas.getByText(/cooldownMinutes: 30 → 10/u);
 	},
-};
+});
 
-export const ElevatedAccess: Story = {
+export const ElevatedAccess = meta.story({
 	args: { state: loaded([elevatedUpdate]) },
 	play: async ({ canvas }) => {
 		canvas.getByText("Grace Hopper");
 		await expect(canvas.getByText("Elevated")).toBeVisible();
 	},
-};
+});
 
-export const MemberChangeIsNotBadged: Story = {
+export const MemberChangeIsNotBadged = meta.story({
 	args: { state: loaded([{ ...elevatedUpdate, elevatedViaInstanceAdmin: false }]) },
 	play: async ({ canvas }) => {
 		canvas.getByText("Grace Hopper");
 		await expect(canvas.queryByText("Elevated")).toBeNull();
 	},
-};
+});
 
-export const ElevatedRowDetail: Story = {
+export const ElevatedRowDetail = meta.story({
 	args: { state: loaded([elevatedUpdate]) },
 	play: async ({ canvas }) => {
 		const [details] = canvas.getAllByRole("button", { name: /^View details for/iu });
@@ -291,9 +288,9 @@ export const ElevatedRowDetail: Story = {
 		dialog.getByText("Access");
 		await expectSettledVisible(dialog.getByText(/not a member of/iu));
 	},
-};
+});
 
-export const ColumnCountMatchesHeader: Story = {
+export const ColumnCountMatchesHeader = meta.story({
 	args: { showWorkspace: true },
 	play: async ({ canvas }) => {
 		const headers = canvas.getAllByRole("columnheader");
@@ -304,4 +301,4 @@ export const ColumnCountMatchesHeader: Story = {
 		const cells = within(firstBodyRow).getAllByRole("cell");
 		await expect(headers).toHaveLength(cells.length);
 	},
-};
+});

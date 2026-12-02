@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 
-const meta = {
+const meta = preview.meta({
 	component: SegmentedControl,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -17,13 +17,10 @@ const meta = {
 			<SegmentedControlItem value="all">All time</SegmentedControlItem>
 		</SegmentedControl>
 	),
-} satisfies Meta<typeof SegmentedControl>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A radio group: one tab stop, arrows move and check, and the indicator sits behind the choice. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const group = canvas.getByRole("radiogroup", { name: "Time range" });
 		await checkPattern(group, "radio-group");
@@ -45,10 +42,10 @@ export const Default: Story = {
 			0,
 		);
 	},
-};
+});
 
 /** Nothing chosen, as when the page shows a custom range: no radio is checked and no indicator shows. */
-export const NoneChosen: Story = {
+export const NoneChosen = meta.story({
 	args: { defaultValue: null },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("radio", { checked: true })).toBeNull();
@@ -56,15 +53,15 @@ export const NoneChosen: Story = {
 			canvas.getByRole("radiogroup").querySelector('[data-slot="segmented-control-indicator"]'),
 		).not.toBeVisible();
 	},
-};
+});
 
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas }) => {
 		for (const radio of canvas.getAllByRole("radio")) {
 			await expect(radio).toHaveAttribute("aria-disabled", "true");
 		}
 	},
-};
+});
 
-export const DarkMode: Story = { globals: { theme: "dark" } };
+export const DarkMode = meta.story({ globals: { theme: "dark" } });

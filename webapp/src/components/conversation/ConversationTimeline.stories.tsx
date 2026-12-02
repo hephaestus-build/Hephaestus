@@ -1,6 +1,7 @@
-import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import type { Decorator } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ConversationEntry } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -154,7 +155,7 @@ const BUSY_COMPOSER = (
 	/>
 );
 
-const meta = {
+const meta = preview.meta({
 	component: ConversationTimeline,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
@@ -189,16 +190,13 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ConversationTimeline>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Every row left-aligned, a day separator for each local day, Slack-written messages marked, and a
  * thread summary on the message that has replies. Opening it puts focus on the thread's heading.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("region", { name: "Your conversation" })).toBeVisible();
 		await expect(canvas.getByText("Yesterday")).toBeVisible();
@@ -213,15 +211,15 @@ export const Default: Story = {
 		);
 		await expectTargetSize(summary);
 		await userEvent.click(summary);
-		await expect(args.threads?.onOpen).toHaveBeenCalledWith(SLACK_QUESTION.id, "heading");
+		await expect(args.threads.onOpen).toHaveBeenCalledWith(SLACK_QUESTION.id, "heading");
 	},
-};
+});
 
 /**
  * A question that carried the page it was asked on says so under its words (ADR 0170 decision 6). The
  * others say nothing.
  */
-export const QuestionThatCarriedThePage: Story = {
+export const QuestionThatCarriedThePage = meta.story({
 	args: {
 		carriedPages: new Map([[FOLLOW_UP.requestId ?? "", "Your feedback on this work"]]),
 	},
@@ -231,13 +229,13 @@ export const QuestionThatCarriedThePage: Story = {
 			"Sent with the page Your feedback on this work",
 		);
 	},
-};
+});
 
 /**
  * Reply in thread opens the thread with its composer in focus. Each message's controls name the
  * message, so a screen reader's list of buttons tells them apart.
  */
-export const ReplyInThread: Story = {
+export const ReplyInThread = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const replies = canvas.getAllByRole("button", { name: /^Reply in thread \(/u });
 		const names = replies.map((button) => button.getAttribute("aria-label"));
@@ -247,28 +245,28 @@ export const ReplyInThread: Story = {
 			throw new Error("Expected a Reply in thread on the first message");
 		}
 		await userEvent.click(first);
-		await expect(args.threads?.onOpen).toHaveBeenCalledWith(CONVERSATION[0]?.id, "composer");
+		await expect(args.threads.onOpen).toHaveBeenCalledWith(CONVERSATION[0]?.id, "composer");
 	},
-};
+});
 
 /**
  * Read, with no message yet: the greeting, and the composer to start with. The AI disclosure is
  * there before the first message, and the composer names it as its description.
  */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: ready({ entries: [] }) },
 	play: async ({ canvas }) => {
 		const composer = canvas.getByRole("textbox", { name: "Message Hephaestus" });
 		await expect(composer).toBeVisible();
 		await expect(composer).toHaveAccessibleDescription(DISCLOSURE);
 	},
-};
+});
 
 /**
  * The messages are still on their way. The story passes a composer, and none shows: a message sent
  * now would have no page to land in. The composer comes with the messages.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		// The skeleton waits a second, so a read from the cache shows none.
@@ -279,7 +277,7 @@ export const Loading: Story = {
 		// The AI disclosure does not wait for the messages.
 		await expect(canvas.getByText(DISCLOSURE)).toBeVisible();
 	},
-};
+});
 
 const retryLoad = fn();
 
@@ -288,7 +286,7 @@ const retryLoad = fn();
  * would not appear until Retry reads the messages. The words say nothing of which scope failed, as
  * the conversation and a thread both show them.
  */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", onRetry: retryLoad } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load these messages")).toBeVisible();
@@ -297,14 +295,14 @@ export const LoadError: Story = {
 		await userEvent.click(await canvas.findByRole("button", { name: "Retry" }));
 		await expect(retryLoad).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Before Hephaestus shows words, its place in the conversation says what it does. One Stop ends the
  * answer: the composer's, beside Send, where the developer just asked. The status line offers none
  * of its own, so two controls never do the same thing.
  */
-export const Thinking: Story = {
+export const Thinking = meta.story({
 	args: {
 		state: ready({
 			entries: [...BEFORE_FOLLOW_UP, FOLLOW_UP],
@@ -324,13 +322,13 @@ export const Thinking: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Stop answer" }));
 		await expect(stopRunning).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Where no composer shows, such as a thread on a deleted message, the status line offers Stop, and
  * it names the question it ends.
  */
-export const ThinkingWithoutComposer: Story = {
+export const ThinkingWithoutComposer = meta.story({
 	args: {
 		state: ready({
 			entries: [...BEFORE_FOLLOW_UP, FOLLOW_UP],
@@ -344,12 +342,12 @@ export const ThinkingWithoutComposer: Story = {
 		});
 		await expectTargetSize(stop);
 		await userEvent.click(stop);
-		await expect(args.actions?.onStop).toHaveBeenCalledWith(FOLLOW_UP.turnId);
+		await expect(args.actions.onStop).toHaveBeenCalledWith(FOLLOW_UP.turnId);
 	},
-};
+});
 
 /** A follow-up written while Hephaestus answers waits under its question. Its Stop is not the running answer's. */
-export const QueuedFollowUp: Story = {
+export const QueuedFollowUp = meta.story({
 	args: {
 		composer: BUSY_COMPOSER,
 		state: ready({
@@ -367,12 +365,12 @@ export const QueuedFollowUp: Story = {
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Queued. This is answered next.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /^Stop queued message \(/u }));
-		await expect(args.actions?.onStop).toHaveBeenCalledWith(FOLLOW_UP.turnId);
+		await expect(args.actions.onStop).toHaveBeenCalledWith(FOLLOW_UP.turnId);
 		await userEvent.click(canvas.getByRole("button", { name: "Stop answer" }));
 		await expect(stopRunning).toHaveBeenCalledOnce();
-		await expect(args.actions?.onStop).toHaveBeenCalledOnce();
+		await expect(args.actions.onStop).toHaveBeenCalledOnce();
 	},
-};
+});
 
 const SECOND_FOLLOW_UP = entry({
 	id: "e1000000-0000-4000-8000-000000000011",
@@ -393,7 +391,7 @@ const THIRD_FOLLOW_UP = entry({
 });
 
 /** Only the first follow-up in the queue says Hephaestus answers it next. Each Stop names its own message. */
-export const FollowUpsQueued: Story = {
+export const FollowUpsQueued = meta.story({
 	args: {
 		state: ready({
 			entries: [...BEFORE_FOLLOW_UP, FOLLOW_UP, SECOND_FOLLOW_UP, THIRD_FOLLOW_UP],
@@ -411,7 +409,7 @@ export const FollowUpsQueued: Story = {
 		const names = stops.map((button) => button.getAttribute("aria-label"));
 		await expect(new Set(names).size).toBe(2);
 	},
-};
+});
 
 const WAITING_FOR_CAPACITY =
 	"Hephaestus is answering other questions. Yours starts when one finishes.";
@@ -420,7 +418,7 @@ const WAITING_FOR_CAPACITY =
  * Every Hephaestus slot answers another question, so the developer's question waits for a free Hephaestus. Its
  * place in the conversation says so, for sighted readers and screen readers alike.
  */
-export const WaitingForCapacity: Story = {
+export const WaitingForCapacity = meta.story({
 	args: {
 		state: ready({
 			entries: [...BEFORE_FOLLOW_UP, FOLLOW_UP],
@@ -438,7 +436,7 @@ export const WaitingForCapacity: Story = {
 		).toHaveAttribute("role", "status");
 		await expect(canvas.queryByText(/^Queued\./u)).toBeNull();
 	},
-};
+});
 
 /** How far the view is from the end of the conversation. */
 const fromEnd = (viewport: HTMLElement) =>
@@ -504,7 +502,7 @@ const SHORT_VIEW: Decorator[] = [
 ];
 
 /** A sent message becomes the stored one in place, and the view stays. */
-export const SentMessageStored: Story = {
+export const SentMessageStored = meta.story({
 	render: (args) => (
 		<Transition
 			{...args}
@@ -523,14 +521,14 @@ export const SentMessageStored: Story = {
 			async () => expect(row).toHaveAttribute("data-message-id", STORED.id),
 		);
 	},
-};
+});
 
 /**
  * The last question and its short answer fit in the view together, so the conversation opens at the
  * end. As 10rem placeholders, the two rows would not fit, and the view would open at the question.
  * The timeline renders its rows while the view opens, so the opening rests on their real height.
  */
-export const OpensAtTheEndWhenTheLastTurnFits: Story = {
+export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
 	args: {
 		state: ready({
 			entries: [
@@ -568,7 +566,7 @@ export const OpensAtTheEndWhenTheLastTurnFits: Story = {
 		await viewHeldStill(viewport);
 		await expect(fromEnd(viewport)).toBeLessThanOrEqual(1);
 	},
-};
+});
 
 /** Many short replies, then a last question and its short answer. */
 const REPLIES = Array.from({ length: 60 }, (_, index) =>
@@ -614,7 +612,7 @@ function LinkDropped({ jumpTo, ...props }: ConversationTimelineProps) {
  * The view opened on a linked message stays where the reader is when the link goes away, as when they
  * open a thread beside the conversation.
  */
-export const LinkDroppedKeepsPlace: Story = {
+export const LinkDroppedKeepsPlace = meta.story({
 	args: { jumpTo: LINKED_REPLY?.id, state: ready({ entries: AFTER_REPLIES }) },
 	render: (args) => <LinkDropped {...args} />,
 	decorators: SHORT_VIEW,
@@ -632,13 +630,13 @@ export const LinkDroppedKeepsPlace: Story = {
 		await viewHeldStill(viewport);
 		await expect(Math.abs(offset() - before)).toBeLessThanOrEqual(1);
 	},
-};
+});
 
 /**
  * A long answer is read from its start: its question opens at its peek. When the answer is stored and
  * its row grows below the fold, what the reader sees stays where it was.
  */
-export const LongAnswerStoredWhileReadingItsStart: Story = {
+export const LongAnswerStoredWhileReadingItsStart = meta.story({
 	render: (args) => (
 		<Transition
 			{...args}
@@ -681,13 +679,13 @@ export const LongAnswerStoredWhileReadingItsStart: Story = {
 			},
 		);
 	},
-};
+});
 
 /**
  * A question the developer sends lands near the top of the view, and the scroller keeps space below
  * it for the answer to grow into.
  */
-export const AnchoredSend: Story = {
+export const AnchoredSend = meta.story({
 	render: (args) => <Transition {...args} before={ready()} after={ready({ pending: [SENDING] })} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas, canvasElement, userEvent }) => {
@@ -700,7 +698,7 @@ export const AnchoredSend: Story = {
 		});
 		await expect(canvasElement.querySelector("[data-message-scroller-spacer]")).not.toBeNull();
 	},
-};
+});
 
 /** The steps of one send as the app's cache takes them: unsent, stored and queued, three partial answers, answered. */
 const SEND_STEPS = 6;
@@ -798,7 +796,7 @@ const PEEK = 64;
  * shows it, and stays there while it is stored and the answer streams in below it. Twenty sends in
  * a row, so a send that lands lower only some of the time fails here.
  */
-export const SentQuestionAnchorsEveryTime: Story = {
+export const SentQuestionAnchorsEveryTime = meta.story({
 	render: (args) => <SendsInARow {...args} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas }) => {
@@ -822,7 +820,7 @@ export const SentQuestionAnchorsEveryTime: Story = {
 			}
 		}
 	},
-};
+});
 
 const FIRST_PARAGRAPH = "Read the **first** [guide](https://example.com/guide).";
 const CODE_BLOCK = "```text\nfirst line\n\nlast line\n```";
@@ -873,7 +871,7 @@ function ParagraphStream(props: ConversationTimelineProps) {
 	);
 }
 
-export const AnnouncesCompletedParagraphs: Story = {
+export const AnnouncesCompletedParagraphs = meta.story({
 	render: (args) => <ParagraphStream {...args} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas, userEvent }) => {
@@ -897,7 +895,7 @@ export const AnnouncesCompletedParagraphs: Story = {
 		await waitFor(async () => expect(region).toBeEmptyDOMElement(), { timeout: 2000 });
 		await expect(canvas.getByRole("log")).toHaveAttribute("aria-live", "off");
 	},
-};
+});
 
 /** Hephaestus's answer as it streams: three more words at each press of Next. */
 function Streams(props: ConversationTimelineProps) {
@@ -925,7 +923,7 @@ function Streams(props: ConversationTimelineProps) {
  * The view never follows the stream: a reader further up keeps their place while Hephaestus writes, and
  * Jump to latest shows until they are at the end again.
  */
-export const StreamingKeepsPlace: Story = {
+export const StreamingKeepsPlace = meta.story({
 	render: (args) => <Streams {...args} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas, userEvent }) => {
@@ -949,7 +947,7 @@ export const StreamingKeepsPlace: Story = {
 			await expect(jump).toHaveAttribute("data-active", "false");
 		});
 	},
-};
+});
 
 /** The `scrollTo` calls of the story that runs, for a story that checks how the view moved. */
 let scrollTo: { mock: { calls: unknown[][] }; mockRestore: () => void } | undefined;
@@ -966,7 +964,7 @@ const FROM_SLACK = entry({
  * A question that arrives from Slack or another tab never moves a reader who scrolled up; only the
  * developer's own send from here scrolls near the top. Jump to latest shows the way down.
  */
-export const RemoteQuestionKeepsPlace: Story = {
+export const RemoteQuestionKeepsPlace = meta.story({
 	render: (args) => (
 		<Transition
 			{...args}
@@ -993,10 +991,10 @@ export const RemoteQuestionKeepsPlace: Story = {
 			);
 		});
 	},
-};
+});
 
 /** The conversation opens positioned, at its newest question, without a smooth scroll. */
-export const OpensWithoutMotion: Story = {
+export const OpensWithoutMotion = meta.story({
 	beforeEach: () => {
 		scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
 		return () => scrollTo?.mockRestore();
@@ -1013,13 +1011,13 @@ export const OpensWithoutMotion: Story = {
 		await expect(smooth).toStrictEqual([]);
 		await expect(viewport).toBeVisible();
 	},
-};
+});
 
 /**
  * A composer that grows, for a longer question, keeps the end in view for a reader at the end, and
  * leaves a reader further up where they were.
  */
-export const ComposerGrowth: Story = {
+export const ComposerGrowth = meta.story({
 	decorators: SHORT_VIEW,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Your conversation" });
@@ -1049,10 +1047,10 @@ export const ComposerGrowth: Story = {
 		await nextFrame();
 		await expect(viewport.scrollTop).toBe(0);
 	},
-};
+});
 
 /** A follow-up sent while Hephaestus answers is stored and queued in place, and the view stays. */
-export const FollowUpQueued: Story = {
+export const FollowUpQueued = meta.story({
 	render: (args) => (
 		<Transition
 			{...args}
@@ -1078,10 +1076,10 @@ export const FollowUpQueued: Story = {
 			async () => expect(row).toHaveTextContent("Queued. This is answered next."),
 		);
 	},
-};
+});
 
 /** Hephaestus's answer in progress becomes the stored answer in place as the turn ends, and the view stays. */
-export const AnswerStored: Story = {
+export const AnswerStored = meta.story({
 	render: (args) => (
 		<Transition
 			{...args}
@@ -1101,10 +1099,10 @@ export const AnswerStored: Story = {
 			async () => expect(row).toHaveTextContent("What made you pick the time-based cache?"),
 		);
 	},
-};
+});
 
 /** Hephaestus could not answer. The question stays, with the reason and Try again. */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		state: ready({
 			entries: [...BEFORE_FOLLOW_UP, FAILED_FOLLOW_UP],
@@ -1115,16 +1113,16 @@ export const Failed: Story = {
 		const tryAgain = canvas.getByRole("button", { name: /^Try again \(/u });
 		await expectTargetSize(tryAgain);
 		await userEvent.click(tryAgain);
-		await expect(args.actions?.ask?.onTryAgain).toHaveBeenCalledWith(FAILED_FOLLOW_UP);
+		await expect(args.actions.ask?.onTryAgain).toHaveBeenCalledWith(FAILED_FOLLOW_UP);
 	},
-};
+});
 
 /**
  * The developer cannot ask Hephaestus now, such as when their AI choice keeps Hephaestus from answering. They
  * still read, vote and delete, but no message offers Reply in thread or Try again, which would
  * only be refused, and the composer is gone.
  */
-export const CannotAsk: Story = {
+export const CannotAsk = meta.story({
 	args: {
 		state: ready({ entries: [...BEFORE_FOLLOW_UP, FAILED_FOLLOW_UP] }),
 		actions: { onVote: fn(), onDelete: fn(), onStop: fn(), onDiscardSend: fn() },
@@ -1138,13 +1136,13 @@ export const CannotAsk: Story = {
 			canvas.getAllByRole("button", { name: /^Delete message \(/u }).length,
 		).toBeGreaterThan(0);
 	},
-};
+});
 
 /**
  * Hephaestus failed after it wrote part of an answer, such as when the AI model stopped responding. The
  * reason sits under what Hephaestus wrote, and Try again asks the question again.
  */
-export const FailedAfterPartOfAnAnswer: Story = {
+export const FailedAfterPartOfAnAnswer = meta.story({
 	args: {
 		state: ready({
 			entries: [
@@ -1157,17 +1155,17 @@ export const FailedAfterPartOfAnAnswer: Story = {
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("The AI model stopped responding. Try again.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /^Try again \(/u }));
-		await expect(args.actions?.ask?.onTryAgain).toHaveBeenCalledWith(
+		await expect(args.actions.ask?.onTryAgain).toHaveBeenCalledWith(
 			expect.objectContaining({ id: FAILED_FOLLOW_UP.id }),
 		);
 	},
-};
+});
 
 /**
  * Hephaestus answered a question asked in Slack, but the answer did not fully reach Slack. The full answer
  * is here, and the line under it says so, so the developer does not wait for the rest in Slack.
  */
-export const NotFullyDeliveredToSlack: Story = {
+export const NotFullyDeliveredToSlack = meta.story({
 	args: {
 		state: ready({
 			entries: [
@@ -1188,9 +1186,9 @@ export const NotFullyDeliveredToSlack: Story = {
 		// It never claims the answer is only here: part of it, the feedback too, may be in Slack.
 		await expect(canvas.queryByText(/only here/u)).toBeNull();
 	},
-};
+});
 
-export const NotSent: Story = {
+export const NotSent = meta.story({
 	args: {
 		state: ready({
 			pending: [
@@ -1209,21 +1207,21 @@ export const NotSent: Story = {
 		const retry = pending.getByRole("button", { name: /^Retry \(/u });
 		await expectTargetSize(retry);
 		await userEvent.click(retry);
-		await expect(args.actions?.ask?.onRetrySend).toHaveBeenCalledWith("r-unsent");
+		await expect(args.actions.ask?.onRetrySend).toHaveBeenCalledWith("r-unsent");
 		// The composer was cleared on send, so the words stay reachable here: Copy them, or delete the
 		// message from this device instead of retrying.
 		await userEvent.click(pending.getByRole("button", { name: /^Copy message \(/u }));
 		await expect(args.onCopy).toHaveBeenCalledWith("Can you check my newest one?");
 		await userEvent.click(pending.getByRole("button", { name: /^Delete message \(/u }));
-		await expect(args.actions?.onDiscardSend).toHaveBeenCalledWith("r-unsent");
+		await expect(args.actions.onDiscardSend).toHaveBeenCalledWith("r-unsent");
 	},
-};
+});
 
 /**
  * Scrolled to its top, the conversation reads the older page above what is on screen, and the
  * words the reader looked at keep their place, also when the older page ends on the same day.
  */
-export const LoadsEarlier: Story = {
+export const LoadsEarlier = meta.story({
 	render: (args) => <Paged {...args} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas }) => {
@@ -1242,12 +1240,12 @@ export const LoadsEarlier: Story = {
 		});
 		await expect(viewport.scrollTop).toBeGreaterThan(0);
 	},
-};
+});
 
 const loadOlder = fn();
 
 /** Older messages wait above the oldest loaded one. The control sits on its own line, 24 px tall. */
-export const EarlierAvailable: Story = {
+export const EarlierAvailable = meta.story({
 	args: { state: ready({ earlier: { status: "available", onLoad: loadOlder } }) },
 	play: async ({ canvas, userEvent }) => {
 		const show = await canvas.findByRole("button", { name: "Show earlier messages" });
@@ -1255,12 +1253,12 @@ export const EarlierAvailable: Story = {
 		await userEvent.click(show);
 		await expect(loadOlder).toHaveBeenCalled();
 	},
-};
+});
 
 /** Older messages failed to load; the rest of the conversation stays usable. */
 const retryEarlier = fn();
 
-export const EarlierError: Story = {
+export const EarlierError = meta.story({
 	args: { state: ready({ earlier: { status: "error", onRetry: retryEarlier } }) },
 	play: async ({ canvas, userEvent }) => {
 		const retry = await canvas.findByRole("button", { name: "Retry" });
@@ -1268,14 +1266,14 @@ export const EarlierError: Story = {
 		await userEvent.click(retry);
 		await expect(retryEarlier).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * A link from Slack or a weekly digest lands on its message on a cold load: after the skeleton,
  * and when the message sits on an older page than the newest one. It stays there as the pages
  * settle.
  */
-export const LinkedMessage: Story = {
+export const LinkedMessage = meta.story({
 	args: { jumpTo: LINKED_ID },
 	render: (args) => <ColdLoad {...args} />,
 	play: async ({ canvas }) => {
@@ -1293,7 +1291,7 @@ export const LinkedMessage: Story = {
 		}
 		await expect(offsets.filter((each) => Math.abs(each) >= 2)).toStrictEqual([]);
 	},
-};
+});
 
 /**
  * A link to a message further back than the read limit stops reading older pages and says the
@@ -1301,7 +1299,7 @@ export const LinkedMessage: Story = {
  */
 const loadEarlier = fn();
 
-export const LinkedMessagePastReadLimit: Story = {
+export const LinkedMessagePastReadLimit = meta.story({
 	args: {
 		jumpTo: "e9999999-0000-4000-8000-000000000000",
 		state: ready({
@@ -1323,10 +1321,10 @@ export const LinkedMessagePastReadLimit: Story = {
 		).toBeVisible();
 		await expect(loadEarlier).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** A link to a message that the whole conversation does not hold says it may have been deleted. */
-export const LinkedMessageNotFound: Story = {
+export const LinkedMessageNotFound = meta.story({
 	args: {
 		jumpTo: "e9999999-0000-4000-8000-000000000000",
 		state: ready({
@@ -1339,13 +1337,13 @@ export const LinkedMessageNotFound: Story = {
 			await canvas.findByText("We could not find that message. It may have been deleted."),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * Delete asks first, says what stays (the replies in the thread, the copy in Slack), and says that
  * it is final.
  */
-export const DeleteMessage: Story = {
+export const DeleteMessage = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const row = within(rowOf(canvas.getByText(SLACK_QUESTION.text)));
 		await userEvent.click(row.getByRole("button", { name: /^Delete message \(/u }));
@@ -1355,32 +1353,32 @@ export const DeleteMessage: Story = {
 			"Hephaestus forgets it and erases its own later answers that used it. If it has not answered yet, it does not answer. Your replies in its thread stay. It and Hephaestus's answer stay in Slack. You cannot undo this.",
 		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
-		await expect(args.actions?.onDelete).toHaveBeenCalledWith(SLACK_QUESTION);
+		await expect(args.actions.onDelete).toHaveBeenCalledWith(SLACK_QUESTION);
 	},
-};
+});
 
 /** The live stream keeps failing; the timeline says so while it reconnects. */
-export const LiveLost: Story = {
+export const LiveLost = meta.story({
 	args: { livePaused: true },
-};
+});
 
 /** A weekly digest sits in the conversation like any message, and takes replies in its thread. */
-export const Digest: Story = {
+export const Digest = meta.story({
 	args: { state: ready({ entries: [...CONVERSATION, DIGEST] }) },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Feedback that reached you" })).toBeVisible();
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Reply in thread (Weekly digest, 5–11 October 2026)" }),
 		);
-		await expect(args.threads?.onOpen).toHaveBeenCalledWith(DIGEST.id, "composer");
+		await expect(args.threads.onOpen).toHaveBeenCalledWith(DIGEST.id, "composer");
 	},
-};
+});
 
 /**
  * As the conversation page nests the conversation under its `h1` and `h2`: Hephaestus's headings and a digest's
  * sections are one level below, so a screen reader's list of headings skips none.
  */
-export const UnderPageHeadings: Story = {
+export const UnderPageHeadings = meta.story({
 	args: { state: ready({ entries: [...CONVERSATION, DIGEST] }) },
 	render: (args) => (
 		<div className="flex h-full flex-col">
@@ -1402,9 +1400,9 @@ export const UnderPageHeadings: Story = {
 			"h3 What changed",
 		]);
 	},
-};
+});
 
-export const Reflow320: Story = {
+export const Reflow320 = meta.story({
 	args: { state: ready({ entries: [ANSWER_WITH_FEEDBACK] }) },
 	globals: { viewport: { value: "reflow" } },
-};
+});

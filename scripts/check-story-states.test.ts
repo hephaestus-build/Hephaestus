@@ -181,3 +181,32 @@ export function AmountDialog(props: AmountDialogProps) { return null; }
 		{},
 	);
 });
+
+await test("CSF 4 stories cover the states their factories set", async () => {
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Panel.tsx`]: PANEL,
+			[`${COMPONENTS}/Panel.stories.tsx`]: `
+const meta = preview.meta({ component: Panel, args: { state: { status: "empty" } } });
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+const Failed = meta.story({ args: { state: { status: "error", error: new Error("x") } } });
+export const FailedAgain = Failed.extend({ parameters: { layout: "centered" } });
+export const Ready = meta.story();
+`,
+		}),
+		{},
+	);
+});
+
+await test("a CSF 4 story file without a state still misses it", async () => {
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Panel.tsx`]: PANEL,
+			[`${COMPONENTS}/Panel.stories.tsx`]: `
+const meta = preview.meta({ component: Panel, args: { state: { status: "ready" } } });
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+`,
+		}),
+		{ [`${COMPONENTS}/Panel.tsx`]: ["error", "empty"] },
+	);
+});

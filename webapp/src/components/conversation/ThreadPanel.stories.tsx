@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { cn } from "cn";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { withAnimationTime } from "@/stories/animation-time";
@@ -67,7 +68,7 @@ function OpensFromButton(args: ThreadPanelProps) {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ThreadPanel,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
@@ -81,13 +82,11 @@ const meta = {
 			<ThreadPanel {...args} />
 		</div>
 	),
-} satisfies Meta<typeof ThreadPanel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
+type Play = (context: StoryContext<ThreadPanelProps>) => Promise<void>;
 
 /** With room to spare, a column beside the conversation: not a dialog, so the conversation stays usable. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const panel = canvas.getByRole("complementary", { name: "Thread" });
 		await expect(panel).toHaveAttribute("id", "thread-panel");
@@ -95,14 +94,14 @@ export const Default: Story = {
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onClose).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * The heading takes focus as the thread opens, and shows the same ring a button does, so a
  * keyboard reader sees where they are. Escape hands focus back to the control that opened the
  * thread.
  */
-export const ReturnsFocus: Story = {
+export const ReturnsFocus = meta.story({
 	render: (args) => <OpensFromButton {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const opener = canvas.getByRole("button", { name: "3 replies" });
@@ -116,10 +115,10 @@ export const ReturnsFocus: Story = {
 		await expect(args.onClose).toHaveBeenCalledOnce();
 		await expect(opener).toHaveFocus();
 	},
-};
+});
 
 /** On a phone there is no room beside the conversation, so the thread is a drawer over it. */
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	// 375px at 16px text.
 	globals: { viewport: { value: "mobile" } },
 	args: { availableRem: 23.4375 },
@@ -127,16 +126,16 @@ export const Mobile: Story = {
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);
 	},
-};
+});
 
 /** Before the page has measured its region, the thread does not guess that a column fits. */
-export const NotMeasuredYet: Story = {
+export const NotMeasuredYet = meta.story({
 	args: { availableRem: undefined },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("dialog", { name: "Thread" }));
 		await expect(screen.queryByRole("complementary", { name: "Thread" })).toBeNull();
 	},
-};
+});
 
 /**
  * Regions the page measures on an 820px and a 1000px window at 16px text, with the sidebar open or
@@ -146,7 +145,7 @@ export const NotMeasuredYet: Story = {
  * reduced motion, is still running when Close returns. That exit needs its own time, so these stories
  * opt out of the suite's zero animation time.
  */
-const opensAsDrawer: Story["play"] = async ({ args, userEvent }) => {
+const opensAsDrawer: Play = async ({ args, userEvent }) => {
 	const panel = await screen.findByRole("dialog", { name: "Thread" });
 	await expectSettledVisible(panel);
 	await expect(screen.queryByRole("complementary", { name: "Thread" })).toBeNull();
@@ -159,32 +158,32 @@ const opensAsDrawer: Story["play"] = async ({ args, userEvent }) => {
 };
 
 /** 820px, sidebar open: 564px (35.25rem) for both, a column would leave the conversation 148px. */
-export const TabletSidebarOpen: Story = {
+export const TabletSidebarOpen = meta.story({
 	args: { availableRem: 35.25 },
 	decorators: [withAnimationTime()],
 	play: opensAsDrawer,
-};
+});
 
 /** 820px, sidebar as icons: 772px (48.25rem), a column would leave the conversation 356px. */
-export const TabletSidebarCollapsed: Story = {
+export const TabletSidebarCollapsed = meta.story({
 	args: { availableRem: 48.25 },
 	decorators: [withAnimationTime()],
 	play: opensAsDrawer,
-};
+});
 
 /** 1000px, sidebar open: 744px (46.5rem), a column would leave the conversation 328px. */
-export const LaptopSidebarOpen: Story = {
+export const LaptopSidebarOpen = meta.story({
 	args: { availableRem: 46.5 },
 	decorators: [withAnimationTime()],
 	play: opensAsDrawer,
-};
+});
 
-type PlayUser = Parameters<NonNullable<Story["play"]>>[0]["userEvent"];
+type PlayUser = StoryContext<ThreadPanelProps>["userEvent"];
 
 /** Opens the drawer from its control, closes it with `close`, and expects focus back on the control. */
 function returnsFocusFromDrawer(
 	close: (panel: HTMLElement, userEvent: PlayUser) => Promise<void>,
-): Story["play"] {
+): Play {
 	return async ({ args, canvas, userEvent }) => {
 		const opener = canvas.getByRole("button", { name: "3 replies" });
 		await userEvent.click(opener);
@@ -202,16 +201,16 @@ function returnsFocusFromDrawer(
 }
 
 /** As a drawer, Close hands focus back to the control that opened the thread once the drawer has left. */
-export const DrawerReturnsFocus: Story = {
+export const DrawerReturnsFocus = meta.story({
 	args: { availableRem: 46.5 },
 	render: (args) => <OpensFromButton {...args} />,
 	play: returnsFocusFromDrawer(async (panel, userEvent) => {
 		await userEvent.click(within(panel).getByRole("button", { name: "Close thread" }));
 	}),
-};
+});
 
 /** A cached thread mounts its reply field focused and still closes back to its opener. */
-export const DrawerReplyReturnsFocus: Story = {
+export const DrawerReplyReturnsFocus = meta.story({
 	args: { availableRem: 46.5, children: thread(true) },
 	render: (args) => <OpensFromButton {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
@@ -232,10 +231,10 @@ export const DrawerReplyReturnsFocus: Story = {
 			await expect(opener).toHaveFocus();
 		});
 	},
-};
+});
 
 /** A thread opened directly has no opener; closing it does not focus an unrelated page control. */
-export const DrawerColdLoadFocus: Story = {
+export const DrawerColdLoadFocus = meta.story({
 	args: { availableRem: 46.5 },
 	beforeEach: () => {
 		if (document.activeElement instanceof HTMLElement) {
@@ -260,16 +259,16 @@ export const DrawerColdLoadFocus: Story = {
 			await expect(document.activeElement).toBe(document.body);
 		});
 	},
-};
+});
 
 /** Escape closes the drawer the same way, and focus lands on the same control. */
-export const DrawerEscapeReturnsFocus: Story = {
+export const DrawerEscapeReturnsFocus = meta.story({
 	args: { availableRem: 46.5 },
 	render: (args) => <OpensFromButton {...args} />,
 	play: returnsFocusFromDrawer(async (_panel, userEvent) => {
 		await userEvent.keyboard("{Escape}");
 	}),
-};
+});
 
 /**
  * A region drawn `pixels` wide, converted to `rem` the way the page converts its measurement: at
@@ -291,7 +290,7 @@ function DrawnRegion({
 }
 
 /** The conversation as drawn beside the column keeps at least its 24rem, at the text size now. */
-const keepsConversationBeside: Story["play"] = async ({ canvas }) => {
+const keepsConversationBeside: Play = async ({ canvas }) => {
 	await expect(canvas.getByRole("complementary", { name: "Thread" })).toBeVisible();
 	const conversation = canvas.getByText("The conversation stays beside the thread.");
 	await expect(conversation.getBoundingClientRect().width).toBeGreaterThanOrEqual(
@@ -300,10 +299,10 @@ const keepsConversationBeside: Story["play"] = async ({ canvas }) => {
 };
 
 /** 1000px, sidebar collapsed to icons: 952px, so the conversation keeps 536px beside the column. */
-export const LaptopSidebarCollapsed: Story = {
+export const LaptopSidebarCollapsed = meta.story({
 	render: (args) => <DrawnRegion {...args} className="w-[952px]" pixels={952} />,
 	play: keepsConversationBeside,
-};
+});
 
 /** The reader's browser shows text at 20px instead of the default 16px, for one story. */
 function largerText() {
@@ -318,21 +317,21 @@ function largerText() {
  * The same 952px region with larger text: the 26rem column is 520px, and the 432px left over is
  * less than the conversation's 24rem, 480px. The thread opens over the conversation instead.
  */
-export const LargerText: Story = {
+export const LargerText = meta.story({
 	beforeEach: largerText,
 	decorators: [withAnimationTime()],
 	render: (args) => <DrawnRegion {...args} className="w-[952px]" pixels={952} />,
 	play: opensAsDrawer,
-};
+});
 
 /** With larger text, a region of 52rem, 1040px, again holds the column beside a 24rem conversation. */
-export const LargerTextWithRoom: Story = {
+export const LargerTextWithRoom = meta.story({
 	beforeEach: largerText,
 	render: (args) => <DrawnRegion {...args} className="w-[1040px]" pixels={1040} />,
 	play: keepsConversationBeside,
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { children: <ConversationTimelineSkeleton rows={2} label="Loading the thread…" /> },
 	play: async ({ canvas }) => {
 		const panel = canvas.getByRole("complementary", { name: "Thread" });
@@ -340,18 +339,18 @@ export const Loading: Story = {
 			await within(panel).findByText("Loading the thread…", undefined, { timeout: 3000 }),
 		).toBeVisible();
 	},
-};
+});
 
 /** No thread on that message is the developer's, such as from a wrong link. */
-export const NotFound: Story = {
+export const NotFound = meta.story({
 	args: { children: <ThreadGone /> },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not find this thread")).toBeVisible();
 	},
-};
+});
 
 /** The message the thread replies to was deleted: its words go, and its replies stay with their own Delete. */
-export const DeletedParent: Story = {
+export const DeletedParent = meta.story({
 	args: {
 		children: (
 			<ConversationTimeline
@@ -376,4 +375,4 @@ export const DeletedParent: Story = {
 		// The reply keeps its own Delete; the query fails on its own if it is gone.
 		canvas.getByRole("button", { name: /^Delete message \(/u });
 	},
-};
+});

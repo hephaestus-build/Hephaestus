@@ -1,26 +1,23 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { PublicActivitySection } from "./PublicActivitySection";
 
-const meta = {
+const meta = preview.meta({
 	component: PublicActivitySection,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", visible: true, pending: false, onVisibleChange: fn() },
 	},
-} satisfies Meta<typeof PublicActivitySection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const SWITCH = "Show me on public activity pages";
 
 /** A person shows by default; one press hides them everywhere, and the switch says so at once. */
-export const Visible: Story = {
+export const Visible = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: SWITCH });
 		await expect(control).toBeChecked();
@@ -29,9 +26,9 @@ export const Visible: Story = {
 			args.state.status === "ready" ? args.state.onVisibleChange : undefined,
 		).toHaveBeenCalledWith(false);
 	},
-};
+});
 
-export const Hidden: Story = {
+export const Hidden = meta.story({
 	args: { state: { status: "ready", visible: false, pending: false, onVisibleChange: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: SWITCH });
@@ -41,10 +38,10 @@ export const Hidden: Story = {
 			args.state.status === "ready" ? args.state.onVisibleChange : undefined,
 		).toHaveBeenCalledWith(true);
 	},
-};
+});
 
 /** While a change saves, the switch ignores presses but keeps keyboard focus. */
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { status: "ready", visible: false, pending: true, onVisibleChange: fn() } },
 	play: async ({ canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: SWITCH });
@@ -54,16 +51,16 @@ export const Saving: Story = {
 		await expect(control).not.toBeChecked();
 		await expect(control).toHaveFocus();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("switch")).not.toBeInTheDocument();
@@ -72,12 +69,12 @@ export const Failed: Story = {
 			args.state.status === "error" ? args.state.onRetry : undefined,
 		).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { GetStartedPageSection } from "./GetStartedPageSection";
 
@@ -7,7 +7,7 @@ import { GetStartedPageSection } from "./GetStartedPageSection";
  * Get started on the page that holds the AI choice and the accounts: the first review and the ways to
  * learn, in the page's flow. The account menu links here.
  */
-const meta = {
+const meta = preview.meta({
 	component: GetStartedPageSection,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen" },
@@ -35,12 +35,9 @@ const meta = {
 			],
 		},
 	},
-} satisfies Meta<typeof GetStartedPageSection>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("region", { name: "Get started" })).toBeVisible();
 		await expect(
@@ -48,22 +45,22 @@ export const Default: Story = {
 		).toHaveAttribute("href", "#example");
 		await expect(canvas.queryByRole("button", { name: "Show it again" })).toBeNull();
 	},
-};
+});
 
 /** The reader hid the offer on their pages; this is where it comes back. */
-export const Hidden: Story = {
+export const Hidden = meta.story({
 	args: { hidden: true },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show it again" }));
 		await expect(args.onShow).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const ReadFailed: Story = {
+export const ReadFailed = meta.story({
 	args: { state: { status: "error", onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
 	},
-};
+});

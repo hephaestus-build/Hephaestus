@@ -1,5 +1,10 @@
-import { withThemeByClassName, withThemeFromJSXProvider } from "@storybook/addon-themes";
-import type { Decorator, Loader, Preview } from "@storybook/react-vite";
+import addonA11y from "@storybook/addon-a11y";
+import addonDocs from "@storybook/addon-docs";
+import addonThemes, {
+	withThemeByClassName,
+	withThemeFromJSXProvider,
+} from "@storybook/addon-themes";
+import { type Decorator, definePreview, type Loader, type Preview } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
@@ -298,7 +303,7 @@ const mountSettled: NonNullable<Preview["mount"]> = (context) => async (ui) => {
 	return context.canvas;
 };
 
-const preview: Preview = {
+export default definePreview({
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
 	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
@@ -408,6 +413,5 @@ const preview: Preview = {
 			),
 		}),
 	],
-};
-
-export default preview;
+	addons: [addonDocs(), addonA11y(), addonThemes()],
+});

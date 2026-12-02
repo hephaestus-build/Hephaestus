@@ -1,40 +1,38 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { LlmModelCapabilities } from "./LlmModelCapabilities";
 
-const meta = {
+const meta = preview.meta({
 	component: LlmModelCapabilities,
 	args: { test: { status: "idle" }, onProbe: fn() },
 	parameters: { layout: "padded" },
-} satisfies Meta<typeof LlmModelCapabilities>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const Default: Story = {};
-export const Unknown: Story = {
+export const Default = meta.story();
+export const Unknown = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Not tested.");
 		await expect(canvas.getByRole("button", { name: "Test tool choice" })).toBeEnabled();
 	},
-};
-export const Supported: Story = {
+});
+export const Supported = meta.story({
 	args: { supported: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
 			"Supported. Reviews can require the model to submit its result through a tool.",
 		);
 	},
-};
-export const Unsupported: Story = {
+});
+export const Unsupported = meta.story({
 	args: { supported: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
 			"Not supported. Reviews let the model decide when to call tools.",
 		);
 	},
-};
-export const Testing: Story = {
+});
+export const Testing = meta.story({
 	args: { test: { status: "testing" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Testing tool choice…");
@@ -43,8 +41,8 @@ export const Testing: Story = {
 			"true",
 		);
 	},
-};
-export const TestFailed: Story = {
+});
+export const TestFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("The provider did not answer. The previous result is kept."),
@@ -56,8 +54,8 @@ export const TestFailed: Story = {
 			message: "The provider did not answer. The previous result is kept.",
 		},
 	},
-};
-export const SupportedAfterInconclusiveTest: Story = {
+});
+export const SupportedAfterInconclusiveTest = meta.story({
 	args: {
 		supported: true,
 		test: { status: "failed", message: "The test was inconclusive. The previous result is kept." },
@@ -68,9 +66,9 @@ export const SupportedAfterInconclusiveTest: Story = {
 			canvas.getByText("The test was inconclusive. The previous result is kept."),
 		).toBeVisible();
 	},
-};
-export const MobileReflow: Story = {
+});
+export const MobileReflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	args: { supported: true },
-};
+});

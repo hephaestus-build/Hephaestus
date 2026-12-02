@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ProductFeedbackDestinations } from "@/api/types.gen";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -41,17 +41,14 @@ const models = [
 
 const onSave = fn();
 
-const meta = {
+const meta = preview.meta({
 	component: AdminProductFeedbackDestinationsCard,
 	args: { state: { status: "ready", destinations: configured, models, saving: false, onSave } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof AdminProductFeedbackDestinationsCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Saving sends every field, and asks everyone to choose again only when the box is ticked. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Ready")).toHaveLength(2);
 		await expect(canvas.getByText("12 of 50")).toBeVisible();
@@ -67,19 +64,19 @@ export const Default: Story = {
 			newNoticeVersion: true,
 		});
 	},
-};
+});
 
 /** A fresh instance: nothing is set, so nothing is checked and no health has been counted. */
-export const NotSet: Story = {
+export const NotSet = meta.story({
 	args: { state: { status: "ready", destinations: unset, models, saving: false, onSave } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Not set")).toBeNull();
 		await expect(canvas.getByText("None yet")).toBeVisible();
 	},
-};
+});
 
 /** Each check says what is wrong with the saved repository, and a changed field waits for the save. */
-export const ChecksFailing: Story = {
+export const ChecksFailing = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -103,9 +100,9 @@ export const ChecksFailing: Story = {
 		await expect(canvas.getByText("Enter the repository as owner/name.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save destinations" })).toBeDisabled();
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { status: "ready", destinations: configured, models, saving: true, onSave } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
@@ -113,17 +110,17 @@ export const Saving: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("We could not load the product feedback destinations"),
 		).toBeVisible();
 	},
-};
+});

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import preview from "#.storybook/preview";
 
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
@@ -73,7 +73,7 @@ function RatedLevel(props: PracticeDetailLevelProps) {
 	return <PracticeDetailLevel {...props} ratingProps={ratingProps} />;
 }
 
-const meta = {
+const meta = preview.meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -164,10 +164,7 @@ const meta = {
 		</StatefulPatch>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeDetailLevel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const olderSummary = detailReviews[1]?.results[0]?.summary;
 if (!hasText(olderSummary)) {
@@ -175,7 +172,7 @@ if (!hasText(olderSummary)) {
 }
 const newestSummary = detailResult.summary ?? "";
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		// The heading names the practice as its group's table does: the gray pill with the group's
@@ -214,9 +211,9 @@ export const Default: Story = {
 		);
 		await expect(screen.queryByRole("heading", { name: "Observations" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ObservationsTab: Story = {
+export const ObservationsTab = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: (result) =>
@@ -244,7 +241,7 @@ export const ObservationsTab: Story = {
 		await expect(screen.getByRole("heading", { name: focusedChanges.name })).toBeVisible();
 		await expect(screen.queryByText(/is evidence only/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 const completeDetail = (result: ResultList) =>
 	result.id === detailResult.id ? <ReviewResultDetails result={detailResult} /> : undefined;
@@ -265,7 +262,7 @@ const selectedArgs = {
  * observation is open with its problems and next steps, and no other row is. It is in the history
  * once, with no pinned copy. Going to the Guide tab and back keeps it.
  */
-export const SelectedObservation: Story = {
+export const SelectedObservation = meta.story({
 	args: selectedArgs,
 	play: async () => {
 		const history = await screen.findByRole("list", { name: "Reviews" });
@@ -304,13 +301,13 @@ export const SelectedObservation: Story = {
 		await expect(within(back).getByText(newestSummary)).toBeVisible();
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * The linked observation's review is on a page not loaded yet: the observation joins the history
  * once, in its place by time, read on its own.
  */
-export const SelectedObservationNotLoaded: Story = {
+export const SelectedObservationNotLoaded = meta.story({
 	args: {
 		...selectedArgs,
 		feed: { ...readyFeed, reviews: detailReviews.slice(1), hasMore: true },
@@ -325,13 +322,13 @@ export const SelectedObservationNotLoaded: Story = {
 			precedes(within(history).getByText(newestSummary), within(history).getByText(olderSummary)),
 		).toBe(true);
 	},
-};
+});
 
 /**
  * The linked observation, read on its own, stands while the rest of the history still loads: the
  * history's placeholder follows it, and it does not wait for the pages.
  */
-export const SelectedObservationWhileHistoryLoads: Story = {
+export const SelectedObservationWhileHistoryLoads = meta.story({
 	args: {
 		...selectedArgs,
 		feed: { status: "loading" },
@@ -343,10 +340,10 @@ export const SelectedObservationWhileHistoryLoads: Story = {
 		await expect(within(history).getAllByText(newestSummary)).toHaveLength(1);
 		await expect(history.querySelectorAll("li[aria-current=true]")).toHaveLength(1);
 	},
-};
+});
 
 /** The rest of the history failed: the linked observation still stands, with the error beside it. */
-export const SelectedObservationWhenHistoryFailed: Story = {
+export const SelectedObservationWhenHistoryFailed = meta.story({
 	args: {
 		...selectedArgs,
 		feed: { status: "error", error: new Error("offline"), onRetry: fn() },
@@ -358,14 +355,14 @@ export const SelectedObservationWhenHistoryFailed: Story = {
 		await expect(within(history).getAllByText(newestSummary)).toHaveLength(1);
 		await expectSettledVisible(screen.getByText("We could not load reviews"));
 	},
-};
+});
 
 /**
  * The linked observation is still on its way and no loaded page holds an observation: the history
  * shows the placeholder only, not a "No observations match" that the observation could still prove
  * wrong.
  */
-export const SelectedObservationStillLoading: Story = {
+export const SelectedObservationStillLoading = meta.story({
 	args: {
 		...selectedArgs,
 		feed: { ...readyFeed, reviews: [], hasMore: false },
@@ -377,13 +374,13 @@ export const SelectedObservationStillLoading: Story = {
 		screen.getByText("Loading the observation you opened…");
 		await expect(screen.queryByText("No observations match your filters")).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * The timeframe of Reviews of your work, in the tab row right of Guide: All time by default, so
  * nothing is hidden; a choice is kept with the other filters and read by the server.
  */
-export const ObservationsTimeframe: Story = {
+export const ObservationsTimeframe = meta.story({
 	args: { tab: "results", renderObservation: completeDetail },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
@@ -415,10 +412,10 @@ export const ObservationsTimeframe: Story = {
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
 		await expect(screen.getByRole("tab", { name: /^Observations \d/u })).toBeVisible();
 	},
-};
+});
 
 /** A filter on the work: typing "#898" keeps that pull request's observation and opens it. */
-export const FilterByWork: Story = {
+export const FilterByWork = meta.story({
 	args: { tab: "results", renderObservation: completeDetail },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
@@ -446,10 +443,10 @@ export const FilterByWork: Story = {
 		await expect(screen.getByRole("tab", { name: "Observations 3" })).toBeVisible();
 		await expect(history.querySelectorAll("[data-selected-rail]")).toHaveLength(0);
 	},
-};
+});
 
 /** A filter that keeps nothing says so and offers the way back. */
-export const FilterMatchesNothing: Story = {
+export const FilterMatchesNothing = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: completeDetail,
@@ -460,13 +457,13 @@ export const FilterMatchesNothing: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 		await expect(await screen.findByText(newestSummary)).toBeVisible();
 	},
-};
+});
 
 /**
  * Only the timeframe narrows, and nothing falls in it: no Reset, as the timeframe has its own
  * control, and the way back is a longer timeframe. Reset lets go of the search and keeps the timeframe.
  */
-export const TimeframeMatchesNothing: Story = {
+export const TimeframeMatchesNothing = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: completeDetail,
@@ -484,10 +481,10 @@ export const TimeframeMatchesNothing: Story = {
 			}),
 		).toHaveAttribute("aria-checked", "true");
 	},
-};
+});
 
 /** Reset clears the search and leaves the timeframe as chosen. */
-export const ResetKeepsTheTimeframe: Story = {
+export const ResetKeepsTheTimeframe = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: completeDetail,
@@ -504,10 +501,10 @@ export const ResetKeepsTheTimeframe: Story = {
 		).toHaveAttribute("aria-checked", "true");
 		await expect(screen.queryByRole("radio", { name: "Reset" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A practice with no standing still shows the linked observation, and its words in the Guide tab. */
-export const SelectedObservationWithoutStanding: Story = {
+export const SelectedObservationWithoutStanding = meta.story({
 	args: {
 		...selectedArgs,
 		practice: undefined,
@@ -521,9 +518,9 @@ export const SelectedObservationWithoutStanding: Story = {
 		const guide = await screen.findByRole("tabpanel", { name: "Guide" });
 		await expect(within(guide).getByText(bundledPractice.whyItMatters)).toBeVisible();
 	},
-};
+});
 
-export const SelectedObservationPhone: Story = {
+export const SelectedObservationPhone = meta.story({
 	args: selectedArgs,
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -534,9 +531,9 @@ export const SelectedObservationPhone: Story = {
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
 		await expectNoPanelOverflow(screen.getByRole("dialog", { name: focusedChanges.name }));
 	},
-};
+});
 
-export const RequestedReviewClean: Story = {
+export const RequestedReviewClean = meta.story({
 	args: {
 		tab: "results",
 		feed: { ...readyFeed, reviews: [requestedCleanReview, ...detailReviews] },
@@ -548,13 +545,13 @@ export const RequestedReviewClean: Story = {
 			screen.getByText(/A requested review is evidence only and does not change your standing\./u),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * Arrived from an observation's "Read it on this practice's Feedback tab": the card its feedback
  * became is scrolled into view and marked with the accent bar, and says it is the current one.
  */
-export const FeedbackCardFromAnObservation: Story = {
+export const FeedbackCardFromAnObservation = meta.story({
 	args: {
 		tab: "feedback",
 		practice: describedPractice,
@@ -580,10 +577,10 @@ export const FeedbackCardFromAnObservation: Story = {
 		await expect(document.querySelector("[data-arrival-highlight]")).toBeNull();
 		await expect(document.querySelector("[data-marked-feedback]")).toBeNull();
 	},
-};
+});
 
 /** A link may ask for a card the tab no longer lists: it says so instead of marking nothing. */
-export const FeedbackCardNoLongerListed: Story = {
+export const FeedbackCardNoLongerListed = meta.story({
 	args: {
 		tab: "feedback",
 		practice: describedPractice,
@@ -596,10 +593,10 @@ export const FeedbackCardNoLongerListed: Story = {
 		).toBeVisible();
 		await expect(document.querySelector("[data-marked-feedback]")).toBeNull();
 	},
-};
+});
 
 /** The level's timeframe narrows the Feedback tab's cards too, by the time each card shows. */
-export const FeedbackTimeframe: Story = {
+export const FeedbackTimeframe = meta.story({
 	args: { tab: "feedback", practice: describedPractice, observationFilter: { since: "7d" } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
@@ -609,7 +606,7 @@ export const FeedbackTimeframe: Story = {
 		await userEvent.click(within(range).getByRole("radio", { name: "All time" }));
 		await expect(within(panel).queryAllByRole("article").length).toBeGreaterThan(narrowed);
 	},
-};
+});
 
 /** The described practice's cards, every one shown two months ago: older than any short timeframe. */
 const describedCardsLongAgo = ALL_FEEDBACK_CARDS.filter(
@@ -617,7 +614,7 @@ const describedCardsLongAgo = ALL_FEEDBACK_CARDS.filter(
 ).map((card) => ({ ...card, timestamp: daysBefore(60) }));
 
 /** The open card is the one the reader can act on now, so no timeframe hides it. */
-export const OpenCardOutsideTimeframe: Story = {
+export const OpenCardOutsideTimeframe = meta.story({
 	args: {
 		tab: "feedback",
 		practice: describedPractice,
@@ -636,13 +633,13 @@ export const OpenCardOutsideTimeframe: Story = {
 		await expect(panel.getByRole("article", { name: open.headline })).toBeVisible();
 		await expect(panel.queryByText("No feedback yet")).toBeNull();
 	},
-};
+});
 
 /**
  * A timeframe that hides every card says so, as the Observations tab does, instead of "No feedback
  * yet"; Show all time brings the cards back.
  */
-export const TimeframeHidesEveryCard: Story = {
+export const TimeframeHidesEveryCard = meta.story({
 	args: {
 		tab: "feedback",
 		practice: describedPractice,
@@ -661,7 +658,7 @@ export const TimeframeHidesEveryCard: Story = {
 			await expect(panel.queryAllByRole("article").length).toBeGreaterThan(0);
 		});
 	},
-};
+});
 
 const oldestDescribedCard = newestFirst(
 	ALL_FEEDBACK_CARDS.filter((card) => card.practiceSlug === describedPractice.slug),
@@ -672,7 +669,7 @@ const oldestDescribedCard = newestFirst(
  * it stays listed for the rest of the visit after the address lets go of its id; a visit to
  * Observations and back does not replay the highlight.
  */
-export const FeedbackCardOutsideTimeframe: Story = {
+export const FeedbackCardOutsideTimeframe = meta.story({
 	args: {
 		tab: "feedback",
 		practice: describedPractice,
@@ -697,9 +694,9 @@ export const FeedbackCardOutsideTimeframe: Story = {
 		await expect(screen.getByRole("article", { name: title })).toBeVisible();
 		await expect(document.querySelector("[data-arrival-highlight]")).toBeNull();
 	},
-};
+});
 
-export const FeedbackTab: Story = {
+export const FeedbackTab = meta.story({
 	args: { tab: "feedback", practice: describedPractice },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
@@ -728,9 +725,9 @@ export const FeedbackTab: Story = {
 			screen.queryByRole("button", { name: "Learn more about this practice" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const FeedbackEmpty: Story = {
+export const FeedbackEmpty = meta.story({
 	// A practice no feedback was ever written about, so the tab has nothing to list.
 	args: { tab: "feedback", practice: unwrittenAbout },
 	play: async () => {
@@ -744,9 +741,9 @@ export const FeedbackEmpty: Story = {
 		await expect(screen.queryByText("Current feedback")).not.toBeInTheDocument();
 		await expect(screen.queryByText("Resolved feedback")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const FeedbackOnTheWorkOnly: Story = {
+export const FeedbackOnTheWorkOnly = meta.story({
 	args: { tab: "feedback", feedbackCards: [] },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
@@ -757,9 +754,9 @@ export const FeedbackOnTheWorkOnly: Story = {
 		);
 		await expect(screen.getAllByText(newestSummary)).not.toHaveLength(0);
 	},
-};
+});
 
-export const GuideTab: Story = {
+export const GuideTab = meta.story({
 	args: { tab: "guide" },
 	play: async () => {
 		await expectSettledVisible(
@@ -796,10 +793,10 @@ export const GuideTab: Story = {
 		// A guide does not change over time, so the tab row shows no timeframe here.
 		await expect(screen.queryByRole("radiogroup", { name: "Timeframe" })).toBeNull();
 	},
-};
+});
 
 /** A practice with a picture and no guide still has its Guide tab: the introduction and picture. */
-export const WithoutLongGuide: Story = {
+export const WithoutLongGuide = meta.story({
 	args: { tab: "guide", guidance: { ...readyGuidance, guide: null } },
 	play: async () => {
 		const panel = await screen.findByRole("tabpanel", { name: "Guide" });
@@ -817,13 +814,13 @@ export const WithoutLongGuide: Story = {
 			within(panel).queryByRole("heading", { name: /^Practice guide · \d+ min read$/u }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * A practice with no words, picture or guide has nothing for a Guide tab, so a link that asks for
  * the guide lands on the feedback instead of an empty tab.
  */
-export const NothingToExplain: Story = {
+export const NothingToExplain = meta.story({
 	args: {
 		tab: "guide",
 		practice: { ...focusedChanges, whyItMatters: null, whatGoodLooksLike: null },
@@ -838,10 +835,10 @@ export const NothingToExplain: Story = {
 		await expect(screen.queryByRole("tab", { name: "Guide" })).not.toBeInTheDocument();
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** No "Where you stand" section: the header's badge and trend carry the standing. */
-export const WithoutWhereYouStand: Story = {
+export const WithoutWhereYouStand = meta.story({
 	args: { tab: "results" },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
@@ -850,10 +847,10 @@ export const WithoutWhereYouStand: Story = {
 			screen.queryByText(/counts most, and older work counts less/u),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 // Loaded pages cannot establish an exact count until every page is known.
-export const MoreToLoad: Story = {
+export const MoreToLoad = meta.story({
 	args: { tab: "results", feed: { ...readyFeed, hasMore: true } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("button", { name: "View earlier reviews" }));
@@ -862,13 +859,13 @@ export const MoreToLoad: Story = {
 		// The feedback cards arrive in one piece, so that tab is counted either way.
 		await expect(screen.getByRole("tab", { name: "Feedback 1" })).toBeVisible();
 	},
-};
+});
 
 /**
  * A practice no review has settled: the header says "No standing yet", as its folded row does, and
  * nothing claims a basis or a direction.
  */
-export const NotReviewed: Story = {
+export const NotReviewed = meta.story({
 	args: {
 		practice: {
 			...focusedChanges,
@@ -891,38 +888,38 @@ export const NotReviewed: Story = {
 			/^A trend needs more reviewed work\. So far there is too little\./u,
 		);
 	},
-};
+});
 
 /**
  * The rail and the tab it opens on each draw their own shape, so nothing jumps when the level
  * lands: a feedback card by default.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true, practice: undefined },
 	play: async () => {
 		await screen.findByText("Loading feedback…");
 		await expect(screen.queryByRole("tab")).toBeNull();
 	},
-};
+});
 
-export const LoadingObservations: Story = {
+export const LoadingObservations = meta.story({
 	args: { isLoading: true, practice: undefined, tab: "results" },
 	play: async () => {
 		await screen.findByText("Loading reviews…");
 		await expect(screen.queryByRole("tab")).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { error: new Error("Unavailable") },
 	play: async () => {
 		await expectSettledVisible(
 			await screen.findByText(`We could not load your standing for ${focusedChanges.name}`),
 		);
 	},
-};
+});
 
-export const GuidanceOnly: Story = {
+export const GuidanceOnly = meta.story({
 	args: {
 		practice: undefined,
 		described: { name: "Pair on schema changes", ...bundledPractice },
@@ -940,10 +937,10 @@ export const GuidanceOnly: Story = {
 		await expect(screen.queryByRole("heading", { name: "Observations" })).toBeNull();
 		await expect(screen.queryByText("Not reviewed")).toBeNull();
 	},
-};
+});
 
 /** The server answers 404 for a practice that this workspace does not review, which offers no retry. */
-export const Missing: Story = {
+export const Missing = meta.story({
 	args: {
 		practice: undefined,
 		guidance: { status: "error", error: { status: 404 }, onRetry: fn() },
@@ -952,10 +949,10 @@ export const Missing: Story = {
 		await expectSettledVisible(await screen.findByText(/We could not find this practice\./u));
 		await expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	},
-};
+});
 
 /** Any other failure says nothing about whether the practice exists, so it offers the retry. */
-export const MissingLoadFailed: Story = {
+export const MissingLoadFailed = meta.story({
 	args: {
 		practice: undefined,
 		guidance: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
@@ -969,9 +966,9 @@ export const MissingLoadFailed: Story = {
 		}
 		await expect(args.guidance.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	args: { tab: "results" },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -985,12 +982,12 @@ export const MobileReflow: Story = {
 		}
 		await expectNoPanelOverflow(frontmost);
 	},
-};
+});
 
 // --- The pattern label and the folds ------------------------------------------------------------
 
 /** The pattern stays in the group's table, never in this header. */
-export const PatternNotInHeader: Story = {
+export const PatternNotInHeader = meta.story({
 	args: { practice: describedPractice },
 	play: async () => {
 		await expectSettledVisible(
@@ -998,13 +995,13 @@ export const PatternNotInHeader: Story = {
 		);
 		await expect(screen.queryByText(/^Has open feedback/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * A practice that never applied has no standing yet, as its folded row says; why stays behind the
  * badge, so it reads as no gap.
  */
-export const NeverApplied: Story = {
+export const NeverApplied = meta.story({
 	args: {
 		practice: { ...focusedChanges, standing: "NO_OPPORTUNITY", doesNotApplyOnly: true },
 		neverApplied: true,
@@ -1014,13 +1011,13 @@ export const NeverApplied: Story = {
 		await expect(badge).toHaveAccessibleDescription(/did not apply to your work/u);
 		await expect(screen.queryByText("Does not apply to your work yet")).toBeNull();
 	},
-};
+});
 
 /**
  * The standing includes earlier observations whose criterion version is unavailable. The level marks
  * that basis beside the badge; those observations provide no trend or quoted feedback.
  */
-export const EarlierReviewsCriteriaUnknown: Story = {
+export const EarlierReviewsCriteriaUnknown = meta.story({
 	args: {
 		practice: {
 			...focusedChanges,
@@ -1038,28 +1035,28 @@ export const EarlierReviewsCriteriaUnknown: Story = {
 		);
 		await expect(screen.queryByRole("button", { name: /^Based on earlier reviews/u })).toBeNull();
 	},
-};
+});
 
 /** A practice its current reviews decided carries no earlier-reviews mark. */
-export const CurrentReviewsCarryNoMark: Story = {
+export const CurrentReviewsCarryNoMark = meta.story({
 	args: { practice: { ...focusedChanges, basis: "CURRENT_REVIEWS" } },
 	play: async () => {
 		await screen.findAllByRole("heading");
 		await expect(screen.queryByText(/^Based on earlier reviews/u)).toBeNull();
 	},
-};
+});
 
-export const NeverAppliedDark: Story = {
+export const NeverAppliedDark = meta.story({
 	args: { practice: describedPractice, neverApplied: true },
 	globals: { theme: "dark" },
-};
+});
 
-export const NeverAppliedPhone: Story = {
+export const NeverAppliedPhone = meta.story({
 	args: { practice: describedPractice, neverApplied: true },
 	globals: { viewport: { value: "mobile" } },
-};
+});
 
-export const ObservationLoading: Story = {
+export const ObservationLoading = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: () => (
@@ -1070,9 +1067,9 @@ export const ObservationLoading: Story = {
 			</div>
 		),
 	},
-};
+});
 
-export const ObservationError: Story = {
+export const ObservationError = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: () => (
@@ -1088,10 +1085,10 @@ export const ObservationError: Story = {
 		await expect(screen.getByText("We could not load this observation")).toBeVisible();
 		await expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
-};
+});
 
-export const CompleteObservationPhone: Story = {
-	...ObservationsTab,
+export const CompleteObservationPhone = meta.story({
+	...ObservationsTab.input,
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expect(window.innerWidth).toBe(320);
@@ -1109,4 +1106,4 @@ export const CompleteObservationPhone: Story = {
 		}
 		await expectNoPanelOverflow(panel);
 	},
-};
+});

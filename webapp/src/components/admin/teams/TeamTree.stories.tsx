@@ -1,18 +1,15 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
 import { TeamTree } from "./TeamTree";
 
-const meta = {
+const meta = preview.meta({
 	component: TeamTree,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof TeamTree>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const repoA: RepositoryInfo = {
 	id: 100,
@@ -70,7 +67,7 @@ const parent: TeamInfo = {
 const childrenMap = new Map<number, TeamInfo[]>([[1, [child]]]);
 const displaySet = new Set<number>([1, 2]);
 
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		team: parent,
 		childrenMap,
@@ -79,4 +76,4 @@ export const Default: Story = {
 		onToggleVisibility: fn(),
 		onToggleRepositoryVisibility: fn(),
 	},
-};
+});

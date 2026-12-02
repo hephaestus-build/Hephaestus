@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -14,7 +14,7 @@ import {
 } from "./fixtures";
 import { PracticeReadsEditor } from "./PracticeReadsEditor";
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeReadsEditor,
 	args: {
 		readSources: mockPullRequestItemType.readSources,
@@ -38,19 +38,16 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeReadsEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const RequiredAndOptional: Story = {
+export const RequiredAndOptional = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Code changes")).toBeVisible();
 		await expect(canvas.getByText("Repository files and history")).toBeVisible();
 	},
-};
+});
 
-export const SourcesAreGrouped: Story = {
+export const SourcesAreGrouped = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Choose sources" }));
 
@@ -58,9 +55,9 @@ export const SourcesAreGrouped: Story = {
 		await expect(canvas.getByText("Around the work")).toBeVisible();
 		await expect(canvas.queryByText("This developer’s history")).toBeNull();
 	},
-};
+});
 
-export const EveryChoiceIsVisible: Story = {
+export const EveryChoiceIsVisible = meta.story({
 	args: {
 		sources: [
 			{ source: "scm.linked-work-items", need: "REQUIRED" },
@@ -79,9 +76,9 @@ export const EveryChoiceIsVisible: Story = {
 			1,
 		);
 	},
-};
+});
 
-export const CompleteNeedsARequiredSource: Story = {
+export const CompleteNeedsARequiredSource = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Choose sources" }));
 		const core = within(
@@ -97,9 +94,9 @@ export const CompleteNeedsARequiredSource: Story = {
 			1,
 		);
 	},
-};
+});
 
-export const CompleteStatesItsCost: Story = {
+export const CompleteStatesItsCost = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Choose sources" }));
 		const [claim] = canvas.getAllByRole("checkbox", { name: "Must be captured whole" });
@@ -113,9 +110,9 @@ export const CompleteStatesItsCost: Story = {
 		await expect(claim).toHaveAccessibleDescription(/A partial capture then withholds the review/u);
 		await expect(canvas.getByText("· captured whole")).toBeVisible();
 	},
-};
+});
 
-export const ReadsASourceWhole: Story = {
+export const ReadsASourceWhole = meta.story({
 	args: {
 		sources: [
 			{ source: "scm.pull-request.core", need: "REQUIRED" },
@@ -127,9 +124,9 @@ export const ReadsASourceWhole: Story = {
 		await expect(canvas.getByText("· captured whole")).toBeVisible();
 		await expect(canvas.getByText("Repository files and history")).toBeVisible();
 	},
-};
+});
 
-export const ADocumentOffersLess: Story = {
+export const ADocumentOffersLess = meta.story({
 	args: {
 		readSources: mockDocumentItemType.readSources,
 		sources: [{ source: "docs.document.core", need: "REQUIRED" }],
@@ -143,9 +140,9 @@ export const ADocumentOffersLess: Story = {
 			canvas.getByRole("radiogroup", { name: "How Document under review is read" }),
 		).toBeVisible();
 	},
-};
+});
 
-export const AConversationReadsOneThread: Story = {
+export const AConversationReadsOneThread = meta.story({
 	args: {
 		readSources: mockThreadItemType.readSources,
 		sources: [{ source: "slack.conversation.thread", need: "COMPLETE" }],
@@ -154,9 +151,9 @@ export const AConversationReadsOneThread: Story = {
 		await expect(canvas.getByText("Slack thread")).toBeVisible();
 		await expect(canvas.getByText("· captured whole")).toBeVisible();
 	},
-};
+});
 
-export const NothingRequiredYet: Story = {
+export const NothingRequiredYet = meta.story({
 	args: { sources: [], invalid: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing yet")).toBeVisible();
@@ -164,7 +161,7 @@ export const NothingRequiredYet: Story = {
 			canvas.getByRole("radiogroup", { name: "How Code changes is read" }),
 		).toBeVisible();
 	},
-};
+});
 
 function SubmittedIntoInvalid(args: React.ComponentProps<typeof PracticeReadsEditor>) {
 	const [invalid, setInvalid] = useState(false);
@@ -183,7 +180,7 @@ function SubmittedIntoInvalid(args: React.ComponentProps<typeof PracticeReadsEdi
 }
 
 // Open on the transition to invalid; the flag remains true while typing, which must not reopen the editor.
-export const SubmittingRevealsTheSources: Story = {
+export const SubmittingRevealsTheSources = meta.story({
 	args: { sources: [] },
 	render: (args) => <SubmittedIntoInvalid {...args} />,
 	play: async ({ canvas, userEvent }) => {
@@ -197,19 +194,19 @@ export const SubmittingRevealsTheSources: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Type something else" }));
 		await expect(canvas.queryByRole("radiogroup", sources)).toBeNull();
 	},
-};
+});
 
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Choose sources" })).toBeDisabled();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { GitPullRequestIcon } from "lucide-react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { precedes } from "@/test/dom";
 
@@ -13,7 +13,7 @@ import { StatTile, StatTileSkeleton } from "./StatTile";
  * headline figure and what it counts, then whatever the page shows under it. Each page's own
  * stories show it filled; these pin the tile's own branches.
  */
-const meta = {
+const meta = preview.meta({
 	component: StatTile,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -31,18 +31,15 @@ const meta = {
 		qualifier: "in the last 30 days",
 		children: <p className="text-sm text-muted-foreground">Typical range: 11 to 21</p>,
 	},
-} satisfies Meta<typeof StatTile>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** A tile with nothing behind it: `variant="muted"` mutes the figure with the card. */
-export const Muted: Story = { args: { variant: "muted", value: 0, children: undefined } };
+export const Muted = meta.story({ args: { variant: "muted", value: 0, children: undefined } });
 
 /** A comparison with the period before, under the figure and above the page's content. */
-export const WithDetail: Story = {
+export const WithDetail = meta.story({
 	args: {
 		detail: <p className="text-xs text-muted-foreground">4 more than the 30 days before</p>,
 	},
@@ -53,10 +50,10 @@ export const WithDetail: Story = {
 		await expect(precedes(canvas.getByText("17"), detail)).toBe(true);
 		await expect(precedes(detail, canvas.getByText("Typical range: 11 to 21"))).toBe(true);
 	},
-};
+});
 
 /** `StatTileSkeleton`, with `children` as the page's content in its loading shape. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { children: <Skeleton className="h-16 w-full" /> },
 	render: (args) => <StatTileSkeleton>{args.children}</StatTileSkeleton>,
 	play: async ({ canvasElement }) => {
@@ -66,4 +63,4 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { TIME_ZONES } from "@/lib/dates";
 
@@ -19,7 +19,7 @@ const ready = {
 	onChangeTimeZone,
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: WeeklyDigestSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -31,23 +31,20 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof WeeklyDigestSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Off until the developer turns it on. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const toggle = canvas.getByRole("switch", { name: "Weekly digest" });
 		await expect(toggle).not.toBeChecked();
 		await userEvent.click(toggle);
 		await expect(onToggle).toHaveBeenCalledWith(true);
 	},
-};
+});
 
 /** The time zone decides when the digest arrives; the developer can change it. */
-export const ChangeTimeZone: Story = {
+export const ChangeTimeZone = meta.story({
 	args: { state: { ...ready, enabled: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
@@ -58,14 +55,14 @@ export const ChangeTimeZone: Story = {
 		// combobox and not a list mid-exit. `TimeZoneListOpen` checks the open list.
 		await waitFor(async () => expect(body.queryByRole("listbox")).toBeNull());
 	},
-};
+});
 
 /**
  * The open list holds every zone and scrolls. Focus stays in the search while Home and End move
  * through the zones and scroll the one they reach into view, so a keyboard reaches all of them. The
  * story ends with the list open, so axe checks it.
  */
-export const TimeZoneListOpen: Story = {
+export const TimeZoneListOpen = meta.story({
 	args: { state: { ...ready, enabled: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
@@ -89,10 +86,10 @@ export const TimeZoneListOpen: Story = {
 		);
 		await expect(list.scrollTop).toBe(0);
 	},
-};
+});
 
 /** UTC is a choice like any zone, so a developer who chose another can go back to it. */
-export const ChooseUtc: Story = {
+export const ChooseUtc = meta.story({
 	args: { state: { ...ready, enabled: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
@@ -101,10 +98,10 @@ export const ChooseUtc: Story = {
 		await userEvent.click(await body.findByRole("option", { name: "UTC" }));
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("UTC");
 	},
-};
+});
 
 /** Hephaestus answers in none of the developer's workspaces: a digest that is on can still be turned off. */
-export const UnavailableButOn: Story = {
+export const UnavailableButOn = meta.story({
 	args: { state: { ...ready, enabled: true, available: false } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -112,10 +109,10 @@ export const UnavailableButOn: Story = {
 		).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: "Weekly digest" })).toBeEnabled();
 	},
-};
+});
 
 /** Turned off where Hephaestus answers nowhere: the switch cannot turn on a digest that would never be written. */
-export const TurnedOffWhereUnavailable: Story = {
+export const TurnedOffWhereUnavailable = meta.story({
 	args: { state: { ...ready, available: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/no weekly digest is written\.$/u)).toBeVisible();
@@ -125,16 +122,16 @@ export const TurnedOffWhereUnavailable: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	name: "Error",
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your weekly digest choice")).toBeVisible();
 	},
-};
+});

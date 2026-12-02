@@ -1,13 +1,13 @@
 import { CodeReviewIcon } from "@primer/octicons-react";
-import type { Meta, StoryObj } from "@storybook/react";
 import { FileQuestion, GitPullRequest } from "lucide-react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 
 import { EmptyState } from "./EmptyState";
 
-const meta = {
+const meta = preview.meta({
 	component: EmptyState,
 	parameters: {
 		layout: "centered",
@@ -19,18 +19,15 @@ const meta = {
 		headingLevel: 2,
 		description: "There is no content to display at the moment.",
 	},
-} satisfies Meta<typeof EmptyState>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No content found" })).toBeVisible();
 	},
-};
+});
 
-export const WithAction: Story = {
+export const WithAction = meta.story({
 	args: {
 		icon: <GitPullRequest className="size-6" />,
 		title: "No pull requests",
@@ -41,17 +38,17 @@ export const WithAction: Story = {
 		const action = canvas.getByRole("button", { name: "Create pull request" });
 		await expect(action.closest('[data-slot="empty-content"]')).not.toBeNull();
 	},
-};
+});
 
-export const WithoutDescription: Story = {
+export const WithoutDescription = meta.story({
 	args: {
 		icon: <CodeReviewIcon className="size-6" size={24} />,
 		title: "No review activity",
 		description: undefined,
 	},
-};
+});
 
-export const LongDescription: Story = {
+export const LongDescription = meta.story({
 	args: {
 		className: "w-64",
 		description:
@@ -68,4 +65,4 @@ export const LongDescription: Story = {
 			panel.getBoundingClientRect().bottom,
 		);
 	},
-};
+});
