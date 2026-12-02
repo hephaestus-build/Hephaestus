@@ -1390,11 +1390,11 @@ it("shows why a turn failed after Hephaestus wrote part of its answer, and asks 
 });
 
 it.each([
-	{ asked: "from a page", pageContext: "Teams" },
-	{ asked: "from no page", pageContext: undefined },
+	{ asked: "from a page", stored: { pageContext: "Teams" }, pageContext: "Teams" },
+	{ asked: "from no page", stored: {}, pageContext: undefined },
 ])(
 	"asks a failed question again $asked after a reload, with one new request id",
-	async ({ pageContext }) => {
+	async ({ stored, pageContext }) => {
 		const fake = new ConversationFake();
 		const turn = fake.addTurn({
 			status: "FAILED",
@@ -1407,7 +1407,7 @@ it.each([
 			turnStatus: "FAILED",
 			turnError: "The AI model stopped responding. Try again.",
 			requestId: turn.requestId,
-			...(pageContext === undefined ? {} : { pageContext }),
+			...stored,
 		});
 		serve(fake);
 
