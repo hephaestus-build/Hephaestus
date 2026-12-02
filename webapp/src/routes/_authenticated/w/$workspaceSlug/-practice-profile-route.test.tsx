@@ -2127,6 +2127,60 @@ describe("Get started", () => {
 		expect(seen.filter(({ method }) => method !== "GET")).toStrictEqual([]);
 	});
 
+	it("names the work in the words of the workspace that the reader moves to", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", { practicesEnabled: true }),
+					workspaceListItem("lab", { id: 2, providerType: "GITLAB", practicesEnabled: true }),
+				]),
+			),
+		);
+		const seen: { method: string; path: string }[] = [];
+		const record = ({ request }: { request: Request }) => {
+			seen.push({ method: request.method, path: new URL(request.url).pathname });
+		};
+		server.events.on("request:start", record);
+		try {
+			const { router } = renderRouteAtWithRouter("/w/acme/example?view=evidence");
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: /^What the review found on #34/u },
+				ROUTE_RENDER_WAIT,
+			);
+			// The same route stays mounted: only the workspace changes.
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/example",
+					params: { workspaceSlug: "lab" },
+					search: { view: "evidence" },
+				});
+			});
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: /^What the review found on !34/u },
+				ROUTE_RENDER_WAIT,
+			);
+			// And back: the words follow the workspace both ways.
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/example",
+					params: { workspaceSlug: "acme" },
+					search: { view: "evidence" },
+				});
+			});
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: /^What the review found on #34/u },
+				ROUTE_RENDER_WAIT,
+			);
+		} finally {
+			server.events.removeListener("request:start", record);
+		}
+		expect(seen.filter(({ path }) => path.includes("/practices/feedback"))).toStrictEqual([]);
+		expect(seen.filter(({ method }) => method !== "GET")).toStrictEqual([]);
+	});
+
 	it("leaves the example by its own link for the page it came from", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		const { router } = renderRouteAtWithRouter(
@@ -2214,6 +2268,50 @@ describe("Get started's first review", () => {
 		const step = within(section).getByText("Your first practice review").closest("li");
 		expect(step?.textContent).toMatch(/Done/u);
 		expect(step?.textContent).toMatch(/Hephaestus has reviewed your work\./u);
+	});
+});
+
+describe("Get started by role", () => {
+	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
+
+	it("gives the admin of a new workspace the setup step, from their own membership, and Continue leads to the setup summary", async () => {
+		server.use(
+			dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "NO_PRACTICE" }),
+			ownMembership("ADMIN"),
+		);
+		await renderProfile();
+		const card = await openGetStarted("0 of 1");
+		const next = within(card).getByRole("link", { name: "Continue: Your first practice review" });
+		expect(new URL(String(next.getAttribute("href")), "https://app.invalid").pathname).toBe(
+			"/w/acme/admin/settings",
+		);
+	});
+
+	it("gives an admin the step to reconnect a required integration that does not work, and a member no row", async () => {
+		const slack = {
+			...GITLAB_LINK,
+			connectionId: 8,
+			displayName: "Slack",
+			providerType: "SLACK",
+			available: false,
+		};
+		server.use(
+			dayOneOverview(READY_REVIEW_READINESS),
+			onboardingAnswers({ links: [slack] }),
+			ownMembership("ADMIN"),
+		);
+		await renderProfile();
+		const card = await openGetStarted("0 of 2");
+		const next = within(card).getByRole("link", { name: "Continue: Reconnect Slack" });
+		expect(new URL(String(next.getAttribute("href")), "https://app.invalid").pathname).toBe(
+			"/w/acme/admin/integrations/slack",
+		);
+
+		cleanup();
+		server.use(ownMembership("MEMBER"));
+		await renderProfile();
+		const member = await openGetStarted("0 of 1");
+		expect(within(member).queryByText("Reconnect Slack")).toBeNull();
 	});
 });
 

@@ -80,17 +80,19 @@ const PARTLY_DONE: GetStartedState = {
 const anchor = (href: string) => <a href={href} />;
 
 /**
- * Get started as the app derives it from the reader's facts, so a state's words are the model's
- * own.
+ * Get started as the app derives it from the reader's facts, so a role state's words are the
+ * model's own. Admin links exist only for a reader who administers the workspace.
  */
 function derived({
 	blocker = null,
 	latestStatus,
 	onboarding = workspaceOnboarding(),
+	isAdmin = false,
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
+	isAdmin?: boolean;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -100,6 +102,7 @@ function derived({
 	};
 	return getStartedState({
 		workspaceName: "Acme",
+		isAdmin,
 		onboarding: { state: { status: "ready" }, data: onboarding },
 		review: {
 			state: { status: "ready" },
@@ -109,6 +112,12 @@ function derived({
 					workspaceName: "Acme",
 					readiness,
 					reviewed: false,
+					adminLinks: isAdmin
+						? {
+								setupSummary: (label) => <a href="#admin-settings">{label}</a>,
+								reviewScope: (label) => <a href="#review-scope">{label}</a>,
+							}
+						: undefined,
 				},
 				"GITHUB",
 			),
@@ -118,6 +127,13 @@ function derived({
 			requestReview: anchor("#activity"),
 			example: anchor("#example"),
 			conversation: anchor("#conversation"),
+			...(isAdmin
+				? {
+						adminSetup: anchor("#admin-settings"),
+						adminIntegration: (providerType: string) =>
+							anchor(`#admin-${providerType.toLowerCase()}`),
+					}
+				: {}),
 		},
 	});
 }
@@ -264,6 +280,62 @@ export const ReviewDidNotFinish: Story = {
 		await expect(within(review).getByText("Your latest review did not finish")).toBeVisible();
 		await expect(within(review).getByText("To do")).toBeVisible();
 		await expect(opened.queryByText(/has reviewed your work/u)).toBeNull();
+	},
+};
+
+/**
+ * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
+ * is theirs to close, so the step is To do and Continue leads to the setup summary. A member of the
+ * same workspace meets no such step.
+ */
+export const AdminSetupGap: Story = {
+	args: { state: derived({ blocker: "NO_PRACTICE", isAdmin: true }) },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
+		const opened = await card();
+		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
+		await expect(
+			opened.getByRole("link", { name: "Continue: Your first practice review" }),
+		).toHaveAttribute("href", "#admin-settings");
+	},
+};
+
+/**
+ * Integration: Slack, which member onboarding requires, does not work. An admin gets the step to
+ * reconnect it; members cannot connect their account until then, and see no row for it.
+ */
+export const AdminIntegrationDown: Story = {
+	args: {
+		state: derived({
+			isAdmin: true,
+			onboarding: {
+				...workspaceOnboarding(),
+				links: [
+					{
+						connectionId: 8,
+						displayName: "Slack",
+						providerType: "SLACK",
+						required: true,
+						available: false,
+						linked: false,
+					},
+				],
+			},
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		const setup = within(opened.getByRole("list", { name: "Set up" }));
+		await expect(setup.getByText("Reconnect Slack")).toBeVisible();
+		await expect(opened.getByRole("link", { name: "Open Slack" })).toHaveAttribute(
+			"href",
+			"#admin-slack",
+		);
+		await expect(opened.getByRole("link", { name: "Continue: Reconnect Slack" })).toHaveAttribute(
+			"href",
+			"#admin-slack",
+		);
 	},
 };
 

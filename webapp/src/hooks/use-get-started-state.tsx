@@ -50,6 +50,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	return getStartedState({
 		workspaceName,
 		exampleFollowed,
+		isAdmin,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
 		review: practicesEnabled
 			? {
@@ -87,6 +88,28 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 				/>
 			) : undefined,
 			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
+			...(isAdmin
+				? {
+						adminSetup: <Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />,
+						adminIntegration: (providerType: string) =>
+							adminIntegrationLink(workspaceSlug, providerType),
+					}
+				: {}),
 		},
 	});
+}
+
+/** Where an admin repairs a required integration: its own page, or member onboarding for one that is gone. */
+function adminIntegrationLink(workspaceSlug: string, providerType: string) {
+	switch (providerType) {
+		case "SLACK": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={{ workspaceSlug }} />;
+		}
+		case "OUTLINE": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={{ workspaceSlug }} />;
+		}
+		default: {
+			return <Link to="/w/$workspaceSlug/admin/onboarding" params={{ workspaceSlug }} />;
+		}
+	}
 }
