@@ -93,6 +93,52 @@ describe("instance settings route", () => {
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
 
+	it("saves the whole operator statement against the revision it loaded, and reloads it when stale", async () => {
+		const user = userEvent.setup();
+		let reads = 0;
+		let ifMatch: string | null = null;
+		let body: unknown;
+		server.use(
+			http.get("*/admin/settings/operator", () => {
+				reads += 1;
+				return HttpResponse.json({
+					name: "Example University",
+					notEmployer: true,
+					etag: `"${reads}"`,
+				});
+			}),
+			http.put("*/admin/settings/operator", async ({ request }) => {
+				ifMatch = request.headers.get("If-Match");
+				body = await request.json();
+				return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.click(
+			await screen.findByRole(
+				"switch",
+				{ name: "Not the employer of the people who use this server" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		await waitFor(() => expect(reads).toBe(2));
+		expect(ifMatch).toBe('"1"');
+		expect(body).toStrictEqual({
+			name: "Example University",
+			statementUrl: null,
+			notEmployer: false,
+			supportResources: null,
+		});
+		await screen.findByText(/Someone changed the statement after you loaded it/u);
+		// The form starts again from the statement that is saved now.
+		expect(
+			screen.getByRole("switch", { name: "Not the employer of the people who use this server" }),
+		).toHaveProperty("ariaChecked", "true");
+	});
+
 	it("keeps release disabled when stale settings cannot be reloaded", async () => {
 		const user = userEvent.setup();
 		server.use(

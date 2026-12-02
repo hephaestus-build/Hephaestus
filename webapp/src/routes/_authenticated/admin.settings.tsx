@@ -9,8 +9,12 @@ import { toast } from "@/lib/toast";
 import {
 	adminGetInstanceSettingsOptions,
 	adminGetInstanceSettingsQueryKey,
+	adminGetOperatorStatementOptions,
+	adminGetOperatorStatementQueryKey,
+	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
 	adminSendTestEmailMutation,
+	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
 	getPublicActivityPolicyQueryKey,
 	getPublicUsagePolicyOptions,
@@ -22,6 +26,10 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { EMAIL_TEST_OUTCOME_DEFS } from "@/components/admin/instance/email-test-outcome-defs";
 import { InstanceEmailCard } from "@/components/admin/instance/InstanceEmailCard";
+import {
+	InstanceOperatorStatementCard,
+	type InstanceOperatorStatementState,
+} from "@/components/admin/instance/InstanceOperatorStatementCard";
 import {
 	InstancePublicActivityCard,
 	type InstancePublicActivityState,
@@ -153,6 +161,59 @@ function WorkspaceSettingsPage() {
 		publicActivity = { status: "error", error: policyQuery.error, onRetry: retryPolicy };
 	}
 
+	const statementOptions = adminGetOperatorStatementOptions();
+	const statementQuery = useQuery(statementOptions);
+	useQueryReadRefusal(statementOptions.queryKey, statementQuery.isError, statementQuery.error);
+	const statementMutation = useMutation({
+		...adminUpdateOperatorStatementMutation(),
+		onSuccess: (data) => {
+			// The answer of the write is the saved statement with its new revision.
+			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
+			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
+			toast.success("Statement saved. People read it in their settings.");
+		},
+		onError: async (error) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp) {
+				setChallenge(stepUp);
+				return;
+			}
+			if (problemStatusOf(error) === 412) {
+				// Another admin saved first: the form starts again from their statement.
+				await queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() });
+				toast.error(
+					"Someone changed the statement after you loaded it. Check it, then save again.",
+				);
+				return;
+			}
+			toast.error(problemDetailOf(error, "We could not save the statement. Try again."));
+		},
+	});
+	const retryStatement = () => {
+		void statementQuery.refetch();
+	};
+	const statement =
+		statementQuery.isError && !queryErrorIsRetryable(statementQuery.error)
+			? undefined
+			: statementQuery.data;
+	let operatorStatement: InstanceOperatorStatementState = { status: "loading" };
+	if (statement !== undefined) {
+		operatorStatement = {
+			status: "ready",
+			statement,
+			pending: statementMutation.isPending,
+			refreshFailure: statementQuery.isError
+				? {
+						error: statementQuery.error,
+						pending: statementQuery.isFetching,
+						onRetry: retryStatement,
+					}
+				: undefined,
+		};
+	} else if (statementQuery.isError) {
+		operatorStatement = { status: "error", error: statementQuery.error, onRetry: retryStatement };
+	}
+
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
 	const usagePolicyQuery = useQuery(usagePolicyOptions);
 	useQueryReadRefusal(
@@ -273,6 +334,14 @@ function WorkspaceSettingsPage() {
 
 			<div className="space-y-4">
 				{body}
+				<InstanceOperatorStatementCard
+					state={operatorStatement}
+					onSave={(change) => {
+						if (statement !== undefined) {
+							statementMutation.mutate({ headers: { "If-Match": statement.etag }, body: change });
+						}
+					}}
+				/>
 				<InstancePublicActivityCard
 					state={publicActivity}
 					onAllowedChange={(allowed) => policyMutation.mutate({ body: { allowed } })}

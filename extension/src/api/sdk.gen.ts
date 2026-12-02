@@ -85,6 +85,9 @@ import type {
 	AdminGetLlmUsageReportData,
 	AdminGetLlmUsageReportErrors,
 	AdminGetLlmUsageReportResponses,
+	AdminGetOperatorStatementData,
+	AdminGetOperatorStatementErrors,
+	AdminGetOperatorStatementResponses,
 	AdminGetPersonDataRequestData,
 	AdminGetPersonDataRequestErrors,
 	AdminGetPersonDataRequestResponses,
@@ -169,6 +172,9 @@ import type {
 	AdminUpdateLoginProviderData,
 	AdminUpdateLoginProviderErrors,
 	AdminUpdateLoginProviderResponses,
+	AdminUpdateOperatorStatementData,
+	AdminUpdateOperatorStatementErrors,
+	AdminUpdateOperatorStatementResponses,
 	AdminUpdateSilentModeData,
 	AdminUpdateSilentModeErrors,
 	AdminUpdateSilentModeResponses,
@@ -2780,6 +2786,50 @@ export const adminGetInstanceSettings = <ThrowOnError extends boolean = false>(
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/admin/settings",
 		...options,
+	});
+
+/**
+ * Get who runs this server, to edit it
+ */
+export const adminGetOperatorStatement = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetOperatorStatementData, ThrowOnError>,
+): RequestResult<
+	AdminGetOperatorStatementResponses,
+	AdminGetOperatorStatementErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		AdminGetOperatorStatementResponses,
+		AdminGetOperatorStatementErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/admin/settings/operator",
+		...options,
+	});
+
+/**
+ * Change who runs this server
+ */
+export const adminUpdateOperatorStatement = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdateOperatorStatementData, ThrowOnError>,
+): RequestResult<
+	AdminUpdateOperatorStatementResponses,
+	AdminUpdateOperatorStatementErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminUpdateOperatorStatementResponses,
+		AdminUpdateOperatorStatementErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/admin/settings/operator",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

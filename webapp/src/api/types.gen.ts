@@ -4252,6 +4252,17 @@ export type OperatorStatement = {
 	supportResources?: string;
 };
 
+/**
+ * The operator statement with the revision that a change must name in <code>If-Match</code>.
+ */
+export type OperatorStatementSettings = {
+	etag: string;
+	name?: string;
+	notEmployer: boolean;
+	statementUrl?: string;
+	supportResources?: string;
+};
+
 export type OutcomeVector = {
 	couldNotDetermine: number;
 	doesNotApply: number;
@@ -8511,6 +8522,17 @@ export type UpdateNotificationPreferences = {
 };
 
 /**
+ * The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears
+ * or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
+ */
+export type UpdateOperatorStatementRequest = {
+	name?: string | null;
+	notEmployer: boolean;
+	statementUrl?: string | null;
+	supportResources?: string | null;
+};
+
+/**
  * Transition a mirrored Outline collection to a target mirror state (pause / resume)
  */
 export type UpdateOutlineCollectionStateRequest = {
@@ -12628,6 +12650,82 @@ export type AdminGetInstanceSettingsResponses = {
 
 export type AdminGetInstanceSettingsResponse =
 	AdminGetInstanceSettingsResponses[keyof AdminGetInstanceSettingsResponses];
+
+export type AdminGetOperatorStatementData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/operator";
+};
+
+export type AdminGetOperatorStatementErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetOperatorStatementError =
+	AdminGetOperatorStatementErrors[keyof AdminGetOperatorStatementErrors];
+
+export type AdminGetOperatorStatementResponses = {
+	/**
+	 * OK
+	 */
+	200: OperatorStatementSettings;
+};
+
+export type AdminGetOperatorStatementResponse =
+	AdminGetOperatorStatementResponses[keyof AdminGetOperatorStatementResponses];
+
+export type AdminUpdateOperatorStatementData = {
+	body: UpdateOperatorStatementRequest;
+	headers?: {
+		/**
+		 * The ETag of the statement that the change starts from
+		 */
+		"If-Match"?: string;
+	};
+	path?: never;
+	query?: never;
+	url: "/admin/settings/operator";
+};
+
+export type AdminUpdateOperatorStatementErrors = {
+	/**
+	 * The statement changed after it was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminUpdateOperatorStatementError =
+	AdminUpdateOperatorStatementErrors[keyof AdminUpdateOperatorStatementErrors];
+
+export type AdminUpdateOperatorStatementResponses = {
+	/**
+	 * Statement saved
+	 */
+	200: OperatorStatementSettings;
+};
+
+export type AdminUpdateOperatorStatementResponse =
+	AdminUpdateOperatorStatementResponses[keyof AdminUpdateOperatorStatementResponses];
 
 export type GetPublicActivityPolicyData = {
 	body?: never;

@@ -2320,6 +2320,17 @@ export const zOperatorStatement = z.object({
 	supportResources: z.string().optional(),
 });
 
+/**
+ * The operator statement with the revision that a change must name in <code>If-Match</code>.
+ */
+export const zOperatorStatementSettings = z.object({
+	etag: z.string(),
+	name: z.string().optional(),
+	notEmployer: z.boolean(),
+	statementUrl: z.string().optional(),
+	supportResources: z.string().optional(),
+});
+
 export const zOutcomeVector = z.object({
 	couldNotDetermine: z
 		.int()
@@ -6462,6 +6473,17 @@ export const zUpdateNotificationPreferences = z.object({
 	productFeedbackUpdates: z.boolean().optional(),
 	weeklyDigest: z.boolean().optional(),
 	workspaceAlerts: z.boolean(),
+});
+
+/**
+ * The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears
+ * or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
+ */
+export const zUpdateOperatorStatementRequest = z.object({
+	name: z.string().min(0).max(200).nullish(),
+	notEmployer: z.boolean(),
+	statementUrl: z.string().min(0).max(2000).nullish(),
+	supportResources: z.string().min(0).max(4000).nullish(),
 });
 
 /**

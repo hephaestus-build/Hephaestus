@@ -21,6 +21,10 @@ import {
 import { LeaveWorkspaceSection, type LeaveWorkspaceSectionProps } from "./LeaveWorkspaceSection";
 import { LinkedAccountsSection, type LinkedAccountsSectionProps } from "./LinkedAccountsSection";
 import {
+	OperatorStatementSection,
+	type OperatorStatementSectionProps,
+} from "./OperatorStatementSection";
+import {
 	PracticeFeedbackSection,
 	type PracticeFeedbackSectionProps,
 } from "./PracticeFeedbackSection";
@@ -65,6 +69,7 @@ export interface SettingsPageProps {
 	sessionsProps: SessionsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
 	supportSharesProps: SupportSharesSectionProps;
+	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
 	isLoading?: boolean;
 	settingsError?: boolean;
@@ -88,6 +93,7 @@ export function SettingsPage({
 	sessionsProps,
 	leaveWorkspaceProps,
 	supportSharesProps,
+	operatorStatementProps,
 	dangerZoneProps,
 	isLoading = false,
 	settingsError = false,
@@ -118,6 +124,7 @@ export function SettingsPage({
 		...(showResearchSection ? [{ id: "research", label: "Research participation" }] : []),
 		{ id: "workspaces", label: "Workspaces" },
 		{ id: "support-shares", label: "Support shares" },
+		{ id: "operator", label: "Who runs this server" },
 		{ id: "danger-zone", label: "Danger zone" },
 	];
 
@@ -242,6 +249,11 @@ export function SettingsPage({
 				<Separator />
 				<div id="support-shares" className="scroll-mt-20">
 					<SupportSharesSection {...supportSharesProps} />
+				</div>
+
+				<Separator />
+				<div id="operator" className="scroll-mt-20">
+					<OperatorStatementSection {...operatorStatementProps} />
 				</div>
 
 				<Separator />

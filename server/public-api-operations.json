@@ -351,6 +351,10 @@
 		]
 	},
 	{
+		"operation": "GET /admin/settings/operator",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/settings/public-activity",
 		"access": "public",
 		"callers": [
@@ -1716,6 +1720,10 @@
 	},
 	{
 		"operation": "PUT /admin/product-feedback/destinations",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/settings/operator",
 		"access": "internal"
 	},
 	{

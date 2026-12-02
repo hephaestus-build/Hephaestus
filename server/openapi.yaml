@@ -3266,6 +3266,80 @@ paths:
       summary: Get instance settings
       tags:
       - Instance Settings
+  /admin/settings/operator:
+    get:
+      operationId: adminGetOperatorStatement
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorStatementSettings"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Get who runs this server, to edit it"
+      tags:
+      - Instance Settings
+    put:
+      operationId: adminUpdateOperatorStatement
+      parameters:
+      - description: The ETag of the statement that the change starts from
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOperatorStatementRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorStatementSettings"
+          description: Statement saved
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The statement changed after it was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change who runs this server
+      tags:
+      - Instance Settings
   /admin/settings/public-activity:
     get:
       operationId: getPublicActivityPolicy
@@ -25366,6 +25440,24 @@ components:
             \ whose links the client follows"
       required:
       - notEmployer
+    OperatorStatementSettings:
+      type: object
+      description: The operator statement with the revision that a change must name
+        in <code>If-Match</code>.
+      properties:
+        etag:
+          type: string
+        name:
+          type: string
+        notEmployer:
+          type: boolean
+        statementUrl:
+          type: string
+        supportResources:
+          type: string
+      required:
+      - etag
+      - notEmployer
     OutcomeVector:
       type: object
       properties:
@@ -34171,6 +34263,34 @@ components:
       required:
       - productFeedback
       - workspaceAlerts
+    UpdateOperatorStatementRequest:
+      type: object
+      description: |-
+        The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears
+         or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          maxLength: 200
+          minLength: 0
+        notEmployer:
+          type: boolean
+        statementUrl:
+          type:
+          - string
+          - "null"
+          maxLength: 2000
+          minLength: 0
+        supportResources:
+          type:
+          - string
+          - "null"
+          maxLength: 4000
+          minLength: 0
+      required:
+      - notEmployer
     UpdateOutlineCollectionStateRequest:
       type: object
       description: Transition a mirrored Outline collection to a target mirror state
