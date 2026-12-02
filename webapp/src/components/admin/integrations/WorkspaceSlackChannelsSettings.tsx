@@ -29,6 +29,9 @@ import { SlackChannelRow } from "./slack-channels/SlackChannelRow";
 import { swallow } from "./swallow";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
+/** Takes focus when a removed channel takes its row. */
+const CHANNELS_HEADING_ID = "slack-channels-heading";
+
 export type { SlackConsentState, SlackConsentTarget } from "./slack-channels/consent-terms";
 
 export type SlackChannelCandidate = ApiSlackChannelCandidate;
@@ -155,7 +158,7 @@ export function WorkspaceSlackChannelsSettings({
 		<>
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading>
+					<WorkspaceIntegrationCardHeading id={CHANNELS_HEADING_ID} tabIndex={-1}>
 						Slack channel monitoring
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
@@ -265,6 +268,7 @@ export function WorkspaceSlackChannelsSettings({
 					channel={remove.dialog.channel}
 					onOpenChange={remove.dialog.onOpenChange}
 					onConfirm={onRemoveChannel}
+					removedFocusId={CHANNELS_HEADING_ID}
 				/>
 			)}
 

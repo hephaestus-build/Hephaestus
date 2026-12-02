@@ -42,6 +42,7 @@ const meta = {
 		open: true,
 		onOpenChange: fn(),
 		onConfirm: fn(),
+		removedFocusId: "mirrored-collections-heading",
 	},
 } satisfies Meta<typeof RemoveCollectionAlertDialog>;
 
@@ -91,7 +92,11 @@ export const Removing: Story = {
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(dialog.getByRole("button", { name: /remove and erase/iu }));
-		await expect(dialog.getByRole("button", { name: "Removing…" })).toBeDisabled();
+		// Pending, not disabled: the action keeps the focus of the reader who pressed it.
+		await expect(dialog.getByRole("button", { name: "Removing…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
 
 		await userEvent.keyboard("{Escape}");

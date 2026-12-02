@@ -23,6 +23,9 @@ import { AddCollectionDialog, type CollectionCandidates } from "./AddCollectionD
 import { OutlineCollectionRow, type OutlineMirrorState } from "./OutlineCollectionRow";
 import { RemoveCollectionAlertDialog } from "./RemoveCollectionAlertDialog";
 
+/** Takes focus when a removed collection takes its row. */
+const COLLECTIONS_HEADING_ID = "mirrored-collections-heading";
+
 export type { OutlineMirrorState } from "./OutlineCollectionRow";
 
 /** Shared by the loading and loaded states so the header doesn't materialise on resolve. */
@@ -106,6 +109,7 @@ function MirroredCollection({
 				open={removing}
 				onOpenChange={setRemoving}
 				onConfirm={onRemoveCollection}
+				removedFocusId={COLLECTIONS_HEADING_ID}
 			/>
 		</>
 	);
@@ -204,7 +208,9 @@ export function OutlineCollectionsSection({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading>Mirrored collections</WorkspaceIntegrationCardHeading>
+					<WorkspaceIntegrationCardHeading id={COLLECTIONS_HEADING_ID} tabIndex={-1}>
+						Mirrored collections
+					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
 						Documents in mirrored collections are kept in sync and reach practice reviews as
 						context. Hephaestus posts no feedback in Outline: feedback about a document goes to its

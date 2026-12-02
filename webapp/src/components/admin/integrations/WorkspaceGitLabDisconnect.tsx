@@ -13,7 +13,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
+import { focusOnLeave } from "./focus-on-leave";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
+import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 interface WorkspaceGitLabDisconnectProps {
 	/** Rejects when the disconnect fails; the caller says why. */
@@ -49,7 +51,7 @@ export function WorkspaceGitLabDisconnect({
 				<Button
 					variant="destructive-outline"
 					onClick={() => setOpen(true)}
-					disabled={isDisconnecting}
+					pending={isDisconnecting}
 				>
 					{isDisconnecting ? "Disconnecting…" : "Disconnect GitLab…"}
 				</Button>
@@ -71,9 +73,11 @@ export function WorkspaceGitLabDisconnect({
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
+						{/* Once GitLab is disconnected, this card and its dialog leave with the action. */}
 						<AlertDialogAction
+							ref={focusOnLeave(SCM_TOKEN_HEADING_ID)}
 							variant="destructive"
-							disabled={isDisconnecting}
+							pending={isDisconnecting}
 							onClick={() => {
 								void confirm();
 							}}

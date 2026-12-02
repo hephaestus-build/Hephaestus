@@ -13,6 +13,9 @@ import { problemDetailOf } from "@/lib/problem-detail";
 
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
+/** Takes focus when GitLab is disconnected: this card is where it connects again. */
+export const SCM_TOKEN_HEADING_ID = "scm-token-heading";
+
 interface WorkspaceScmTokenSettingsProps {
 	providerLabel: string;
 	reconnect?: boolean;
@@ -72,7 +75,9 @@ export function WorkspaceScmTokenSettings({
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading>Personal access token</WorkspaceIntegrationCardHeading>
+				<WorkspaceIntegrationCardHeading id={SCM_TOKEN_HEADING_ID} tabIndex={-1}>
+					Personal access token
+				</WorkspaceIntegrationCardHeading>
 				<CardDescription>
 					{reconnect
 						? `Reconnect this workspace to the same ${providerLabel} group with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`

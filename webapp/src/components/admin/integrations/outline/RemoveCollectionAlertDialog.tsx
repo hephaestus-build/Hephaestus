@@ -12,6 +12,8 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+import { focusOnLeave } from "@/components/admin/integrations/focus-on-leave";
+
 export interface RemoveCollectionAlertDialogProps {
 	/** The collection being erased, as the current list reads it. It stays named while the dialog closes. */
 	collection: OutlineCollection;
@@ -19,6 +21,11 @@ export interface RemoveCollectionAlertDialogProps {
 	onOpenChange: (open: boolean) => void;
 	/** Confirm removal. Resolves on success (dialog closes), rejects to keep it open. */
 	onConfirm: (input: { collectionId: string }) => Promise<void> | void;
+	/**
+	 * The id of the heading that takes focus once a removal takes the row and this dialog: the row's
+	 * Remove button is gone, so focus has nothing to return to.
+	 */
+	removedFocusId: string;
 }
 
 /**
@@ -32,6 +39,7 @@ export function RemoveCollectionAlertDialog({
 	open,
 	onOpenChange,
 	onConfirm,
+	removedFocusId,
 }: RemoveCollectionAlertDialogProps) {
 	const [submitting, setSubmitting] = useState(false);
 
@@ -88,8 +96,9 @@ export function RemoveCollectionAlertDialog({
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={submitting}>Cancel</AlertDialogCancel>
 					<AlertDialogAction
+						ref={focusOnLeave(removedFocusId)}
 						variant="destructive"
-						disabled={submitting}
+						pending={submitting}
 						onClick={() => {
 							void confirm();
 						}}

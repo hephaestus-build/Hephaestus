@@ -2,6 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
+import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
+import { expectDismissed } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
 import { WorkspaceSlackChannelsSettings } from "./WorkspaceSlackChannelsSettings";
@@ -450,5 +453,75 @@ export const MutationError: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: /^add channel$/iu }));
 		// Rejected mutation ⇒ the dialog stays open for a retry.
 		await waitFor(async () => expect(screen.getByRole("dialog")).toBeVisible());
+	},
+};
+
+/**
+ * Removing a channel with collected data from the keyboard, through the row's menu. Escape closes
+ * only the confirmation and returns focus to the row. The channel ID is typed into its field, and a
+ * confirmed removal keeps focus on the action while it runs. Then the row and its dialog leave, and
+ * focus goes to the section's heading, not to the page.
+ */
+export const RemoveByKeyboard: Story = {
+	args: { channels: [active, paused] },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={args.channels}>
+			{(channels, setChannels) => (
+				<WorkspaceSlackChannelsSettings
+					{...args}
+					channels={channels}
+					onRemoveChannel={async (input) => {
+						await args.onRemoveChannel(input);
+						await standInRequest();
+						setChannels(channels.filter((c) => c.slackChannelId !== input.slackChannelId));
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
+		const label = active.channelName ?? active.slackChannelId;
+		const actions = canvas.getByRole("button", { name: `Actions for ${label}` });
+		const openRemove = async () => {
+			actions.focus();
+			await userEvent.keyboard("{Enter}");
+			const remove = await screen.findByRole("menuitem", { name: /remove and erase/iu });
+			await userEvent.keyboard("{End}");
+			await waitFor(async () => expect(remove).toHaveFocus());
+			await userEvent.keyboard("{Enter}");
+			const dialog = await screen.findByRole("alertdialog");
+			await waitFor(async () =>
+				expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+			);
+			return dialog;
+		};
+
+		await openRemove();
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("alertdialog");
+		await waitFor(async () => expect(actions).toHaveFocus());
+
+		const dialog = await openRemove();
+		await userEvent.tab({ shift: true });
+		await userEvent.tab({ shift: true });
+		await expect(within(dialog).getByLabelText(/to confirm/iu)).toHaveFocus();
+		await userEvent.keyboard(active.slackChannelId);
+		await userEvent.tab();
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Remove and erase" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onRemoveChannel).toHaveBeenCalledWith({
+			slackChannelId: active.slackChannelId,
+			reason: undefined,
+		});
+		await expectPendingKeepsFocus(dialog, "Removing…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Slack channel monitoring" })).toHaveFocus(),
+		);
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: `Actions for ${label}` })).toBeNull();
 	},
 };

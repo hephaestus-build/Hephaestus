@@ -1,6 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
+import {
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
@@ -43,6 +49,62 @@ export const Default: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect Slack" }));
 		await expect(onDisconnect).toHaveBeenCalledOnce();
 		await expectDismissed("alertdialog");
+	},
+};
+
+/**
+ * The page's part: the disconnect runs, and the page reads Slack as disconnected before the request
+ * resolves. The connected controls and the open dialog leave together.
+ */
+function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
+	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
+	if (state === "disconnected") {
+		return (
+			<WorkspaceSlackConnectionSettings
+				state="disconnected"
+				onConnect={fn()}
+				isConnecting={false}
+			/>
+		);
+	}
+	return (
+		<WorkspaceSlackConnectionSettings
+			{...connected}
+			isDisconnecting={state === "disconnecting"}
+			onDisconnect={async () => {
+				setState("disconnecting");
+				await request();
+				await standInRequest();
+				setState("disconnected");
+			}}
+		/>
+	);
+}
+
+/**
+ * Disconnecting from the keyboard. Escape closes only the confirmation. A confirmed disconnect keeps
+ * focus on the action while it runs. Then the connected controls leave, and focus goes to the card's
+ * heading, above Connect Slack workspace, not to the page.
+ */
+export const DisconnectByKeyboard: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: () => <DisconnectThatEnds request={onDisconnect} />,
+	play: async ({ canvas, userEvent }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("button", { name: "Disconnect Slack…" }),
+			"Disconnect Slack?",
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Disconnect Slack" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(onDisconnect).toHaveBeenCalledOnce();
+		await expectPendingKeepsFocus(dialog, "Disconnecting…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Slack integration" })).toHaveFocus(),
+		);
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+		await expect(canvas.getByRole("button", { name: /Connect Slack workspace/u })).toBeVisible();
 	},
 };
 

@@ -26,7 +26,12 @@ describe("RemoveChannelAlertDialog — resets on close", () => {
 	it("clears a typed confirmation and reason after Cancel, ready for the next open", () => {
 		const onOpenChange = vi.fn<RemoveChannelAlertDialogProps["onOpenChange"]>();
 		render(
-			<RemoveChannelAlertDialog channel={active} onOpenChange={onOpenChange} onConfirm={vi.fn()} />,
+			<RemoveChannelAlertDialog
+				channel={active}
+				onOpenChange={onOpenChange}
+				onConfirm={vi.fn()}
+				removedFocusId="heading"
+			/>,
 		);
 
 		fireEvent.change(screen.getByLabelText(/to confirm/iu), {
