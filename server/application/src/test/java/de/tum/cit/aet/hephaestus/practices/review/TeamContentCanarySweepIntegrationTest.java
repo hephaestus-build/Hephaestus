@@ -47,7 +47,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,10 +55,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assertj.core.api.SoftAssertions;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -75,11 +77,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The canary sweep of ADR 0167 decision 3 (R3-1c-b2): only a reader whom the content audience guard admits reads a team
@@ -108,6 +112,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final String OWN = "OWNCANARY8R3V";
 
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
+    /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
+    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download");
+
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
     /** A problem body repeats the requested path, which may hold an id the reader sent. */
@@ -221,6 +228,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "ExportStatusDTO: an export's status and times; the download is probed apart."),
             Map.entry("/user/features", "FeatureFlagsDTO: two flags."),
             Map.entry("/user/identities", "IdentityViewDTO: the account's provider identities."),
+            Map.entry(
+                    "/user/person-data-deliveries",
+                    "PersonDataDeliveryDTO: a delivery's id and times; the download is probed apart."),
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
@@ -524,8 +534,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     leakRoutes.add(route.path());
                 }
                 // The removed member's own export holds what the team's review addressed to them; nothing else may.
-                boolean ownExport =
-                        probe.label().equals("REMOVED") && route.path().equals(OWN_EXPORT);
+                boolean ownExport = probe.label().equals("REMOVED") && OWN_COPIES.contains(route.path());
                 if (content.contains(OWN)) {
                     if (ownExport) ownSeen.add(route.path());
                     else {
@@ -572,7 +581,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             softly.assertThat(probes).as("probes").isGreaterThan(100);
             softly.assertThat(ownSeen)
                     .as("only the removed member's own export holds what the team's review addressed to them")
-                    .containsExactly(OWN_EXPORT);
+                    .contains(OWN_EXPORT)
+                    .isSubsetOf(OWN_COPIES);
             SHOWN.forEach((reader, routes) -> softly.assertThat(teamSeen.getOrDefault(reader, Set.of()))
                     .as("routes that serve the team's content to %s%n%s", reader, answers(answers, routes))
                     .containsAll(routes));
@@ -599,12 +609,45 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /** Whether {@code values} fill every path variable and every required parameter of the route. */
     private static boolean resolvable(Route route, Map<String, String> values) {
-        var names = new HashSet<String>();
-        VARIABLE.matcher(route.path()).results().forEach(match -> names.add(match.group(1)));
-        names.addAll(requiredParameters(route));
-        // With no values, a route is resolvable when every name is one the seed fills.
-        var known = values.isEmpty() ? Seeded.NAMES : values.keySet();
-        return known.containsAll(names);
+        // With no values, a route is resolvable when the seed fills every name with a value of the right type.
+        var known = values.isEmpty() ? Seeded.SAMPLE : values;
+        return VARIABLE.matcher(route.path()).results().allMatch(match -> value(route, match.group(1), known) != null)
+                && known.keySet().containsAll(requiredParameters(route));
+    }
+
+    /**
+     * The value for a path variable: the one seeded under its name and the type its handler binds, else the one under
+     * its name alone when it converts to that type. An id of another type is not a value for it: the route is then
+     * listed or seeded, never probed with a placeholder that the server refuses before any guard runs.
+     */
+    private static @Nullable String value(Route route, String name, Map<String, String> values) {
+        Class<?> type = variableType(route, name);
+        String typed = values.get(name + ":" + type.getSimpleName());
+        if (typed != null) return typed;
+        String plain = values.get(name);
+        return plain != null && converts(plain, type) ? plain : null;
+    }
+
+    private static Class<?> variableType(Route route, String name) {
+        for (var parameter : route.handler().getMethodParameters()) {
+            var variable = parameter.getParameterAnnotation(PathVariable.class);
+            if (variable == null) continue;
+            String bound = !variable.name().isEmpty() ? variable.name() : variable.value();
+            if (bound.isEmpty()) bound = Objects.requireNonNullElse(parameter.getParameterName(), "");
+            if (bound.equals(name)) return parameter.getParameterType();
+        }
+        return String.class;
+    }
+
+    private static boolean converts(String value, Class<?> type) {
+        try {
+            if (type == UUID.class) UUID.fromString(value);
+            else if (type == Long.class || type == long.class) Long.parseLong(value);
+            else if (type == Integer.class || type == int.class) Integer.parseInt(value);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static List<String> requiredParameters(Route route) {
@@ -622,7 +665,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     private static String fill(Route route, Map<String, String> values) {
         String path = VARIABLE.matcher(route.path())
-                .replaceAll(match -> Objects.requireNonNull(values.get(match.group(1)), match.group(1)));
+                .replaceAll(match -> Objects.requireNonNull(value(route, match.group(1), values), match.group(1)));
         var required = requiredParameters(route);
         if (required.isEmpty()) return path;
         return path + "?"
@@ -662,28 +705,29 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<Reader, Long> accounts,
             Map<String, String> shared,
             Map<Reader, String> exports,
+            Map<Reader, String> deliveries,
             Map<String, String> twin,
             Map<String, String> own,
             Set<String> teamIds) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
 
-        static final Set<String> NAMES = Set.of(
-                "workspaceSlug",
-                "slug",
-                "reviewId",
-                "baseline",
-                "scanId",
-                "resultId",
-                "problemId",
-                "feedbackId",
-                "itemId",
-                "teamProjectId",
-                "teamId",
-                "practiceSlug",
-                "groupSlug",
-                "id",
-                "kind");
+        /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
+        static final Map<String, String> SAMPLE = sample();
+
+        private static Map<String, String> sample() {
+            String uuid = UUID.randomUUID().toString();
+            var sample = new LinkedHashMap<String, String>();
+            for (String name : List.of("workspaceSlug", "slug", "practiceSlug", "groupSlug")) sample.put(name, "s");
+            for (String name : List.of(
+                    "reviewId", "baseline", "scanId", "resultId", "problemId", "feedbackId", "teamProjectId", "teamId"))
+                sample.put(name, uuid);
+            sample.put("itemId", "1");
+            sample.put("id", "1");
+            sample.put("id:UUID", uuid);
+            sample.put("kind", "REVIEW");
+            return Map.copyOf(sample);
+        }
 
         long account(Reader reader) {
             return Objects.requireNonNull(accounts.get(reader));
@@ -692,6 +736,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Map<String, String> values(Reader reader) {
             var values = new LinkedHashMap<>(shared);
             values.put("id", Objects.requireNonNull(exports.get(reader)));
+            values.put("id:UUID", Objects.requireNonNull(deliveries.get(reader)));
             return values;
         }
 
@@ -710,6 +755,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Map<String, String> memberExportValues(Reader reader) {
             var values = values(reader);
             values.put("id", Objects.requireNonNull(exports.get(Reader.MEMBER)));
+            values.put("id:UUID", Objects.requireNonNull(deliveries.get(Reader.MEMBER)));
             return values;
         }
     }
@@ -808,6 +854,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 Map.of(Reader.PLAIN, plain, Reader.MEMBER, member, Reader.STAFF, staff, Reader.REMOVED, removed));
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
+        Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
+        long admin = instanceAdmin();
+        readers.forEach((reader, account) ->
+                deliveries.put(reader, delivery(admin, account).toString()));
         Map<String, String> shared = new LinkedHashMap<>();
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("slug", course.getWorkspaceSlug());
@@ -830,7 +880,13 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             teamIds.add(teams.problemOf(result).toString());
         }
         return new Seeded(
-                readers, shared, readyExports, twinIds, Map.of("feedbackId", ownFeedback.toString()), teamIds);
+                readers,
+                shared,
+                readyExports,
+                deliveries,
+                twinIds,
+                Map.of("feedbackId", ownFeedback.toString()),
+                teamIds);
     }
 
     /** Puts {@code marker} in every text column of the result and its problem. */
@@ -977,7 +1033,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
                         + " SELECT ?, id, ?, 'MANUAL' FROM identity_provider WHERE type = 'GITHUB' ORDER BY id LIMIT 1",
                 account,
-                "canary-" + account);
+                // A provider identity's key is the provider's numeric user id.
+                Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         assertThat(rows).as("the identity of account %d", account).isOne();
     }
 
@@ -998,6 +1055,36 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 team,
                 account,
                 Timestamp.from(Instant.now().minusSeconds(86_400)));
+    }
+
+    private long instanceAdmin() {
+        var admin = new Account("Delivering admin");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.save(admin).getId());
+    }
+
+    /** The account's records, previewed and delivered by an instance admin, so each reader probes their own. */
+    private UUID delivery(long admin, long account) {
+        var preview = Objects.requireNonNull(client.post()
+                .uri("/admin/person-data/preview")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("accountId", account, "identities", List.of()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        UUID request = UUID.fromString(preview.path("id").asString());
+        client.post()
+                .uri("/admin/person-data/{id}/delivery", request)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        return request;
     }
 
     /** A ready data export of the account, so each reader probes the download of their own. */
