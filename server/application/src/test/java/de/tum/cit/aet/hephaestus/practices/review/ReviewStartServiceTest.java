@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -143,6 +144,9 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(FeedbackRepair.class),
                 mock(ReviewFreshness.class),
-                mock(ReviewClosure.class));
+                mock(ReviewClosure.class),
+                mock(ReviewItemRepository.class),
+                mock(ReviewPracticeRepository.class),
+                mock(WorkspaceQueries.class));
     }
 }

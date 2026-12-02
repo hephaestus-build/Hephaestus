@@ -10,7 +10,8 @@ import java.util.stream.Stream;
  * start writes {@code REPLACED} when a newer review of the item measured the practice or can still measure it,
  * {@code SOURCES_MOVED} when its own sources moved and none does, and {@code READINESS_REFUSED} when they cannot be
  * verified. A replaced review writes {@code REPLACED}, or {@code SOURCES_MOVED} for a practice in feedback mode Off
- * that the newer push leaves out. An attempt that ended writes {@code NOT_RUN} for each practice it never measured.
+ * that the newer push leaves out. A claim writes {@code REPLACED} for each practice of a queued event review that a
+ * newer review takes over whole, and {@code STALE_ROLLOUT_REVISION} when the review settings changed while it waited. An attempt that ended writes {@code NOT_RUN} for each practice it never measured.
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
  * review settings changed while the review waited. A team review that no team AI rule lets a model read writes

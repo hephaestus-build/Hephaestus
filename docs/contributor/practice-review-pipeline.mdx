@@ -189,6 +189,16 @@ A running review, a person's requested review, and a newer event at the same ver
 
 The unmeasured practices of a replaced review get a withheld membership with the reason `REPLACED`.
 
+At claim, before the retry, budget, model and pool checks, `ReviewStartService.endBeforeStart` ends a queued event review that is provably obsolete:
+
+- **Settings changed.** The workspace's review settings changed while the review waited. Each practice gets `STALE_ROLLOUT_REVISION`, as admission gives after a run.
+- **Superseded.** A newer review of the item measured each listed practice or can still measure it. Each practice gets `REPLACED`.
+
+The review ends `CANCELLED` with that reason, and its job ends with the same cancellation reason. No sandbox starts.
+Moved sources alone end nothing: the run captures the sources again.
+A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
+A job whose review was cancelled or ended before its claim records `REVIEW_ENDED`.
+
 Occasions that all continue can leave out a practice until a milestone.
 When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
 When that holds for every practice, the review itself ends with `SOURCES_MOVED`, since nothing replaces it.

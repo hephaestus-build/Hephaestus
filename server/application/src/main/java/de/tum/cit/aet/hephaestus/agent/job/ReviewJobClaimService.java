@@ -21,10 +21,12 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -285,6 +287,21 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
+        // Before retries, budget, model and pool: a provably obsolete review ends here, so its claim spends no sandbox,
+        // capture or model call.
+        ReviewStopReason ended = reviewStart.endBeforeStart(job.getWorkspaceId(), job.getReviewId());
+        if (ended != null) {
+            var reason = switch (ended) {
+                case REPLACED -> ReviewJobCancellationReason.REPLACED;
+                case STALE_ROLLOUT_REVISION -> ReviewJobCancellationReason.STALE_ROLLOUT_REVISION;
+                default -> throw new IllegalStateException("A review ends before its start only as obsolete: " + ended);
+            };
+            job.cancel(reason, "Its review ended before it started: " + ended.name() + ".", Instant.now());
+            jobRepository.save(job);
+            jobTelemetry.claimRefused(reason.name().toLowerCase(Locale.ROOT));
+            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+        }
+
         boolean retained = assignments.hasStaged(job);
         // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results
         // can withhold what it has open. Anything else past the limit ends here.
@@ -366,10 +383,7 @@ public class ReviewJobClaimService {
      * restart. Left queued, the job would come first in every poll and never run.
      */
     private TerminalClaim cancelWithParent(ReviewJob job) {
-        job.cancel(
-                ReviewJobCancellationReason.CANCELLED_BY_REQUESTER,
-                "Its review was cancelled or has ended.",
-                Instant.now());
+        job.cancel(ReviewJobCancellationReason.REVIEW_ENDED, "Its review was cancelled or has ended.", Instant.now());
         jobRepository.save(job);
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
