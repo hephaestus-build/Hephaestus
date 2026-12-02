@@ -406,6 +406,14 @@ The generator reads those copies from the same commit.
 New captures declare `sourceSbom: 1` in the signed manifest.
 Verification requires all three source files when that declaration is present.
 Archived releases that predate it keep their original contract.
+
+New captures also declare `platformEvidence: 1`.
+They evidence the installer's platform images in `platformSubjects`, apart from `subjects`.
+The joint lock and the chart read only `subjects`, and the verifier of an earlier release ignores the new keys.
+
+The bundle carries `platform-images.json`. It gives each platform image's index digest, and the tag that a k3s-bundled image resolved from.
+An image that a chart image already covers is listed once, under the chart.
+Verification requires the platform subjects, the inventory and the files of each subject when the declaration is present.
 Verification checks the repository and commit labels, catalogers, ecosystem coverage, buildscript-lock coverage and remote Action pins.
 It requires both standard formats to preserve every native package identity.
 
