@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
-import { focusOnLeave } from "./focus-on-leave";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
@@ -28,6 +28,7 @@ export function WorkspaceGitLabDisconnect({
 	isDisconnecting,
 }: WorkspaceGitLabDisconnectProps) {
 	const [open, setOpen] = useState(false);
+	const keepFocusOnPage = useFocusOnLeave(SCM_TOKEN_HEADING_ID);
 
 	const confirm = async () => {
 		try {
@@ -75,7 +76,7 @@ export function WorkspaceGitLabDisconnect({
 						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
 						{/* Once GitLab is disconnected, this card and its dialog leave with the action. */}
 						<AlertDialogAction
-							ref={focusOnLeave(SCM_TOKEN_HEADING_ID)}
+							ref={keepFocusOnPage}
 							variant="destructive"
 							pending={isDisconnecting}
 							onClick={() => {

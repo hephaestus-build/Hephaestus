@@ -10,9 +10,21 @@ export interface PageHeaderProps {
 	description?: ReactNode;
 	actions?: ReactElement | undefined;
 	className?: string;
+	/**
+	 * Gives the title this id and lets it take focus, for a page where a confirmed request removes
+	 * the control that had focus, as a delete removes its row.
+	 */
+	headingId?: string;
 }
 
-export function PageHeader({ icon, title, description, actions, className }: PageHeaderProps) {
+export function PageHeader({
+	icon,
+	title,
+	description,
+	actions,
+	className,
+	headingId,
+}: PageHeaderProps) {
 	return (
 		<header className={cn("flex flex-wrap items-start justify-between gap-4", className)}>
 			<div className="flex min-w-0 flex-1 items-start gap-3">
@@ -22,7 +34,13 @@ export function PageHeader({ icon, title, description, actions, className }: Pag
 					</div>
 				)}
 				<div className="min-w-0 space-y-1">
-					<h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
+					<h1
+						id={headingId}
+						tabIndex={headingId === undefined ? undefined : -1}
+						className="text-2xl font-semibold tracking-tight break-words"
+					>
+						{title}
+					</h1>
 					{rendersContent(description) && (
 						<p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
 					)}

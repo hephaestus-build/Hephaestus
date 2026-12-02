@@ -64,9 +64,10 @@ describe("instance login providers route", () => {
 		expect(screen.getByRole("switch", { name: "Disable GitHub" }).getAttribute("aria-busy")).toBe(
 			"true",
 		);
-		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delete GitHub" }).disabled).toBe(
-			true,
-		);
+		// Busy, and still focusable: a confirmation dismissed mid-delete returns focus to it.
+		expect(
+			screen.getByRole("button", { name: "Delete GitHub" }).getAttribute("aria-disabled"),
+		).toBe("true");
 		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delete GitLab" }).disabled).toBe(
 			false,
 		);

@@ -140,7 +140,7 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isResetPending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
-							disabled={isResetPending}
+							pending={isResetPending}
 							onClick={() => {
 								setResetOpen(false);
 								onUseHephaestusVersion?.();

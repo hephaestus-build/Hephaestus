@@ -15,7 +15,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-import { focusOnLeave } from "@/components/admin/integrations/focus-on-leave";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 
 export interface RemoveChannelAlertDialogProps {
 	/** Non-null drives the open state and names the channel being erased. */
@@ -46,6 +46,7 @@ export function RemoveChannelAlertDialog({
 	const [reason, setReason] = useState("");
 	const [mismatch, setMismatch] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
+	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
 	const label = channel ? (channel.channelName ?? channel.slackChannelId) : "";
 	const channelId = channel?.slackChannelId ?? "";
@@ -178,7 +179,7 @@ export function RemoveChannelAlertDialog({
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={submitting}>Cancel</AlertDialogCancel>
 					<AlertDialogAction
-						ref={focusOnLeave(removedFocusId)}
+						ref={keepFocusOnPage}
 						variant="destructive"
 						pending={submitting}
 						onClick={() => {

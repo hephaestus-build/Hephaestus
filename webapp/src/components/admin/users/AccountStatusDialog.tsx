@@ -52,7 +52,9 @@ export function AccountStatusDialog({
 					<AlertDialogCancel>Cancel</AlertDialogCancel>
 					<AlertDialogAction
 						variant={blocked ? "default" : "destructive"}
-						disabled={pending || user === null}
+						// Pending, not disabled, while the change runs: it keeps the reader's focus.
+						disabled={user === null}
+						pending={pending}
 						onClick={() => {
 							if (user !== null) {
 								onConfirm(user);

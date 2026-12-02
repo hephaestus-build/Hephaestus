@@ -1,12 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
 import { mockMergeReviewFields, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import {
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
 import { withPageBehind } from "@/stories/decorators";
-import { settledDrawerPanel } from "@/stories/overlay";
+import { expectDismissed, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow, expectPanelContentInset } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
@@ -189,6 +194,59 @@ export const RestoringTheHephaestusDefault: Story = {
 			within(dialog).getByRole("button", { name: "Restore Hephaestus default" }),
 		);
 		await expect(args.onUseHephaestusVersion).toHaveBeenCalledOnce();
+	},
+};
+
+const customized = catalogPractice({
+	...practice,
+	state: "EDITED_HERE",
+	shipped: catalogPracticeDefinition({ criteria: "The Hephaestus criteria" }),
+});
+
+/**
+ * Restoring the default from the keyboard. Escape closes only the confirmation, not the drawer. A
+ * confirmed restore closes it, and its button keeps focus while the restore runs. Then the button
+ * is gone, and focus goes to the panel's heading.
+ */
+export const RestoreDefaultByKeyboard: Story = {
+	args: { mode: "edit", practice: customized, onUseHephaestusVersion: fn() },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={{ practice: customized, restoring: false }}>
+			{(current, set) =>
+				meta.render({
+					...args,
+					mode: "edit",
+					practice: current.practice,
+					isResetPending: current.restoring,
+					onUseHephaestusVersion: () => {
+						args.onUseHephaestusVersion?.();
+						set({ ...current, restoring: true });
+						void standInRequest().then(() => {
+							set({ practice: catalogPractice({ ...practice }), restoring: false });
+						});
+					},
+				})
+			}
+		</Stateful>
+	),
+	play: async ({ args }) => {
+		const panel = await settledDrawerPanel();
+		const dialog = await openConfirmByKeyboard(
+			within(panel).getByRole("button", { name: "Restore Hephaestus default" }),
+			"Restore Hephaestus default?",
+		);
+		await expect(panel).toBeVisible();
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onUseHephaestusVersion).toHaveBeenCalledOnce();
+		await expectDismissed("alertdialog");
+		await expect(dialog.isConnected).toBe(false);
+		await expectPendingKeepsFocus(panel, "Restoring default…");
+
+		await waitFor(async () =>
+			expect(within(panel).getByRole("heading", { name: "Uses Hephaestus default" })).toHaveFocus(),
+		);
 	},
 };
 

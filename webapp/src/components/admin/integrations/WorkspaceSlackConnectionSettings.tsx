@@ -25,7 +25,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 
-import { focusOnLeave } from "./focus-on-leave";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
 
@@ -173,6 +173,7 @@ function SlackConnected({
 	const needsReconnect = status === "unreadable" || status === "scopes-missing";
 	const missingScopes = scopeCheck.state === "checked" ? scopeCheck.missingScopes : [];
 	const [disconnectOpen, setDisconnectOpen] = useState(false);
+	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
 
 	const confirmDisconnect = async () => {
 		if (!onDisconnect) {
@@ -258,7 +259,7 @@ function SlackConnected({
 						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
 						{/* Once Slack is disconnected, the connected controls and this dialog leave together. */}
 						<AlertDialogAction
-							ref={focusOnLeave(SLACK_HEADING_ID)}
+							ref={keepFocusOnPage}
 							variant="destructive"
 							pending={isDisconnecting}
 							onClick={() => {

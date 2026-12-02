@@ -12,7 +12,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import { focusOnLeave } from "@/components/admin/integrations/focus-on-leave";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 
 export interface RemoveCollectionAlertDialogProps {
 	/** The collection being erased, as the current list reads it. It stays named while the dialog closes. */
@@ -42,6 +42,7 @@ export function RemoveCollectionAlertDialog({
 	removedFocusId,
 }: RemoveCollectionAlertDialogProps) {
 	const [submitting, setSubmitting] = useState(false);
+	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
 	const label = collection.name ?? collection.collectionId;
 	const { documentCount } = collection;
@@ -96,7 +97,7 @@ export function RemoveCollectionAlertDialog({
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={submitting}>Cancel</AlertDialogCancel>
 					<AlertDialogAction
-						ref={focusOnLeave(removedFocusId)}
+						ref={keepFocusOnPage}
 						variant="destructive"
 						pending={submitting}
 						onClick={() => {

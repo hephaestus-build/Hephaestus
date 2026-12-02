@@ -164,7 +164,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isResetPending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
-							disabled={isResetPending}
+							pending={isResetPending}
 							onClick={() => {
 								setResetOpen(false);
 								onUseHephaestusVersion?.();

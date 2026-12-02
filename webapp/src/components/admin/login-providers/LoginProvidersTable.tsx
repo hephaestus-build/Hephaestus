@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -52,6 +53,11 @@ interface LoginProvidersTableProps {
 	onDelete: (provider: LoginProviderView) => void;
 	/** Opens the create dialog — offered from the empty state so it is not a dead end. */
 	onAdd?: () => void;
+	/**
+	 * The id of the heading that takes focus when a row leaves while its Delete has focus, as after a
+	 * confirmation dismissed while the delete ran.
+	 */
+	removedFocusId: string;
 }
 
 const SKELETON_ROWS = ["a", "b", "c"];
@@ -67,11 +73,13 @@ export function LoginProvidersTable({
 	onToggleEnabled,
 	onDelete,
 	onAdd,
+	removedFocusId,
 }: LoginProvidersTableProps) {
 	// ONE delete dialog for the whole table, driven by the row it targets — a dialog per row means N
 	// portals mounted for a single, rare action. It reads that row from the current list.
 	const [deletingId, setDeletingId] = useState<string | null>(null);
 	const deleting = providers.find((provider) => provider.registrationId === deletingId);
+	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
 	// The delete succeeded exactly when the row leaves the list; close on that, so a *failed* delete
 	// (row still present, mutation settled) keeps the dialog open to retry. A row the list no longer
@@ -206,12 +214,15 @@ export function LoginProvidersTable({
 										>
 											<Pencil className="size-4" aria-hidden />
 										</Button>
+										{/* Focusable while busy: a confirmation dismissed mid-delete returns focus here. */}
 										<Button
+											ref={keepFocusOnPage}
 											type="button"
 											variant="ghost"
 											size="icon"
 											aria-label={`Delete ${provider.displayName}`}
 											disabled={busy}
+											focusableWhenDisabled
 											onClick={() => setDeletingId(provider.registrationId)}
 										>
 											<Trash2 className="size-4 text-destructive" aria-hidden />
@@ -243,9 +254,10 @@ export function LoginProvidersTable({
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						{/* When the deleted row leaves, UI SDK returns focus to its neighbour. */}
 						<AlertDialogAction
 							variant="destructive"
-							disabled={isDeletePending}
+							pending={isDeletePending}
 							onClick={() => {
 								if (deleting !== undefined) {
 									onDelete(deleting);

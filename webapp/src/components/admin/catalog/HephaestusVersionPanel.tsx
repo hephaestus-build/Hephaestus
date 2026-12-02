@@ -1,7 +1,7 @@
 import { RotateCcw } from "lucide-react";
-import { useId } from "react";
 
 import { cn } from "cn";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -34,7 +34,11 @@ export function HephaestusVersionPanel({
 	onUseHephaestusVersion,
 	onKeepCurrentDefinition,
 }: HephaestusVersionPanelProps) {
-	const headingId = useId();
+	// Not from useId: applying the Hephaestus version mounts the form again, and focus has to find the
+	// heading of the new panel. A group level and a practice level can stack, so the kind keeps it unique.
+	const headingId = `hephaestus-version-${kind}`;
+	// Applying or keeping a version takes its button, which had focus.
+	const keepFocusInPanel = useFocusOnLeave(headingId);
 	const copy = catalogEntryCopy(status, kind);
 	const canReset = canUseHephaestusVersion(status) && onUseHephaestusVersion !== undefined;
 	const canKeep = canKeepCurrentDefinition(status) && onKeepCurrentDefinition !== undefined;
@@ -57,7 +61,7 @@ export function HephaestusVersionPanel({
 			<div className="flex items-start gap-3">
 				<RotateCcw className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
 				<div className="min-w-0 flex-1">
-					<h2 id={headingId} className="font-medium">
+					<h2 id={headingId} tabIndex={-1} className="font-medium">
 						{copy.label}
 					</h2>
 					<p className="mt-1 text-muted-foreground">{copy.detail}</p>
@@ -96,6 +100,7 @@ export function HephaestusVersionPanel({
 						<div className="mt-3 flex flex-wrap items-center gap-2">
 							{canReset && (
 								<Button
+									ref={keepFocusInPanel}
 									pending={isResetPending}
 									type="button"
 									variant="outline"
@@ -108,6 +113,7 @@ export function HephaestusVersionPanel({
 							)}
 							{canKeep && (
 								<Button
+									ref={keepFocusInPanel}
 									pending={isKeepPending}
 									type="button"
 									variant="ghost"
