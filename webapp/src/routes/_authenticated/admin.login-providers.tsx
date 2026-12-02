@@ -191,7 +191,7 @@ function AdminLoginProvidersPage() {
 				open={form.open}
 				onOpenChange={(open) => setForm({ ...form, open })}
 				editing={form.editing}
-				isSubmitting={
+				pending={
 					(createMutation.isPending && createMutation.context === form) ||
 					(updateMutation.isPending && updateMutation.context === form)
 				}

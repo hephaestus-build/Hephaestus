@@ -16,7 +16,7 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		currentCapUsd: 25,
-		isPending: false,
+		pending: false,
 		serverError: null,
 		onOpenChange: fn(),
 		onSubmit: fn(),
@@ -30,7 +30,7 @@ export const Uncapped = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 });
 
 /** The rejection lands beside the value that caused it, not in a toast that outlives it. */

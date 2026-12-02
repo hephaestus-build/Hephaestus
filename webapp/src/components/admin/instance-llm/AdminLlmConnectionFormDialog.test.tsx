@@ -30,7 +30,7 @@ function renderDialog(overrides: Partial<AdminLlmConnectionFormDialogProps> = {}
 		open: true,
 		onOpenChange: vi.fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: vi.fn(),
 		onUpdate: vi.fn(),
 		onProbe: vi.fn(),

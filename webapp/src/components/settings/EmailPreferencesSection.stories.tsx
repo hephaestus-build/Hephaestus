@@ -18,7 +18,7 @@ const ready = {
 		weeklyDigest: false,
 		weeklyDigestAvailable: true,
 	},
-	isPending: false,
+	pending: false,
 	onChange: fn(),
 } as const;
 
@@ -162,7 +162,7 @@ export const RetainedSubscriptions = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { state: { ...ready, isPending: true } },
+	args: { state: { ...ready, pending: true } },
 	play: async ({ canvas }) => {
 		await expectUnavailable(canvas.getByRole("switch", { name: "Workspace connection alerts" }));
 		await expect(

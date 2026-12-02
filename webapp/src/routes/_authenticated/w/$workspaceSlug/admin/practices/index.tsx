@@ -731,7 +731,7 @@ function PracticeCatalogRoute() {
 					workspaceSlug={workspaceSlug}
 					groups={editableGroups}
 					definitionOptions={definitionOptions}
-					isPending={editor.isPending}
+					pending={editor.isPending}
 					cancel={<LevelCancel />}
 					refreshAlert={
 						failure === undefined ? undefined : (

@@ -38,7 +38,7 @@ export interface AdminLlmConnectionFormDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	editing: LlmConnection | null;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateLlmConnectionRequest) => void;
 	onUpdate: (id: number, body: UpdateLlmConnectionRequest) => void;
 	onProbe: (
@@ -95,7 +95,7 @@ type AdminLlmConnectionFormDialogContentProps = Omit<AdminLlmConnectionFormDialo
 function AdminLlmConnectionFormDialogContent({
 	onOpenChange,
 	editing,
-	isSubmitting,
+	pending,
 	onCreate,
 	onUpdate,
 	onProbe,
@@ -262,8 +262,8 @@ function AdminLlmConnectionFormDialogContent({
 					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 						Cancel
 					</Button>
-					<Button pending={isSubmitting} type="submit">
-						{isSubmitting ? "Saving…" : submitLabel}
+					<Button pending={pending} type="submit">
+						{pending ? "Saving…" : submitLabel}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

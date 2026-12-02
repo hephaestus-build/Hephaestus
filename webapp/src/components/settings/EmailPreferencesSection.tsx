@@ -22,7 +22,7 @@ type EmailPreferencesState =
 	| {
 			status: "ready";
 			preferences: Omit<NotificationPreferences, "etag">;
-			isPending: boolean;
+			pending: boolean;
 			/** Reports the choice that changed; the route keeps the others as they are. */
 			onChange: (patch: Partial<EmailNotificationChoices>) => void;
 	  };
@@ -67,8 +67,8 @@ export function hasEmailPreferences(state: EmailPreferencesState) {
 
 export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesSectionProps) {
 	const id = useId();
-	const showSpinner = usePendingSpinner(state.status === "ready" && state.isPending);
-	const busy = state.status === "ready" && (state.isPending || showSpinner);
+	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
+	const busy = state.status === "ready" && (state.pending || showSpinner);
 	const optOutOnly = state.status === "ready" && !state.preferences.deliveryConfigured;
 	const visibleChoices = choices.filter((choice) => {
 		if (optOutOnly) {
@@ -165,7 +165,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 									disabled={
 										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])
 									}
-									aria-busy={state.isPending}
+									aria-busy={state.pending}
 									data-agent-confirm={choice.confirm}
 									onCheckedChange={(checked, details) => {
 										// The switch shows the server's answer, so it stays where it is until the save returns.

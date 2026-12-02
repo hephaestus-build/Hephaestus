@@ -67,7 +67,7 @@ export function CatalogPracticeCreateLevel({
 				mode="create"
 				cancel={<LevelCancel />}
 				groups={catalogQuery.data.groups.map(({ slug, name }) => ({ slug, name }))}
-				isPending={createPractice.isPending}
+				pending={createPractice.isPending}
 				definitionOptions={definitionOptionsQuery.data}
 				refreshAlert={
 					failure === undefined ? undefined : (

@@ -314,7 +314,7 @@ function LoadedCatalogPracticeEditor({
 			practice={basePractice}
 			groups={groups.map(({ slug, name }) => ({ slug, name }))}
 			definitionOptions={definitionOptions}
-			isPending={updatePractice.isPending}
+			pending={updatePractice.isPending}
 			disabled={acceptRelease.isPending}
 			isResetPending={resetPractice.isPending}
 			isKeepPending={keepCurrentDefinition.isPending}

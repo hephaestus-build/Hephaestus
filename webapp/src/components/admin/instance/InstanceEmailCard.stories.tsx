@@ -8,7 +8,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		isPending: false,
+		pending: false,
 		onSendTest: fn(),
 	},
 });
@@ -22,7 +22,7 @@ export const Default = meta.story({
 });
 
 export const Sending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /sending/iu })).toHaveAttribute(
 			"aria-disabled",

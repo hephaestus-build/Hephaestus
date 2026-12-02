@@ -61,7 +61,7 @@ export const Required = meta.story({
 
 /** The comment is on its way: Send says so and every control waits. */
 export const Pending = meta.story({
-	args: { isPending: true, sending: true },
+	args: { pending: true, sending: true },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Sending…" })).toHaveAttribute(
 			"aria-disabled",

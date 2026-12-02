@@ -75,7 +75,7 @@ export default function ProductFeedbackComposer({
 			returnFocus={returnFocus}
 			focusRequest={focusRequest}
 			sharing={sharing}
-			isSubmitting={feedback.isPending}
+			pending={feedback.isPending}
 			error={feedback.error}
 			onSubmit={feedback.submit}
 			reportsLink={

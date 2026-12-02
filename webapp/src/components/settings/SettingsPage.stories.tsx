@@ -22,7 +22,7 @@ const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "read
 		weeklyDigest: false,
 		weeklyDigestAvailable: true,
 	},
-	isPending: false,
+	pending: false,
 	onChange: fn(),
 };
 
@@ -37,7 +37,7 @@ const meta = preview.meta({
 				available: true,
 				timeZone: "Europe/Berlin",
 				zones: TIME_ZONES,
-				isPending: false,
+				pending: false,
 				onToggle: fn(),
 				onChangeTimeZone: fn(),
 			},

@@ -286,7 +286,7 @@ export function useScmIntegration(
 			onRetry: () => {
 				void selectionQuery.refetch();
 			},
-			isSaving: changeSelection.isPending,
+			pending: changeSelection.isPending,
 			saveError: changeSelection.error,
 			onSelectionChange: handleSelectionChange,
 		} satisfies ComponentProps<typeof WorkspaceGitLabProjectSelection>,
@@ -301,7 +301,7 @@ export function useScmIntegration(
 			attentionProblem: connectionQuery.data?.attentionProblem,
 			isLoadingTokenMetadata: connectionQuery.isLoading,
 			tokenMetadataError: connectionQuery.error,
-			isSaving: tokenWrite.isPending,
+			pending: tokenWrite.isPending,
 			error: tokenWrite.error,
 			onSave: handleReplaceToken,
 		} satisfies ComponentProps<typeof WorkspaceScmTokenSettings>,

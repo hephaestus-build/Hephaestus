@@ -20,7 +20,7 @@ function renderDialog(onSave = vi.fn<AdminLlmModelFormDialogProps["onSave"]>()) 
 			editing={null}
 			workspaceOptions={[]}
 			probedModelIds={[]}
-			isSubmitting={false}
+			pending={false}
 			onSave={onSave}
 		/>,
 	);
@@ -70,7 +70,7 @@ describe("AdminLlmModelFormDialog", () => {
 				editing={editing}
 				workspaceOptions={[]}
 				probedModelIds={[]}
-				isSubmitting={false}
+				pending={false}
 				onSave={onSave}
 			/>,
 		);
@@ -190,7 +190,7 @@ describe("AdminLlmModelFormDialog", () => {
 			onOpenChange: vi.fn(),
 			workspaceOptions: [],
 			probedModelIds: [],
-			isSubmitting: false,
+			pending: false,
 			onSave,
 		} satisfies Omit<AdminLlmModelFormDialogProps, "editing">;
 		const { rerender } = render(<AdminLlmModelFormDialog {...props} editing={editing} />);

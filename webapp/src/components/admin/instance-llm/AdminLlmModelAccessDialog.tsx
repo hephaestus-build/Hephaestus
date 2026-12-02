@@ -27,7 +27,7 @@ export interface AdminLlmModelAccessDialogProps {
 	isLoadingWorkspaces?: boolean;
 	workspacesError?: unknown;
 	onRetryWorkspaces?: () => void;
-	isSubmitting: boolean;
+	pending: boolean;
 	onSave: (body: UpdateLlmModelSharingRequest) => void;
 }
 
@@ -74,7 +74,7 @@ function AdminLlmModelAccessDialogContent({
 	isLoadingWorkspaces = false,
 	workspacesError,
 	onRetryWorkspaces,
-	isSubmitting,
+	pending,
 	onSave,
 	onCancel,
 }: AdminLlmModelAccessDialogContentProps) {
@@ -133,7 +133,7 @@ function AdminLlmModelAccessDialogContent({
 								options={workspaceFacetOptions(workspaceOptions)}
 								selected={workspaceIds}
 								onChange={setWorkspaceIds}
-								disabled={isLoadingWorkspaces || isSubmitting}
+								disabled={isLoadingWorkspaces || pending}
 								emptyLabel="No workspaces yet"
 							/>
 						)}
@@ -180,16 +180,14 @@ function AdminLlmModelAccessDialogContent({
 				</Button>
 				<Button
 					type="button"
-					disabled={
-						isSubmitting || (scope === "SELECTED" && (isLoadingWorkspaces || isWorkspaceError))
-					}
+					disabled={pending || (scope === "SELECTED" && (isLoadingWorkspaces || isWorkspaceError))}
 					onClick={() =>
 						onSave(
 							scope === "ALL" ? { visibility: "PUBLIC" } : { visibility: "GRANTED", workspaceIds },
 						)
 					}
 				>
-					{isSubmitting ? "Saving…" : "Save access"}
+					{pending ? "Saving…" : "Save access"}
 				</Button>
 			</DialogFooter>
 		</DialogContent>

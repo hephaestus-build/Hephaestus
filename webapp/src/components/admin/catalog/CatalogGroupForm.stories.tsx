@@ -55,7 +55,7 @@ const meta = preview.meta({
 	component: CatalogGroupForm,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
-	args: { isPending: false, onSubmit: fn(), cancel: <LevelCancel /> },
+	args: { pending: false, onSubmit: fn(), cancel: <LevelCancel /> },
 	argTypes: { cancel: { control: false } },
 	render: (args) => (
 		<InCatalogDrawer slug={args.mode === "edit" ? args.group.slug : undefined}>
@@ -139,7 +139,7 @@ export const StaleEdit = meta.story({
 });
 
 export const Submitting = meta.story({
-	args: { mode: "edit", group, isPending: true },
+	args: { mode: "edit", group, pending: true },
 	play: async () => {
 		await expect(screen.getByRole("textbox", { name: /Name/u })).toBeDisabled();
 	},
@@ -168,7 +168,7 @@ function RestoreThatRemounts({ onRestore }: { onRestore: () => void }) {
 				key={state.generation}
 				mode="edit"
 				group={state.group}
-				isPending={false}
+				pending={false}
 				isResetPending={state.restoring}
 				onSubmit={fn()}
 				cancel={<LevelCancel />}

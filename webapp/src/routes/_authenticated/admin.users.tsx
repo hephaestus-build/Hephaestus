@@ -298,7 +298,7 @@ function AdminUsersPage() {
 			<ChangeRoleDialog
 				icon={roleTarget?.user.appRole === "APP_ADMIN" ? ShieldOff : ShieldCheck}
 				user={roleTarget?.user ?? null}
-				isPending={updateRole.isPending}
+				pending={updateRole.isPending}
 				errorMessage={
 					updateRole.isError
 						? problemDetailOf(updateRole.error, "We could not update the role. Try again.")

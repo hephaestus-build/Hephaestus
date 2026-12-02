@@ -231,7 +231,7 @@ function MyProductFeedbackRow({
 					<ProductFeedbackDraftForm
 						key={report.id}
 						draft={draft}
-						saving={pending === "edit"}
+						pending={pending === "edit"}
 						onSave={async (next) => onEdit(report, next)}
 						onCancel={() => setEditing(false)}
 					/>

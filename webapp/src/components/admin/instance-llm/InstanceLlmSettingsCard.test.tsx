@@ -24,7 +24,7 @@ function renderCard(settings: InstanceLlmSettings = saved) {
 		<InstanceLlmSettingsCard
 			settings={settings}
 			isLoading={false}
-			isSubmitting={false}
+			pending={false}
 			onSave={onSave}
 		/>,
 	);
@@ -86,7 +86,7 @@ describe("InstanceLlmSettingsCard", () => {
 			<InstanceLlmSettingsCard
 				settings={{ allowedEgressHosts: "api.openai.com", allowWorkspaceConnections: false }}
 				isLoading={false}
-				isSubmitting={false}
+				pending={false}
 				onSave={vi.fn()}
 			/>,
 		);

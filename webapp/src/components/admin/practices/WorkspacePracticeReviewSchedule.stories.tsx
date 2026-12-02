@@ -23,7 +23,7 @@ const meta = preview.meta({
 		isError: false,
 		isRunStatusError: false,
 		onRetry: fn(),
-		isSaving: false,
+		pending: false,
 		onCreate: fn(),
 		onReplace: fn(),
 		onSetEnabled: fn(),

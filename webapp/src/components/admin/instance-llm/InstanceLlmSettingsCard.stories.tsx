@@ -17,7 +17,7 @@ const meta = preview.meta({
 	args: {
 		settings: mockSettings,
 		isLoading: false,
-		isSubmitting: false,
+		pending: false,
 		onSave: fn(),
 	},
 	decorators: [

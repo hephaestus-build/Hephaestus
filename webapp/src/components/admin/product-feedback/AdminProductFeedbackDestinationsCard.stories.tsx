@@ -43,7 +43,7 @@ const onSave = fn();
 
 const meta = preview.meta({
 	component: AdminProductFeedbackDestinationsCard,
-	args: { state: { status: "ready", destinations: configured, models, saving: false, onSave } },
+	args: { state: { status: "ready", destinations: configured, models, pending: false, onSave } },
 	tags: ["autodocs"],
 });
 
@@ -68,7 +68,7 @@ export const Default = meta.story({
 
 /** A fresh instance: nothing is set, so nothing is checked and no health has been counted. */
 export const NotSet = meta.story({
-	args: { state: { status: "ready", destinations: unset, models, saving: false, onSave } },
+	args: { state: { status: "ready", destinations: unset, models, pending: false, onSave } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Not set")).toBeNull();
 		await expect(canvas.getByText("None yet")).toBeVisible();
@@ -87,7 +87,7 @@ export const ChecksFailing = meta.story({
 				oldestWaitingSince: hoursBefore(2),
 			},
 			models,
-			saving: false,
+			pending: false,
 			onSave,
 		},
 	},
@@ -103,7 +103,7 @@ export const ChecksFailing = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { state: { status: "ready", destinations: configured, models, saving: true, onSave } },
+	args: { state: { status: "ready", destinations: configured, models, pending: true, onSave } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",

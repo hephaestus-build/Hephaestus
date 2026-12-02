@@ -69,7 +69,7 @@ export const Answered = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { choice: "CLOUD", isSaving: true },
+	args: { choice: "CLOUD", pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",

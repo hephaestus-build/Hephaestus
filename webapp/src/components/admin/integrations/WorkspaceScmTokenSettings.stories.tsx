@@ -14,7 +14,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		providerLabel: "GitHub",
-		isSaving: false,
+		pending: false,
 		error: null,
 		onSave: fn(async () => true),
 	},
@@ -39,7 +39,7 @@ export const ReconnectGitLab = meta.story({
 });
 
 export const ReconnectingGitLab = meta.story({
-	args: { providerLabel: "GitLab", reconnect: true, isSaving: true },
+	args: { providerLabel: "GitLab", reconnect: true, pending: true },
 });
 
 export const ReconnectGitLabError = meta.story({
@@ -51,7 +51,7 @@ export const ReconnectGitLabError = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { isSaving: true },
+	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Replacing token…" })).toHaveAttribute(
 			"aria-disabled",

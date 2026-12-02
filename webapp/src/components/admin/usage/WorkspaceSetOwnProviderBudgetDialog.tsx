@@ -7,7 +7,7 @@ export interface WorkspaceSetOwnProviderBudgetDialogProps {
 	currentCapUsd?: number | null;
 	fx?: Fx;
 	isCurrentMonth?: boolean;
-	isPending: boolean;
+	pending: boolean;
 	serverError?: string | null;
 	onOpenChange: (open: boolean) => void;
 	onSubmit: (monthlyBudgetUsd: number | null) => void;
@@ -23,7 +23,7 @@ export function WorkspaceSetOwnProviderBudgetDialog({
 	currentCapUsd,
 	fx,
 	isCurrentMonth,
-	isPending,
+	pending,
 	serverError,
 	onOpenChange,
 	onSubmit,
@@ -39,7 +39,7 @@ export function WorkspaceSetOwnProviderBudgetDialog({
 			currentValueUsd={currentCapUsd ?? null}
 			fx={fx}
 			isCurrentMonth={isCurrentMonth}
-			isPending={isPending}
+			pending={pending}
 			serverError={serverError}
 			onOpenChange={onOpenChange}
 			onSubmit={onSubmit}

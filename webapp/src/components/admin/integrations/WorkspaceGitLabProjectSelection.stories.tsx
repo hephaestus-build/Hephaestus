@@ -19,7 +19,7 @@ const meta = preview.meta({
 		selection: "ALL",
 		isLoading: false,
 		error: null,
-		isSaving: false,
+		pending: false,
 		saveError: null,
 		onRetry: fn(),
 		onSelectionChange: fn(async () => true),
@@ -59,7 +59,7 @@ export const Loading = meta.story({
 
 /** Saving keeps the stored choice shown and accepts no second change until the server answers. */
 export const Saving = meta.story({
-	args: { selection: "ALL", isSaving: true },
+	args: { selection: "ALL", pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Saving the project choice…");
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();

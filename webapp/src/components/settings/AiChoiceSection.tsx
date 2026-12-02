@@ -11,7 +11,7 @@ export interface AiChoiceSectionProps {
 	/** The saved answer; `undefined` pre-selects nothing. */
 	choice: MemberAiChoice | undefined;
 	onSave: (choice: MemberAiChoice) => void;
-	isSaving?: boolean;
+	pending?: boolean;
 	isLoading?: boolean;
 	isError?: boolean;
 	error?: unknown;
@@ -21,7 +21,7 @@ export interface AiChoiceSectionProps {
 export function AiChoiceSection({
 	choice,
 	onSave,
-	isSaving = false,
+	pending = false,
 	isLoading = false,
 	isError = false,
 	error,
@@ -46,7 +46,7 @@ export function AiChoiceSection({
 					key={choice ?? "unanswered"}
 					choice={choice}
 					onSave={onSave}
-					isSaving={isSaving}
+					pending={pending}
 					isLoading={isLoading}
 				/>
 			)}
@@ -57,15 +57,15 @@ export function AiChoiceSection({
 function AiChoiceForm({
 	choice,
 	onSave,
-	isSaving,
+	pending,
 	isLoading,
-}: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "isSaving" | "isLoading">>) {
+}: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "pending" | "isLoading">>) {
 	const [draft, setDraft] = useState<MemberAiChoice>();
 	const labelId = useId();
 	const hintId = useId();
 	const selected = draft ?? choice;
 	const changed = selected !== undefined && selected !== choice;
-	const busy = isSaving || isLoading;
+	const busy = pending || isLoading;
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -101,12 +101,12 @@ function AiChoiceForm({
 
 			<footer className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
 				<Button
-					pending={isSaving}
+					pending={pending}
 					type="submit"
 					disabled={!changed || busy}
 					aria-describedby={hintId}
 				>
-					{isSaving ? "Saving…" : "Save AI choice"}
+					{pending ? "Saving…" : "Save AI choice"}
 				</Button>
 				<p id={hintId} className="text-sm text-muted-foreground">
 					Applies in all your workspaces. You can change your answer at any time.

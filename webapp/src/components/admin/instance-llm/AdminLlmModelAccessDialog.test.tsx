@@ -39,7 +39,7 @@ describe("AdminLlmModelAccessDialog", () => {
 				onOpenChange={vi.fn()}
 				model={model}
 				workspaceOptions={workspaces}
-				isSubmitting={false}
+				pending={false}
 				onSave={vi.fn()}
 			/>,
 		);
@@ -57,7 +57,7 @@ describe("AdminLlmModelAccessDialog", () => {
 				onOpenChange={vi.fn()}
 				model={{ ...model, visibility: "GRANTED", grantedWorkspaceIds: [10] }}
 				workspaceOptions={workspaces}
-				isSubmitting={false}
+				pending={false}
 				onSave={onSave}
 			/>,
 		);
@@ -87,7 +87,7 @@ describe("AdminLlmModelAccessDialog", () => {
 			open: true as const,
 			onOpenChange: vi.fn(),
 			workspaceOptions: workspaces,
-			isSubmitting: false,
+			pending: false,
 			onSave: vi.fn(),
 		};
 		const { rerender } = render(<AdminLlmModelAccessDialog {...props} model={granted} />);
@@ -119,7 +119,7 @@ describe("AdminLlmModelAccessDialog", () => {
 				onOpenChange={vi.fn()}
 				model={model}
 				workspaceOptions={workspaces}
-				isSubmitting={false}
+				pending={false}
 				onSave={vi.fn()}
 			/>,
 		);
@@ -143,7 +143,7 @@ describe("AdminLlmModelAccessDialog", () => {
 				model={{ ...model, visibility: "GRANTED", grantedWorkspaceIds: [10] }}
 				workspaceOptions={[]}
 				workspacesError={{ status: 503, detail: "Directory unavailable." }}
-				isSubmitting={false}
+				pending={false}
 				onSave={onSave}
 			/>,
 		);

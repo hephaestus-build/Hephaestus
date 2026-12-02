@@ -461,7 +461,7 @@ function AdminLlmPage() {
 				<InstanceLlmSettingsCard
 					settings={settingsQuery.data}
 					isLoading={settingsQuery.isLoading}
-					isSubmitting={updateSettings.isPending}
+					pending={updateSettings.isPending}
 					onSave={(body: UpdateInstanceLlmSettingsRequest) => updateSettings.mutate({ body })}
 				/>
 			)}
@@ -475,7 +475,7 @@ function AdminLlmPage() {
 					}
 				}}
 				editing={editingConnection}
-				isSubmitting={connectionFormSubmitting}
+				pending={connectionFormSubmitting}
 				onCreate={(body: CreateLlmConnectionRequest) => {
 					void saveConnectionForm(dialog, createConnection.mutateAsync({ body }));
 				}}
@@ -538,7 +538,7 @@ function AdminLlmPage() {
 						? probedModels.models
 						: []
 				}
-				isSubmitting={modelFormSubmitting}
+				pending={modelFormSubmitting}
 				onSave={(body) => {
 					if (modelDialog !== null) {
 						void handleSaveModel(modelDialog, body);
@@ -560,7 +560,7 @@ function AdminLlmPage() {
 				onRetryWorkspaces={() => {
 					void workspacesQuery.refetch();
 				}}
-				isSubmitting={accessDialog !== null && mutatingModelIds.has(accessDialog.model.id)}
+				pending={accessDialog !== null && mutatingModelIds.has(accessDialog.model.id)}
 				onSave={(body) => {
 					if (accessDialog !== null) {
 						void saveAccess(accessDialog, body);

@@ -180,7 +180,7 @@ function AdminProductFeedbackPage() {
 			destinations: destinationsQuery.data,
 			// The saved model stays selectable after it was turned off, so a save does not drop it silently.
 			models: (modelsQuery.data ?? []).filter((model) => model.enabled || model.id === savedModel),
-			saving: saveDestinations.isPending,
+			pending: saveDestinations.isPending,
 			onSave: (body) => saveDestinations.mutate({ body }),
 		};
 	}

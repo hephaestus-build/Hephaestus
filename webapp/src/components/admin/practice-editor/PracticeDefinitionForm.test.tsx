@@ -24,7 +24,7 @@ async function renderCreateForm(onSubmit: Submit) {
 			mode="create"
 			groups={[]}
 			definitionOptions={mockDefinitionOptions}
-			isPending={false}
+			pending={false}
 			cancelAction={<Link to="/">Cancel</Link>}
 			onSubmit={onSubmit}
 		/>,
@@ -39,7 +39,7 @@ async function renderEditForm(onSubmit: Submit, initialData = practiceValueOf())
 			groups={[{ slug: "review-ready-work", name: "Review-ready work" }]}
 			definitionOptions={mockDefinitionOptions}
 			initialData={initialData}
-			isPending={false}
+			pending={false}
 			cancelAction={<Link to="/">Cancel</Link>}
 			onSubmit={onSubmit}
 		/>,
@@ -274,7 +274,7 @@ describe("the identifier a practice is created under", () => {
 });
 
 /**
- * `isPending` drops the instant the mutation resolves and the caller navigates on the next line, so
+ * `pending` drops the instant the mutation resolves and the caller navigates on the next line, so
  * a guard released on it races that navigation and asks to discard a save that just succeeded.
  */
 describe("the unsaved-changes guard around a save", () => {

@@ -1079,8 +1079,8 @@ export const RatingPending = meta.story({
 		card: { ...card, state: "open" },
 		usefulness: "HELPFUL",
 		openBand: "comment",
-		isPending: true,
-		saving: "rating",
+		pending: true,
+		pendingControl: "rating",
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(

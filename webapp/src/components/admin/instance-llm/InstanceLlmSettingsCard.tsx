@@ -13,7 +13,7 @@ const DESCRIPTION = "Instance-wide rules that apply to every workspace.";
 export interface InstanceLlmSettingsCardProps {
 	settings?: InstanceLlmSettings;
 	isLoading: boolean;
-	isSubmitting: boolean;
+	pending: boolean;
 	onSave: (body: UpdateInstanceLlmSettingsRequest) => void;
 }
 
@@ -24,7 +24,7 @@ export interface InstanceLlmSettingsCardProps {
 export function InstanceLlmSettingsCard({
 	settings,
 	isLoading,
-	isSubmitting,
+	pending,
 	onSave,
 }: InstanceLlmSettingsCardProps) {
 	if (isLoading || !settings) {
@@ -56,18 +56,16 @@ export function InstanceLlmSettingsCard({
 		);
 	}
 
-	return (
-		<InstanceLlmSettingsForm settings={settings} isSubmitting={isSubmitting} onSave={onSave} />
-	);
+	return <InstanceLlmSettingsForm settings={settings} pending={pending} onSave={onSave} />;
 }
 
 interface InstanceLlmSettingsFormProps {
 	settings: InstanceLlmSettings;
-	isSubmitting: boolean;
+	pending: boolean;
 	onSave: (body: UpdateInstanceLlmSettingsRequest) => void;
 }
 
-function InstanceLlmSettingsForm({ settings, isSubmitting, onSave }: InstanceLlmSettingsFormProps) {
+function InstanceLlmSettingsForm({ settings, pending, onSave }: InstanceLlmSettingsFormProps) {
 	const [allowedHosts, setAllowedHosts] = useState(settings.allowedEgressHosts ?? "");
 	const [allowWorkspaceConnections, setAllowWorkspaceConnections] = useState(
 		settings.allowWorkspaceConnections,
@@ -121,7 +119,7 @@ function InstanceLlmSettingsForm({ settings, isSubmitting, onSave }: InstanceLlm
 				<div className="flex justify-end">
 					<Button
 						size="sm"
-						disabled={!dirty || isSubmitting}
+						disabled={!dirty || pending}
 						onClick={() =>
 							onSave({
 								allowedEgressHosts: allowedHosts.trim(),

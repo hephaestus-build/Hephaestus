@@ -19,7 +19,7 @@ export const SCM_TOKEN_HEADING_ID = "scm-token-heading";
 interface WorkspaceScmTokenSettingsProps {
 	providerLabel: string;
 	reconnect?: boolean;
-	isSaving: boolean;
+	pending: boolean;
 	error: unknown;
 	tokenExpiresAt?: Date | string | null;
 	tokenExpiryCheckedAt?: Date | null;
@@ -32,7 +32,7 @@ interface WorkspaceScmTokenSettingsProps {
 export function WorkspaceScmTokenSettings({
 	providerLabel,
 	reconnect = false,
-	isSaving,
+	pending,
 	error,
 	onSave,
 	tokenExpiresAt,
@@ -42,9 +42,9 @@ export function WorkspaceScmTokenSettings({
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
 	const id = useId();
-	let buttonLabel = isSaving ? "Replacing token…" : "Replace token";
+	let buttonLabel = pending ? "Replacing token…" : "Replace token";
 	if (reconnect) {
-		buttonLabel = isSaving ? "Reconnecting…" : `Reconnect ${providerLabel}`;
+		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
 	}
 	const isGitLab = providerLabel === "GitLab";
 	const expiresAt = asDate(tokenExpiresAt);
@@ -64,7 +64,7 @@ export function WorkspaceScmTokenSettings({
 
 	const [token, setToken] = useState("");
 	const handleSave = async () => {
-		if (!token.trim() || isSaving) {
+		if (!token.trim() || pending) {
 			return;
 		}
 		if (await onSave(token.trim())) {
@@ -128,7 +128,7 @@ export function WorkspaceScmTokenSettings({
 							autoComplete="new-password"
 							value={token}
 							onChange={(event) => setToken(event.target.value)}
-							disabled={isSaving}
+							disabled={pending}
 							required
 							aria-describedby={`${id}-description${error == null ? "" : ` ${id}-error`}`}
 						/>
@@ -147,7 +147,7 @@ export function WorkspaceScmTokenSettings({
 							</FieldError>
 						)}
 					</Field>
-					<Button pending={isSaving} type="submit" disabled={!token.trim() || isSaving}>
+					<Button pending={pending} type="submit" disabled={!token.trim() || pending}>
 						{buttonLabel}
 					</Button>
 				</form>

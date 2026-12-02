@@ -34,7 +34,7 @@ function SettingsHarness() {
 		<WorkspaceGeneratedPathsSettings
 			settings={settings}
 			repositories={repositories}
-			isSaving={false}
+			pending={false}
 			onSave={save}
 		/>
 	);
@@ -50,7 +50,7 @@ function SavingHarness() {
 			<WorkspaceGeneratedPathsSettings
 				settings={reviewSettings()}
 				repositories={repositories}
-				isSaving={saving}
+				pending={saving}
 				onSave={async () => undefined}
 			/>
 		</>
@@ -191,7 +191,7 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 						{ itemId: "105", name: "Repository", nameKnown: false },
 					],
 				}}
-				isSaving={false}
+				pending={false}
 				onSave={async () => undefined}
 			/>,
 			"/w/acme/admin/practices",
@@ -218,7 +218,7 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 					<WorkspaceGeneratedPathsSettings
 						settings={reviewSettings()}
 						repositories={{ ...repositories, total: 140, more: nextPage(failed, loads) }}
-						isSaving={false}
+						pending={false}
 						onSave={async () => undefined}
 					/>
 				</>

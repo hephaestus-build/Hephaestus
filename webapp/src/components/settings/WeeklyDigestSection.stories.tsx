@@ -14,7 +14,7 @@ const ready = {
 	available: true,
 	timeZone: "Europe/Berlin",
 	zones: TIME_ZONES,
-	isPending: false,
+	pending: false,
 	onToggle,
 	onChangeTimeZone,
 } as const;

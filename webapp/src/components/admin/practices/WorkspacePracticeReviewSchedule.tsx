@@ -50,7 +50,7 @@ export interface WorkspacePracticeReviewScheduleProps {
 	isError: boolean;
 	isRunStatusError: boolean;
 	onRetry: () => void;
-	isSaving: boolean;
+	pending: boolean;
 	onCreate: (input: ReviewScheduleInput) => void;
 	onReplace: (schedule: ReviewSchedule, input: ReviewScheduleInput) => void;
 	onSetEnabled: (schedule: ReviewSchedule, enabled: boolean) => void;
@@ -116,7 +116,7 @@ export function WorkspacePracticeReviewSchedule({
 	isError,
 	isRunStatusError,
 	onRetry,
-	isSaving,
+	pending,
 	onCreate,
 	onReplace,
 	onSetEnabled,
@@ -161,7 +161,7 @@ export function WorkspacePracticeReviewSchedule({
 						key={schedule.id}
 						schedule={schedule}
 						recentBatch={recentBatches.find((batch) => batch.scheduleId === schedule.id)}
-						isSaving={isSaving}
+						pending={pending}
 						onReplace={onReplace}
 						onSetEnabled={onSetEnabled}
 						onDelete={onDelete}
@@ -224,7 +224,7 @@ export function WorkspacePracticeReviewSchedule({
 					<ScheduleForm
 						kinds={availableKinds}
 						initial={null}
-						isSaving={isSaving}
+						pending={pending}
 						disabled={isLoading || unknown}
 						onSubmit={onCreate}
 					/>
@@ -237,14 +237,14 @@ export function WorkspacePracticeReviewSchedule({
 function ScheduleRow({
 	schedule,
 	recentBatch,
-	isSaving,
+	pending,
 	onReplace,
 	onSetEnabled,
 	onDelete,
 }: {
 	schedule: ReviewSchedule;
 	recentBatch: ReviewBatch | undefined;
-	isSaving: boolean;
+	pending: boolean;
 	onReplace: WorkspacePracticeReviewScheduleProps["onReplace"];
 	onSetEnabled: WorkspacePracticeReviewScheduleProps["onSetEnabled"];
 	onDelete: WorkspacePracticeReviewScheduleProps["onDelete"];
@@ -295,7 +295,7 @@ function ScheduleRow({
 				<Button
 					variant="outline"
 					size="sm"
-					disabled={isSaving}
+					disabled={pending}
 					onClick={() => onSetEnabled(schedule, !schedule.enabled)}
 				>
 					{schedule.enabled ? "Pause" : "Resume"}{" "}
@@ -304,13 +304,13 @@ function ScheduleRow({
 				<Button
 					variant="outline"
 					size="sm"
-					disabled={isSaving}
+					disabled={pending}
 					aria-expanded={editing}
 					onClick={() => setEditing((open) => !open)}
 				>
 					Edit <span className="sr-only">the recurring check on {kindNoun}</span>
 				</Button>
-				<Button variant="ghost" size="sm" disabled={isSaving} onClick={() => setDeleting(schedule)}>
+				<Button variant="ghost" size="sm" disabled={pending} onClick={() => setDeleting(schedule)}>
 					Delete <span className="sr-only">the recurring check on {kindNoun}</span>
 				</Button>
 			</ItemActions>
@@ -333,7 +333,7 @@ function ScheduleRow({
 						key={schedule.version}
 						kinds={[{ value: schedule.itemKind, label: kind }]}
 						initial={schedule}
-						isSaving={isSaving}
+						pending={pending}
 						disabled={false}
 						onSubmit={(input) => {
 							onReplace(schedule, input);
@@ -350,14 +350,14 @@ function ScheduleRow({
 function ScheduleForm({
 	kinds,
 	initial,
-	isSaving,
+	pending,
 	disabled,
 	onSubmit,
 	onCancel,
 }: {
 	kinds: { value: string; label: string }[];
 	initial: ReviewSchedule | null;
-	isSaving: boolean;
+	pending: boolean;
 	disabled: boolean;
 	onSubmit: (input: ReviewScheduleInput) => void;
 	onCancel?: () => void;
@@ -516,11 +516,11 @@ function ScheduleForm({
 			</FieldGroup>
 
 			<div className="flex flex-wrap items-center gap-3">
-				<Button pending={isSaving} disabled={isSaving || disabled} onClick={submit}>
+				<Button pending={pending} disabled={pending || disabled} onClick={submit}>
 					{initial === null ? `Start checking ${chosenKind}` : "Save schedule"}
 				</Button>
 				{onCancel ? (
-					<Button variant="outline" disabled={isSaving} onClick={onCancel}>
+					<Button variant="outline" disabled={pending} onClick={onCancel}>
 						Cancel
 					</Button>
 				) : null}

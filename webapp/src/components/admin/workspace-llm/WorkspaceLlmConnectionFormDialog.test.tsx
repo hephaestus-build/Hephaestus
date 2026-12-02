@@ -29,7 +29,7 @@ function renderDialog(onUpdate = vi.fn<WorkspaceLlmConnectionFormDialogProps["on
 			open
 			onOpenChange={vi.fn()}
 			editing={connection}
-			isSubmitting={false}
+			pending={false}
 			onCreate={vi.fn()}
 			onUpdate={onUpdate}
 		/>,
@@ -44,7 +44,7 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={vi.fn()}
 			/>,
@@ -61,7 +61,7 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={onCreate}
 				onUpdate={vi.fn()}
 			/>,

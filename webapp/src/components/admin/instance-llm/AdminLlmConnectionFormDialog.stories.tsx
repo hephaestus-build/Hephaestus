@@ -32,7 +32,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn(),
 		onUpdate: fn(),
 		onProbe: fn(),
@@ -49,7 +49,7 @@ export const EditConnection = meta.story({
 
 /** The save says so in its own button, and Cancel still closes the form while it runs. */
 export const Submitting = meta.story({
-	args: { editing: mockConnection, isSubmitting: true },
+	args: { editing: mockConnection, pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(dialog);

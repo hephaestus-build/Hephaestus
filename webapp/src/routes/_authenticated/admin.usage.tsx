@@ -192,7 +192,7 @@ function AdminInstanceUsagePage() {
 				workspace={editing}
 				fx={fx}
 				isCurrentMonth={isCurrentMonth}
-				isPending={updateBudget.isPending}
+				pending={updateBudget.isPending}
 				serverError={
 					updateBudget.error == null
 						? null

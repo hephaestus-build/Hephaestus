@@ -25,7 +25,7 @@ function ready(fields: Partial<Omit<Ready, "status" | "onChange" | "onReset">> =
 	return {
 		status: "ready",
 		settings: DEFAULTS,
-		isSaving: false,
+		pending: false,
 		onChange: vi.fn(),
 		onReset: vi.fn(),
 		...fields,
@@ -66,7 +66,7 @@ describe("ContactSettingsSection", () => {
 	});
 
 	it("holds every control while a change saves", () => {
-		render(<ContactSettingsSection state={ready({ settings: CHOSEN, isSaving: true })} />);
+		render(<ContactSettingsSection state={ready({ settings: CHOSEN, pending: true })} />);
 
 		expect(screen.getByRole("switch", { name: "Pause Hephaestus" }).getAttribute("aria-busy")).toBe(
 			"true",

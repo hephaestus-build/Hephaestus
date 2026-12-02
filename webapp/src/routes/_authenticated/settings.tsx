@@ -183,7 +183,7 @@ function RouteComponent() {
 		emailPreferencesState = {
 			status: "ready",
 			preferences,
-			isPending: preferencesMutation.isPending,
+			pending: preferencesMutation.isPending,
 			onChange: updatePreferences,
 		};
 	}
@@ -582,7 +582,7 @@ function RouteComponent() {
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
 					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
-					isSaving: aiChoiceMutation.isPending,
+					pending: aiChoiceMutation.isPending,
 					isLoading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
 					error: aiChoiceQuery.error,
@@ -658,7 +658,7 @@ function weeklyDigestStateOf(
 		available: preferences.weeklyDigestAvailable,
 		...(hasText(settings.timeZone) ? { timeZone: settings.timeZone } : {}),
 		zones: TIME_ZONES,
-		isPending: writes.pending.includes(true),
+		pending: writes.pending.includes(true),
 		onToggle: (enabled) => {
 			// The digest arrives by the reader's zone, so turning it on first saves the browser's when
 			// the account has none. A zone the server refuses leaves the digest off.

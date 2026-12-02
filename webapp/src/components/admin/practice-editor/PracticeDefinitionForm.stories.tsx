@@ -35,7 +35,7 @@ const meta = preview.meta({
 	args: {
 		groups,
 		definitionOptions: mockDefinitionOptions,
-		isPending: false,
+		pending: false,
 		cancelAction: (
 			<Button type="button" variant="outline">
 				Cancel
@@ -204,7 +204,7 @@ export const SavedScan = meta.story({
 });
 
 export const SavePending = meta.story({
-	args: { ...editing(), isPending: true },
+	args: { ...editing(), pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",

@@ -19,14 +19,14 @@ export interface WorkspaceFeedbackSendingSettingsProps {
 		PracticeReviewSettings,
 		"deliveryStatus" | "deliverToMerged" | "deliverToMergedOverride"
 	>;
-	saving: boolean;
+	pending: boolean;
 	onSet: (update: FeedbackSendingUpdate) => void;
 	onClearDeliverToMerged: () => void;
 }
 
 export function WorkspaceFeedbackSendingSettings({
 	settings,
-	saving,
+	pending,
 	onSet,
 	onClearDeliverToMerged,
 }: WorkspaceFeedbackSendingSettingsProps) {
@@ -72,7 +72,7 @@ export function WorkspaceFeedbackSendingSettings({
 					<Switch
 						id="policy-delivery-active"
 						checked={!paused}
-						disabled={saving}
+						disabled={pending}
 						data-agent-confirm="Sends or pauses all feedback from Hephaestus in this workspace."
 						// The switch shows the saved value, so it refuses the change and asks for it instead.
 						onCheckedChange={(checked, details) => {
@@ -92,14 +92,14 @@ export function WorkspaceFeedbackSendingSettings({
 							label="Post feedback after merge"
 							overridden={settings.deliverToMergedOverride != null}
 							inheritedValue={settings.deliverToMerged ? "On" : "Off"}
-							disabled={saving}
+							disabled={pending}
 							onReset={onClearDeliverToMerged}
 						/>
 					</FieldContent>
 					<Switch
 						id="policy-deliver-merged"
 						checked={settings.deliverToMerged}
-						disabled={saving}
+						disabled={pending}
 						data-agent-confirm="Lets feedback post on merged and closed work in this workspace, or stops it."
 						onCheckedChange={(checked, details) => {
 							details.cancel();

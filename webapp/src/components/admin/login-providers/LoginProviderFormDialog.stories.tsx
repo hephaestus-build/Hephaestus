@@ -53,7 +53,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn(),
 		onUpdate: fn(),
 	},

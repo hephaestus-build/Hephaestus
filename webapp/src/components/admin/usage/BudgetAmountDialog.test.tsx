@@ -22,7 +22,7 @@ function renderDialog(overrides: Partial<BudgetAmountDialogProps> = {}) {
 			submitLabel="Save cap"
 			removeLabel="Remove cap"
 			currentValueUsd={50}
-			isPending={false}
+			pending={false}
 			fx={eur}
 			isCurrentMonth
 			onOpenChange={vi.fn()}
@@ -46,7 +46,7 @@ describe("the cap editor's currency hint", () => {
 				submitLabel="Save cap"
 				removeLabel="Remove cap"
 				currentValueUsd={50}
-				isPending={false}
+				pending={false}
 				fx={eur}
 				isCurrentMonth={false}
 				onOpenChange={vi.fn()}

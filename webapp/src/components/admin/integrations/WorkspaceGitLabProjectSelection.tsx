@@ -33,7 +33,7 @@ interface WorkspaceGitLabProjectSelectionProps {
 	/** Reading the choice again failed; the choice last read stays, with the failure above it. */
 	refreshFailure?: RefreshFailure;
 	onRetry?: () => void;
-	isSaving: boolean;
+	pending: boolean;
 	saveError: unknown;
 	/** Resolves once the server answered; the shown choice follows the server, not the request. */
 	onSelectionChange: (selection: ProjectSelection) => Promise<boolean>;
@@ -49,7 +49,7 @@ export function WorkspaceGitLabProjectSelection({
 	error,
 	refreshFailure,
 	onRetry,
-	isSaving,
+	pending,
 	saveError,
 	onSelectionChange,
 }: WorkspaceGitLabProjectSelectionProps) {
@@ -63,7 +63,7 @@ export function WorkspaceGitLabProjectSelection({
 	}
 
 	const choose = (next: ProjectSelection) => {
-		if (isSaving || next === selection) {
+		if (pending || next === selection) {
 			return;
 		}
 		if (next === "ALL") {
@@ -109,7 +109,7 @@ export function WorkspaceGitLabProjectSelection({
 				<RadioGroup
 					value={selection}
 					onValueChange={(value) => choose(value)}
-					disabled={isSaving}
+					disabled={pending}
 					aria-label="Projects to follow"
 					data-agent-confirm="Changes which projects of the GitLab group this workspace follows."
 				>
@@ -140,10 +140,10 @@ export function WorkspaceGitLabProjectSelection({
 					role="status"
 					className={cn(
 						"flex items-center gap-2 text-sm text-muted-foreground",
-						!isSaving && "sr-only",
+						!pending && "sr-only",
 					)}
 				>
-					{isSaving && (
+					{pending && (
 						<>
 							<Spinner className="size-4" />
 							Saving the project choice…
@@ -176,7 +176,7 @@ export function WorkspaceGitLabProjectSelection({
 			<AlertDialog
 				open={confirmingWidening}
 				onOpenChange={(open) => {
-					if (!open && !isSaving) {
+					if (!open && !pending) {
 						setConfirmingWidening(false);
 					}
 				}}
@@ -191,14 +191,14 @@ export function WorkspaceGitLabProjectSelection({
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
+						<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
-							pending={isSaving}
+							pending={pending}
 							onClick={() => {
 								void widen();
 							}}
 						>
-							{isSaving ? "Saving…" : "Add new projects"}
+							{pending ? "Saving…" : "Add new projects"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

@@ -81,7 +81,7 @@ export interface ProductFeedbackDialogProps {
 	/** The page's route, such as `/w/$workspaceSlug/activity`, never its address: no workspace slug or id. */
 	pagePath?: string;
 	sharing: ProductFeedbackSharingChoice;
-	isSubmitting: boolean;
+	pending: boolean;
 	error?: string;
 	/** Resolves to whether the submission was accepted; the draft is cleared only then. */
 	onSubmit: (request: FeedbackRequest) => Promise<boolean>;
@@ -104,7 +104,7 @@ export function ProductFeedbackDialog({
 	onViewChange,
 	pagePath,
 	sharing,
-	isSubmitting,
+	pending,
 	error,
 	onSubmit,
 	reportsLink,
@@ -143,7 +143,7 @@ export function ProductFeedbackDialog({
 	// An empty form has no draft to keep in the corner, so setting it aside closes it.
 	const setAside = () => leave(hasText(message) ? "minimized" : "closed");
 	const submit = async () => {
-		if (isSubmitting) {
+		if (pending) {
 			return;
 		}
 		setAttempted(true);
@@ -209,7 +209,7 @@ export function ProductFeedbackDialog({
 					className="fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 transition-[opacity,translate] duration-280 ease-enter focus-visible:outline-hidden data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0"
 				>
 					<DialogForm
-						aria-busy={isSubmitting}
+						aria-busy={pending}
 						onSubmit={(event) => {
 							event.preventDefault();
 							void submit();
@@ -264,7 +264,7 @@ export function ProductFeedbackDialog({
 							<DialogDescription className="text-muted-foreground">
 								{destinationCopy(sharing)}
 							</DialogDescription>
-							<FieldSet disabled={isSubmitting} className="gap-6">
+							<FieldSet disabled={pending} className="gap-6">
 								<Field data-invalid={messageInvalid || undefined}>
 									<FieldLabel htmlFor={`${id}-message`}>Your feedback</FieldLabel>
 									<Textarea
@@ -331,12 +331,12 @@ export function ProductFeedbackDialog({
 						</div>
 						<div className="flex shrink-0 justify-end border-t bg-muted/50 px-4 py-3">
 							<Button
-								pending={isSubmitting}
+								pending={pending}
 								type="submit"
 								aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
 							>
-								{isSubmitting ? "Sending…" : "Send"}
-								{!isSubmitting && (
+								{pending ? "Sending…" : "Send"}
+								{!pending && (
 									<span aria-hidden className="text-xs opacity-70 pointer-coarse:hidden">
 										{shortcutLabel(SEND_SHORTCUT)}
 									</span>

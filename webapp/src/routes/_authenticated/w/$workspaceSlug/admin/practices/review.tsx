@@ -482,13 +482,13 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 					enabled: workspaceQuery.data.practicesEnabled,
 					startsFromActivity: workspaceQuery.data.practiceReviewEventEnabled,
 					startsOnRequest: workspaceQuery.data.practiceReviewRequestEnabled,
-					isSaving: updateFeatures.isPending,
+					pending: updateFeatures.isPending,
 					onUpdate: (settings: PracticeReviewWorkspaceUpdate) =>
 						updateFeatures.mutate({ path: { workspaceSlug }, body: settings }),
 				}}
 				policy={{
 					settings: reviewSettingsQuery.data,
-					isSaving: updatePracticeReviewSettings.isPending,
+					pending: updatePracticeReviewSettings.isPending,
 					onUpdate: async (settings: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => {
 						await updatePracticeReviewSettings.mutateAsync({
 							path: { workspaceSlug },
@@ -526,7 +526,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 					void schedulesQuery.refetch();
 					void scheduledBatchesQuery.refetch();
 				}}
-				isSaving={
+				pending={
 					createSchedule.isPending ||
 					replaceSchedule.isPending ||
 					enableSchedule.isPending ||

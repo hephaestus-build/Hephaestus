@@ -207,7 +207,7 @@ function LoadedCatalogGroupEditor({
 			mode="edit"
 			cancel={<LevelCancel />}
 			group={baseGroup}
-			isPending={updateGroup.isPending}
+			pending={updateGroup.isPending}
 			isResetPending={resetGroup.isPending}
 			isKeepPending={keepCurrentDefinition.isPending}
 			refreshAlert={refreshAlert}

@@ -91,7 +91,7 @@ export type PracticeDefinitionSubmission = Omit<PracticeDefinitionValue, "defini
 
 interface PracticeDefinitionFormBaseProps {
 	groups: readonly PracticeDefinitionGroupOption[];
-	isPending: boolean;
+	pending: boolean;
 	disabled?: boolean;
 	isSubmitDisabled?: boolean;
 	/** Sits at the top of the scrolling body, so a host's banner shares the fields' padding. */
@@ -131,18 +131,18 @@ function initialDraft(
 	return blankDraft(orderedItemTypes(definitionOptions)[0]);
 }
 
-function submitLabel(mode: PracticeDefinitionFormProps["mode"], isPending: boolean): string {
+function submitLabel(mode: PracticeDefinitionFormProps["mode"], pending: boolean): string {
 	if (mode === "create") {
-		return isPending ? "Creating…" : "Create practice";
+		return pending ? "Creating…" : "Create practice";
 	}
-	return isPending ? "Saving…" : "Save changes";
+	return pending ? "Saving…" : "Save changes";
 }
 
 export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	const {
 		mode,
 		groups,
-		isPending,
+		pending,
 		disabled = false,
 		isSubmitDisabled,
 		beforeFields,
@@ -151,7 +151,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		initialData,
 		definitionOptions,
 	} = props;
-	const formDisabled = isPending || disabled;
+	const formDisabled = pending || disabled;
 	const [draft, setDraft] = useState(() => initialDraft(definitionOptions, initialData));
 	// Counts refused submits, not "has submitted": it re-keys the summary so a second refusal
 	// focuses it again.
@@ -571,8 +571,8 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 
 				<DrawerFooter>
 					{cancelAction}
-					<Button pending={isPending} type="submit" disabled={formDisabled || isSubmitDisabled}>
-						{submitLabel(mode, isPending)}
+					<Button pending={pending} type="submit" disabled={formDisabled || isSubmitDisabled}>
+						{submitLabel(mode, pending)}
 					</Button>
 				</DrawerFooter>
 			</form>

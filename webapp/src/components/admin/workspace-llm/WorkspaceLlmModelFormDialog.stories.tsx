@@ -59,7 +59,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn<WorkspaceLlmModelFormDialogProps["onCreate"]>(),
 		onUpdate: fn(),
 	},
@@ -117,7 +117,7 @@ export const EditModel = meta.story({
 
 /** The save says so in its own button, and Cancel still closes the form while it runs. */
 export const Submitting = meta.story({
-	args: { editing: mockModel, isSubmitting: true },
+	args: { editing: mockModel, pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(dialog);

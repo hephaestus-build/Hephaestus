@@ -31,7 +31,7 @@ async function renderForm(
 			groups={[{ slug: "communication", name: "Communication" }]}
 			definitionOptions={mockPracticeDefinitionOptions}
 			practice={practice}
-			isPending={false}
+			pending={false}
 			onSubmit={onSubmit}
 			onUseHephaestusVersion={onUseHephaestusVersion}
 			{...props}

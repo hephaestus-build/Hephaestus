@@ -35,7 +35,7 @@ const meta = preview.meta({
 			{ id: 10, displayName: "Teaching team", workspaceSlug: "teaching" },
 			{ id: 11, displayName: "Research team", workspaceSlug: "research" },
 		],
-		isSubmitting: false,
+		pending: false,
 		onSave: fn(),
 	},
 });
