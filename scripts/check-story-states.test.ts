@@ -90,15 +90,15 @@ export const Empty = { render: () => <Panel state={{ status: "empty" }} /> };
 await test("a child part's state, a control and a play function cover nothing", async () => {
 	const missing = await missingOf({
 		[`${COMPONENTS}/Drawer.tsx`]:
-			"export function Drawer({ isLoading, isError }: { isLoading: boolean; isError: boolean }) { return null; }",
+			"export function Drawer({ loading, isError }: { loading: boolean; isError: boolean }) { return null; }",
 		[`${COMPONENTS}/Drawer.stories.tsx`]: `
 const meta = {
-	args: { isLoading: false, groups: { status: "loading" }, members: { isError: true } },
-	argTypes: { isError: { control: "boolean" }, isLoading: { control: "boolean" } },
+	args: { loading: false, groups: { status: "loading" }, members: { isError: true } },
+	argTypes: { isError: { control: "boolean" }, loading: { control: "boolean" } },
 };
 export default meta;
 export const Default = {
-	render: () => <Drawer isLoading={false}><Child isLoading isError /></Drawer>,
+	render: () => <Drawer loading={false}><Child loading isError /></Drawer>,
 	play: async ({ canvas }) => { await canvas.findByText("Loading"); return { isError: true }; },
 };
 `,
@@ -127,14 +127,14 @@ export function Picked({ state }: { state: Extract<PanelState, { status: "error"
 
 await test("a component with no loading, error or empty signal is not a data region", async () => {
 	const missing = await missingOf({
-		// A submit in flight is not a region that loads.
+		// A submit, a refresh and the old flag name do not count as an initial load.
 		[`${COMPONENTS}/Form.tsx`]:
-			"export function Form({ isPending }: { isPending: boolean }) { return null; }",
+			"export function Form(props: { pending: boolean; busy?: boolean; isLoading?: boolean }) { return null; }",
 		// A nested domain object does not add a signal; neither does a lowercase helper.
 		[`${COMPONENTS}/Card.tsx`]: `
 interface Row { error: string; status: "error" }
 export function Card({ row }: { row: Row }) { return null; }
-export function helper({ isLoading }: { isLoading: boolean }) { return null; }
+export function helper({ loading }: { loading: boolean }) { return null; }
 `,
 		// A domain row passed as a type argument is not props.
 		[`${COMPONENTS}/List.tsx`]: `
@@ -149,14 +149,14 @@ export function List({ rows }: ListProps<Row>) { return null; }
 	assert.deepEqual(missing, {});
 });
 
-await test("props named isLoading and error each need their own story", async () => {
+await test("props named loading and error each need their own story", async () => {
 	const missing = await missingOf({
 		[`${COMPONENTS}/Table.tsx`]:
-			"export const Table = ({ isLoading, error }: { isLoading?: boolean; error?: unknown }) => null;",
+			"export const Table = ({ loading, error }: { loading?: boolean; error?: unknown }) => null;",
 		[`${COMPONENTS}/Table.stories.tsx`]: `
-const meta = { args: { isLoading: false, error: undefined } };
+const meta = { args: { loading: false, error: undefined } };
 export default meta;
-export const Busy = { render: () => <Table isLoading /> };
+export const Busy = { render: () => <Table loading /> };
 export const Settled = { args: { error: null } };
 `,
 	});
@@ -167,7 +167,7 @@ export const Settled = { args: { error: null } };
 await test("a prop that ends in Error is an error state, and a story that sets it covers it", async () => {
 	const dialog = {
 		[`${COMPONENTS}/AmountDialog.tsx`]: `
-export interface AmountDialogProps { isPending: boolean; serverError?: string | null; }
+export interface AmountDialogProps { pending: boolean; serverError?: string | null; }
 export function AmountDialog(props: AmountDialogProps) { return null; }
 `,
 	};
@@ -213,16 +213,16 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 const AUDIT_PANEL = {
 	[`${COMPONENTS}/AuditPanel.tsx`]:
-		"export function AuditPanel({ isLoading }: { isLoading: boolean }) { return null; }",
+		"export function AuditPanel({ loading }: { loading: boolean }) { return null; }",
 };
 const auditStories = (body: string) => ({ [`${COMPONENTS}/AuditPanel.stories.tsx`]: body });
 
 /** A meta that defaults to loading, an optional story that inherits it, and one that overrides it. */
 const inheritedLoading = (inheriting: string) =>
 	auditStories(`
-const meta = preview.meta({ component: AuditPanel, args: { isLoading: true } });
+const meta = preview.meta({ component: AuditPanel, args: { loading: true } });
 ${inheriting}
-export const Ready = meta.story({ args: { isLoading: false } });
+export const Ready = meta.story({ args: { loading: false } });
 `);
 
 await test("a meta default covers a state only through a story that lets it stand", async () => {
@@ -244,9 +244,9 @@ await test("a CSF 3 story that overrides the meta default does not cover it", as
 		await missingOf({
 			...AUDIT_PANEL,
 			...auditStories(`
-const meta = { component: AuditPanel, args: { isLoading: true } };
+const meta = { component: AuditPanel, args: { loading: true } };
 export default meta;
-export const Ready = { args: { isLoading: false } };
+export const Ready = { args: { loading: false } };
 `),
 		}),
 		{ [`${COMPONENTS}/AuditPanel.tsx`]: ["loading"] },
@@ -258,12 +258,12 @@ await test("a later spread, key or extend replaces a prop the way Storybook merg
 		await missingOf({
 			...AUDIT_PANEL,
 			...auditStories(`
-const LOADING_ARGS = { isLoading: true };
+const LOADING_ARGS = { loading: true };
 const meta = preview.meta({ component: AuditPanel });
 const Loading = meta.story({ args: LOADING_ARGS });
-export const Ready = Loading.extend({ args: { isLoading: false } });
-export const Settled = meta.story({ args: { ...LOADING_ARGS, isLoading: false } });
-export const Copied = meta.story({ args: { ...Loading.input.args, isLoading: false } });
+export const Ready = Loading.extend({ args: { loading: false } });
+export const Settled = meta.story({ args: { ...LOADING_ARGS, loading: false } });
+export const Copied = meta.story({ args: { ...Loading.input.args, loading: false } });
 `),
 		}),
 		{ [`${COMPONENTS}/AuditPanel.tsx`]: ["loading"] },

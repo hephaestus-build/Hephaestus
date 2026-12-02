@@ -23,8 +23,7 @@ Its story proves the keyboard and ARIA contract (`webapp/DESIGN.md` § Component
 `gate:stories` (`scripts/check-story-states.ts`) enforces the loading, error and empty part.
 It requires a sibling story that sets each state that a component's props carry:
 
-- **Loading:** a prop `isLoading` or `loading`, or a `status` or `state` of `"loading"`.
-  `isPending` is not a signal, because on a form it means that a submit is in flight.
+- **Loading:** a prop `loading`, or a `status` or `state` of `"loading"`.
 - **Error:** a prop `error` or `isError`, a prop that ends in `Error` (`serverError`), or a `status` or `state` of `"error"`.
 - **Empty:** a `status` or `state` of `"empty"`.
 

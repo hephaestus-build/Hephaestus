@@ -28,7 +28,7 @@ identity counts.
 
 `{ status: "loading" } | { status: "error"; error; onRetry } | { status: "empty"; filtered } |
 { status: "ready"; … }`. The container turns query flags into one value. The component renders one
-branch. Parallel `isLoading` + `items` + `error` can express "loading with an error and three rows",
+branch. Parallel `loading` + `items` + `error` can express "loading with an error and three rows",
 and a story then has to reproduce a combination production never sends.
 
 **Scope, and it is narrow.** This is not "every component that renders during a fetch" — read that

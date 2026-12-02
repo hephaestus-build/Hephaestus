@@ -29,7 +29,7 @@ export type State = (typeof STATES)[number];
 
 /** The prop names that carry each state. */
 const PROP_NAMES: Record<State, readonly string[]> = {
-	loading: ["isLoading", "loading"],
+	loading: ["loading"],
 	error: ["error", "isError"],
 	empty: [],
 };
@@ -370,7 +370,7 @@ function setsValue(value: Node | undefined): boolean {
 
 /** The state that one property or JSX attribute of a story sets, by the rules that read the props. */
 function stateOf(name: string, value: Node | undefined, attribute: boolean): State | undefined {
-	// A bare JSX attribute (`<Table isLoading />`) is `true`.
+	// A bare JSX attribute (`<Table loading />`) is `true`.
 	const bare = attribute && value === undefined;
 	if (PROP_NAMES.loading.includes(name)) {
 		return bare || (value?.type === "Literal" && value.value === true) ? "loading" : undefined;
