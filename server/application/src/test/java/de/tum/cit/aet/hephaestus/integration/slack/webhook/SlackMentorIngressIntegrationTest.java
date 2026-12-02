@@ -53,6 +53,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -507,27 +508,25 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldNotTakeTheAuthorOfAnotherWorkspacesMessageForADeletionThatNamesNone() throws Exception {
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("other-mentor-ingress"));
         String source = SlackTs.ofInstant(Instant.now());
-        jdbc.update(
-                """
-                INSERT INTO provider_event
-                  (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, state, attempt, failures,
-                   lease_epoch, ended_at)
-                VALUES (?, 'slack', 'slack.TMENTOR.UASKER.message_im', 'other:slack', 'slack-EvElsewhere',
-                        CAST(? AS jsonb), '{}', 'DONE', 0, 0, 0, now())
-                """,
-                other.getId(),
-                mapper.writeValueAsString(Map.of(
-                        ProviderEvent.PRODUCER,
-                        Producer.MENTOR.name(),
-                        ProviderEvent.SLACK_SOURCE,
-                        CHANNEL + "/" + source,
-                        ProviderEvent.SLACK_SOURCE_AUTHOR,
-                        ACTOR)));
+        insertReceipt(Objects.requireNonNull(other.getId()), "EvElsewhere", "DONE", receiptHeaders(source, true));
 
         accept(withoutAuthor(delivery("EvForeignOrigin", deletion(source))));
 
         verify(mentor, never()).admit(any());
         assertThat(state("EvForeignOrigin")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldNotTakeTheAuthorOfARowThatIsNotAHandledMentorReceipt() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        // Neither a row of another producer nor one that the queue still holds is the mentor's receipt.
+        insertReceipt(workspaceId, "EvOtherProducer", "DONE", receiptHeaders(source, false));
+        insertReceipt(workspaceId, "EvStillQueued", "QUEUED", receiptHeaders(source, true));
+
+        accept(withoutAuthor(delivery("EvNotAReceipt", deletion(source))));
+
+        verify(mentor, never()).admit(any());
+        assertThat(state("EvNotAReceipt")).isEqualTo("QUEUED");
     }
 
     @Test
@@ -626,6 +625,31 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 String.class,
                 workspaceId,
                 "slack-" + eventId);
+    }
+
+    private Map<String, String> receiptHeaders(String source, boolean producer) {
+        var headers = new LinkedHashMap<String, String>();
+        if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
+        headers.put(ProviderEvent.SLACK_SOURCE, CHANNEL + "/" + source);
+        headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, ACTOR);
+        return headers;
+    }
+
+    private void insertReceipt(long workspace, String eventId, String state, Map<String, String> headers) {
+        jdbc.update(
+                """
+                INSERT INTO provider_event
+                  (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, state, attempt, failures,
+                   lease_epoch, ended_at)
+                VALUES (?, 'slack', 'slack.TMENTOR.UASKER.message_im', ?, ?, CAST(? AS jsonb), '{}', ?, 0, 0, 0,
+                        CASE WHEN ? = 'QUEUED' THEN NULL ELSE now() END)
+                """,
+                workspace,
+                workspace + ":slack.TMENTOR.UASKER",
+                "slack-" + eventId,
+                mapper.writeValueAsString(headers),
+                state,
+                state);
     }
 
     /** A delivery whose message names no author, as Slack sends some deletions. */
