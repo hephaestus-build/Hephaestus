@@ -71,6 +71,7 @@ public class ConversationQuestionController {
 
     @GetMapping("/turns/{turnId}")
     @Operation(summary = "One turn of the developer's conversation, with its status")
+    @ApiResponse(responseCode = "200", description = "The turn and its status")
     @ApiResponse(
             responseCode = "404",
             description = "No turn of the developer has this id",

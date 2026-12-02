@@ -94,6 +94,7 @@ public class PersonalConversationController {
 
     @GetMapping("/turns/{turnId}")
     @Operation(summary = "One request of your own conversation, with its status")
+    @ApiResponse(responseCode = "200", description = "The request and its status")
     @ApiResponse(
             responseCode = "404",
             description = "No request of the person has this id",
