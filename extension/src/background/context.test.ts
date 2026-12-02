@@ -858,3 +858,90 @@ describe("the reader's own feedback on the item", () => {
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 });
+
+/** An API whose workspace list answers from the queue, one answer for each read. */
+function directoryApi(...lists: WorkspaceListItem[][]) {
+	const list = vi.fn<ContextApi["workspaces"]>();
+	for (const items of lists) {
+		list.mockResolvedValueOnce(items);
+	}
+	const detail = vi.fn<ContextApi["workspace"]>(async (slug) =>
+		workspace(slug, "https://gitlab.example.test"),
+	);
+	const api = {
+		generation: 1,
+		assertCurrent: async () => undefined,
+		workspaces: list,
+		workspace: detail,
+		resolve: async () => undefined,
+		trace: async () => null,
+	} satisfies ContextApi;
+	return { api, list, detail };
+}
+
+describe("WorkspaceDirectory", () => {
+	it("finds a workspace that resumes on the next read of the same worker", async () => {
+		const { api, list } = directoryApi(
+			[{ ...listItem("team", "GITLAB"), status: "SUSPENDED" }],
+			[listItem("team", "GITLAB")],
+		);
+		const directory = new WorkspaceDirectory();
+
+		await expect(directory.sites(api)).resolves.toStrictEqual([]);
+		await expect(directory.sites(api)).resolves.toMatchObject([{ slug: "team" }]);
+		expect(list).toHaveBeenCalledTimes(2);
+	});
+
+	it("finds a second workspace on the same provider site when it appears", async () => {
+		const { api } = directoryApi(
+			[listItem("team", "GITLAB")],
+			[listItem("team", "GITLAB"), listItem("other", "GITLAB")],
+		);
+		const directory = new WorkspaceDirectory();
+
+		await expect(directory.sites(api)).resolves.toHaveLength(1);
+		const sites = await directory.sites(api);
+		expect(sites.map((site) => site.slug)).toStrictEqual(["team", "other"]);
+		expect(new Set(sites.map((site) => site.siteOrigin))).toStrictEqual(
+			new Set(["https://gitlab.example.test"]),
+		);
+	});
+
+	it("shares one read among callers that overlap, and asks again once it ends", async () => {
+		const { api, list, detail } = directoryApi(
+			[listItem("team", "GITLAB")],
+			[listItem("team", "GITLAB")],
+		);
+		const directory = new WorkspaceDirectory();
+
+		const [first, second] = await Promise.all([directory.sites(api), directory.sites(api)]);
+
+		expect(second).toBe(first);
+		expect(list).toHaveBeenCalledOnce();
+		expect(detail).toHaveBeenCalledOnce();
+		await directory.sites(api);
+		expect(list).toHaveBeenCalledTimes(2);
+	});
+
+	it("never hands a read of an earlier generation to a caller of a later one", async () => {
+		const { api, list } = directoryApi([listItem("team", "GITLAB")], [listItem("team", "GITLAB")]);
+		const directory = new WorkspaceDirectory();
+
+		const earlier = directory.sites(api);
+		api.generation = 2;
+		const later = directory.sites(api);
+		await Promise.all([earlier, later]);
+
+		expect(list).toHaveBeenCalledTimes(2);
+	});
+
+	it("forgets a read that failed", async () => {
+		const { api, list } = directoryApi();
+		list.mockRejectedValueOnce(new Error("offline"));
+		list.mockResolvedValueOnce([listItem("team", "GITLAB")]);
+		const directory = new WorkspaceDirectory();
+
+		await expect(directory.sites(api)).rejects.toThrow("offline");
+		await expect(directory.sites(api)).resolves.toHaveLength(1);
+	});
+});
