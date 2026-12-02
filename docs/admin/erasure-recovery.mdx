@@ -418,12 +418,16 @@ An instance admin among the recovery operators sends the requests, because an in
    The server records nothing for this change.
    Write the workspace, the `keepUntil` and the row count in the incident record.
 
-   After a `404`, send no request. Tell the workspace admin which course end applied before the restore.
+   After a `404`, send no request.
+   The restored course end then stays, and a later submission gets its end date, which cannot be undone.
+   So the workspace admin sets or clears the course end before teams submit again.
+   That is right after team mentoring is on again or the workspace is active again.
 
    Without a `404`, apply the last record, with the rule of sub-step 5 for close records.
    For a cleared course end, send `DELETE`. For a date, compute its `keepUntil` with the current period, as in sub-step 3.
    If that `keepUntil` is earlier than the smallest `keepUntil` of the records, the `PUT` ends team work earlier than before the restore.
    Then ask the workspace admin before you send it.
+   If the admin declines, the admin sets the course end before teams submit again.
 
    Then check the end dates with the query of sub-step 6.
    Check the course end with `GET` only if you sent a request.
