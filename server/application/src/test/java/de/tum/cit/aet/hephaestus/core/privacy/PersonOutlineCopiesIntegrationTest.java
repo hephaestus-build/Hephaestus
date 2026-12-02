@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -277,10 +278,15 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A selection that misses the person's Outline documents, as one frozen before they matched the person, stops with
+     * its own code. Resume rebuilds the scope and the selection, and the erasure then completes (#5258).
+     */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void aLegacySelectionCannotCompleteEvenAfterAnAdministratorResumesIt(boolean resume) {
-        var fixture = fixture(false);
+    void aSelectionThatMissesOutlineDocumentsStopsUntilAnAdministratorResumesIt(boolean resume) {
+        // The turns record their Outline context: copies without one are #5237's case, not this one.
+        var fixture = fixture(true);
         UUID request = admit(fixture, Key.INSTANCE);
         jdbc.update("""
                 UPDATE person_data_request SET
@@ -290,16 +296,18 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 WHERE id=?
                 """, request);
         service.run(request);
+        var stopped = service.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataSelectionIncomplete.FAILURE_CODE);
         if (resume) {
             service.requestErasure(request, fixture.admin(), true, false);
             service.run(request);
         }
-        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(documents
-                        .findById(fixture.first().document().getId())
-                        .orElseThrow()
-                        .getBodyMarkdown())
-                .isEqualTo(COPIED_WORDS);
+        assertThat(service.get(request).request().getState())
+                .isEqualTo(resume ? PersonDataRequest.State.COMPLETE : PersonDataRequest.State.FAILED);
+        var document = documents.findById(fixture.first().document().getId()).orElseThrow();
+        if (resume) assertThat(document.getBodyMarkdown()).isNull();
+        else assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS);
     }
 
     @Test
@@ -311,7 +319,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                     selections_json::jsonb,'{outline_document_content}','{"rows":[]}'::jsonb)::text WHERE id=?
                 """, request);
         service.run(request);
-        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        var stopped = service.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataSelectionIncomplete.FAILURE_CODE);
         assertCopy(fixture.first(), fixture.first().answer(), false);
     }
 

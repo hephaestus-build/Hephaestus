@@ -119,14 +119,20 @@ A store that waits too long for a row that another transaction holds, for exampl
 The request stays in `ERASING`, and a later pass continues from that store.
 If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires.
 
-An Outline erasure also stops if its saved selection misses a document or a relevant conversation copy has no source key.
-Keep the request open while you check the selection and the origin of the copies.
+A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
+For example, an Outline document names the person after a sync, or feedback about the person was posted.
+An Outline erasure also stops if a relevant conversation copy has no source key.
+That stop has the code `STORE_ERASURE_FAILED`.
 
 **Fix:**
 
 1. Read the failure code of the request.
-2. Correct the failed store, for example the database connection.
+2. For `STORE_ERASURE_FAILED`, correct the failed store, for example the database connection.
+   For `SELECTION_INCOMPLETE`, there is nothing to correct.
 3. Select **Resume erasure…** on the same request.
+   Resume finds the person's data again, and adds what matched since the confirmation.
+   If Resume finds a new copy outside Hephaestus, it stops and the request lists that copy.
+   Remove the copy, and then resume again.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.

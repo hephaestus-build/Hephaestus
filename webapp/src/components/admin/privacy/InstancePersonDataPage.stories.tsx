@@ -199,6 +199,25 @@ export const Failed: Story = {
 	},
 };
 
+/** Data matched the person after the confirmation. Resume finds it again, so the page offers Resume as for any stop. */
+export const FailedForAnIncompleteSelection: Story = {
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				completed: { feedback: 2 },
+				failureCode: "SELECTION_INCOMPLETE",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/SELECTION_INCOMPLETE/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
+	},
+};
+
 export const Complete: Story = {
 	args: {
 		state: {

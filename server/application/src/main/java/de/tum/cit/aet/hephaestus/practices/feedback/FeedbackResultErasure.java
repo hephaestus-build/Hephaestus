@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
@@ -30,7 +31,8 @@ public class FeedbackResultErasure {
     /**
      * Deletes the feedback that cites these results, with its basis, copies, sends, decisions and responses, and returns
      * how many. Feedback with a copy that may be outside Hephaestus refuses the step instead: the frozen selection does
-     * not name that copy, so the erasure cannot ask for its removal.
+     * not name that copy, so the erasure cannot ask for its removal. Resume rebuilds the selection, which then lists it
+     * ({@link PersonDataSelectionIncomplete}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int beforeResultsDeleted(long workspaceId, Collection<UUID> resultIds) {
@@ -42,8 +44,8 @@ public class FeedbackResultErasure {
         for (UUID id : citing)
             for (var copy : copies.lockByFeedbackId(workspaceId, id))
                 if (mayBeOutside(copy))
-                    throw new IllegalStateException("Feedback composed after the erasure was admitted has a copy"
-                            + " outside Hephaestus that the erasure's selection does not name.");
+                    throw new PersonDataSelectionIncomplete("Feedback composed after the erasure was admitted has a"
+                            + " copy outside Hephaestus that the erasure's selection does not name.");
         return feedback.deleteByWorkspaceIdAndIds(workspaceId, citing.toArray(UUID[]::new));
     }
 
