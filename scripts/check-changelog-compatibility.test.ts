@@ -573,6 +573,19 @@ void test("names an element that it cannot resolve, instead of reading the inven
 	);
 });
 
+void test("names a file that mentions @PersonDataStores but holds no annotation that the guard reads", () => {
+	const read = personDataStores(
+		new Map([
+			["D.java", '@de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores ("team_message")'],
+		]),
+		noConstant,
+	);
+	assert.match(
+		read.unreadable.join("\n"),
+		/D\.java: names @PersonDataStores, but the guard reads no annotation/u,
+	);
+});
+
 void test("accepts an unchanged store inventory", () => {
 	assert.deepEqual(inventoryProblems(inventory("a", "b"), inventory("b", "a")), []);
 });

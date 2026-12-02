@@ -408,7 +408,8 @@ export interface StoreInventory {
 /**
  * Reads every `@PersonDataStores` annotation in `sources`, a map from a Java file to its text. An element is a string
  * literal or a `Type.NAME` constant, which `constant` resolves to its value. An element that resolves to nothing is
- * unreadable, so the guard never compares an inventory that it read only in part.
+ * unreadable, so the guard never compares an inventory that it read only in part. So is a file in `sources` in which
+ * no annotation parses, for example a fully qualified one.
  */
 export function personDataStores(
 	sources: ReadonlyMap<string, string>,
@@ -417,7 +418,11 @@ export function personDataStores(
 	const stores = new Set<string>();
 	const unreadable: string[] = [];
 	for (const [file, source] of sources) {
-		for (const match of source.matchAll(/@PersonDataStores\(\s*\{?(?<body>[^})]*)\}?\s*\)/gu)) {
+		const annotations = [...source.matchAll(/@PersonDataStores\(\s*\{?(?<body>[^})]*)\}?\s*\)/gu)];
+		if (annotations.length === 0) {
+			unreadable.push(`${file}: names @PersonDataStores, but the guard reads no annotation there`);
+		}
+		for (const match of annotations) {
 			for (const element of (match.groups?.body ?? "").split(",")) {
 				const value = element.trim();
 				if (value === "") {
@@ -477,10 +482,20 @@ const show = (revision: string, path: string): string => git("show", `${revision
 /** The person-data store inventory that the Java sources of `revision` declare. */
 function storeInventory(revision: string): StoreInventory {
 	const prefix = `${revision}:`;
-	// git grep exits 1 when nothing matches: that revision declares no store.
+	// Any use of the annotation, also a fully qualified one, lists the file; a file that then parses to nothing is
+	// unreadable. git grep exits 1 when nothing matches: that revision declares no store.
 	const found = spawnSync(
 		"git",
-		["grep", "-l", "-z", "@PersonDataStores", revision, "--", javaSources],
+		[
+			"grep",
+			"-l",
+			"-z",
+			"-E",
+			String.raw`PersonDataStores[[:space:]]*\(`,
+			revision,
+			"--",
+			javaSources,
+		],
 		{
 			encoding: "utf8",
 			maxBuffer: CAPTURE_LIMIT_BYTES,
@@ -495,7 +510,9 @@ function storeInventory(revision: string): StoreInventory {
 		.map((entry) => (entry.startsWith(prefix) ? entry.slice(prefix.length) : entry));
 	const java = files(revision, javaSources);
 	const constant = (type: string, name: string): string | undefined => {
-		const file = java.find((candidate) => candidate.endsWith(`/${type}.java`));
+		// Two classes with the same simple name make the reference ambiguous: it then resolves to nothing.
+		const matches = java.filter((candidate) => candidate.endsWith(`/${type}.java`));
+		const file = matches.length === 1 ? matches[0] : undefined;
 		if (file === undefined) {
 			return undefined;
 		}
