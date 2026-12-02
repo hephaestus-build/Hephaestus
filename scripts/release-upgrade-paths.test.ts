@@ -11,6 +11,8 @@ import { isMap, isSeq, parseDocument } from "yaml";
 
 import { asArray } from "./lib/json.ts";
 import { currentReleaseIdentity, releaseIdentityFor } from "./lib/release-identities.ts";
+import { parseVersion } from "./lib/release-version.ts";
+import { upgradeFloor } from "./lib/upgrade-floor.ts";
 
 const childProcessFixture = new URL("fixtures/stub-child-processes.ts", import.meta.url).href;
 
@@ -42,29 +44,32 @@ await test("release and weekly runs use the supported seeded upgrade", () => {
 	);
 });
 
-// A release names 0.95.1 for its notes, but the 1.0 baseline refuses every 0.x database; a dispatch starts where asked.
-// The latest published release of the checkout is the second starting point when it differs.
+// Before 1.0.0, a release names an older release for its notes, but the migrate run refuses a database below the
+// upgrade floor, so the upgrade starts at the floor. A dispatch starts where asked. The latest published release of the
+// checkout is the second starting point when it differs.
+const floor = upgradeFloor().release.slice(1);
+const afterFloor = `1.0.0-rc.${(parseVersion(floor)?.rc ?? 0) + 1}`;
 const resolutions = [
 	{
 		source: "release",
 		version: "0.95.0",
-		tags: "v0.95.0 v1.0.0-rc.1 v1.0.0-rc.8",
-		previous: "1.0.0-rc.1",
-		latest: "1.0.0-rc.8",
+		tags: `v0.95.0 v1.0.0-rc.1 v${floor} v${afterFloor}`,
+		previous: floor,
+		latest: afterFloor,
 	},
 	{
 		source: "dispatch",
 		version: "0.95.0",
-		tags: "v0.95.0 v1.0.0-rc.1 v1.0.0-rc.8",
+		tags: `v0.95.0 v1.0.0-rc.1 v${floor} v${afterFloor}`,
 		previous: "0.95.0",
-		latest: "1.0.0-rc.8",
+		latest: afterFloor,
 	},
 	{
 		source: "release",
 		version: "1.0.0-rc.1",
-		tags: "v1.0.0-rc.1 v1.0.0-rc.8",
-		previous: "1.0.0-rc.1",
-		latest: "1.0.0-rc.8",
+		tags: `v1.0.0-rc.1 v${floor}`,
+		previous: floor,
+		latest: "",
 	},
 	{
 		source: "dispatch",

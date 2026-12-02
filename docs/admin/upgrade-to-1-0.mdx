@@ -4,7 +4,8 @@ description: Cut over from a 1.0 release candidate to 1.0.0 in one stopped upgra
 page_type: how-to
 ---
 
-Cut over an installation from a release candidate of 1.0, from 1.0.0-rc.1 on, to 1.0.0.
+Cut over an installation from a release candidate of 1.0 to 1.0.0.
+The [upgrade path](./compatibility-policy#upgrade-path) names the oldest candidate that it starts from.
 The cutover is a [stopped upgrade](./upgrade#stopped-schema-upgrades): no server of the previous release runs beside a 1.0 server or on the 1.0 schema.
 Plan one outage, from the first stopped server to the last passed check.
 [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) records why.
@@ -16,8 +17,8 @@ It still stops the server, and it still needs the verified recovery point and th
 ## Before you start
 
 1. Find the installed release in **Instance administration → Overview**.
-2. Is the installed release older than 1.0.0-rc.1?
-   Then install 1.0.0-rc.1 first ([Database baseline prerequisites](./compatibility-policy#database-baseline-prerequisites)).
+2. Is the installed release older than the upgrade floor?
+   Then upgrade to the floor release first ([Upgrade path](./compatibility-policy#upgrade-path)).
 3. Read every entry of the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) between the installed release and the target.
    Each release candidate has its own `### v1.0.0-rc.N` section.
    This page orders the entries of § v1.0.0-rc.6 and of the target release.

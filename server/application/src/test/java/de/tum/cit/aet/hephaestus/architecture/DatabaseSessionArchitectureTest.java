@@ -36,12 +36,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.core.privacy.PostgresPersonDataCopyFence");
 
     /** The migration, which takes its own connections outside the pool while the schema changes. */
-    private static final Set<String> MIGRATION = Set.of(
-            "de.tum.cit.aet.hephaestus.core.database.MigrationLock",
-            "de.tum.cit.aet.hephaestus.core.database.BaselineSynchronization");
-
-    /** Sets session settings on a migration connection that it is given, and resets them. */
-    private static final String MIGRATION_SETTINGS = "de.tum.cit.aet.hephaestus.core.database.SchemaFingerprint";
+    private static final Set<String> MIGRATION = Set.of("de.tum.cit.aet.hephaestus.core.database.MigrationLock");
 
     /**
      * SQL that changes the session: a session advisory lock, {@code LISTEN}, or a setting that outlives its transaction.
@@ -78,8 +73,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
                     .collect(Collectors.toSet());
         }
 
-        assertThat(writers)
-                .isSubsetOf(union(union(LISTENERS, POOLED_SESSIONS), union(MIGRATION, Set.of(MIGRATION_SETTINGS))));
+        assertThat(writers).isSubsetOf(union(union(LISTENERS, POOLED_SESSIONS), MIGRATION));
     }
 
     @Test

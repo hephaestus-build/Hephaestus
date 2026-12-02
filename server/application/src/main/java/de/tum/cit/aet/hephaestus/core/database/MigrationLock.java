@@ -34,12 +34,12 @@ import org.springframework.stereotype.Component;
  *
  * <p>A Liquibase lock that is held while the run mode holds this lock was therefore left by a run that died, and the
  * run mode releases it. A previous release takes no advisory lock: its processes must not migrate the same database
- * at the same time as this one. The run mode also moves a database on 1.0.0-rc.1 to the 1.0 baseline under this lock
- * ({@link BaselineSynchronization}).
+ * at the same time as this one. Under this lock, the run mode also refuses a database from before the oldest release
+ * that this release upgrades from ({@link UpgradeFloor}), before Liquibase reads the history.
  *
  * <p>The lock is also the maintenance barrier ({@link MaintenanceBarrier}): while it is held, no server starts new
- * work. The baseline synchronization and Liquibase therefore run on the session that holds it, never on a session of
- * their own. If that session ends, the migration ends with it, and no change set runs after the barrier dropped.
+ * work. The floor check and Liquibase therefore run on the session that holds it, never on a session of their own.
+ * If that session ends, the migration ends with it, and no change set runs after the barrier dropped.
  */
 @Component
 @ConditionalOnBooleanProperty(name = "spring.liquibase.enabled", matchIfMissing = true)
@@ -106,9 +106,10 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
             // Every statement of the migration runs on the session that holds the barrier. Liquibase's own close of
             // the connection is suppressed: the lock ends only in release(), which gives Liquibase back the
             // configured data source first.
-            liquibase.setDataSource(new SingleConnectionDataSource(session, true));
+            var onSession = new SingleConnectionDataSource(session, true);
+            liquibase.setDataSource(onSession);
             if (migrateRunMode) {
-                BaselineSynchronization.run(liquibase);
+                UpgradeFloor.check(onSession);
             }
         }
         return bean;

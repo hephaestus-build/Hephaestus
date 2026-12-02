@@ -14,6 +14,11 @@ import { STOP_EVERY_ROLE_HEADING, stopEveryRoleEntries } from "./lib/migration-g
 import { BASELINE_RELEASE, latestReleaseOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { compareVersions, parseVersion } from "./lib/release-version.ts";
+import {
+	UPGRADE_FLOOR_SOURCE,
+	parseUpgradeFloor,
+	upgradeFloorProblems,
+} from "./lib/upgrade-floor.ts";
 
 // docs/contributor/database-migration.mdx § Expand and contract owns these rules.
 const directory = "server/application/src/main/resources/db/changelog/";
@@ -444,6 +449,16 @@ if (import.meta.main) {
 			)
 			.map((file) => [file, show(head, file)]),
 	);
+	// A stop-every-role entry waives change sets, never an unreachable floor.
+	const floorProblems = upgradeFloorProblems(
+		parseUpgradeFloor(show(head, UPGRADE_FLOOR_SOURCE)),
+		release,
+		released,
+	);
+	for (const problem of floorProblems) {
+		console.error(`::error::${problem}`);
+		process.exitCode = 1;
+	}
 	const contractions = files(release, policy).length > 0 ? show(release, policy) : "";
 	const errors = violations({ changelogs, contractions: pendingContractions(contractions) });
 	const fragments = files(head, ".migration/")

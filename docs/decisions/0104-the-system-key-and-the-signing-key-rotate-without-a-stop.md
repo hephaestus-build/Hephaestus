@@ -63,7 +63,7 @@ Two more facts shaped the decision:
 ## Confirmation
 
 - `SystemSecretsTest`: a value opens under the prior key after the switch, a value moved to another row or column does not open, and a second re-seal changes nothing.
-- `SystemSecretSealingChangeDatabaseTest`: the upgrade seals each earlier value again and keeps the reservation key. A wrong key stops it and writes nothing.
+- The re-seal on upgrade is not tested since 2026-11-30. Every database at the [upgrade floor](../admin/compatibility-policy.mdx#upgrade-path) already ran it, and the migrate run refuses an older database.
 - `SystemKeyRotationIntegrationTest`: a pass moves every value to the active key, a second pass changes nothing, and a client secret copied to another provider does not open.
 - `JwtSigningKeyServiceSealingTest#shouldNameBothKeyIdsWhenTheSystemKeyDoesNotOpenTheSigningKey` and `AuthJwtConfigTest#shouldStopStartupWhenTheSystemKeyDoesNotOpenTheStoredKeys`: a server with another system key stops at start and names both key identifiers, never a key.
 - `JwtSigningKeyRotationTest`: a token from the earlier signing key verifies during the overlap, and a server with an older key set accepts a token from the new key.
