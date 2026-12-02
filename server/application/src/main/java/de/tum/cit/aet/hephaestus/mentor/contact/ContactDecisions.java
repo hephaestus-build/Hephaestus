@@ -1,0 +1,106 @@
+package de.tum.cit.aet.hephaestus.mentor.contact;
+
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreed;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreement;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Attention;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Boundary;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Budget;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Contact;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Controls;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Decision;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Facts;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Initiative;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.QuietHours;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.RequestedResult;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Routing;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.EnumSet;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Whether the mentor may reach a person now (ADR 0139), decided over the stored facts: the person's check-in, the
+ * instance's silent mode and their time zone. The caller binds the owner and gives the {@link Moment}. A row of another
+ * account reads as none, so a call bound to the wrong owner finds no agreement.
+ *
+ * <p>Until a person's contact settings are stored, their controls are the ADR 0139 defaults: not paused, the Sometimes
+ * initiative, the app as the preferred route, and quiet hours from 22:00 to 08:00. No instance or workspace setting
+ * turns started messages off yet. In 1.0 the app has no notification of its own: a notification is a Slack direct
+ * message, so the app route shows the message without one.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.MANDATORY)
+public class ContactDecisions {
+    private static final Budget NO_NOTICES = new Budget(0, null);
+
+    private final MentorCheckInRepository checkIns;
+    private final AccountDirectory accounts;
+    private final SilentModeQuery silentMode;
+
+    /**
+     * The facts of the moment that only the caller knows: the boundary it evaluates at, its evaluation time, what the
+     * person saw, and the route it claimed. A claimed route pins the contact to it; at dispatch, an unpinned contact
+     * takes the preferred route.
+     */
+    public record Moment(
+            Boundary boundary,
+            Instant now,
+            Attention attention,
+            @Nullable Route claimed) {}
+
+    /** The occurrence of a check-in that is due at {@code dueAt}. A stopped or forgotten check-in gives silence. */
+    public Decision checkIn(long account, UUID checkIn, Instant dueAt, Moment moment) {
+        Agreed agreed = checkIns.findTerms(account, checkIn)
+                .map(terms -> new Agreed(
+                        switch (terms.state()) {
+                            case ACTIVE -> Agreement.IN_SCOPE;
+                            case PAUSED -> Agreement.PAUSED;
+                            case STOPPED -> Agreement.OUTSIDE;
+                        },
+                        dueAt,
+                        QuietHours.DEFAULT.endIfQuiet(dueAt.atZone(ZoneId.of(terms.timeZone()))) != null))
+                .orElseGet(() -> new Agreed(Agreement.OUTSIDE, dueAt, false));
+        return decide(account, agreed, moment);
+    }
+
+    /**
+     * A result that the person asked for. It keeps the route that its request was claimed on, so a moment without a
+     * claimed route finds no route.
+     */
+    public Decision requestedResult(long account, Moment moment) {
+        return decide(account, new RequestedResult(), moment);
+    }
+
+    private Decision decide(long account, Contact contact, Moment moment) {
+        ZonedDateTime local =
+                moment.now().atZone(accounts.timeZone(account).orElse(AccountDirectory.DEFAULT_TIME_ZONE));
+        Route claimed = moment.claimed();
+        EnumSet<Route> allowed = EnumSet.of(Route.APP);
+        if (claimed != null) allowed.add(claimed);
+        Routing routing = new Routing(allowed, claimed, Route.APP, null);
+        Controls controls = new Controls(
+                true,
+                true,
+                false,
+                false,
+                silentMode.isSilentModeEngaged(),
+                QuietHours.DEFAULT,
+                Initiative.SOMETIMES,
+                null);
+        return ContactPolicy.decide(
+                new Facts(contact, moment.boundary(), local, routing, controls, moment.attention(), NO_NOTICES));
+    }
+}
