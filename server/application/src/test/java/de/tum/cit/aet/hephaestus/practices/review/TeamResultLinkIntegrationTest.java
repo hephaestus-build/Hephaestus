@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What the seal's link of team results writes (W3b rows R1 to R3): the results of the team's review of its submitted
- * version, and nothing else, with the database's own rule as the filter, so no result can make the seal fail.
+ * version, and nothing else, a statement that reads only Practice Review's tables. The table's own rule checks the work, so a result of another team's work is the caller's to filter out.
  */
 class TeamResultLinkIntegrationTest extends BaseIntegrationTest {
 

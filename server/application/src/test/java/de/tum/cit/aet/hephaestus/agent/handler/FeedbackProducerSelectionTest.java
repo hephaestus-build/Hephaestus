@@ -358,26 +358,24 @@ class FeedbackProducerSelectionTest {
 
     @Test
     void shouldLinkTheResultsOfASealToTheTeamThatReadsTheReview() {
-        var team = UUID.randomUUID();
         var result = UUID.randomUUID();
-        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(team));
+        workOf(TEAM, Optional.of(TEAM));
 
         selection(properties)
                 .linkTeamResults(
-                        job, new AdmissionReceipt(List.of(result), List.of()), new TeamHold.Locked(team, List.of()));
+                        job, new AdmissionReceipt(List.of(result), List.of()), new TeamHold.Locked(TEAM, List.of()));
 
-        verify(teamResults).link(job.getWorkspaceId(), team, List.of(result));
+        verify(teamResults).link(job.getWorkspaceId(), TEAM, List.of(result));
     }
 
     @Test
     void shouldLinkTheResultsOfATeamReviewWhoseSealHoldsNoTeam() {
-        var team = UUID.randomUUID();
         var result = UUID.randomUUID();
-        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(team));
+        workOf(TEAM, Optional.of(TEAM));
 
         selection(properties).linkTeamResults(job, new AdmissionReceipt(List.of(result), List.of()), TeamHold.NONE);
 
-        verify(teamResults).link(job.getWorkspaceId(), team, List.of(result));
+        verify(teamResults).link(job.getWorkspaceId(), TEAM, List.of(result));
     }
 
     @Test
@@ -391,9 +389,20 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
+    void shouldLinkNothingWhenTheWorkNowBelongsToAnotherTeamOrToNone() {
+        workOf(TEAM, Optional.of(UUID.randomUUID()));
+        selection(properties)
+                .linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
+        workOf(TEAM, Optional.empty());
+        selection(properties)
+                .linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
+
+        verifyNoInteractions(teamResults);
+    }
+
+    @Test
     void shouldFailTheSealThatHoldsAnotherTeamThanTheReviewsAudience() {
-        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId()))
-                .thenReturn(Optional.of(UUID.randomUUID()));
+        workOf(TEAM, Optional.of(TEAM));
 
         assertThatThrownBy(() -> selection(properties)
                         .linkTeamResults(
@@ -402,6 +411,14 @@ class FeedbackProducerSelectionTest {
                                 new TeamHold.Locked(UUID.randomUUID(), List.of())))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(teamResults);
+    }
+
+    /** The review's audience, and the team that the review's work belongs to. */
+    private void workOf(UUID audience, Optional<UUID> itemTeam) {
+        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(audience));
+        when(reviews.find(job.getWorkspaceId(), job.getReviewId()))
+                .thenReturn(Optional.of(review(TEAM_ITEM, ReviewOrigin.REQUEST)));
+        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(itemTeam);
     }
 
     private void teamReview(ReviewOrigin origin, boolean activeWorkspace) {

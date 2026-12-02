@@ -140,8 +140,10 @@ public class FeedbackProducerSelection {
     }
 
     /**
-     * Links what the seal wrote to the team that reads the review. The team is the review's audience, read under the
-     * seal's review lock and never changed after it is written; a seal that holds a team holds this one.
+     * Links what the seal wrote to the team that reads the review, when that team is also the team of the work. The
+     * audience is read under the seal's review lock and never changes after it is written; a seal that holds a team
+     * holds this one. A review whose work now belongs to another team, or to none, links nothing: the table's rule
+     * would refuse the row, and that state is legal ({@link TeamHold.Locked} answers it with {@code NO_CURRENT_TEAM}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, TeamHold team) {
@@ -149,7 +151,13 @@ public class FeedbackProducerSelection {
         if (team instanceof TeamHold.Locked locked
                 && !audience.map(locked.teamId()::equals).orElse(false))
             throw new IllegalStateException("The seal holds another team than the review's audience");
-        audience.ifPresent(teamId -> teamResults.link(job.getWorkspaceId(), teamId, receipt.resultIds()));
+        if (audience.isEmpty()) return;
+        var sourceId = reviews.find(job.getWorkspaceId(), job.getReviewId())
+                .map(review -> review.item().sourceId())
+                .orElse(null);
+        if (sourceId == null
+                || !teamItems.teamOf(job.getWorkspaceId(), sourceId).equals(audience)) return;
+        teamResults.link(job.getWorkspaceId(), audience.get(), receipt.resultIds());
     }
 
     /**
