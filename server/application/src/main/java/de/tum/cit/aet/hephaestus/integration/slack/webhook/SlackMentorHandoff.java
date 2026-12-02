@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
@@ -24,9 +25,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -84,15 +87,19 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
         if (event.fromApp()) return 0;
         intake.boundLocks(LOCK_WAIT);
         // A message from before the latest activation belongs to an earlier installation, whatever delivers it now.
-        var actor = linkedActor(event)
+        var actor = linkedActor(event, event.author())
                 .filter(ignored -> connections
                         .latestActivation(binding.workspaceId(), binding.connectionId())
                         .map(activated -> event.occurredAt().isAfter(activated))
                         .orElse(true));
-        // A refused message leaves a receipt without its content, so a retry finds it and admits nothing later.
-        var receipt = intake.storeHandled(binding.workspaceId(), forMentor(arrival, actor.isPresent()));
+        // The receipt holds no content while the admission decides: only a captured question keeps its message.
+        var receipt = intake.storeHandled(binding.workspaceId(), forMentor(arrival, event, actor.isPresent()));
         if (receipt.isEmpty()) return 0;
-        actor.ifPresent(verified -> admit(binding, audience, event, verified, receipt.get()));
+        if (actor.isPresent()
+                && admit(binding, audience, event, actor.get(), receipt.get()) instanceof Admission.Admitted admitted
+                && admitted.request() != null) {
+            intake.keepPayload(binding.workspaceId(), receipt.get(), arrival.payload());
+        }
         return 1;
     }
 
@@ -101,26 +108,44 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
         var receipt = intake.enqueue(binding.workspaceId(), arrival);
         if (receipt.isEmpty()) return 0;
         if (!event.fromApp()) {
-            linkedActor(event).ifPresent(actor -> admit(binding, audience, event, actor, receipt.get()));
+            linkedActor(event, author(binding, event, arrival))
+                    .ifPresent(actor -> admit(binding, audience, event, actor, receipt.get()));
         }
         return 1;
     }
 
-    private Optional<VerifiedActor> linkedActor(SlackMentorEvent event) {
-        String author = event.author();
+    /**
+     * Slack omits the author of some changes. The mentor's receipt of the original message names the verified author,
+     * and a message that the mentor holds no receipt for has no author to act for.
+     */
+    private @Nullable String author(Binding binding, SlackMentorEvent event, Arrival arrival) {
+        if (event.author() != null) return event.author();
+        return intake.handledHeader(
+                        binding.workspaceId(),
+                        arrival.provider(),
+                        Map.of(
+                                ProviderEvent.PRODUCER,
+                                Producer.MENTOR.name(),
+                                ProviderEvent.SLACK_SOURCE,
+                                source(event)),
+                        ProviderEvent.SLACK_SOURCE_AUTHOR)
+                .orElse(null);
+    }
+
+    private Optional<VerifiedActor> linkedActor(SlackMentorEvent event, @Nullable String author) {
         if (author == null) return Optional.empty();
         return identities
                 .resolveLinkedAccountId(event.teamId(), author)
                 .map(account -> new VerifiedActor(author, account));
     }
 
-    private void admit(
+    private Admission admit(
             Binding binding,
             Audience audience,
             SlackMentorEvent event,
             VerifiedActor actor,
             ProviderEventIntake.Receipt receipt) {
-        mentor.admit(new IngressEnvelope(
+        return mentor.admit(new IngressEnvelope(
                 event.kind(),
                 new ProviderEventKey(binding.connectionId(), event.eventId()),
                 actor,
@@ -132,16 +157,27 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
                 receipt.receivedAt()));
     }
 
-    /** A disconnect erases the mentor's receipts by this header. */
-    private static Arrival forMentor(Arrival arrival, boolean admitted) {
+    private static String source(SlackMentorEvent event) {
+        return event.channelId() + "/" + event.sourceTs();
+    }
+
+    /**
+     * The receipt of a question holds no content yet. A disconnect erases the mentor's receipts by the producer, and a
+     * person's erasure by the author.
+     */
+    private static Arrival forMentor(Arrival arrival, SlackMentorEvent event, boolean linked) {
         var headers = new LinkedHashMap<>(arrival.headers());
         headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
+        if (linked) {
+            headers.put(ProviderEvent.SLACK_SOURCE, source(event));
+            headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+        }
         return new Arrival(
                 arrival.workspaceId(),
                 arrival.provider(),
                 arrival.subject(),
                 arrival.deliveryKey(),
                 headers,
-                admitted ? arrival.payload() : "{}".getBytes(StandardCharsets.UTF_8));
+                "{}".getBytes(StandardCharsets.UTF_8));
     }
 }
