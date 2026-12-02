@@ -266,6 +266,7 @@ const SETTLING_READS: ReadonlySet<string> = new Set([
 	"getReviewQueue",
 	"listReviews",
 	"listReviewFeedback",
+	"getReviewTabCounts",
 ]);
 
 function reviewsActive({ reviews }: ReviewOverview): boolean {

@@ -103,12 +103,14 @@ public class ReviewSummaryQueryService {
      */
     public Page<ReviewSummaryDTO> list(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
-        var content = filter.practiceSlug() == null && filter.groupSlug() == null
-                ? TeamContent.NONE
-                : pageReferences.teamContent(workspaceId);
-        var found = reviews.search(workspaceId, filter, setupId, content, page);
+        var found = reviews.search(
+                workspaceId, filter, setupId, pageReferences.teamContentForFilter(workspaceId, filter), page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
+    }
+
+    public long count(long workspaceId, ReviewFilterParams filter) {
+        return reviews.countMatching(workspaceId, filter, null, pageReferences.teamContentForFilter(workspaceId, filter));
     }
 
     public ReviewRefDTO ref(Review review) {

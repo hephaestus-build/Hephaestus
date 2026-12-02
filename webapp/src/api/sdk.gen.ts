@@ -228,6 +228,7 @@ export { getReviewOverview } from "./sdk/getReviewOverview.gen.js";
 export { getReviewProblem } from "./sdk/getReviewProblem.gen.js";
 export { getReviewQueue } from "./sdk/getReviewQueue.gen.js";
 export { getReviewResult } from "./sdk/getReviewResult.gen.js";
+export { getReviewTabCounts } from "./sdk/getReviewTabCounts.gen.js";
 export { getReviewTiming } from "./sdk/getReviewTiming.gen.js";
 export { getScan } from "./sdk/getScan.gen.js";
 export { getScanReport } from "./sdk/getScanReport.gen.js";

@@ -634,6 +634,9 @@ import type {
 	GetReviewResultData,
 	GetReviewResultErrors,
 	GetReviewResultResponses,
+	GetReviewTabCountsData,
+	GetReviewTabCountsErrors,
+	GetReviewTabCountsResponses,
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
@@ -9639,6 +9642,22 @@ export const removeResultMark = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Count the rows in each Practice reviews tab
+ */
+export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewTabCountsData, ThrowOnError>,
+): RequestResult<GetReviewTabCountsResponses, GetReviewTabCountsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetReviewTabCountsResponses,
+		GetReviewTabCountsErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/tab-counts",
+		...options,
 	});
 
 /**

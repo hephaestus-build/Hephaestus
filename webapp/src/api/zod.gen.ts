@@ -4618,6 +4618,16 @@ export const zReviewStatusCounts = z.object({
  */
 export const zReviewStopReason = z.string();
 
+/**
+ * The totals of the four staff Practice reviews lists in the selected scope
+ */
+export const zReviewTabCounts = z.object({
+	feedback: z.int(),
+	problems: z.int(),
+	results: z.int(),
+	reviews: z.int(),
+});
+
 export const zReviewTimeShares = z.object({
 	asked: z.number(),
 	model: z.number(),

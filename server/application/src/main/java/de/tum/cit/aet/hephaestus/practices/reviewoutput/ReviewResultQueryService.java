@@ -216,6 +216,18 @@ public class ReviewResultQueryService {
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
+    public long countResults(long workspaceId, ResultQueryFilter filter) {
+        return results.countMatching(workspaceId, readableFilter(workspaceId, filter), false);
+    }
+
+    public long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child) {
+        return results.countProblems(workspaceId, readableFilter(workspaceId, filter), child);
+    }
+
+    private ResultQueryFilter readableFilter(long workspaceId, ResultQueryFilter filter) {
+        return filter.readableBy(teamContent.read(workspaceId));
+    }
+
     public ReviewProblemDetailDTO problem(long ws, UUID id) {
         var p = problems.findByIdAndWorkspaceId(id, ws)
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));

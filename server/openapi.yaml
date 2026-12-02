@@ -16076,6 +16076,87 @@ paths:
       summary: Remove a result mark
       tags:
       - practice-review-output
+  /workspaces/{workspaceSlug}/practices/reviews/tab-counts:
+    get:
+      operationId: getReviewTabCounts
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: reviewId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: resultId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: itemKind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: practiceSlug
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: groupSlug
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewTabCounts"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count the rows in each Practice reviews tab
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/timing:
     get:
       description: "The median and 90th percentile of each stage, over the reviews\
@@ -32495,6 +32576,28 @@ components:
       - status
       - stopReason
       - versionKind
+    ReviewTabCounts:
+      type: object
+      description: The totals of the four staff Practice reviews lists in the selected
+        scope
+      properties:
+        feedback:
+          type: integer
+          format: int64
+        problems:
+          type: integer
+          format: int64
+        results:
+          type: integer
+          format: int64
+        reviews:
+          type: integer
+          format: int64
+      required:
+      - feedback
+      - problems
+      - results
+      - reviews
     ReviewTimeShares:
       type: object
       properties:
