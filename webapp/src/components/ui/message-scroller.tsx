@@ -1,7 +1,10 @@
 // ⚠️ Diverges from the shadcn registry — `shadcn add message-scroller` drops the following; re-apply it.
 //
 // The hooks are re-exported straight from the primitive (`unicorn/prefer-export-from`), and the jump
-// button only fades under reduced motion (`webapp/DESIGN.md` § Motion).
+// button only fades under reduced motion (`webapp/DESIGN.md` § Motion). The viewport does not hide
+// while `data-pending-scroll` is set: the primitive places the opening view in a layout effect, before
+// the first paint, but removes that attribute only in a later render. When the scroller mounts with its
+// messages, React runs that render after the first paint, so hiding would blank one frame.
 import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller";
 import { cn } from "cn";
 import { ArrowDownIcon } from "lucide-react";
@@ -39,7 +42,7 @@ function MessageScrollerViewport({
 		<MessageScrollerPrimitive.Viewport
 			data-slot="message-scroller-viewport"
 			className={cn(
-				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent",
 				className,
 			)}
 			{...props}
