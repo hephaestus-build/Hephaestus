@@ -56,6 +56,35 @@ class SyncJobHandleTest extends BaseUnitTest {
     }
 
     @Test
+    void stopsHere_withoutARequestSkipsNothingAndReportsNothing() {
+        SyncJobHandle handle = newHandle(new RecordingWriter());
+
+        assertThat(handle.stopsHere()).isFalse();
+        assertThat(handle.cancelledReported()).isFalse();
+    }
+
+    @Test
+    void stopsHere_recordsARequestedCancelAsObservedAndStaysStopped() {
+        SyncJobHandle handle = newHandle(new RecordingWriter());
+
+        handle.refreshCancellation(true);
+
+        assertThat(handle.stopsHere()).isTrue();
+        assertThat(handle.cancelledReported()).isTrue();
+        assertThat(handle.stopsHere()).isTrue();
+    }
+
+    @Test
+    void aRequestNoCheckpointSawIsNeverReported() {
+        SyncJobHandle handle = newHandle(new RecordingWriter());
+
+        handle.refreshCancellation(true);
+
+        assertThat(handle.isCancellationRequested()).isTrue();
+        assertThat(handle.cancelledReported()).isFalse();
+    }
+
+    @Test
     void firstProgressCall_writesImmediately() {
         RecordingWriter writer = new RecordingWriter();
         SyncJobHandle handle = newHandle(writer);

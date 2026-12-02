@@ -59,9 +59,6 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     @Override
     public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
         scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
-        if (handle.isCancellationRequested()) {
-            handle.reportCancelled();
-        }
     }
 
     /**

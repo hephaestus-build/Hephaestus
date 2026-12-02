@@ -111,7 +111,7 @@ public class GitHubScopeSync {
                 for (SyncTarget target : session.syncTargets()) {
                     // Cooperative cancel checkpoint between repositories (matches the manual runner):
                     // a job cancelled mid-run stops before the next repo rather than mid-repository.
-                    if (handle != null && handle.isCancellationRequested()) {
+                    if (stops(handle)) {
                         log.info(
                                 "Scheduled sync cancelled between repositories: scopeId={}, reposProcessed={}, reposRemaining={}",
                                 session.scopeId(),
@@ -144,6 +144,10 @@ public class GitHubScopeSync {
                             reportWarning(handle);
                             break;
                         }
+                        // The wait returns early on a cancel, so the repository it was waiting for is skipped.
+                        if (stops(handle)) {
+                            break;
+                        }
                     }
                     if (!dataSyncService.syncSyncTarget(target)) {
                         reportWarning(handle);
@@ -167,7 +171,7 @@ public class GitHubScopeSync {
 
                 // A cancel observed during the repo loop skips the remaining (cheaper) org-level phases —
                 // cooperative best-effort, consistent with stopping between repositories above.
-                if (handle != null && handle.isCancellationRequested()) {
+                if (stops(handle)) {
                     return;
                 }
 
@@ -183,6 +187,10 @@ public class GitHubScopeSync {
                 // This mirrors the startup sync order in GitHubDataSyncService.
                 reportPhase(handle, SyncPhase.TEAMS, "Syncing teams and memberships", reposProcessed, totalRepos);
                 syncTeams(session, handle);
+
+                if (stops(handle)) {
+                    return;
+                }
 
                 // Sub-issues and dependencies are scope-level relationships that need issues/PRs to
                 // already exist; skip when rate limit is critically low to avoid wasting calls.
@@ -215,6 +223,7 @@ public class GitHubScopeSync {
                 // Last, deliberately: the sweep's set difference is only meaningful against a mirror
                 // that has already had this run's upserts applied. Sweeping first would race the fetch
                 // and tombstone rows that were about to arrive.
+                // The sweep stops at its own checkpoints, between repositories and between listing pages.
                 if (type == SyncJobType.RECONCILIATION) {
                     var sweep = deletionSweepService.sweepScope(session.scopeId(), handle);
                     if (sweep.skipped()) {
@@ -226,13 +235,9 @@ public class GitHubScopeSync {
                 }
             });
 
+            // Only a checkpoint that skipped work reports a cancel, so a request that arrives after the last
+            // one leaves the finished run as it is.
             syncTask.run();
-
-            // A still-set cancel flag means the loop aborted on a checkpoint (not a normal finish);
-            // declare it so the job finalizes CANCELLED rather than a false SUCCEEDED.
-            if (handle != null && handle.isCancellationRequested()) {
-                handle.reportCancelled();
-            }
         } catch (InstallationNotFoundException e) {
             log.warn(
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
@@ -335,6 +340,10 @@ public class GitHubScopeSync {
             log.error("Failed to sync issue dependencies: scopeId={}", session.scopeId(), e);
             reportWarning(handle);
         }
+    }
+
+    private static boolean stops(@Nullable SyncExecutionHandle handle) {
+        return handle != null && handle.stopsHere();
     }
 
     private static void reportWarning(@Nullable SyncExecutionHandle handle) {

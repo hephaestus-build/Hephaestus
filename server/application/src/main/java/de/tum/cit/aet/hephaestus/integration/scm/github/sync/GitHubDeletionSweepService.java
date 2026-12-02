@@ -237,7 +237,7 @@ public class GitHubDeletionSweepService {
         int total = repositories.size();
 
         for (Repository repository : repositories) {
-            if (isCancelled(handle)) {
+            if (stops(handle)) {
                 log.info(
                         "Deletion sweep cancelled between repositories: scopeId={}, reposSwept={}, reposRemaining={}",
                         scopeId,
@@ -336,7 +336,7 @@ public class GitHubDeletionSweepService {
             return SweepOutcome.NOTHING;
         }
 
-        if (isCancelled(handle)) {
+        if (stops(handle)) {
             return SweepOutcome.NOTHING;
         }
 
@@ -346,7 +346,7 @@ public class GitHubDeletionSweepService {
         boolean featureOff = false;
 
         for (SweptEntity entity : SweptEntity.values()) {
-            if (isCancelled(handle)) {
+            if (stops(handle)) {
                 // Do not mark this a "skip" warning: an operator-requested cancel is not a degraded
                 // sweep, and the job already finalizes CANCELLED.
                 break;
@@ -473,7 +473,7 @@ public class GitHubDeletionSweepService {
         int reportedTotalCount = -1;
 
         while (true) {
-            if (isCancelled(handle)) {
+            if (stops(handle)) {
                 return UpstreamListing.incomplete("cancelled");
             }
             if (pageCount >= MAX_PAGINATION_PAGES) {
@@ -636,7 +636,7 @@ public class GitHubDeletionSweepService {
         }
     }
 
-    private static boolean isCancelled(@Nullable SyncExecutionHandle handle) {
-        return handle != null && handle.isCancellationRequested();
+    private static boolean stops(@Nullable SyncExecutionHandle handle) {
+        return handle != null && handle.stopsHere();
     }
 }
