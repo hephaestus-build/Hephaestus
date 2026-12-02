@@ -48,6 +48,24 @@ function notFound() {
 	);
 }
 
+/** Every review sheet reads which files the review covered; by default it planned none. */
+export const reviewCoverageHandler = http.get(
+	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/coverage",
+	({ params }) =>
+		HttpResponse.json({
+			reviewId: String(params.reviewId),
+			status: "COMPLETED",
+			contentState: "SHOWN",
+			practices: [],
+			files: [],
+			fileCount: 0,
+			truncated: false,
+			excluded: [],
+			excludedCount: 0,
+			excludedTruncated: false,
+		} satisfies ReviewFileCoverage),
+);
+
 export const handlers = [
 	http.get("*/admin/provider-resource-repairs", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
@@ -80,21 +98,7 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/mcp-grants", () =>
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
-	// Every review sheet reads which files the review covered; by default it planned none.
-	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/coverage", ({ params }) =>
-		HttpResponse.json({
-			reviewId: String(params.reviewId),
-			status: "COMPLETED",
-			contentState: "SHOWN",
-			practices: [],
-			files: [],
-			fileCount: 0,
-			truncated: false,
-			excluded: [],
-			excludedCount: 0,
-			excludedTruncated: false,
-		} satisfies ReviewFileCoverage),
-	),
+	reviewCoverageHandler,
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),

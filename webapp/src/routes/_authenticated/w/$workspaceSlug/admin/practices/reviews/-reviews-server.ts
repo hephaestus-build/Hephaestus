@@ -14,6 +14,7 @@ import { isPartialDelivery } from "@/components/practice-vocabulary/delivery-sta
 import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { reviewCoverageHandler } from "@/mocks/handlers";
 
 import {
 	busyReviewQueue,
@@ -497,6 +498,7 @@ function reviewDetailHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", ({ params }) =>
 			HttpResponse.json(reviewDetail(String(params.reviewId))),
 		),
+		reviewCoverageHandler,
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/feedback-checks",
 			({ params }) =>
