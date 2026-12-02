@@ -65,6 +65,8 @@ export function ResearchParticipationSection({
 							disabled={isLoading}
 							aria-busy={isLoading}
 							aria-describedby="research-summary"
+							data-agent-hidden
+							data-agent-confirm="Gives or withdraws your consent to research use of your data."
 						/>
 					</Field>
 				</>

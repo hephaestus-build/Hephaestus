@@ -117,6 +117,7 @@ function ReviewStatusSection({
 					id="practice-reviews-enabled"
 					checked={workspace.enabled}
 					disabled={workspace.isSaving || (!workspace.enabled && modelUnavailable)}
+					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
 						details.cancel();
@@ -225,6 +226,7 @@ function ReviewTimingSection({
 					id="start-from-activity"
 					checked={workspace.startsFromActivity}
 					disabled={workspace.isSaving}
+					data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
 						details.cancel();
@@ -245,6 +247,7 @@ function ReviewTimingSection({
 					id="start-on-request"
 					checked={workspace.startsOnRequest}
 					disabled={workspace.isSaving}
+					data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
 						details.cancel();

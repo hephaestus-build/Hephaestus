@@ -76,7 +76,17 @@ export function ConversationPanel({
 				<TooltipTrigger
 					render={
 						<DrawerTrigger
-							render={<Button variant="ghost" size="icon" className="relative" aria-label={name} />}
+							// Opening the panel marks its answers read, which nothing undoes. The mark is on the
+							// trigger: while the panel is closed, its content is not on the page (ADR 0170 decision 3).
+							render={
+								<Button
+									variant="ghost"
+									size="icon"
+									className="relative"
+									aria-label={name}
+									data-agent-confirm="Opens your conversation with Hephaestus and marks its answers read."
+								/>
+							}
 						>
 							<HephaestusMark size={24} pad={1} />
 							{unread && (

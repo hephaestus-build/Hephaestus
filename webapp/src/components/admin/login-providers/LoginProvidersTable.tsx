@@ -185,6 +185,7 @@ export function LoginProvidersTable({
 											pending={busy}
 											aria-busy={busy}
 											aria-label={`${provider.enabled === true ? "Disable" : "Enable"} ${provider.displayName}`}
+											data-agent-confirm={`Turns sign-in with ${provider.displayName} on or off for everyone.`}
 											// The switch shows the saved value, so it refuses the change and asks for it instead.
 											onCheckedChange={(checked, details) => {
 												details.cancel();

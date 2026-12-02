@@ -172,6 +172,7 @@ export function AdminLlmConnectionsTable({
 											// Names the object, not the action: the switch already carries its state in
 											// `aria-checked`, and a label that flips reads as part of that state.
 											aria-label={connection.displayName}
+											data-agent-confirm={`Turns ${connection.displayName} on or off for every workspace.`}
 											// The switch shows the saved value, so it refuses the change and asks for it instead.
 											onCheckedChange={(checked, details) => {
 												details.cancel();

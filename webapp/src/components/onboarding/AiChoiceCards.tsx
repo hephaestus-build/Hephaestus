@@ -56,7 +56,8 @@ export interface AiChoiceCardsProps {
  */
 export function AiChoiceCards({ choice, saved, onChoice, workspace }: AiChoiceCardsProps) {
 	return (
-		<QuestionnaireChoices className="gap-3 md:grid-cols-3">
+		// The AI choice is the person's own (ADR 0170 decision 4): the page tools neither read nor change it.
+		<QuestionnaireChoices className="gap-3 md:grid-cols-3" data-agent-hidden>
 			{AI_CHOICES.map((value) => {
 				const { label, description, facts, icon: Icon, ceiling } = MEMBER_AI_CHOICE_DEFS[value];
 				return (

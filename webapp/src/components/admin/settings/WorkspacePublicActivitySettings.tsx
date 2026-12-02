@@ -122,6 +122,7 @@ function ReadySettingsBody({
 					<SettingRow
 						title="Publish the page"
 						description={publishDescription(state.enabled, state.live, address)}
+						confirm="Publishes or takes down the public activity page of this workspace."
 						checked={state.enabled}
 						pending={state.pending === "enabled"}
 						onCheckedChange={(next) => {
@@ -135,6 +136,7 @@ function ReadySettingsBody({
 					{state.enabled && (
 						<SettingRow
 							title="Allow search engines"
+							confirm="Asks search engines to list or not to list the public activity page of this workspace."
 							description={
 								state.allowSearchEngines
 									? "On. Search engines are allowed to list the page when it is public."
@@ -148,6 +150,7 @@ function ReadySettingsBody({
 					{state.enabled && (
 						<SettingRow
 							title="Show contributors without an account"
+							confirm="Names or stops naming people without an account on the public activity page of this workspace."
 							description={
 								state.contributorsWithoutAccount
 									? "On. People without an account are named on the page until they object."
@@ -217,12 +220,15 @@ function publishDescription(enabled: boolean, live: boolean, address: string): s
 function SettingRow({
 	title,
 	description,
+	confirm,
 	checked,
 	pending,
 	onCheckedChange,
 }: {
 	title: string;
 	description: string;
+	/** What the switch changes, for a browser assistant: only the person turns it (ADR 0170). */
+	confirm: string;
 	checked: boolean;
 	pending: boolean;
 	onCheckedChange: (checked: boolean) => void;
@@ -247,6 +253,7 @@ function SettingRow({
 					pending={pending}
 					aria-labelledby={`${id}-title`}
 					aria-describedby={`${id}-description`}
+					data-agent-confirm={confirm}
 				/>
 			</ItemActions>
 		</Item>

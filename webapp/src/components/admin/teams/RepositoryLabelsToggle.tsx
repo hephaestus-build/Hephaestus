@@ -44,7 +44,12 @@ export function RepositoryLabelsToggle({
 				pull requests and merge requests with at least one of them count.
 			</p>
 			{shown.length > 0 ? (
-				<div className="flex flex-wrap gap-1.5">
+				// Each toggle saves at once. Its popover is not a page-tools component yet, so the mark covers
+				// the chips for the day it is (ADR 0170 decision 3).
+				<div
+					className="flex flex-wrap gap-1.5"
+					data-agent-confirm={`Changes which labels count toward the contribution metrics of ${team.name} in ${repository.nameWithOwner}.`}
+				>
 					{shown.map((label) => {
 						const isActive = activeByName.has(label.name.toLowerCase());
 						return (

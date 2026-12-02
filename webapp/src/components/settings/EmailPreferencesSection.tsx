@@ -36,18 +36,22 @@ const choices = [
 	{
 		key: "productFeedbackUpdates",
 		label: "Your product feedback updates",
+		confirm: "Turns emails about changes to your product feedback on or off for your account.",
 		description:
 			"Get an email when the GitHub issue for your product feedback changes. These emails are on by default.",
 	},
 	{
 		key: "workspaceAlerts",
 		label: "Workspace connection alerts",
+		confirm:
+			"Turns emails about lost and recovered workspace connections on or off for your account.",
 		description:
 			"Get an email when Slack access is revoked or GitHub access is suspended in a workspace you administer, and when access recovers.",
 	},
 	{
 		key: "productFeedback",
 		label: "New product feedback",
+		confirm: "Turns emails about new product feedback on or off for your account.",
 		description:
 			"Get an email when new product feedback arrives. Review it in the private instance-admin inbox.",
 	},
@@ -162,6 +166,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])
 									}
 									aria-busy={state.isPending}
+									data-agent-confirm={choice.confirm}
 									onCheckedChange={(checked, details) => {
 										// The switch shows the server's answer, so it stays where it is until the save returns.
 										details.cancel();

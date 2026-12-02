@@ -211,6 +211,8 @@ function MyProductFeedbackRow({
 							checked={report.allowPublic}
 							readOnly={busy}
 							aria-describedby={`${id}-allow-public-detail ${id}-message`}
+							data-agent-hidden
+							data-agent-confirm="Allows or stops a public GitHub issue for this report."
 							// The switch shows the saved value, so it refuses the change and asks for it instead.
 							onCheckedChange={(next, details) => {
 								details.cancel();

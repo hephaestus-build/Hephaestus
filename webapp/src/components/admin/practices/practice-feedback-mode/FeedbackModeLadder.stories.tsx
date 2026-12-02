@@ -49,6 +49,7 @@ const meta = {
 	globals: { viewport: { value: "desktop" } },
 	args: {
 		label: "Workspace feedback mode",
+		confirm: "Changes how feedback reaches developers for every practice in this workspace.",
 		value: "AUTOMATIC",
 		onChange: fn(),
 	},
@@ -155,6 +156,11 @@ export const Choosing: Story = {
 		await userEvent.click(canvas.getByRole("radio", { name: "Approve first" }));
 		await expect(args.onChange).toHaveBeenCalledWith("APPROVE_FIRST");
 		await expect(canvas.getByRole("radio", { name: "Approve first" })).toBeChecked();
+		// A change saves at once, so a browser assistant leaves it to the person.
+		await expect(canvas.getByRole("radiogroup")).toHaveAttribute(
+			"data-agent-confirm",
+			args.confirm,
+		);
 	},
 };
 

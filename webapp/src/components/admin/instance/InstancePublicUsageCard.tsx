@@ -109,6 +109,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 							<Switch
 								id={id}
 								checked={state.allowed}
+								data-agent-confirm="Publishes Hephaestus in numbers for anyone to read, or stops it."
 								// The switch shows the saved value, so it refuses the change and asks for it instead.
 								onCheckedChange={(next, details) => {
 									details.cancel();
