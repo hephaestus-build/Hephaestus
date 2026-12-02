@@ -14,6 +14,7 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -175,6 +176,7 @@ final class ReviewJobTelemetry {
     }
 
     void preparationFailed(ReviewJob job, PreparationFailure failure, String result) {
+        var code = failure.captureCode();
         log.atWarn()
                 .addKeyValue("event.name", "agent.job.preparation_failed")
                 .addKeyValue(StructuredLogKeys.JOB_ID, job.getId())
@@ -183,6 +185,9 @@ final class ReviewJobTelemetry {
                 .addKeyValue("job.preparation.stage", failure.stage().tag())
                 .addKeyValue("job.preparation.kind", failure.kind().tag())
                 .addKeyValue("job.preparation.reason", failure.reasonTag())
+                .addKeyValue(
+                        "job.preparation.capture_code",
+                        code == null ? "none" : code.name().toLowerCase(Locale.ROOT))
                 .addKeyValue("exception.type", failure.exceptionTypes().getFirst())
                 .addKeyValue(
                         "exception.cause.types",

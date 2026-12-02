@@ -449,6 +449,19 @@ public class GitRepositoryManager {
         }
     }
 
+    /**
+     * A snapshot's checkout and history are larger than {@code hephaestus.git.max-snapshot-bytes}. The same commits
+     * have the same size on every attempt, so another attempt cannot capture them.
+     */
+    public static final class SnapshotTooLargeException extends GitOperationException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public SnapshotTooLargeException() {
+            super("Repository snapshot exceeds hephaestus.git.max-snapshot-bytes", new IOException());
+        }
+    }
+
     /** The mirror is not on this server, as after an eviction: fetching it again makes it available. */
     public static final class MirrorUnavailableException extends GitOperationException {
         @Serial

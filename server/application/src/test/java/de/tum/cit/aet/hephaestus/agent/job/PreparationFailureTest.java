@@ -97,6 +97,22 @@ class PreparationFailureTest {
     }
 
     @Test
+    void shouldStopASourceOverItsCaptureLimitWithoutAnotherAttempt() {
+        var tooLarge = new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "private path");
+        var failed = new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "private path");
+
+        var failure = PreparationFailure.of(PreparationFailure.Stage.INPUTS, tooLarge);
+
+        assertThat(failure.kind()).isEqualTo(PreparationFailure.Kind.SOURCE_CAPTURE);
+        assertThat(failure.reason()).isEqualTo(JobPreparationException.Reason.REQUIRED_SOURCE_TOO_LARGE);
+        assertThat(failure.captureCode()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE);
+        assertThat(ReviewAttemptResults.isRetryablePreparation(tooLarge))
+                .as("the same commits have the same size on every attempt")
+                .isFalse();
+        assertThat(ReviewAttemptResults.isRetryablePreparation(failed)).isTrue();
+    }
+
+    @Test
     void shouldIgnoreSuppressedCleanupCauses() {
         var failure = new JobPreparationException("primary");
         failure.addSuppressed(new IOException("cleanup"));

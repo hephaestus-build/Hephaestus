@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots;
@@ -166,6 +167,22 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         assertThatThrownBy(() -> source.capture(job, Set.of(RepositoryTreeContentSource.KIND)))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("Could not capture repository tree");
+    }
+
+    @Test
+    void shouldReportASnapshotOverItsLimitAsTooLargeRatherThanAsAFailedCapture() {
+        ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
+        when(gitRepositoryManager.isEnabled()).thenReturn(true);
+        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
+                .thenReturn(true);
+        when(gitTreeSnapshots.readTreeSnapshot(
+                        new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
+                .thenThrow(new GitRepositoryManager.SnapshotTooLargeException());
+
+        assertThatThrownBy(() -> source.capture(job, Set.of(RepositoryTreeContentSource.KIND)))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
     }
 
     @Test

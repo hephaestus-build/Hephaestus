@@ -10,9 +10,12 @@ import de.tum.cit.aet.hephaestus.integration.core.fabric.EvidenceSpool;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.MirrorUnavailableException;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.SnapshotTooLargeException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.TreeMismatchException;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.Serial;
 import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -32,11 +35,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.internal.storage.pack.PackWriter;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Ref;
@@ -45,6 +49,7 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.storage.pack.PackConfig;
 import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.TagOpt;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -253,11 +258,10 @@ public class GitTreeSnapshots {
                     files++;
                 }
             }
-            long history = directorySize(mirror.resolve(Constants.OBJECTS));
-            if (bytes + history > properties.maxSnapshotBytes()) {
-                throw new GitOperationException(
-                        "Repository snapshot exceeds hephaestus.git.max-snapshot-bytes", new IOException());
-            }
+            long limit = properties.maxSnapshotBytes();
+            if (bytes > limit) throw tooLarge(repository, bytes, 0, limit);
+            long history = historyBytes(repo, commits, limit - bytes);
+            if (bytes + history > limit) throw tooLarge(repository, bytes, history, limit);
             try (Git git = Git.init().setDirectory(staging.toFile()).call()) {
                 StoredConfig config = git.getRepository().getConfig();
                 // A link in the checkout would let the review read outside it; it is a
@@ -399,15 +403,69 @@ public class GitTreeSnapshots {
         }
     }
 
-    private static long directorySize(Path directory) throws IOException {
-        if (!Files.isDirectory(directory)) return 0;
-        try (Stream<Path> paths = Files.walk(directory)) {
-            long total = 0;
-            for (Path path : paths.toList()) {
-                if (Files.isRegularFile(path)) total = Math.addExact(total, Files.size(path));
-            }
-            return total;
+    /**
+     * The pack that the checkout's fetch receives: {@code commits} and their history, written as the mirror's upload
+     * side writes it. It is counted, never stored, and the count stops once it passes {@code budget}. The size of the
+     * mirror's object directory is no measure: it also holds the other branches, unreachable objects and one pack for
+     * each fetch, so it grows past the limit while the review's own history stays the same. The inflated object sizes
+     * are no measure either: they count each version of each file in full.
+     */
+    private static long historyBytes(Repository repo, List<String> commits, long budget) throws IOException {
+        var wanted = new LinkedHashSet<ObjectId>();
+        for (String id : commits) wanted.add(ObjectId.fromString(id));
+        var counted = new BudgetedCount(budget);
+        try (ObjectReader reader = repo.newObjectReader();
+                PackWriter pack = new PackWriter(new PackConfig(repo), reader)) {
+            pack.preparePack(NullProgressMonitor.INSTANCE, wanted, Set.of());
+            pack.writePack(NullProgressMonitor.INSTANCE, NullProgressMonitor.INSTANCE, counted);
+        } catch (IOException failure) {
+            // The rest of the pack cannot change the refusal, also when the writer wraps the stop in its own failure.
+            if (counted.count > budget) return counted.count;
+            throw failure;
         }
+        return counted.count;
+    }
+
+    /** Counts what is written to it, and stops the writer once the count passes its budget. */
+    private static final class BudgetedCount extends OutputStream {
+        private final long budget;
+        private long count;
+
+        BudgetedCount(long budget) {
+            this.budget = budget;
+        }
+
+        @Override
+        public void write(int b) throws Exceeded {
+            add(1);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws Exceeded {
+            add(len);
+        }
+
+        private void add(int bytes) throws Exceeded {
+            count = Math.addExact(count, bytes);
+            if (count > budget) throw new Exceeded();
+        }
+
+        private static final class Exceeded extends IOException {
+            @Serial
+            private static final long serialVersionUID = 1L;
+        }
+    }
+
+    private static SnapshotTooLargeException tooLarge(RepositoryKey repository, long tree, long history, long limit) {
+        log.atWarn()
+                .addKeyValue("event.name", "scm.snapshot.too_large")
+                .addKeyValue("workspace.id", repository.workspaceId())
+                .addKeyValue("repository.id", repository.repositoryId())
+                .addKeyValue("git.snapshot.tree_bytes", tree)
+                .addKeyValue("git.snapshot.history_bytes", history)
+                .addKeyValue("git.snapshot.limit_bytes", limit)
+                .log("A repository snapshot is larger than hephaestus.git.max-snapshot-bytes; nothing was written");
+        return new SnapshotTooLargeException();
     }
 
     static void deleteTreeQuietly(Path root) {

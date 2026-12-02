@@ -155,8 +155,11 @@ It is not a claim about the developer's work.
 
 - **Repository capture.**
   A capture holds every file at the reviewed commit and the Git history that it can reach.
-  A checkout with its mirrored history over `server.gitCache.snapshotLimit` (default 2Gi) refuses the whole repository.
+  A checkout and the history that it can reach over `server.gitCache.snapshotLimit` (default 2Gi) refuses the whole repository.
+  Other branches and old objects in the server's mirror do not count.
   The server never captures a smaller tree.
+  The review stops at once with no retry, because the same commits have the same size on every attempt.
+  The server log has `scm.snapshot.too_large` with the repository and the measured sizes ([Log records](./log-records)).
   Submodules are not fetched, and Git LFS files stay pointers.
   Size the Git cache volume for the repositories that the workspaces monitor.
 - **Outline documents.**

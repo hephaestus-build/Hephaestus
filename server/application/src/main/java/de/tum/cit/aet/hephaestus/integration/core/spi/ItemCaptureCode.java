@@ -8,6 +8,12 @@ public enum ItemCaptureCode {
     CONSENT_WITHHELD,
     CAPTURE_FAILED,
     /**
+     * The source is larger than its capture limit, such as a repository snapshot over
+     * {@code hephaestus.git.max-snapshot-bytes}. The same work has the same size on every attempt, so no attempt runs
+     * again. It describes the size of the source, not the work.
+     */
+    SOURCE_TOO_LARGE,
+    /**
      * A server could not build a checkout that another server captured with the recorded commit, tree and checkout
      * digest. The work is unchanged; the copy is not available here.
      */

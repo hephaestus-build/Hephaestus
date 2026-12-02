@@ -182,8 +182,17 @@ An attempt that fails before its sandbox starts, or whose sandbox cannot prepare
 It has no phase, outcome or duration.
 `job.preparation.stage` names the stage that failed.
 `job.preparation.kind` and `job.preparation.reason` name the kind and the reason of the failure.
+
+`job.preparation.capture_code` names the capture failure, or is `none`.
+`source_too_large` means that the source is larger than its capture limit, and the attempt does not run again.
 `exception.type` and `exception.cause.types` name the exception classes.
 `job.result` names what the job does next.
+
+A repository snapshot over `server.gitCache.snapshotLimit` logs `scm.snapshot.too_large` at `WARN`, before it writes anything.
+It has `workspace.id` and `repository.id`.
+`git.snapshot.tree_bytes` is the size of the files at the reviewed commit.
+`git.snapshot.history_bytes` is the size of the history that the snapshot fetches. The count stops when it passes the limit.
+`git.snapshot.limit_bytes` is the limit.
 
 ## Review and conversation events
 
