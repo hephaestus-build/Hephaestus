@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -328,6 +329,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         assertThat(completion.getValue().reason()).isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE);
     }
 
+    /**
+     * A refusal before measuring gives the review and each practice that the job leaves open the same reason. Both
+     * reasons are carried, so the next edge selects the practice again; a preparation failure would not be.
+     */
     @ParameterizedTest
     @CsvSource({"INSUFFICIENT_EVIDENCE,READINESS_REFUSED", "WORKSPACE_REFUSED,EVIDENCE_TOO_LARGE"})
     void capturedRefusalClosesAsNotReviewedWithItsOwnReason(String outcome, ReviewStopReason reason) {
@@ -335,6 +340,14 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
         service(job, ReviewKind.ITEM).tick();
+        verify(members)
+                .fail(
+                        1,
+                        RuntimeReviewTestData.assignment(null, null).id(),
+                        job.getId(),
+                        reason,
+                        "The execution ended without an admitted result (" + reason.name() + ").");
+        assertThat(ReviewWithholdings.CARRIED).contains(reason.name());
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);

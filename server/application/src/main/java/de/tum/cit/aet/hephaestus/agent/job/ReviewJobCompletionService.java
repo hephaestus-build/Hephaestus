@@ -111,6 +111,12 @@ public class ReviewJobCompletionService {
                                                 ? ReviewStopReason.PREPARATION_FAILED
                                                 : ReviewStopReason.EXECUTION_FAILED;
         var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
+        // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
+        // and each practice that the job leaves open take it, so the next edge selects that practice again.
+        var refusal = RefusalOutcome.INSUFFICIENT_EVIDENCE.name().equals(outcome)
+                ? ReviewStopReason.READINESS_REFUSED
+                : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
+        var openReason = teamRefused || refusal == null ? reason : refusal;
         // A cancel for room or for the team AI rule ends the practices whether or not a server claimed the job, so a
         // scan stops binding them and each practice says why it has no result.
         if (!admitted
@@ -124,8 +130,8 @@ public class ReviewJobCompletionService {
                         job.getWorkspaceId(),
                         assignment,
                         job.getId(),
-                        ReviewWithholdings.unmeasured(reason),
-                        "The execution ended without an admitted result (" + reason.name() + ").");
+                        ReviewWithholdings.unmeasured(openReason),
+                        "The execution ended without an admitted result (" + openReason.name() + ").");
         var capture = job.getCapture();
         boolean runtimeIncomplete =
                 admitted && capture != null && !capture.path("nonResults").isEmpty();
@@ -150,10 +156,6 @@ public class ReviewJobCompletionService {
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
         if (review.kind() == ReviewKind.SCAN) return;
-        // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds.
-        var refusal = RefusalOutcome.INSUFFICIENT_EVIDENCE.name().equals(outcome)
-                ? ReviewStopReason.READINESS_REFUSED
-                : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
         // A review stopped for its access before it admitted anything says so, never that it failed. A review that the
         // team AI rule stopped ends partial only when it keeps a result: one its seal wrote, or one that capture

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -313,6 +314,8 @@ public class ReviewAttemptResults {
     }
 
     private void refuse(ReviewJob job, AgentRunFence fence, RefusedExecution refusal, String reason) {
+        // What earlier attempts staged is sealed and composed; the open practices keep the refusal's reason.
+        if (keptStaged(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
         JsonNode output = objectMapper.valueToTree(refusal);
         Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, output));
         if (refused != null && refused > 0) ReviewRefusalRecorder.record(meterRegistry, "execution", reason);
@@ -361,6 +364,10 @@ public class ReviewAttemptResults {
             if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "REQUEUED");
             return;
         }
+        if (keptStaged(job, fence, unmeasured(preparation))) {
+            if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "STAGED_KEPT");
+            return;
+        }
         Integer failed = transactionTemplate.execute(status -> {
             int updated = terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), message);
             if (updated > 0 && preparation != null)
@@ -375,6 +382,44 @@ public class ReviewAttemptResults {
         if (preparation != null)
             jobTelemetry.preparationFailed(
                     job, preparation, failed != null && failed > 0 ? ReviewJobStatus.FAILED.name() : "OWNERSHIP_LOST");
+    }
+
+    /**
+     * An attempt that stops before it measures keeps what earlier attempts staged, as the end of a sandbox does: it seals
+     * them, withholds each open practice for {@code reason}, and hands the job on to the run that composes their
+     * feedback. Staging kept the inputs that this composition reads, so the seal reads nothing of this attempt. A seal
+     * that cannot run, or admits nothing, leaves the job to its terminal path, as before.
+     *
+     * @return whether the job was handed on to composition
+     */
+    private boolean keptStaged(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
+        if (ResultAdmissionService.isAdmitted(job) || !admission.hasStaged(job)) return false;
+        try {
+            admission.finishInterrupted(
+                    new ResultAdmissionService.AdmissionIdentity(
+                            job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
+                    reason);
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Staged results stay unsealed after the attempt stopped before measuring: jobId={}, failure={}",
+                    job.getId(),
+                    failure.getClass().getSimpleName());
+            return false;
+        }
+        return handOnUnmeasured(job.getId(), fence);
+    }
+
+    /**
+     * Why a practice that a stop before measurement leaves open has no result. A version that is no longer readable
+     * never ran it, so the next edge selects it again. A source over its capture limit is more than a sandbox holds.
+     * Any other stop is the preparation's or the execution's own failure.
+     */
+    private static ReviewStopReason unmeasured(@Nullable PreparationFailure preparation) {
+        if (preparation == null) return ReviewStopReason.EXECUTION_FAILED;
+        var code = preparation.captureCode();
+        if (code == ItemCaptureCode.VERSION_UNAVAILABLE) return ReviewStopReason.NOT_RUN;
+        if (code == ItemCaptureCode.SOURCE_TOO_LARGE) return ReviewStopReason.EVIDENCE_TOO_LARGE;
+        return ReviewStopReason.PREPARATION_FAILED;
     }
 
     /**

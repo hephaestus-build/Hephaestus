@@ -502,6 +502,16 @@ The review then takes its reason from its withheld practices ([Select a review](
 When the seal takes results that an earlier attempt staged, the attempt hands them on to the run that composes their feedback.
 Staging kept the inputs that this composition reads, so the attempt does not capture the work again.
 Thus, the staged results are sealed also when the work moved on since.
+
+An attempt that stops before it measures also seals what earlier attempts staged and hands it on to composition.
+This covers a preparation that no attempt can pass and a workspace over its budget.
+Each open practice gets a withheld membership whose reason follows the cause:
+
+- `NOT_RUN` when the reviewed version can no longer be read.
+- `EVIDENCE_TOO_LARGE` when the workspace or a source is over its limit.
+- `PREPARATION_FAILED` for any other preparation failure.
+
+The first two reasons are carried, so the next readiness edge selects the practice again.
 An attempt whose seal admits only its own results, such as Does not apply, completes without a composition.
 
 An optional read must name a supported source.
