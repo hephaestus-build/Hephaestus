@@ -404,6 +404,45 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .isForbidden();
     }
 
+    /**
+     * Staff export a team scan whose repository has a source as its team does: the SARIF names the repository, the
+     * pinned commit and each problem. Once the team is removed, the export reads as an unknown scan's.
+     */
+    @Test
+    void shouldExportATeamScanAsSarifToStaffWhileTheGuardLetsThemReadTheTeam() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        long ws = scan.getWorkspaceId();
+        var rows = new TeamReviewRows(jdbc);
+        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
+        rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report/sarif";
+
+        var run = scanJson(sarif).path("runs").path(0);
+        var provenance = run.path("versionControlProvenance").path(0);
+        assertThat(provenance.path("repositoryUri").asString()).isEqualTo("https://github.com/course-org/scanned");
+        assertThat(provenance.path("revisionId").asString()).isEqualTo("a".repeat(40));
+        assertThat(StreamSupport.stream(run.path("results").spliterator(), false)
+                        .map(result -> result.path("message").path("text").asString())
+                        .toList())
+                .containsExactlyInAnyOrder("Problem 0", "Problem 1");
+        assertThat(run.path("results"))
+                .allSatisfy(result -> assertThat(result.path("locations")
+                                .path(0)
+                                .path("physicalLocation")
+                                .path("artifactLocation")
+                                .path("uri")
+                                .asString())
+                        .isEqualTo("src/Main.java"));
+
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", team)
+                .update();
+        ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
+    }
+
     private WebTestClient.ResponseSpec ownerGet(String uri) {
         return http.get()
                 .uri(uri)
