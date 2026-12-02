@@ -14,9 +14,11 @@ import {
 	planEvidenceSubjects,
 	planPlatformImages,
 	type PlatformImage,
+	readPlatformPlan,
 } from "./generate-release-evidence.ts";
 import { asArray, asRecord, asString, readJsonFile } from "./lib/json.ts";
 import { planSubjects } from "./scan-main-images.ts";
+import { bundledSubjects, platformPins, platformPlan } from "./scan-platform-images.ts";
 import { validateManifest } from "./verify-release-evidence.ts";
 
 const NAMESPACE = "ghcr.io/hephaestus-build";
@@ -465,4 +467,53 @@ void test("waits for in-flight capture after failure and never starts another ba
 	inFlight.resolve(undefined);
 	await rejected;
 	assert.equal(captures, 2);
+});
+
+void test("the evidence reads the platform plan that the planner writes, and refuses a malformed one", async () => {
+	const pins = platformPins(await readFile("deploy/platform/k3s-platform.yaml", "utf8"));
+	const subjects = [
+		...pins.subjects,
+		...bundledSubjects("docker.io/rancher/mirrored-pause:3.10.2\n"),
+	];
+	// The plan crosses jobs as a file, so it is read back from its JSON text.
+	const text = JSON.stringify(platformPlan(subjects));
+	const plan: unknown = JSON.parse(text);
+	assert.deepEqual(
+		readPlatformPlan(plan),
+		subjects.map(({ image, repository, reference }) => ({ image, repository, reference })),
+	);
+
+	const k3s = {
+		image: "k3s",
+		repository: "docker.io/rancher/k3s",
+		reference: "docker.io/rancher/k3s:v1.37.2-k3s1",
+	};
+	const refused: [unknown, RegExp][] = [
+		[{ schemaVersion: 2, subjects: [k3s] }, /schema version 1/u],
+		[{ schemaVersion: 1, subjects: [] }, /empty or has no k3s subjects/u],
+		[
+			{
+				schemaVersion: 1,
+				subjects: [
+					{
+						...k3s,
+						image: "traefik",
+						repository: "docker.io/traefik",
+						reference: "docker.io/traefik:v3",
+					},
+				],
+			},
+			/no k3s subjects/u,
+		],
+		[{ schemaVersion: 1, subjects: [k3s, k3s] }, /names an image twice/u],
+		// A reference must name the subject's own repository, by digest or by tag.
+		[
+			{ schemaVersion: 1, subjects: [{ ...k3s, reference: "evil.example/k3s:v1" }] },
+			/is malformed/u,
+		],
+		[{ schemaVersion: 1, subjects: [{ ...k3s, image: "K3s" }] }, /is malformed/u],
+	];
+	for (const [value, message] of refused) {
+		assert.throws(() => readPlatformPlan(value), message);
+	}
 });

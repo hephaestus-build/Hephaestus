@@ -414,6 +414,11 @@ The joint lock and the chart read only `subjects`, and the verifier of an earlie
 The bundle carries `platform-images.json`. It gives each platform image's index digest, and the tag that a k3s-bundled image resolved from.
 An image that a chart image already covers is listed once, under the chart.
 Verification requires the platform subjects, the inventory and the files of each subject when the declaration is present.
+
+The `tag-images` job installs no packages, so it cannot read the YAML pins.
+The `platform-plan` job writes the platform subjects from the pins with `scan-platform-images.ts --plan`.
+`tag-images` reads that plan only if its sha256 equals the output of `platform-plan`.
+
 Verification checks the repository and commit labels, catalogers, ecosystem coverage, buildscript-lock coverage and remote Action pins.
 It requires both standard formats to preserve every native package identity.
 

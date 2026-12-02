@@ -254,8 +254,54 @@ jobs:
           path: hephaestus-chrome-extension-${{ needs.release.outputs.version }}.zip
           if-no-files-found: error
 
+  # Release evidence runs in tag-images with no installed packages, so this job, which has them, plans the installer's
+  # platform subjects from their pins: image, repository and reference only. Registry resolution stays in tag-images.
+  platform-plan:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # tag-images accepts only these bytes: another job of the run could upload an artifact too.
+    outputs:
+      sha256: ${{ steps.plan.outputs.sha256 }}
+    steps:
+      - name: Check out the released tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+
+      - name: Plan the platform subjects
+        id: plan
+        run: |
+          set -euo pipefail
+          node scripts/scan-platform-images.ts --plan platform-plan.json
+          echo "sha256=$(sha256sum platform-plan.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
+      - name: Check out the upload action of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow-actions
+          sparse-checkout: .github/actions/upload-artifact-retry
+          persist-credentials: false
+      - name: Keep the platform plan
+        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        with:
+          name: platform-plan
+          path: platform-plan.json
+          if-no-files-found: error
+
   tag-images:
-    needs: [release, stable-ratchets, release-notes, extension-package]
+    needs: [release, stable-ratchets, release-notes, extension-package, platform-plan]
     if: needs.release.outputs.released == 'true'
     # Moves `X.Y`, `latest` and the version tags; two releases must never interleave here.
     concurrency:
@@ -297,6 +343,12 @@ jobs:
         with:
           name: extension-package
           path: extension-package
+
+      - name: Download the platform plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: platform-plan
+          path: platform-plan
 
       - name: Log in to GitHub Container Registry
         uses: ./.github/actions/ghcr-login
@@ -420,10 +472,13 @@ jobs:
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
           RELEASE: ${{ needs.release.outputs.tag_name }}
           COMMIT: ${{ needs.release.outputs.sha }}
+          PLATFORM_PLAN_SHA256: ${{ needs.platform-plan.outputs.sha256 }}
         run: |
           set -euo pipefail
+          printf '%s  %s\n' "$PLATFORM_PLAN_SHA256" platform-plan/platform-plan.json | sha256sum --check --strict
           node scripts/generate-release-evidence.ts evidence \
-            --release "$RELEASE" --commit "$COMMIT" --digests release-images.tsv
+            --release "$RELEASE" --commit "$COMMIT" --digests release-images.tsv \
+            --platform-subjects platform-plan/platform-plan.json
           node scripts/verify-release-evidence.ts evidence --write-validation
           # Rekor v2 logs the signed envelope's digest, so complete SBOMs do not exceed v1 request limits.
           cosign signing-config create --with-default-rekor-v2 --out "$RUNNER_TEMP/rekor-v2-signing.json"
