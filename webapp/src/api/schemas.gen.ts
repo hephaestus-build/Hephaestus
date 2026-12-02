@@ -10596,6 +10596,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-turn-stopped",
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected",
+		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-busy",
 		"https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown",
 		"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",

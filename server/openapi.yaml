@@ -5326,6 +5326,49 @@ paths:
         \ for older ones"
       tags:
       - Conversation
+  /user/conversation/entries/{entryId}:
+    delete:
+      description: "Erases its text, and every later entry that Hephaestus derived\
+        \ from it. A question Hephaestus has not answered yet is not answered."
+      operationId: deletePersonalConversationEntry
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The message is deleted
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The current conversation tree epoch after the deletion
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No question of the person has this id
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete a question you wrote in your own conversation
+      tags:
+      - Conversation
   /user/conversation/entries/{entryId}/vote:
     delete:
       operationId: clearPersonalConversationVote
@@ -27786,6 +27829,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-turn-stopped
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected
+      - https://docs.hephaestus.build/contributor/api-error-handling#conversation-busy
       - https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown
       - https://docs.hephaestus.build/contributor/api-error-handling#turned-off
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model

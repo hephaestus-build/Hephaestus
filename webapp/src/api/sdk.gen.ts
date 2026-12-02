@@ -123,6 +123,7 @@ export { declinePracticeRelease } from "./sdk/declinePracticeRelease.gen.js";
 export { deleteConversationEntry } from "./sdk/deleteConversationEntry.gen.js";
 export { deleteCurrentUser } from "./sdk/deleteCurrentUser.gen.js";
 export { deleteOutlineCollection } from "./sdk/deleteOutlineCollection.gen.js";
+export { deletePersonalConversationEntry } from "./sdk/deletePersonalConversationEntry.gen.js";
 export { deletePractice } from "./sdk/deletePractice.gen.js";
 export { deletePracticeDraft } from "./sdk/deletePracticeDraft.gen.js";
 export { deletePracticeGroup } from "./sdk/deletePracticeGroup.gen.js";

@@ -14545,6 +14545,43 @@ export type ListPersonalConversationEntriesResponses = {
 export type ListPersonalConversationEntriesResponse =
 	ListPersonalConversationEntriesResponses[keyof ListPersonalConversationEntriesResponses];
 
+export type DeletePersonalConversationEntryData = {
+	body?: never;
+	path: {
+		entryId: string;
+	};
+	query?: never;
+	url: "/user/conversation/entries/{entryId}";
+};
+
+export type DeletePersonalConversationEntryErrors = {
+	/**
+	 * No question of the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeletePersonalConversationEntryError =
+	DeletePersonalConversationEntryErrors[keyof DeletePersonalConversationEntryErrors];
+
+export type DeletePersonalConversationEntryResponses = {
+	/**
+	 * The message is deleted
+	 */
+	204: void;
+};
+
+export type DeletePersonalConversationEntryResponse =
+	DeletePersonalConversationEntryResponses[keyof DeletePersonalConversationEntryResponses];
+
 export type ClearPersonalConversationVoteData = {
 	body?: never;
 	path: {

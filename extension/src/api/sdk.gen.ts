@@ -319,6 +319,9 @@ import type {
 	DeleteOutlineCollectionData,
 	DeleteOutlineCollectionErrors,
 	DeleteOutlineCollectionResponses,
+	DeletePersonalConversationEntryData,
+	DeletePersonalConversationEntryErrors,
+	DeletePersonalConversationEntryResponses,
 	DeletePracticeData,
 	DeletePracticeDraftData,
 	DeletePracticeDraftErrors,
@@ -3758,6 +3761,28 @@ export const listPersonalConversationEntries = <ThrowOnError extends boolean = f
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/conversation/entries",
+		...options,
+	});
+
+/**
+ * Delete a question you wrote in your own conversation
+ *
+ * Erases its text, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered.
+ */
+export const deletePersonalConversationEntry = <ThrowOnError extends boolean = false>(
+	options: Options<DeletePersonalConversationEntryData, ThrowOnError>,
+): RequestResult<
+	DeletePersonalConversationEntryResponses,
+	DeletePersonalConversationEntryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		DeletePersonalConversationEntryResponses,
+		DeletePersonalConversationEntryErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/user/conversation/entries/{entryId}",
 		...options,
 	});
 
