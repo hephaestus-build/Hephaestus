@@ -148,6 +148,44 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    /** The functions read rows as their owner: no other login may call them, not even the application's. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "SELECT * FROM diagnosis.review_job_runner_timing()",
+                "SELECT * FROM diagnosis.review_job_limits()",
+                "SELECT * FROM diagnosis.model_connection_hosts()",
+            })
+    void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asApplication(INSTALLED))) {
+            assertRefused(jdbc(connection), statement, "42501");
+        }
+        try (Connection connection = connect(INSTALLED)) {
+            var asSuperuser = jdbc(connection);
+            // Neither PUBLIC nor the application holds EXECUTE, even where it could use the schema.
+            assertThat(asSuperuser.queryForObject("""
+                            SELECT count(*) FROM pg_proc p
+                            JOIN pg_namespace n ON n.oid = p.pronamespace
+                            LEFT JOIN LATERAL aclexplode(p.proacl) AS acl ON true
+                            WHERE n.nspname = 'diagnosis'
+                              AND (p.proacl IS NULL OR acl.grantee = 0
+                                   OR has_function_privilege('hephaestus_app', p.oid, 'EXECUTE'))
+                            """, Long.class)).isZero();
+            assertThat(asSuperuser.queryForList("""
+                            SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                            WHERE n.nspname = 'diagnosis'
+                              AND has_function_privilege('hephaestus_reader', p.oid, 'EXECUTE')
+                            ORDER BY p.proname
+                            """, String.class))
+                    .containsExactly("model_connection_hosts", "review_job_limits", "review_job_runner_timing");
+            assertThat(asSuperuser.queryForList("""
+                            SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                            WHERE n.nspname = 'diagnosis'
+                              AND NOT 'search_path=pg_catalog, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                            """, String.class)).isEmpty();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {

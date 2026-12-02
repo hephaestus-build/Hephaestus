@@ -85,23 +85,25 @@ ALTER SCHEMA diagnosis OWNER TO hephaestus_owner;
 REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
 
+-- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
+-- caller creates cannot stand in for one. Only hephaestus_reader may execute the three that read rows.
 -- A JSON string that is a closed code, or NULL: free text never matches.
 CREATE OR REPLACE FUNCTION diagnosis.code(value jsonb) RETURNS text
-    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT value #>> '{}' WHERE jsonb_typeof(value) = 'string' AND value #>> '{}' ~ '^[A-Za-z0-9_.:-]{1,96}$'
 $function$;
 
 -- A JSON value of the given type, or NULL.
 CREATE OR REPLACE FUNCTION diagnosis.typed(value jsonb, kind text) RETURNS jsonb
-    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT value WHERE jsonb_typeof(value) = kind
 $function$;
 
 -- The number fields of a JSON object whose keys are closed codes, such as counts by kind.
 CREATE OR REPLACE FUNCTION diagnosis.numbers(value jsonb) RETURNS jsonb
-    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT jsonb_object_agg(field.key, field.value)
     FROM jsonb_each(CASE WHEN jsonb_typeof(value) = 'object' THEN value END) AS field
@@ -115,7 +117,7 @@ CREATE OR REPLACE FUNCTION diagnosis.review_job_runner_timing(since timestamptz 
     RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, admission_attempt integer,
                    execution_started_at timestamptz, completed_at timestamptz, end_event text, end_reason text,
                    end_error text, turns jsonb)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT j.id, j.workspace_id, j.review_id, j.admission_attempt, j.execution_started_at, j.completed_at,
            diagnosis.code(j.output #> '{runnerDebug,end,event}'),
@@ -144,7 +146,7 @@ $function$;
 CREATE OR REPLACE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now() - interval '1 day')
     RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, submitted_at timestamptz,
                    review_session_limit numeric, timeout_seconds numeric)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT j.id, j.workspace_id, j.review_id, j.submitted_at,
            (diagnosis.typed(j.config_snapshot -> 'reviewSessionLimit', 'number') #>> '{}')::numeric,
@@ -157,7 +159,7 @@ $function$;
 -- hold a credential, so the host starts after its last @.
 CREATE OR REPLACE FUNCTION diagnosis.model_connection_hosts()
     RETURNS TABLE (scope text, connection_id bigint, workspace_id bigint, host text)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT c.scope, c.id, c.workspace_id,
            lower(substring(c.base_url FROM '^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*@)?([^/?#:@]+)'))
