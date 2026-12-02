@@ -221,7 +221,7 @@ process.stdout.write(args.includes('--raw') ? process.env.RAW : process.env.SING
 
 for (const stalledLookup of ["raw", "fallback"] as const) {
 	void test(
-		`aborts a stalled ${stalledLookup} lookup without publishing a subject`,
+		`aborts a ${stalledLookup} lookup that stalls on every attempt, three times, without publishing a subject`,
 		{ skip: process.platform === "win32" },
 		async (t) => {
 			const directory = mkdtempSync(path.join(tmpdir(), "image-scan-deadline-"));
@@ -269,13 +269,18 @@ process.kill(Number(process.env.RESOLVER_DEADLINE_PID), 'SIGUSR2');
 				preload,
 				String.raw`import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
-const deadline = new AbortController();
+// The retry's waits pass at once here; registry-retry.test.ts checks their length.
+createRequire(import.meta.url)('node:timers/promises').setTimeout = async () => undefined;
+syncBuiltinESMExports();
+let deadline = new AbortController();
 process.env.RESOLVER_DEADLINE_PID = String(process.pid);
-process.once('SIGUSR2', () => deadline.abort(new DOMException('deadline', 'TimeoutError')));
+process.on('SIGUSR2', () => deadline.abort(new DOMException('deadline', 'TimeoutError')));
 mock.method(AbortSignal, 'timeout', (milliseconds) => {
  assert.equal(milliseconds, 120000);
  appendFileSync(process.env.DEADLINE_LOG, 'deadline\n');
+ deadline = new AbortController();
  return deadline.signal;
 });
 `,
@@ -309,8 +314,8 @@ mock.method(AbortSignal, 'timeout', (milliseconds) => {
 			assert.equal(readFileSync(outputFile, "utf8"), "");
 			assert.equal(
 				readFileSync(deadlineCalls, "utf8"),
-				"deadline\n",
-				"both lookups share one deadline",
+				"deadline\n".repeat(3),
+				"each attempt has one deadline, which both of its lookups share",
 			);
 			const pid = Number(readFileSync(pidFile, "utf8"));
 			let childExited = false;
@@ -338,7 +343,10 @@ mock.method(AbortSignal, 'timeout', (milliseconds) => {
 			}
 			assert.equal(
 				readFileSync(calls, "utf8"),
-				expectedCalls.map((args) => `${JSON.stringify(args)}\n`).join(""),
+				expectedCalls
+					.map((args) => `${JSON.stringify(args)}\n`)
+					.join("")
+					.repeat(3),
 			);
 		},
 	);

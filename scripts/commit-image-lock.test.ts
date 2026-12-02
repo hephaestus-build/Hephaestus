@@ -4,7 +4,6 @@ import { test } from "node:test";
 import {
 	environmentKey,
 	inspectDigest,
-	isTransientRegistryFailure,
 	parseInventory,
 	resolveImages,
 } from "./commit-image-lock.ts";
@@ -112,9 +111,5 @@ await test("a digest mismatch or another failure is not tried again", async () =
 			),
 		);
 		assert.equal(calls, 1, stderr);
-	}
-	assert.equal(isTransientRegistryFailure(new Error("no stderr")), false);
-	for (const stderr of ["502 Bad Gateway", "read tcp: connection reset by peer", "i/o timeout"]) {
-		assert.equal(isTransientRegistryFailure(failure(stderr)), true, stderr);
 	}
 });

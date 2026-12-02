@@ -17,6 +17,7 @@ import path from "node:path";
 import { asRecord, isRecord } from "./json.ts";
 import { scanJvmRuntime } from "./jvm-runtime.ts";
 import { output, run } from "./process.ts";
+import { retryRegistryRead } from "./registry.ts";
 import {
 	assertKnownPackagesScanned,
 	extractWebApp,
@@ -113,7 +114,11 @@ export async function manifestDigest(reference: string, signal: AbortSignal): Pr
 }
 
 export async function resolvePlatformDigest(reference: string, platform: string): Promise<string> {
-	// Both registry reads share one deadline, including the single-manifest fallback.
+	return retryRegistryRead(reference, async () => readPlatformDigest(reference, platform));
+}
+
+async function readPlatformDigest(reference: string, platform: string): Promise<string> {
+	// Both registry reads of one attempt share its deadline, including the single-manifest fallback.
 	const signal = AbortSignal.timeout(120_000);
 	const raw: unknown = JSON.parse(
 		await output("docker", ["buildx", "imagetools", "inspect", reference, "--raw"], { signal }),

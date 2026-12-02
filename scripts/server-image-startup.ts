@@ -25,9 +25,11 @@ import {
 } from "./kubernetes-chart-render-support.ts";
 import { serverBuildEnvironment } from "./lib/buildpack-descriptor.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
+import { isRecord } from "./lib/json.ts";
 import { waitForFinalServer } from "./lib/postgres-container.ts";
-import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { CAPTURE_LIMIT_BYTES, output } from "./lib/process.ts";
 import { sample } from "./lib/prometheus-text.ts";
+import { retryRegistryRead } from "./lib/registry.ts";
 
 /**
  * The calculator's class count must exceed what a run without the cache loads by this factor. This run has an empty
@@ -316,14 +318,24 @@ async function main(): Promise<void> {
 	if (!Number.isInteger(classCount) || classCount <= 0) {
 		throw new Error("server/application/project.toml sets no BPL_JVM_LOADED_CLASS_COUNT default");
 	}
+	// `docker run` would pull these itself, with no second try, so a registry connection that drops
+	// once fails the job. Each pull here is read again after a transient registry failure.
+	for (const reference of [serverImage, postgresImage]) {
+		await retryRegistryRead(reference, async () =>
+			output("docker", ["pull", "--quiet", reference]),
+		);
+	}
 	// Without the base image there is no ratio, so the job fails here and says why.
-	const pulled = spawnSync("docker", ["pull", "--quiet", baseImage], {
-		encoding: "utf8",
-		maxBuffer: CAPTURE_LIMIT_BYTES,
-	});
-	if (pulled.status !== 0) {
+	try {
+		await retryRegistryRead(baseImage, async () =>
+			output("docker", ["pull", "--quiet", baseImage]),
+		);
+	} catch (error) {
+		const detail =
+			isRecord(error) && typeof error.stderr === "string" ? error.stderr : String(error);
 		throw new Error(
-			`The base image ${baseImage} could not be pulled, so the startup time has nothing to compare against. A push to main publishes it.\n${pulled.stdout}${pulled.stderr}`,
+			`The base image ${baseImage} could not be pulled, so the startup time has nothing to compare against. A push to main publishes it.\n${detail}`,
+			{ cause: error },
 		);
 	}
 	const baseDigest = docker("image", "inspect", "--format", "{{index .RepoDigests 0}}", baseImage);

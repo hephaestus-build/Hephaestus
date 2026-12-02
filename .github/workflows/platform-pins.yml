@@ -9,6 +9,7 @@ on:
       - "scripts/scan-platform-images.ts"
       - "scripts/scan-upstream-images.ts"
       - "scripts/lib/image-scan.ts"
+      - "scripts/lib/registry.ts"
       - "scripts/lib/json.ts"
       - "scripts/lib/process.ts"
       - ".github/actions/setup-helm/**"

@@ -763,6 +763,7 @@ jobs:
               - 'scripts/check-previous-verifier.ts'
               - 'scripts/lib/syft.ts'
               - 'scripts/lib/image-scan.ts'
+              - 'scripts/lib/registry.ts'
               - 'scripts/lib/web-app-scan.ts'
             # What the sandbox qualification judges: the agent runtime, its image, the server's sandbox
             # and gateway, and the qualification with its corpus.
@@ -859,6 +860,7 @@ jobs:
               - 'scripts/check-release-vulnerabilities.ts'
               - 'scripts/lib/env.ts'
               - 'scripts/lib/image-scan.ts'
+              - 'scripts/lib/registry.ts'
               - 'scripts/lib/json.ts'
               - 'scripts/lib/process.ts'
               - 'scripts/lib/jvm-runtime.ts'

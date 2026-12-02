@@ -957,6 +957,7 @@ async function reconcilerFixture(directory: string, targetRelease = "v1.0.0") {
 			"lib/env.ts",
 			"lib/json.ts",
 			"lib/process.ts",
+			"lib/registry.ts",
 			"lib/release-version.ts",
 		]) {
 			await copyFile(path.join(import.meta.dirname, file), path.join(tree, "scripts", file));
