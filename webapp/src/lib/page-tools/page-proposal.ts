@@ -69,7 +69,7 @@ function isSecretControl(ref: string): boolean {
 	if (control.closest("[data-agent-secret]") !== null) {
 		return true;
 	}
-	return [control, ...control.querySelectorAll("input, textarea")].some((field) =>
+	return [control, ...control.querySelectorAll("input, select, textarea")].some((field) =>
 		[field.getAttribute("type"), field.getAttribute("autocomplete")].some(
 			(token) => token !== null && SECRET_FIELD.test(token),
 		),
@@ -107,7 +107,11 @@ export async function applyPageProposal(
 			.snapshot()
 			.filter(
 				(entry) =>
-					entry.offPage !== true && entry.value !== REDACTED && !isSecretControl(entry.ref),
+					// A long page ends with `{ ref: "more" }`, how many it left out: no control, and no element.
+					entry.component !== "more" &&
+					entry.offPage !== true &&
+					entry.value !== REDACTED &&
+					!isSecretControl(entry.ref),
 			)
 			.map((entry) => [entry.ref, entry]),
 	);

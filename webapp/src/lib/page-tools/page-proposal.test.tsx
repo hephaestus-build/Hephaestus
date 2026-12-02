@@ -173,6 +173,32 @@ describe("applyPageProposal", () => {
 		expect(history.entries()).toStrictEqual([]);
 	});
 
+	it("stages a value on a page with more controls than a snapshot lists", async () => {
+		const { rerender } = render(<Form />);
+		const name = await refOf("Display name");
+		rerender(
+			<>
+				<Form />
+				{Array.from({ length: 120 }, (_, index) => (
+					<Input key={index} aria-label={`Note ${index}`} defaultValue="" />
+				))}
+			</>,
+		);
+		const { agent } = await pageBridge();
+		expect(agent.snapshot().at(-1)).toMatchObject({ ref: "more" });
+		const result = await apply({
+			place: HERE,
+			values: [{ ref: name, key: "value", value: "Ada Lovelace" }],
+		});
+
+		expect(result).toMatchObject({
+			status: "applied",
+			staged: [{ label: "Display name" }],
+			skipped: [],
+		});
+		expect(textbox("Display name").value).toBe("Ada Lovelace");
+	});
+
 	it("goes through allowPageStep: nothing on a control that only the person sets, and no action outside its list", async () => {
 		render(
 			<>
