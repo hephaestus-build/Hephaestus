@@ -54,6 +54,9 @@ export interface PageReportProps {
 
 /** When the work was last reviewed, precisely, and at which commit: the line says how long ago. */
 function reviewedSentence(context: ReadyContext): string {
+	if (context.trace === undefined) {
+		return "We could not load your review status.";
+	}
 	const reviewed = reviewedAt(context);
 	if (context.trace === null) {
 		return "No review history is available for your account on this work.";

@@ -148,7 +148,7 @@ export function summarizeReport({
 	const relative = reviewed === undefined ? undefined : formatRelative(reviewed, state.fetchedAt);
 	if (relative !== undefined) {
 		parts.push(`reviewed ${relative}`);
-	} else if (state.trace === null && activity === undefined) {
+	} else if (state.trace == null && activity === undefined) {
 		parts.push("review status unavailable");
 	}
 	const unfinished = unfinishedReview(state);
