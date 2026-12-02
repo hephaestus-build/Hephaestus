@@ -10,6 +10,11 @@ It checks the host, installs the pinned k3s and the platform, and keeps the rele
 Then it verifies the release chart and installs it.
 It uses the `small.yaml` profile, the bundled PostgreSQL, and gVisor sandboxes for practice reviews.
 
+A site can run its sandboxes on runc with user namespaces instead.
+The sandbox Pods then set `hostUsers: false`, and the host has no `gvisor` RuntimeClass.
+The project's production host does this.
+The [threat model](./threat-model) accepts it for SB-7, and [Sandbox templates](./sandboxes#sandbox-templates) says what changes.
+
 A second run of the same release changes nothing that the first run made.
 To upgrade, follow [Upgrade the host](#upgrade-the-host).
 
@@ -451,6 +456,11 @@ The CA expiry date limits trust even when a server certificate expires later.
 Read that date with `kubectl --namespace hephaestus get certificate hephaestus-postgresql-ca -o jsonpath='{.status.notAfter}'`.
 Use [Database maintenance](./maintenance#database-maintenance) when you replace the CA.
 After applying an updated server certificate, restart PostgreSQL as [TLS certificates](./secret-custody#tls-certificates) describes.
+
+A host that you installed before release `v1.0.0-rc.8` still has a one-year (`8760h`) server certificate until it is reissued.
+Read the lifetime that it requests with `kubectl --namespace hephaestus get certificate hephaestus-postgresql-tls -o jsonpath='{.spec.duration}'`.
+With `8760h`, cert-manager renews the certificate 30 days before it expires.
+PostgreSQL needs the same restart after each renewal.
 
 ## Upgrade the host
 

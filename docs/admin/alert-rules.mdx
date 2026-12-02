@@ -6,6 +6,10 @@ page_type: reference
 
 This page lists the alert rules that the chart ships in `files/hephaestus-alerts.yml`, and gives the reason for each threshold.
 The rule file is the home of each threshold, window, and summary.
+The **Alerts** table does not list every rule.
+The [production operations runbook](./production-operations-runbook#alert-response) names each alert that the table leaves out, such as the service-level-objective burn alerts and the PostgreSQL availability alerts.
+[Observability](./observability) explains the service-level objectives.
+
 `hephaestus-alerts.test.yml` beside the rules in the repository contains a `promtool` unit test for each alert.
 The chart package does not contain it.
 Each test gives series that fire the alert and series that do not.
@@ -18,9 +22,12 @@ Each alert has one of three `severity` labels:
 - `critical`: data, isolation or the service is at risk now. Send these alerts to a person at once. These alerts are critical:
   - `HephaestusPostgresVolumeFilling`, `HephaestusWalArchiveFailing` and `HephaestusBackupStale`.
   - `HephaestusMaintenanceBarrierStuck`.
-  - `HephaestusDatabaseTransactionIdAgeHigh` and `HephaestusServerDown`.
+  - `HephaestusPostgresDown`, `HephaestusPostgresExporterMissing` and `HephaestusDatabaseTransactionIdAgeHigh`.
+  - `HephaestusServerDown`.
   - `HephaestusAgentSandboxUnisolated`.
   - `HephaestusApiErrorBudgetBurnFast` and `HephaestusApiLatencyBudgetBurnFast`.
+  - `HephaestusNodeDiskEvictionNear` and `HephaestusHostFirewallPolicyDrift`.
+  - `HephaestusPrivacyJournalShippingStalled` and `HephaestusPrivateRepositoryNotWithdrawn`.
 - `warning`: a fault needs work during working hours. All other alerts are warnings.
 - `none`: `HephaestusWatchdog` only. It fires while the monitoring works. Route it to an outside dead-man check.
 
@@ -209,7 +216,7 @@ For the volume rules, change their name patterns.
 | `HephaestusHostFirewallPolicyDrift` | `host_firewall_policy_ok == 0` | Two minutes of failed checks indicate policy drift or a broken check |
 | `HephaestusHostFirewallPolicyStale` | `host_firewall_policy_check_timestamp_seconds` stays more than two minutes old for one minute | The hold allows for delays in the timer or the scrape |
 | `HephaestusHostFirewallPolicyMetricsMissing` | An enrolled target has `up == 1` and does not export the verdict or the check time for two minutes | A successful scrape can omit the firewall policy metrics if the metrics file is missing |
-| `HephaestusNodeDiskFilling` | Free space of a writable node file system, not the volumes that the kubelet mounts for pods | The kubelet's image garbage collection starts at 85 % use and frees space to 80 %. When the space stays low, eviction comes next. The volume rules cover pod volumes |
+| `HephaestusNodeDiskFilling` | Free space of a writable node file system, not the volumes that the kubelet mounts for pods | The kubelet's image garbage collection starts at 85 % use and frees space to 80 % by default. The one-host install sets 75 % and 65 % in `k3s-kubelet.yaml`. When the space stays low, eviction comes next. The volume rules cover pod volumes |
 | `HephaestusNodeMemoryLow` | `node_memory_MemAvailable_bytes` divided by `node_memory_MemTotal_bytes` of a node | A sustained warning about the RAM of the host. The kernel counts the cache that it can reclaim as available, so a value below 10 % is memory that processes hold. It is not the kubelet's `memory.available`, which the kubelet reads from its cgroup, so the alert gives no fixed margin before an eviction. Swap is a separate count, and the rule does not read it. The 15 minutes let the peak of a rolling update pass |
 | `HephaestusDeployReconcileFailing` | `hephaestus_deploy_reconcile_success` | The timer runs the reconciler each minute. A run that fails for 15 minutes does not clear itself. For example, a chart that refuses the host's values fails each run in the same way. The host then keeps its old release |
 | `HephaestusDeployReconcileStale` | `hephaestus_deploy_reconcile_timestamp_seconds` | The reconciler writes the timestamp when a run ends, and one apply may take up to the unit's 30-minute start timeout. No finished run for 40 minutes means that the timer or the unit stopped |
