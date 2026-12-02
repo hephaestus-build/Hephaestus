@@ -431,14 +431,20 @@ Create it only for a diagnosis, and give it a short life.
 
 The role reads only the columns in the allowlist of `files/database-reader.sql`.
 These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, review jobs, runs and memberships.
-They also include the practices and review setups that a review measures, and the provider type and limits of the model connections.
-The role reads no free text, feedback, evidence, message, name, URL or credential.
-Three functions in the schema `diagnosis` give it narrow views of the job output, the job configuration and the base URLs:
+They also include the practices and review setups that a review measures, and the outcome of each result.
+For model connections, they include the provider type and the limits.
+
+The role reads no free text, feedback, evidence, message, name, URL, model ID, cost or credential.
+It reads nothing about conversations, private or not.
+Six functions in the schema `diagnosis` give it narrow views of other tables:
 
 | Function | Returns |
 | --- | --- |
-| `diagnosis.review_job_runner_timing(since)` | For each review job that ended since `since`, the runner's end codes and, for each practice turn, its timings, call counts and closed stop codes |
+| `diagnosis.review_job_runner_timing(since)` | For each review job that ended since `since`: the runner's end codes, and the timings, counts and stop codes of each practice turn |
 | `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
+| `diagnosis.review_job_script_run_calls(since)` | For each practice script run that finished since `since`, its calls by kind and its review-session counts |
+| `diagnosis.review_job_llm_calls(since)` | For each model call of a review job or its practice scripts since `since`: its source type, token counts, times, failure kind and HTTP status. It also returns the job, run and practice that made the call. It never returns a call of a conversation or a mentor attempt. |
+| `diagnosis.review_composition_basis_sizes()` | For each composition basis: whether it is sealed, its stored size, and the encoded size of each class of file. It returns no path or content. A call reads every basis, so set a longer `statement_timeout` first. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 
 `since` is a time and is 24 hours ago by default.
