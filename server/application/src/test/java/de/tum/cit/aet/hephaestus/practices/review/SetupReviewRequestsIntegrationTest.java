@@ -270,8 +270,8 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
     }
 
     /**
-     * A scan from the Scans page reviews the files only, as before, whether it names no practice or names a practice of
-     * the repository: such a practice waits for a setup.
+     * A scan from the Scans page reviews the files only, as before: with no named practice it leaves a practice of the
+     * repository out, and a request that names one is refused, because such a practice waits for a setup.
      */
     @Test
     void shouldLeaveAPracticeOfTheRepositoryOutOfAScanThatNoSetupStarts() throws Exception {
@@ -281,13 +281,11 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
         var unnamed = scan(upstream, false);
-        assertThat(awaitClosed(unnamed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var named = scan(upstream, false, files, merge);
-        assertThat(awaitClosed(named)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
+        assertThat(awaitClosed(unnamed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(levels(unnamed)).containsExactly(files.getId() + " MEMBER");
-        assertThat(levels(named)).containsExactly(files.getId() + " MEMBER");
         assertThat(sandbox.judged).extracting(Judged::practiceSlug).containsOnly("clear-files");
+        assertRefused(() -> scan(upstream, false, files, merge), ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
     }
 
     @Test
