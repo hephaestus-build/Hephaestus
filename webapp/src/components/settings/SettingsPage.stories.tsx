@@ -128,6 +128,10 @@ const supportSharesProps = {
 	onRevoke: fn(),
 } satisfies SettingsPageProps["supportSharesProps"];
 
+const operatorStatementProps = {
+	state: { status: "ready", statement: { name: "Example University", notEmployer: true } },
+} satisfies SettingsPageProps["operatorStatementProps"];
+
 const defaultSlackPreferencesProps = {
 	workspaces: [
 		{
@@ -162,6 +166,7 @@ export const Default: Story = {
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
 		supportSharesProps,
+		operatorStatementProps,
 		dangerZoneProps,
 		isLoading: false,
 	},
@@ -175,6 +180,7 @@ export const Default: Story = {
 			"Research participation",
 			"Workspaces",
 			"Support shares",
+			"Who runs this server",
 			"Danger zone",
 		]);
 		for (const link of links) {
@@ -221,6 +227,7 @@ export const AllTogglesDisabled: Story = {
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
 		supportSharesProps,
+		operatorStatementProps,
 		dangerZoneProps,
 		isLoading: false,
 	},
@@ -243,6 +250,7 @@ export const Loading: Story = {
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
 		supportSharesProps,
+		operatorStatementProps,
 		dangerZoneProps,
 		isLoading: true,
 	},
@@ -301,6 +309,7 @@ export const ResearchHidden: Story = {
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
 		supportSharesProps,
+		operatorStatementProps,
 		dangerZoneProps,
 		isLoading: false,
 	},

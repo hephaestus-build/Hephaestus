@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, and provider removals across the instance.
+description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, who runs the server, and provider removals across the instance.
 page_type: reference
 ---
 
@@ -248,6 +248,30 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
+
+## Who runs this server
+
+Every signed-in person reads who runs the server under **User settings → Who runs this server**.
+They can read it before they join a workspace.
+
+1. Open **Instance administration → Instance settings**.
+2. Under **Who runs this server**, fill in the fields:
+   - **Name**: the organization or person who runs the server.
+   - **Statement address**: an `http` or `https` page that explains how you run it.
+   - **Not the employer of the people who use this server**: turn it on only when this is true.
+     People then read "Your employer sees nothing about you".
+     The declaration needs a name.
+   - **Where to find help**: plain text. Web addresses become links.
+3. Select **Save**.
+
+To clear a field, empty it and save.
+To withdraw the declaration, turn it off and save.
+
+Saving needs a recent sign-in.
+If anyone changed the instance settings after you loaded the page, Hephaestus refuses your save and reads the page again.
+Turning silent mode on or off is such a change.
+Check the statement, then save again.
+Each change records **Operator statement changed** in the audit, with the declaration before and after it.
 
 ## Provider removals
 

@@ -154,6 +154,11 @@ export const handlers = [
 	http.get("*/admin/settings/public-usage", () =>
 		HttpResponse.json({ allowed: false, withdrawals: [] }),
 	),
+	// The operator has said nothing yet.
+	http.get("*/operator", () => HttpResponse.json({ notEmployer: false })),
+	http.get("*/admin/settings/operator", () =>
+		HttpResponse.json({ notEmployer: false, etag: '"0"' }, { headers: { ETag: '"0"' } }),
+	),
 
 	http.get("*/identity-providers", () => HttpResponse.json(identityProviders)),
 	http.get("*/user/identities", () => HttpResponse.json(linkedIdentities)),

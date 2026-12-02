@@ -9,8 +9,12 @@ import { toast } from "@/lib/toast";
 import {
 	adminGetInstanceSettingsOptions,
 	adminGetInstanceSettingsQueryKey,
+	adminGetOperatorStatementOptions,
+	adminGetOperatorStatementQueryKey,
+	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
 	adminSendTestEmailMutation,
+	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
 	getPublicActivityPolicyQueryKey,
 	getPublicUsagePolicyOptions,
@@ -22,6 +26,10 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { EMAIL_TEST_OUTCOME_DEFS } from "@/components/admin/instance/email-test-outcome-defs";
 import { InstanceEmailCard } from "@/components/admin/instance/InstanceEmailCard";
+import {
+	InstanceOperatorStatementCard,
+	type InstanceOperatorStatementState,
+} from "@/components/admin/instance/InstanceOperatorStatementCard";
 import {
 	InstancePublicActivityCard,
 	type InstancePublicActivityState,
@@ -60,6 +68,15 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
+	// The statement, silent mode and the public usage switch are one settings row, and its version is
+	// the revision of each write. A change to one makes the revision that the others hold stale.
+	const refreshRevisions = async () => {
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
+		]);
+	};
+
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
 		onSuccess: async (data) => {
@@ -70,15 +87,15 @@ function WorkspaceSettingsPage() {
 			);
 			// Like the public activity setting below, the saved state reaches the page only through a
 			// fresh read.
-			await queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			await refreshRevisions();
 		},
 		onError: async (error) => {
 			if (problemStatusOf(error) === 412) {
-				await queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+				await refreshRevisions();
 				toast.error("The instance settings changed. Check the current state, then try again.");
 				return;
 			}
-			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			void refreshRevisions();
 			toast.error(problemDetailOf(error, "We could not update silent mode. Try again."));
 		},
 	});
@@ -122,6 +139,7 @@ function WorkspaceSettingsPage() {
 			// The saved setting reaches the card only through a fresh read, so a read that is refused
 			// by the time the change returns stays refused.
 			await queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
+			await refreshRevisions();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -130,6 +148,7 @@ function WorkspaceSettingsPage() {
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
+			void refreshRevisions();
 			toast.error(problemDetailOf(error, "We could not change public activity pages. Try again."));
 		},
 	});
@@ -153,6 +172,60 @@ function WorkspaceSettingsPage() {
 		publicActivity = { status: "error", error: policyQuery.error, onRetry: retryPolicy };
 	}
 
+	const statementOptions = adminGetOperatorStatementOptions();
+	const statementQuery = useQuery(statementOptions);
+	useQueryReadRefusal(statementOptions.queryKey, statementQuery.isError, statementQuery.error);
+	const statementMutation = useMutation({
+		...adminUpdateOperatorStatementMutation(),
+		onSuccess: (data) => {
+			// The answer of the write is the saved statement with its new revision.
+			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
+			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			toast.success("Statement saved. People read it in their settings.");
+		},
+		onError: async (error) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp) {
+				setChallenge(stepUp);
+				return;
+			}
+			if (problemStatusOf(error) === 412) {
+				// The settings row changed after the form loaded: it starts again from what is saved now.
+				await refreshRevisions();
+				toast.error(
+					"Someone changed the instance settings after you loaded this page. Check the statement, then save again.",
+				);
+				return;
+			}
+			toast.error(problemDetailOf(error, "We could not save the statement. Try again."));
+		},
+	});
+	const retryStatement = () => {
+		void statementQuery.refetch();
+	};
+	const statement =
+		statementQuery.isError && !queryErrorIsRetryable(statementQuery.error)
+			? undefined
+			: statementQuery.data;
+	let operatorStatement: InstanceOperatorStatementState = { status: "loading" };
+	if (statement !== undefined) {
+		operatorStatement = {
+			status: "ready",
+			statement,
+			pending: statementMutation.isPending,
+			refreshFailure: statementQuery.isError
+				? {
+						error: statementQuery.error,
+						pending: statementQuery.isFetching,
+						onRetry: retryStatement,
+					}
+				: undefined,
+		};
+	} else if (statementQuery.isError) {
+		operatorStatement = { status: "error", error: statementQuery.error, onRetry: retryStatement };
+	}
+
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
 	const usagePolicyQuery = useQuery(usagePolicyOptions);
 	useQueryReadRefusal(
@@ -172,6 +245,7 @@ function WorkspaceSettingsPage() {
 			});
 			void queryClient.invalidateQueries({ queryKey: getPublicUsageQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
+			void refreshRevisions();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -273,6 +347,14 @@ function WorkspaceSettingsPage() {
 
 			<div className="space-y-4">
 				{body}
+				<InstanceOperatorStatementCard
+					state={operatorStatement}
+					onSave={(change) => {
+						if (statement !== undefined) {
+							statementMutation.mutate({ headers: { "If-Match": statement.etag }, body: change });
+						}
+					}}
+				/>
 				<InstancePublicActivityCard
 					state={publicActivity}
 					onAllowedChange={(allowed) => policyMutation.mutate({ body: { allowed } })}

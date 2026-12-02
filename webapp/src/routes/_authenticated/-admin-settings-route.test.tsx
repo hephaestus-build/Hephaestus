@@ -93,6 +93,105 @@ describe("instance settings route", () => {
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
 
+	it("saves the whole operator statement against the revision it loaded, and reloads it when stale", async () => {
+		const user = userEvent.setup();
+		let reads = 0;
+		let ifMatch: string | null = null;
+		let body: unknown;
+		server.use(
+			http.get("*/admin/settings/operator", () => {
+				reads += 1;
+				return HttpResponse.json({
+					name: "Example University",
+					notEmployer: true,
+					etag: `"${reads}"`,
+				});
+			}),
+			http.put("*/admin/settings/operator", async ({ request }) => {
+				ifMatch = request.headers.get("If-Match");
+				body = await request.json();
+				return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.click(
+			await screen.findByRole(
+				"switch",
+				{ name: "Not the employer of the people who use this server" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		await waitFor(() => expect(reads).toBe(2));
+		expect(ifMatch).toBe('"1"');
+		expect(body).toStrictEqual({
+			name: "Example University",
+			statementUrl: null,
+			notEmployer: false,
+			supportResources: null,
+		});
+		await screen.findByText(/Someone changed the instance settings after you loaded this page/u);
+		// The saved statement has not changed, so the admin's edit stays and the next save sends the new revision.
+		expect(
+			screen.getByRole("switch", { name: "Not the employer of the people who use this server" }),
+		).toHaveProperty("ariaChecked", "false");
+	});
+
+	it("saves the statement after silent mode was turned off, with the revision that the change made", async () => {
+		const user = userEvent.setup();
+		// One settings row: its version is the revision that both reads carry.
+		let version = 0;
+		let engaged = true;
+		const putIfMatch: (string | null)[] = [];
+		server.use(
+			http.get("*/admin/settings", () =>
+				HttpResponse.json({ silentModeEngaged: engaged, etag: `"${version}"` }),
+			),
+			http.patch("*/admin/settings/silent-mode", () => {
+				engaged = false;
+				version += 1;
+				return HttpResponse.json({ silentModeEngaged: engaged, etag: `"${version}"` });
+			}),
+			http.get("*/admin/settings/operator", () =>
+				HttpResponse.json({ notEmployer: false, etag: `"${version}"` }),
+			),
+			http.put("*/admin/settings/operator", ({ request }) => {
+				putIfMatch.push(request.headers.get("If-Match"));
+				version += 1;
+				return HttpResponse.json({
+					name: "Example University",
+					notEmployer: false,
+					etag: `"${version}"`,
+				});
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.type(
+			await screen.findByRole("textbox", { name: "Name" }, ROUTE_RENDER_WAIT),
+			"Example University",
+		);
+		await user.click(
+			await screen.findByRole("button", { name: "Turn off silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("alertdialog");
+		await user.type(within(dialog).getByLabelText(/Enter turn off to confirm/u), "turn off");
+		await user.click(within(dialog).getByRole("button", { name: "Turn off silent mode" }));
+		await screen.findByText(/Silent mode is off/u);
+
+		// The revision changed under the form: what the admin typed stays, and the save carries the new one.
+		expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty(
+			"value",
+			"Example University",
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		await screen.findByText(/Statement saved/u);
+		expect(putIfMatch).toStrictEqual(['"1"']);
+	});
+
 	it("keeps release disabled when stale settings cannot be reloaded", async () => {
 		const user = userEvent.setup();
 		server.use(
@@ -234,6 +333,50 @@ describe("instance settings route", () => {
 
 		await waitFor(() => expect(puts).toStrictEqual([{ allowed: true }]));
 		await screen.findByRole("dialog", { name: "Confirm access" });
+	});
+
+	it("saves the statement after public activity pages were allowed, with the revision that the change made", async () => {
+		const user = userEvent.setup();
+		// One settings row: its version is the revision that the statement carries.
+		let version = 0;
+		let allowed = false;
+		const putIfMatch: (string | null)[] = [];
+		server.use(
+			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed })),
+			http.put("*/admin/settings/public-activity", () => {
+				allowed = true;
+				version += 1;
+				return HttpResponse.json({ allowed });
+			}),
+			http.get("*/admin/settings/operator", () =>
+				HttpResponse.json({ notEmployer: false, etag: `"${version}"` }),
+			),
+			http.put("*/admin/settings/operator", ({ request }) => {
+				putIfMatch.push(request.headers.get("If-Match"));
+				return HttpResponse.json({
+					name: "Example University",
+					notEmployer: false,
+					etag: `"${version + 1}"`,
+				});
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.type(
+			await screen.findByRole("textbox", { name: "Name" }, ROUTE_RENDER_WAIT),
+			"Example University",
+		);
+		await user.click(screen.getByRole("switch", { name: "Allow public activity pages" }));
+		await waitFor(() =>
+			expect(screen.getByRole("switch", { name: "Allow public activity pages" })).toHaveProperty(
+				"ariaChecked",
+				"true",
+			),
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		await screen.findByText(/Statement saved/u);
+		expect(putIfMatch).toStrictEqual(['"1"']);
 	});
 
 	it("shows the instance's choice after it is allowed", async () => {

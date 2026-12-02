@@ -10,6 +10,7 @@ import { useAccountDangerZone } from "@/hooks/use-account-danger-zone";
 import { useBrowserAssistantSetting } from "@/hooks/use-browser-assistant-setting";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { useLeaveWorkspace } from "@/hooks/use-leave-workspace";
+import { useOperatorStatement } from "@/hooks/use-operator-statement";
 import { useOwnSupportShares } from "@/hooks/use-own-support-shares";
 import { usePasskeySettings } from "@/hooks/use-passkey-settings";
 import { toast } from "@/lib/toast";
@@ -105,6 +106,7 @@ function RouteComponent() {
 	const passkeys = usePasskeySettings();
 	const dangerZoneProps = useAccountDangerZone({ onAccountDeleted: openSignInAfterDeletion });
 	const supportSharesProps = useOwnSupportShares();
+	const operatorStatementProps = useOperatorStatement();
 	const leaveWorkspaceProps = useLeaveWorkspace();
 	const queryClient = useQueryClient();
 	const { linkAccount, isAppAdmin, linkedProviders } = useAuth();
@@ -617,6 +619,7 @@ function RouteComponent() {
 				sessionsProps={{ state: sessionsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
 				supportSharesProps={supportSharesProps}
+				operatorStatementProps={operatorStatementProps}
 				dangerZoneProps={dangerZoneProps}
 			/>
 			<RecentSignInConfirmAccess

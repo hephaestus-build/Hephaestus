@@ -259,6 +259,7 @@ de.tum.cit.aet.hephaestus.core.security.StoredSystemSecretRepository
 de.tum.cit.aet.hephaestus.core.security.SystemKeyRotation.rotate()
 de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsRepository
 de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService
+de.tum.cit.aet.hephaestus.core.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.core.settings.PublicActivityPolicyService
 de.tum.cit.aet.hephaestus.core.settings.PublicUsagePolicyService
 de.tum.cit.aet.hephaestus.core.webvitals.WebVitalsController

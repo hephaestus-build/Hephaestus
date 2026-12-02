@@ -7957,6 +7957,30 @@ export const OperatorStatementSchema = {
 	required: ["notEmployer"],
 } as const;
 
+export const OperatorStatementSettingsSchema = {
+	type: "object",
+	description:
+		"The operator statement with the revision that a change must name in <code>If-Match</code>.",
+	properties: {
+		etag: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		notEmployer: {
+			type: "boolean",
+		},
+		statementUrl: {
+			type: "string",
+		},
+		supportResources: {
+			type: "string",
+		},
+	},
+	required: ["etag", "notEmployer"],
+} as const;
+
 export const OutcomeVectorSchema = {
 	type: "object",
 	properties: {
@@ -18845,6 +18869,33 @@ export const UpdateNotificationPreferencesSchema = {
 		},
 	},
 	required: ["productFeedback", "workspaceAlerts"],
+} as const;
+
+export const UpdateOperatorStatementRequestSchema = {
+	type: "object",
+	description:
+		"The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears\n or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.",
+	properties: {
+		name: {
+			type: ["string", "null"],
+			maxLength: 200,
+			minLength: 0,
+		},
+		notEmployer: {
+			type: "boolean",
+		},
+		statementUrl: {
+			type: ["string", "null"],
+			maxLength: 2000,
+			minLength: 0,
+		},
+		supportResources: {
+			type: ["string", "null"],
+			maxLength: 4000,
+			minLength: 0,
+		},
+	},
+	required: ["notEmployer"],
 } as const;
 
 export const UpdateOutlineCollectionStateRequestSchema = {

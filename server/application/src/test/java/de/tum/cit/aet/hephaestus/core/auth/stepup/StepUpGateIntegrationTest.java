@@ -551,6 +551,34 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         assertThat(workspaceRepository.findByInstallationId(installationId)).isEmpty();
     }
 
+    /** Who runs the server is a promise to everyone who uses it, so a stale session cannot change it. */
+    @Test
+    void aStaleAdminCannotChangeTheOperatorStatement() {
+        Account admin = persistAdmin("Stale Operator Olga");
+        long adminId = persistedId(admin.getId());
+
+        webTestClient
+                .put()
+                .uri("/admin/settings/operator")
+                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .header("If-Match", "\"0\"")
+                .bodyValue(Map.of(
+                        "name", "Example University", "statementUrl", "", "notEmployer", true, "supportResources", ""))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+        // The refusal is the only event: no change was recorded, so none was made.
+        assertThat(authEventRepository.findByAccountSince(adminId, Instant.now().minusSeconds(60)))
+                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.OPERATOR_STATEMENT_CHANGED)
+                .singleElement()
+                .extracting(AuthEvent::getResult)
+                .isEqualTo(AuthEvent.Result.FAILURE);
+    }
+
     private Workspace workspace(String slug) {
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug(slug);
