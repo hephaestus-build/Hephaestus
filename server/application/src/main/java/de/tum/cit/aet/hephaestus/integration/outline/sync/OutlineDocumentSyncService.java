@@ -87,6 +87,8 @@ public class OutlineDocumentSyncService {
     /** Archive is soft: it stamps {@code archivedAt} and never wipes body/hash/authors. */
     private static final String ARCHIVE_EVENT = "documents.archive";
 
+    private static final String UPDATE_EVENT = "documents.update";
+
     private static final int MAX_ERROR_LENGTH = 2048;
 
     /** Matches {@code outline_collection.description}'s column width. */
@@ -385,11 +387,25 @@ public class OutlineDocumentSyncService {
      * collection is mirrored, and a vanished document tombstones.
      *
      * <p>{@code prefetchedMeta} is the payload's own {@code model}, authenticated by the envelope's HMAC, so
-     * a usable one is trusted and the {@code documents.info} round-trip is skipped; the body still exports,
-     * since the payload never carries content.
+     * a usable one is trusted and the {@code documents.info} round-trip is skipped. The body still exports
+     * if the mirror needs it, since the payload never carries content.
      */
     public void refreshDocument(
             long workspaceId, String eventName, String documentId, @Nullable OutlineDocumentModel prefetchedMeta) {
+        refreshDocument(
+                workspaceId,
+                eventName,
+                documentId,
+                prefetchedMeta,
+                UPDATE_EVENT.equals(eventName) && DeliveryInbox.isDispatching());
+    }
+
+    private void refreshDocument(
+            long workspaceId,
+            String eventName,
+            String documentId,
+            @Nullable OutlineDocumentModel prefetchedMeta,
+            boolean recordReconciledUpdate) {
         SyncContext ctx = resolveContext(workspaceId).orElse(null);
         if (ctx == null || documentId == null || documentId.isBlank()) {
             return;
@@ -418,9 +434,10 @@ public class OutlineDocumentSyncService {
             if (current.get().getUpdatedAt() == null) return;
             refreshDocument(
                     workspaceId,
-                    current.get().getArchivedAt() == null ? "documents.update" : ARCHIVE_EVENT,
+                    current.get().getArchivedAt() == null ? UPDATE_EVENT : ARCHIVE_EVENT,
                     documentId,
-                    current.get());
+                    current.get(),
+                    false);
             return;
         }
         // Reject older payloads before resuming a committed step, but let a tied retry finish its event.
@@ -450,6 +467,16 @@ public class OutlineDocumentSyncService {
                 && (mirrored.get().hasBody()
                         || TOMBSTONE_EVENTS.contains(eventName)
                         || ARCHIVE_EVENT.equals(eventName))) {
+            // Older versions have already returned. Reconciliation can store this version without its occasion.
+            var document = mirrored.get();
+            if (recordReconciledUpdate
+                    && documentId.equals(prefetchedMeta.getId())
+                    && document.collectionId().equals(prefetchedMeta.getCollectionId())
+                    && enabledCollection(ctx, document.collectionId()).isPresent()) {
+                recordAndOffer(
+                        workspaceId, document, eventName, DeliveryInbox.receivedAtOr(Instant.now()), FoundBy.WEBHOOK);
+                return;
+            }
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
             return;
         }
@@ -492,10 +519,8 @@ public class OutlineDocumentSyncService {
             if (meta.getCollectionId() == null) {
                 return;
             }
-            Optional<OutlineCollection> collection =
-                    collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                            workspaceId, ctx.connectionId(), meta.getCollectionId());
-            if (collection.isEmpty() || !collection.get().isEnabled()) {
+            Optional<OutlineCollection> collection = enabledCollection(ctx, meta.getCollectionId());
+            if (collection.isEmpty()) {
                 return; // the document lives outside the mirrored collections — not ours to ingest
             }
             Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
@@ -510,6 +535,12 @@ public class OutlineDocumentSyncService {
         } catch (OutlineRateLimitedException e) {
             logRateLimited(workspaceId, e);
         }
+    }
+
+    private Optional<OutlineCollection> enabledCollection(SyncContext ctx, String collectionId) {
+        return collectionRepository
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(ctx.workspaceId(), ctx.connectionId(), collectionId)
+                .filter(OutlineCollection::isEnabled);
     }
 
     /**
