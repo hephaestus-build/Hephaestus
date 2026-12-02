@@ -209,6 +209,26 @@ describe("GitLab workspace wizard", () => {
 		).toStrictEqual([lrz, lrz, lrz]);
 	});
 
+	it("announces a token that reads no groups in a live region mounted before the step", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		server.use(http.post("*/workspaces/gitlab/groups", () => HttpResponse.json([])));
+		renderRouteAtWithRouter("/workspaces/new/gitlab");
+
+		await screen.findByDisplayValue(lrz, {}, ROUTE_RENDER_WAIT);
+		await user.type(screen.getByLabelText("Access token"), "glpat-secret");
+		await user.click(screen.getByRole("button", { name: "Validate token" }));
+		await screen.findByText("Token valid");
+		// A region that mounts with its text inside is not announced (ARIA22), so it is here first.
+		const regionsBefore = screen.getAllByRole("status");
+		await user.click(screen.getByRole("button", { name: "Next" }));
+
+		const message = await screen.findByText(/No groups found/u);
+		const region = message.closest("[role='status']");
+		expect(region).not.toBeNull();
+		expect(regionsBefore).toContain(region);
+	});
+
 	it("shows the server's reason when it turns a token check away", async () => {
 		const user = userEvent.setup();
 		serveGitLab();

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { cn } from "cn";
 import type { GitLabGroup } from "@/api/types.gen";
+import { AlertRegion } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -11,6 +12,20 @@ import { hasText } from "@/lib/text";
 
 import { useWizard } from "./wizard-context";
 
+/**
+ * The step's message when the token reads no groups. The wizard shows it in a live region that is
+ * mounted before the step, so it is announced after the step's heading.
+ */
+export function NoGroupsFound() {
+	return (
+		<p className="py-4 text-center text-sm text-muted-foreground">
+			No groups found. The token may be missing a required scope, or you are not a member of any
+			group.
+		</p>
+	);
+}
+
+/** The group list. With no groups it renders nothing: the wizard shows {@link NoGroupsFound}. */
 export function SelectGroupStep() {
 	const { state, dispatch } = useWizard();
 	const [search, setSearch] = useState("");
@@ -21,12 +36,7 @@ export function SelectGroupStep() {
 	);
 
 	if (state.groups.length === 0) {
-		return (
-			<p role="status" className="py-4 text-center text-sm text-muted-foreground">
-				No groups found. The token may be missing a required scope, or you are not a member of any
-				group.
-			</p>
-		);
+		return null;
 	}
 
 	return (
@@ -54,6 +64,15 @@ export function SelectGroupStep() {
 				className="max-h-64 divide-y overflow-y-auto rounded-lg border"
 				aria-label="Available GitLab groups"
 			>
+				{/* Mounted with the list, so a search that matches nothing is announced. First, so that
+				    `divide-y`, which borders every child but the last, draws no line under the last group. */}
+				<AlertRegion>
+					{filteredGroups.length === 0 && (
+						<p className="p-4 text-center text-sm text-muted-foreground">
+							No groups match &ldquo;{search}&rdquo;
+						</p>
+					)}
+				</AlertRegion>
 				{filteredGroups.map((group) => (
 					<GroupItem
 						key={group.id}
@@ -61,11 +80,6 @@ export function SelectGroupStep() {
 						isSelected={state.selectedGroup?.fullPath === group.fullPath}
 					/>
 				))}
-				{filteredGroups.length === 0 && (
-					<p role="status" className="p-4 text-center text-sm text-muted-foreground">
-						No groups match &ldquo;{search}&rdquo;
-					</p>
-				)}
 			</RadioGroup>
 		</div>
 	);

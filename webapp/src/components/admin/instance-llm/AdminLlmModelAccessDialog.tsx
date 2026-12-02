@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -103,7 +103,9 @@ function AdminLlmModelAccessDialogContent({
 			</DialogHeader>
 
 			{/* The workspace list outgrows a short viewport, so only the body scrolls. */}
-			<DialogBody className="space-y-4 py-1">
+			{/* A flex gap, not `space-y`: an empty region is out of the flow, so it adds no gap, where
+			    `space-y` would leave a margin under the last message or field before it. */}
+			<DialogBody className="flex flex-col gap-4 py-1">
 				<ModelAccessScopeChoice
 					idPrefix="llm-model-access"
 					label="Who can use this model"
@@ -143,35 +145,41 @@ function AdminLlmModelAccessDialogContent({
 					</div>
 				)}
 
-				{/* Re-derived on every press: an assertive `role="alert"` would interrupt the combobox's
-				    own announcement each time (SC 4.1.3). */}
-				{noWorkspaceHasAccess && !isWorkspaceError && (
-					<Alert role="status">
-						<AlertTitle>No workspace will be able to use this model</AlertTitle>
-						<AlertDescription>
-							This is useful while staging a model. Grant access when it is ready.
-						</AlertDescription>
-					</Alert>
-				)}
-
-				{removesCurrentWorkspace && (
-					<Alert variant="warning" role="status">
-						<AlertTriangle aria-hidden />
-						<AlertTitle>Access is reduced immediately</AlertTitle>
-						<AlertDescription>
-							Practice reviews and conversations stop in the workspaces you removed, until each of
-							them picks another model.
-						</AlertDescription>
-					</Alert>
-				)}
-				{restrictsFutureWorkspaces && !removesCurrentWorkspace && (
-					<Alert role="status">
-						<AlertTitle>Future workspaces will need an explicit grant</AlertTitle>
-						<AlertDescription>
-							Every workspace that uses this model today keeps it, so nothing stops running.
-						</AlertDescription>
-					</Alert>
-				)}
+				{/* Each region is mounted with the dialog, so a consequence that a press brings is
+				    announced. Polite: an assertive region would interrupt the combobox's own announcement
+				    each time (SC 4.1.3). Two can show at once, so each has its own region. */}
+				<AlertRegion>
+					{noWorkspaceHasAccess && !isWorkspaceError && (
+						<Alert>
+							<AlertTitle>No workspace will be able to use this model</AlertTitle>
+							<AlertDescription>
+								This is useful while staging a model. Grant access when it is ready.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
+				<AlertRegion>
+					{removesCurrentWorkspace && (
+						<Alert variant="warning">
+							<AlertTriangle aria-hidden />
+							<AlertTitle>Access is reduced immediately</AlertTitle>
+							<AlertDescription>
+								Practice reviews and conversations stop in the workspaces you removed, until each of
+								them picks another model.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
+				<AlertRegion>
+					{restrictsFutureWorkspaces && !removesCurrentWorkspace && (
+						<Alert>
+							<AlertTitle>Future workspaces will need an explicit grant</AlertTitle>
+							<AlertDescription>
+								Every workspace that uses this model today keeps it, so nothing stops running.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 			</DialogBody>
 
 			<DialogFooter>
