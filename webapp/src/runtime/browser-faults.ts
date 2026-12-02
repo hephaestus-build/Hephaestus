@@ -6,7 +6,7 @@ import type { Client } from "@/api/client";
 import { reportBrowserFaults } from "@/api/sdk.gen";
 import type { BrowserFault, Frame } from "@/api/types.gen";
 import environment from "@/environment";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
 import { journeyPageOf } from "@/runtime/web-vitals";
 
 /** The most distinct faults that one document reports. A page that keeps failing adds counts, not reports. */
@@ -202,6 +202,25 @@ export function rootErrorHandlers(faults: BrowserFaults): RootOptions {
 	};
 }
 
+/**
+ * First attempts that their caller sends once more when the server is busy, and reports through the
+ * second attempt if that fails too. A busy answer to one of them is not a fault yet.
+ */
+const retriedFirstAttempts = new WeakSet<Request>();
+
+/** The shape of the generated client's `fetch` option. */
+export type RequestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+/** The `fetch` for the first attempt of a write that is retried once when the server is busy. */
+export const fetchFirstAttempt: RequestFetch = async (input, init) => {
+	// The generated client fetches the very request its interceptors later receive.
+	if (input instanceof Request) {
+		retriedFirstAttempts.add(input);
+	}
+	// oxlint-disable-next-line no-restricted-globals -- The generated client's own `fetch` option: the call still goes through the SDK, which hands its request here.
+	return fetch(input, init);
+};
+
 /** The paths of the reports themselves: a failed report is never reported. */
 const REPORTS = /\/(?:browser-faults|web-vitals)$/u;
 
@@ -212,6 +231,10 @@ const REPORTS = /\/(?:browser-faults|web-vitals)$/u;
  */
 export function reportFailedRequests(client: Client, faults: BrowserFaults): () => void {
 	const id = client.interceptors.error.use((failure, response, request) => {
+		const retried = request !== undefined && retriedFirstAttempts.has(request);
+		if (retried && isProblemType(failure, "conversation-busy")) {
+			return failure;
+		}
 		if (request !== undefined && !REPORTS.test(new URL(request.url).pathname)) {
 			if (response !== undefined && response.status >= 500) {
 				faults.report("REQUEST_FAILED", failure, {

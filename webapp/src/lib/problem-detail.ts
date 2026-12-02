@@ -35,6 +35,7 @@ export function problemDetailOf(
  */
 export const PROBLEM_TYPE_SLUGS = [
 	"account-erasure-accepted",
+	"conversation-busy",
 	"csrf-token-rejected",
 	"feedback-withheld",
 	"grant-unavailable",

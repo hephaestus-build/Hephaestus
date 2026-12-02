@@ -58,7 +58,42 @@ import {
 
 import { type PersonalReadiness, refusalReadiness } from "@/lib/conversation-availability";
 import { type PendingMessage, readAtOf, turnRequestOf } from "@/lib/conversation-entry";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { fetchFirstAttempt, type RequestFetch } from "@/runtime/browser-faults";
+
+/** The wait before a busy send goes again when the server names none. */
+const BUSY_WAIT_MS = 2000;
+/** A longer wait than this is not worth holding a message on screen as sending. */
+const BUSY_WAIT_MAX_MS = 10_000;
+
+function retryAfterMs(response: Response | undefined): number {
+	const seconds = Number(response?.headers.get("Retry-After") ?? Number.NaN);
+	return Number.isFinite(seconds) && seconds >= 0
+		? Math.min(seconds * 1000, BUSY_WAIT_MAX_MS)
+		: BUSY_WAIT_MS;
+}
+
+async function waitMs(ms: number): Promise<void> {
+	// oxlint-disable-next-line promise/avoid-new -- a browser timer has no promise form.
+	return new Promise((resolve) => {
+		setTimeout(resolve, ms);
+	});
+}
+
+/** One attempt to send a question in this place; the answer, or the problem, as data. */
+async function submitTurn<ThrowOnError extends boolean = false>(
+	place: ConversationPlace,
+	body: ConversationTurnRequest,
+	options: { fetch?: RequestFetch; throwOnError?: ThrowOnError } = {},
+) {
+	return place.kind === "workspace"
+		? submitConversationTurn<ThrowOnError>({
+				path: { workspaceSlug: place.workspaceSlug },
+				body,
+				...options,
+			})
+		: submitPersonalConversationTurn<ThrowOnError>({ body, ...options });
+}
 
 /** Attempts after the first for a read marker the server did not take. */
 const READ_RETRIES = 3;
@@ -298,15 +333,19 @@ export function useConversationActions(
 		}
 	};
 	const submit = useMutation({
+		// A busy server stored nothing, so the same request goes once more after the wait it names,
+		// with no error on screen. Only a second failure leaves the message unsent, with Retry.
 		mutationFn: async ({ body }: { body: ConversationTurnRequest }) => {
-			const { data } =
-				place.kind === "workspace"
-					? await submitConversationTurn({
-							path: { workspaceSlug: place.workspaceSlug },
-							body,
-							throwOnError: true,
-						})
-					: await submitPersonalConversationTurn({ body, throwOnError: true });
+			const first = await submitTurn(place, body, { fetch: fetchFirstAttempt });
+			if (first.error === undefined) {
+				return first.data;
+			}
+			if (!isProblemType(first.error, "conversation-busy")) {
+				// oxlint-disable-next-line typescript/only-throw-error -- As the generated client throws with `throwOnError`: the parsed problem, which the unsent message and `refusalReadiness` read.
+				throw first.error;
+			}
+			await waitMs(retryAfterMs(first.response));
+			const { data } = await submitTurn(place, body, { throwOnError: true });
 			return data;
 		},
 		mutationKey: submitKey(place),

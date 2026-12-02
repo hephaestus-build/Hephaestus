@@ -18,12 +18,14 @@ import * as sdk from "@/api/sdk.gen";
 import type { BrowserFault, BrowserFaultsReport } from "@/api/types.gen";
 import { zBrowserFaultsReport } from "@/api/zod.gen";
 import type environment from "@/environment";
+import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { installPreloadErrorReload } from "@/runtime/preload-error";
 import { deferred } from "@/test/async";
 
 import {
 	type BrowserFaults,
+	fetchFirstAttempt,
 	installBrowserFaults,
 	reportFailedRequests,
 	rootErrorHandlers,
@@ -290,6 +292,33 @@ describe("how a failed request is reported", () => {
 				count: 1,
 			},
 			{ kind: "REQUEST_FAILED", errorType: "NETWORK" },
+		]);
+	});
+
+	it("leaves a busy first attempt to its retry, and reports any other failure of it", async () => {
+		const reports = receive();
+		faults = installBrowserFaults(routerAt(false));
+		const busy = { status: 503, title: "Busy", type: problemType("conversation-busy") };
+		server.use(
+			http.get("*/busy", () =>
+				HttpResponse.json(busy, { status: 503, headers: { "X-Request-Id": TRACE } }),
+			),
+		);
+		failing("/failing", 500, OTHER_TRACE);
+		const client = createClient({ baseUrl: "http://localhost:3000/api" });
+		reportFailedRequests(client, faults);
+
+		// The first attempt of a send that goes again: not a fault while its retry is to come.
+		await client.get({ url: "/busy", fetch: fetchFirstAttempt });
+		// The same busy answer to the retry, and another failure of a first attempt, are faults.
+		await client.get({ url: "/busy" });
+		await client.get({ url: "/failing", fetch: fetchFirstAttempt });
+		await hide();
+
+		await vi.waitFor(() => expect(reports).toHaveLength(1));
+		expect(reports[0]?.faults).toMatchObject([
+			{ kind: "REQUEST_FAILED", errorType: "HTTP_5XX", traceId: TRACE, status: 503, count: 1 },
+			{ kind: "REQUEST_FAILED", errorType: "HTTP_5XX", traceId: OTHER_TRACE, status: 500 },
 		]);
 	});
 

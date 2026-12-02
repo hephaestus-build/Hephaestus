@@ -14,6 +14,7 @@ import type {
 import { conversationEntriesOptions, conversationOptions } from "@/hooks/conversation-cache";
 import { workspacePlace } from "@/lib/conversation-place";
 import type { Wire } from "@/lib/dates";
+import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -1423,6 +1424,68 @@ it.each([
 		expect(again?.requestId).not.toBe(asked.requestId);
 	},
 );
+
+/** Answers the next `count` sends busy, as the server does when authorization is busy; later ones reach the fake. */
+function busyFor(count: number) {
+	const busyAttempts: string[] = [];
+	for (let answer = 0; answer < count; answer += 1) {
+		server.use(
+			http.post<PathParams, ConversationTurnRequest>(
+				"*/workspaces/acme/conversation/turns",
+				async ({ request }) => {
+					const { requestId } = await request.json();
+					busyAttempts.push(requestId);
+					return HttpResponse.json(
+						{
+							status: 503,
+							title: "Service Unavailable",
+							type: problemType("conversation-busy"),
+							detail: "Hephaestus is busy with this conversation. Try again in a moment.",
+						},
+						{ status: 503, headers: { "Retry-After": "0" } },
+					);
+				},
+				{ once: true },
+			),
+		);
+	}
+	return busyAttempts;
+}
+
+it("sends a question again once, under the same request id, when Hephaestus is busy", async () => {
+	const fake = new ConversationFake();
+	serve(fake);
+	const attempts = busyFor(1);
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await userEvent.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		"Is this pull request too big?{Enter}",
+	);
+
+	await waitFor(() => expect(fake.submissions).toHaveLength(1));
+	expect(attempts).toStrictEqual([fake.submissions[0]?.requestId]);
+	expect(screen.queryByText(/busy with this conversation/u)).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
+});
+
+it("keeps a question unsent, with Retry, when Hephaestus is still busy on the second attempt", async () => {
+	const fake = new ConversationFake();
+	serve(fake);
+	const attempts = busyFor(2);
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await userEvent.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		"Is this pull request too big?{Enter}",
+	);
+
+	await screen.findByText(
+		"Not sent. Hephaestus is busy with this conversation. Try again in a moment.",
+	);
+	screen.getByText("Is this pull request too big?");
+	screen.getByRole("button", { name: /^Retry \(/u });
+	expect(attempts).toHaveLength(2);
+	expect(fake.submissions).toStrictEqual([]);
+});
 
 it("reads the conversation again when a reconnect's snapshot is ahead of it", async () => {
 	const fake = new ConversationFake();
