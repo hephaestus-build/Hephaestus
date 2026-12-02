@@ -121,7 +121,7 @@ class PersonDataReplyDeletions {
                             request)
                     .forEach(open -> enqueue(request, (UUID) open[0], (Long) open[1]));
         else {
-            if (recovery.resolution()) resolve(request);
+            if (recovery.resolution()) resolveFailedDeletes(request);
             if (recovery.settled())
                 jdbc.update(
                         "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
@@ -255,6 +255,10 @@ class PersonDataReplyDeletions {
     /** Resolves every reply that Hephaestus could not delete and that the administrator was shown. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void resolve(UUID request) {
+        resolveFailedDeletes(request);
+    }
+
+    private void resolveFailedDeletes(UUID request) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
                         + " AND resolved_at IS NULL AND outcome IS NOT NULL AND outcome NOT IN ('DELETED','ALREADY_GONE')",

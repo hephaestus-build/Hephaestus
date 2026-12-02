@@ -567,8 +567,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var stopped = stoppedErasure(service, "FAILED", "STORE_ERASURE_FAILED");
         replies.add(workspace, locator);
         String resolution = """
-                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}"""
-                .formatted(stopped.person());
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person());
         String settled = """
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[]}}""".formatted(stopped.person());
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
@@ -612,7 +611,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldWaitForAnAdministratorWhenRecoveryAdmitsAnAccountWithAReplyThatNoDeleteSettled() throws Exception {
-        long workspace = Objects.requireNonNull(workspace("recovery-admitted-replies").getId());
+        long workspace =
+                Objects.requireNonNull(workspace("recovery-admitted-replies").getId());
         String locator = "slack:T0RECOVERY/C0ADMITTED/1700000000.000200?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
         var service = advisedService(
@@ -626,13 +626,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Person whose erasure started after the recovery point");
         replies.add(workspace, locator);
 
-        var events = recover(
-                factsManifest(
-                        administratorId,
-                        """
-                        {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}"""
-                                .formatted(person)),
-                service);
+        var events = recover(factsManifest(administratorId, """
+                        {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(person)), service);
 
         UUID request = jdbc.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
@@ -658,7 +653,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSettleOrHoldAReplyOfAPersonWithoutAnAccount(boolean settledFact) throws Exception {
-        long workspace = Objects.requireNonNull(workspace("recovery-identity-replies").getId());
+        long workspace =
+                Objects.requireNonNull(workspace("recovery-identity-replies").getId());
         String locator = "slack:T0RECOVERY/C0IDENTITY/1700000000.000300?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
         var service = advisedService(
@@ -688,7 +684,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var requests = jdbc.queryForList(
                 "SELECT state, failure_code FROM person_data_request WHERE administrator_account_id = ?",
                 administratorId);
-        assertThat(requests).as("one request for the identities, and no second admission").hasSize(1);
+        assertThat(requests)
+                .as("one request for the identities, and no second admission")
+                .hasSize(1);
         if (settledFact) {
             assertThat(requests.getFirst().get("state")).isEqualTo("COMPLETE");
             assertThat(replies.erased()).hasSize(1);
@@ -726,7 +724,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldRecordThatTheRepliesAreSettledOnlyWithAPassThatCommits() {
-        long workspace = Objects.requireNonNull(workspace("recovery-settled-fact").getId());
+        long workspace =
+                Objects.requireNonNull(workspace("recovery-settled-fact").getId());
         String locator = "slack:T0RECOVERY/C0SETTLED/1700000000.000400?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
         var service = advisedService(
@@ -742,7 +741,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.failNextErase();
         service.run(stopped.request());
 
-        assertThat(settledFacts(stopped.request())).as("the failed pass rolled back its fact").isZero();
+        assertThat(settledFacts(stopped.request()))
+                .as("the failed pass rolled back its fact")
+                .isZero();
         assertThat(service.get(stopped.request()).request().getState()).isNotEqualTo(PersonDataRequest.State.COMPLETE);
 
         service.requestErasure(stopped.request(), stopped.administrator(), false, false);

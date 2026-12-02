@@ -291,23 +291,25 @@ final class PersonDataRecovery implements SmartLifecycle {
             Long accountId = (Long) fact.refs().get("accountId");
             if (accountId == null) {
                 if (!identities.isEmpty())
-                    subjects.add(new Subject(
-                            null, identities, removed, unconfirmed, settled.covers(null, identities)));
+                    subjects.add(new Subject(null, identities, removed, unconfirmed, settled.covers(null, identities)));
                 continue;
             }
             boolean repliesSettled = settled.covers(accountId, List.of());
-            accounts.merge(accountId, new Subject(accountId, identities, removed, unconfirmed, repliesSettled), (
-                    earlier, later) -> {
-                List<PersonIdentity> union = new ArrayList<>(earlier.identities());
-                for (var identity : later.identities()) if (!union.contains(identity)) union.add(identity);
-                boolean anyRemoved = earlier.externalCopiesRemoved() || later.externalCopiesRemoved();
-                return new Subject(
-                        accountId,
-                        union,
-                        anyRemoved,
-                        !anyRemoved && (earlier.externalCopiesUnconfirmed() || later.externalCopiesUnconfirmed()),
-                        repliesSettled);
-            });
+            accounts.merge(
+                    accountId,
+                    new Subject(accountId, identities, removed, unconfirmed, repliesSettled),
+                    (earlier, later) -> {
+                        List<PersonIdentity> union = new ArrayList<>(earlier.identities());
+                        for (var identity : later.identities()) if (!union.contains(identity)) union.add(identity);
+                        boolean anyRemoved = earlier.externalCopiesRemoved() || later.externalCopiesRemoved();
+                        return new Subject(
+                                accountId,
+                                union,
+                                anyRemoved,
+                                !anyRemoved
+                                        && (earlier.externalCopiesUnconfirmed() || later.externalCopiesUnconfirmed()),
+                                repliesSettled);
+                    });
         }
         // Progress comes only from requests, found by the person: never from an account's status, its identity rows or
         // a request's age, which an erasure changes store by store. Every restored account goes through admission,
@@ -377,7 +379,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             outcome = outcome.plus(finish(
                     id,
                     false,
-                    new PersonDataReplyDeletions.Evidence(false, settled.covers(scope.accountId(), scope.identities()))));
+                    new PersonDataReplyDeletions.Evidence(
+                            false, settled.covers(scope.accountId(), scope.identities()))));
         }
         for (var subject : subjects) {
             Long accountId = subject.accountId();
@@ -443,7 +446,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             boolean externalCopiesUnconfirmed,
             PersonDataReplyDeletions.Evidence evidence) {
         PersonScope person = resolver.resolve(null, identities);
-        List<UUID> interrupted = requests.findInterruptedForPerson(null, mapper.writeValueAsString(person.identities()));
+        List<UUID> interrupted =
+                requests.findInterruptedForPerson(null, mapper.writeValueAsString(person.identities()));
         var outcome = Erasures.NONE;
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.

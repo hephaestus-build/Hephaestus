@@ -44,8 +44,8 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -827,7 +827,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                                 + " WHERE request_id=?",
                         request))
                 .singleElement()
-                .satisfies(reply -> assertThat(reply).containsEntry("outcome", null)
+                .satisfies(reply -> assertThat(reply)
+                        .containsEntry("outcome", null)
                         .containsEntry("resolved_at", null)
                         .containsEntry("first_attempt_at", null));
 
