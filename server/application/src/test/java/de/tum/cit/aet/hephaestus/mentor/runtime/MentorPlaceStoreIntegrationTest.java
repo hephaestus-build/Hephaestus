@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.core.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
@@ -217,13 +218,13 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID personal = appPlace(owner, null);
         message(owner, mounted, "QUESTION", "event-1", request(owner), null);
 
-        assertThat(as(owner, () -> places.workspace(owner, workspaceId))).contains(mounted);
+        assertThat(as(owner, () -> places.workspace(owner, workspaceId))).isEqualTo(new Hold.Held<>(mounted));
 
         memberships.leave(workspaceId, owner);
 
         assertThat(as(owner, () -> places.workspace(owner, workspaceId)))
                 .as("a person who left loses the read under the workspace mount")
-                .isEmpty();
+                .isEqualTo(Hold.missing());
         assertThat(as(owner, () -> places.personal(owner))).contains(personal);
         assertThat(as(owner, () -> texts(mounted)))
                 .as("the rows stay the person's, for the export")

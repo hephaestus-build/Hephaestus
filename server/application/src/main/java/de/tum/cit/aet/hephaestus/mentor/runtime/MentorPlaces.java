@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,9 +28,19 @@ public class MentorPlaces {
         return places.findPersonal(account);
     }
 
-    /** The person's place under the workspace mount, while the membership holds until the transaction ends. */
-    public Optional<UUID> workspace(long account, long workspace) {
-        if (authority.holdMember(workspace, account).isEmpty()) return Optional.empty();
-        return places.findInWorkspace(account, workspace);
+    /**
+     * The person's place under the workspace mount, while the membership holds until the transaction ends. Missing when
+     * they are not a member or have no place there. Busy while a writer holds the membership: the caller may read again,
+     * and must not take it for a missing place.
+     */
+    public Hold<UUID> workspace(long account, long workspace) {
+        return switch (authority.holdMember(workspace, account)) {
+            case Hold.Held<Long> _ ->
+                places.findInWorkspace(account, workspace)
+                        .<Hold<UUID>>map(Hold.Held::new)
+                        .orElseGet(Hold::missing);
+            case Hold.Missing<Long> _ -> Hold.missing();
+            case Hold.Busy<Long> _ -> new Hold.Busy<>();
+        };
     }
 }
