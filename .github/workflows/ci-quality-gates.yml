@@ -54,7 +54,7 @@ on:
         type: string
         default: "true"
       light_tier:
-        description: "Whether a stacked layer runs the light tier, which skips the story tests"
+        description: "Whether a stacked layer runs the light tier, which skips the story interaction tests but still publishes the Storybook preview"
         required: false
         type: string
         default: "false"
@@ -540,7 +540,9 @@ jobs:
 
   webapp-stories:
     name: "Webapp stories"
-    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && inputs.light_tier != 'true'
+    # A layer of a stack (light tier) still builds and publishes its Storybook, the review of record
+    # for that layer; only the interaction tests wait for the merge group.
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
     # Browser rasterization depends on the OS; keep the canonical generated assets on one version.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -560,8 +562,10 @@ jobs:
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-browsers
+        if: inputs.light_tier != 'true'
       - name: Run story tests and generated-asset check
         id: tests
+        if: inputs.light_tier != 'true'
         continue-on-error: true
         run: |
           timeout --kill-after=30s 15m node scripts/ci-browser.ts vp run test:webapp:stories
@@ -654,7 +658,7 @@ jobs:
               context: 'Preview / Storybook'
             });
       - name: Upload Storybook test results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
         with:
           name: "Test Results - Webapp stories"
@@ -698,8 +702,15 @@ jobs:
       - name: Evaluate stories checks
         if: always()
         env:
+          LIGHT_TIER: ${{ inputs.light_tier }}
           STORYBOOK_TESTS: ${{ steps.tests.outcome }}
         run: |
+          if [ "$LIGHT_TIER" = true ]; then
+            message="Storybook interaction tests did not run: this pull request is a layer of a stack (light tier). The merge group runs them."
+            echo "::notice::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "$STORYBOOK_TESTS" != success ]; then
             echo "::error::Storybook interaction tests failed."
             exit 1
