@@ -6,14 +6,18 @@ import { combinePanelStates, type LoadState } from "@/components/common/panel-st
 import { definitionFor } from "@/components/common/status-def";
 import type { FirstRunContent } from "@/components/practice-profile/ProfileFirstRun";
 import { MEMBER_AI_CHOICE_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
-import type { TourChapterId } from "@/components/tour/tour-chapters";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { requiredLinks } from "@/lib/onboarding-links";
 
 import { type GetStartedReview, reviewStepStatus } from "./get-started-open";
-import type { GetStartedLearnRow, GetStartedSetupRow, GetStartedState } from "./GetStarted";
+import type {
+	GetStartedLearnRow,
+	GetStartedNext,
+	GetStartedSetupRow,
+	GetStartedState,
+} from "./GetStarted";
 
-/** The reader's facts that Get started is built from. Each comes from the server, except `finished`. */
+/** The reader's facts that Get started is built from. Each comes from the server. */
 export interface GetStartedFacts {
 	workspaceName: string;
 	onboarding: WorkspaceOnboarding;
@@ -24,31 +28,20 @@ export interface GetStartedFacts {
 	review?: { facts: GetStartedReview; content: FirstRunContent | undefined };
 	/** Hephaestus can answer this member here: the same gate as the Ask Hephaestus button. */
 	conversation: boolean;
-	/** The tour chapters this account finished in this browser. */
-	finished: readonly string[];
+	/** This account followed the example to its end, by this browser's record. */
+	exampleFollowed?: boolean;
 }
 
 /** The controls the rows lead to. Each is a `render` slot, so the words stay with the row. */
 export interface GetStartedLinks {
 	/** The page where the reader makes their AI choice and connects accounts. */
 	setup: ReactElement;
-	/** Opens a tour chapter on the Practice profile; absent where the workspace has no practices. */
-	startChapter?: (chapter: TourChapterId) => ReactElement;
+	/** The page where the reader asks for a review, where reviews run only on request. */
+	requestReview: ReactElement;
+	/** The example of feedback; absent where the workspace reviews no practices. */
+	example?: ReactElement;
 	conversation: ReactElement;
 }
-
-const LEARN_CHAPTERS: readonly { chapter: TourChapterId; title: string; summary: string }[] = [
-	{
-		chapter: "how-it-works",
-		title: "See how your work becomes feedback",
-		summary: "A short tour of this page, from your work to a feedback card.",
-	},
-	{
-		chapter: "your-profile",
-		title: "Learn to read a feedback card",
-		summary: "A short tour of the parts of a card and what you can do with it.",
-	},
-];
 
 /**
  * The rows of Get started, in the order of the path to a first review. A row shows only where it
@@ -58,23 +51,25 @@ const LEARN_CHAPTERS: readonly { chapter: TourChapterId; title: string; summary:
 export function getStartedRows(
 	facts: GetStartedFacts,
 	links: GetStartedLinks,
-): { setup: GetStartedSetupRow[]; learn: GetStartedLearnRow[] } {
+): { setup: GetStartedSetupRow[]; learn: GetStartedLearnRow[]; next?: GetStartedNext } {
 	const setup = [
 		...aiChoiceRow(facts, links.setup),
 		...accountRows(facts, links.setup),
-		...reviewRow(facts),
+		...reviewRow(facts, links.requestReview),
 	];
-	const { startChapter } = links;
-	const chapters =
-		facts.review === undefined || startChapter === undefined
+	const example: GetStartedLearnRow[] =
+		facts.review === undefined || links.example === undefined
 			? []
-			: LEARN_CHAPTERS.map(({ chapter, title, summary }) => ({
-					id: chapter,
-					title,
-					summary,
-					render: startChapter(chapter),
-					finished: facts.finished.includes(chapter),
-				}));
+			: [
+					{
+						id: "feedback-example",
+						title: "Follow an example of feedback",
+						summary:
+							"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
+						render: links.example,
+						done: facts.exampleFollowed === true,
+					},
+				];
 	const conversation: GetStartedLearnRow[] = facts.conversation
 		? [
 				{
@@ -82,11 +77,31 @@ export function getStartedRows(
 					title: "Ask Hephaestus a question",
 					summary: "Ask about your feedback, the practices, or your recent work.",
 					render: links.conversation,
-					finished: false,
 				},
 			]
 		: [];
-	return { setup, learn: [...chapters, ...conversation] };
+	return { setup, learn: [...example, ...conversation], next: nextStep(setup, example) };
+}
+
+/**
+ * The one way on that Get started offers: the first setup step that the reader can take now. While
+ * setup is still open and no step is theirs to take, such as while the first review waits for their
+ * own work, the example of feedback. Nothing once setup is done.
+ */
+function nextStep(
+	setup: readonly GetStartedSetupRow[],
+	example: readonly GetStartedLearnRow[],
+): GetStartedNext | undefined {
+	for (const row of setup) {
+		if (row.status !== "done" && row.continueTo !== undefined) {
+			return { rowId: row.id, about: row.title, render: row.continueTo };
+		}
+	}
+	const open = setup.some((row) => row.status !== "done");
+	const first = example.find((row) => row.done !== true);
+	return open && first !== undefined
+		? { rowId: first.id, about: first.title, render: first.render }
+		: undefined;
 }
 
 const AI_CHOICE_TITLE = "Choose how AI handles your work";
@@ -107,6 +122,7 @@ function aiChoiceRow(
 					status: "to-do",
 					summary: "Hephaestus reviews your work and answers you only with the AI that you allow.",
 					action: <InlineLink render={setupLink}>Choose your AI</InlineLink>,
+					continueTo: setupLink,
 				}
 			: {
 					id: "ai-choice",
@@ -132,11 +148,15 @@ function accountRows(
 					status: "to-do",
 					summary: `${workspaceName} uses this account to know which work is yours.`,
 					action: <InlineLink render={setupLink}>Connect {link.displayName}</InlineLink>,
+					continueTo: setupLink,
 				};
 	});
 }
 
-function reviewRow({ review, onboarding }: GetStartedFacts): GetStartedSetupRow[] {
+function reviewRow(
+	{ review, onboarding }: GetStartedFacts,
+	requestReview: ReactElement,
+): GetStartedSetupRow[] {
 	if (review === undefined) {
 		return [];
 	}
@@ -170,6 +190,12 @@ function reviewRow({ review, onboarding }: GetStartedFacts): GetStartedSetupRow[
 			notes: content.notes,
 			// A step that waits for one above it has no way on of its own: the step above has it.
 			action: status === "cannot-start" ? undefined : content.action,
+			// Only a review that waits for the reader's request has a page to go to. Otherwise the reader's
+			// own work starts it, or it is under way.
+			continueTo:
+				status === "to-do" && review.facts.blocker === "ON_REQUEST_ONLY"
+					? requestReview
+					: undefined,
 		},
 	];
 }
@@ -184,8 +210,8 @@ export interface GetStartedInputs {
 		facts: GetStartedReview | undefined;
 		content: FirstRunContent | undefined;
 	};
-	finished: readonly string[];
 	links: GetStartedLinks;
+	exampleFollowed?: boolean;
 }
 
 /**

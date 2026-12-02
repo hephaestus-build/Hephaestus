@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { deferred } from "@/test/async";
@@ -75,6 +75,20 @@ const ASK_ON_FIRST_VISIT = "Ask members to set up on their first visit";
 const disabled = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
 
 describe("workspace member onboarding route", () => {
+	it("stands alone while setup is owed, and is a page of the app once it is done", async () => {
+		mockWorkspace(firstVisit);
+		renderRouteAtWithRouter("/w/acme/onboarding");
+		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
+		// Every page behind the app's links would send the member back here, so there are none.
+		expect(screen.queryByRole("link", { name: "Activity" })).toBeNull();
+		expect(screen.queryByRole("button", { name: /^Ask Hephaestus/u })).toBeNull();
+
+		cleanup();
+		mockWorkspace({ ...firstVisit, aiChoice: "IN_HOUSE_ONLY", needsSetup: false });
+		renderRouteAtWithRouter("/w/acme/onboarding");
+		await screen.findByRole("link", { name: "Activity" }, ROUTE_RENDER_WAIT);
+	});
+
 	it("saves No AI before linking required accounts without completing or leaving setup", async () => {
 		let current: WorkspaceOnboarding = { ...firstVisit, aiOptions, links: [slack] };
 		mockWorkspace(current);

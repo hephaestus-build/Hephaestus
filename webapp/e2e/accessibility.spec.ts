@@ -102,7 +102,7 @@ const publicTest = base.extend({
 const signedInTest = base.extend({
 	colorScheme: "light",
 	storageState: async ({ adminSession }, use) => use(adminSession),
-	// A returning reader, who finished Get started, so a scan or a Tab walk meets the page itself.
+	// A returning reader, who hid Get started, so a scan or a Tab walk meets the page itself.
 	context: async ({ context }, use) => {
 		await asReturningReader(context);
 		await use(context);
@@ -368,23 +368,22 @@ base.describe("keyboard", () => {
 	);
 
 	firstVisitTest(
-		"a first visit opens no tour by itself, and the tour holds focus, passes axe, and gives it back on Escape",
+		"a first visit opens nothing by itself, and the example of feedback passes axe and works by keyboard",
 		async ({ page }) => {
 			await open(page, "/w/e2e/practice-profile");
-			const start = page.getByRole("button", { name: "Take the tour" });
-			await expect(start).toBeVisible();
-			const tour = page.getByRole("dialog", { name: "Guided tour" });
-			await expect(tour).toHaveCount(0);
+			await expect(page.getByRole("dialog", { name: "Get started" })).toHaveCount(0);
 
-			await start.focus();
+			await open(page, "/w/e2e/example");
+			await expect(
+				page.getByRole("region", { name: "This is an example, not your work" }),
+			).toBeVisible();
+			expect(await axeViolations(page)).toEqual([]);
+			await page.getByRole("link", { name: /^Next: What the review found/u }).focus();
 			await page.keyboard.press("Enter");
-			await expect(tour).toBeVisible();
-			await expect(tour.getByRole("button", { name: /How it works/u })).toBeFocused();
-			expect(await axeViolations(page, { overlay: true })).toEqual([]);
-
-			await page.keyboard.press("Escape");
-			await expect(tour).toBeHidden();
-			await expect(start).toBeFocused();
+			await expect(
+				page.getByRole("heading", { level: 2, name: /^What the review found on #34/u }),
+			).toBeFocused();
+			expect(await axeViolations(page)).toEqual([]);
 		},
 	);
 

@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
+	createContext,
 	lazy,
 	type ReactNode,
 	Suspense,
@@ -32,13 +33,7 @@ import { RouteAnnouncer } from "@/components/layout/RouteAnnouncer";
 import { AppSidebar, type SidebarContext } from "@/components/layout/sidebar/AppSidebar";
 import { SkipToContent } from "@/components/layout/SkipToContent";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
-import {
-	type GetStartedCorner,
-	GetStartedCornerContext,
-	type GetStartedOpening,
-	useGetStartedRecord,
-	writeGetStartedRecord,
-} from "@/components/onboarding/get-started-record";
+import { useGetStartedRecord } from "@/components/onboarding/get-started-record";
 import { ProductFeedbackButton } from "@/components/product-feedback/ProductFeedbackButton";
 import type { ProductFeedbackComposerView } from "@/components/product-feedback/ProductFeedbackDialog";
 import { Kbd } from "@/components/ui/kbd";
@@ -50,6 +45,7 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
 import { useFeedbackAwaitingApproval } from "@/hooks/use-feedback-awaiting-approval";
 import { useLoginNavigation } from "@/hooks/use-login-navigation";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { usePublicUsagePublished } from "@/hooks/use-public-usage-published";
 import { useSignInProviders } from "@/hooks/use-sign-in-providers";
 import { useWaitingProductFeedback } from "@/hooks/use-waiting-product-feedback";
@@ -114,11 +110,21 @@ declare module "@tanstack/react-router" {
 	}
 }
 
+function setupOwed(context: unknown): boolean {
+	return typeof context === "object" && context !== null && "setupOwed" in context
+		? context.setupOwed === true
+		: false;
+}
+
 function RootLayout() {
 	const { pathname } = useLocation();
 	const surface = useMatches({
 		select: (matches) => {
 			for (let index = matches.length - 1; index >= 0; index -= 1) {
+				// A page that a member must finish first, such as setup, stands alone while it is owed.
+				if (setupOwed(matches[index]?.context)) {
+					return "auth";
+				}
 				const matchSurface = matches[index]?.staticData.surface;
 				if (matchSurface) {
 					return matchSurface;
@@ -152,7 +158,7 @@ function AppLayout({
 	surface: "standard" | "bleed" | "fullscreen";
 	pathname: string;
 }) {
-	const corner = useGetStartedCornerState(pathname);
+	const getStarted = useGetStartedOffer(pathname);
 	const publicUsagePublished = usePublicUsagePublished();
 
 	return (
@@ -160,10 +166,16 @@ function AppLayout({
 			<HeadContent />
 			<SkipToContent />
 			<ProviderColors />
-			<GetStartedCornerContext value={corner.control}>
+			<GetStartedPageContext value={getStarted.available}>
 				<WorkProviderScope>
 					<SidebarProvider>
-						<AppSidebarContainer />
+						<AppSidebarContainer
+							getStarted={
+								getStarted.mount?.variant === "corner" ? (
+									<GetStartedOffer mount={getStarted.mount} />
+								) : undefined
+							}
+						/>
 						<SidebarInset
 							className={cn(
 								"mr-[var(--right-sidebar-width,0)] min-w-0",
@@ -174,6 +186,12 @@ function AppLayout({
 						>
 							<HeaderContainer />
 							<main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
+								{getStarted.mount?.variant === "entry" && (
+									// On a narrow window the offer is a line in the page's flow, never over it.
+									<div className="px-4 pt-3">
+										<GetStartedOffer mount={getStarted.mount} />
+									</div>
+								)}
 								{surface === "standard" ? (
 									<StandardPageSurface className="flex-1">
 										<Outlet />
@@ -195,26 +213,10 @@ function AppLayout({
 									showPublicUsage={publicUsagePublished}
 								/>
 							)}
-							{/* Room for the Get started pill under the page's last row and the footer. */}
-							{corner.shown && <div aria-hidden className="h-20 shrink-0" />}
 						</SidebarInset>
 					</SidebarProvider>
-					{corner.mount !== undefined && (
-						// Optional guidance: a chunk that does not load leaves the corner empty and says nothing.
-						<CatchBoundary
-							getResetKey={() => corner.mount?.workspaceSlug ?? ""}
-							errorComponent={GetStartedCornerUnavailable}
-						>
-							<Suspense fallback={null}>
-								<GetStartedCornerContainer
-									key={`${corner.mount.accountId}:${corner.mount.workspaceSlug}`}
-									{...corner.mount}
-								/>
-							</Suspense>
-						</CatchBoundary>
-					)}
 				</WorkProviderScope>
-			</GetStartedCornerContext>
+			</GetStartedPageContext>
 			<Toaster />
 			<PublicLoginOverlay />
 			<FeatureFlagDevTools />
@@ -235,33 +237,45 @@ function GetStartedCornerUnavailable() {
 	return null;
 }
 
-/** The bottom room that the pill needs: its height, its offset from the edge, and a gap. */
-const CORNER_ROOM = "5rem";
+/** Optional guidance: a chunk that does not load leaves its place empty and says nothing. */
+function GetStartedOffer({ mount }: { mount: GetStartedMount }) {
+	return (
+		<CatchBoundary
+			getResetKey={() => mount.workspaceSlug}
+			errorComponent={GetStartedCornerUnavailable}
+		>
+			<Suspense fallback={null}>
+				<GetStartedCornerContainer key={`${mount.accountId}:${mount.workspaceSlug}`} {...mount} />
+			</Suspense>
+		</CatchBoundary>
+	);
+}
+
+/** Whether the account menu can link to the reader's Get started page here. */
+const GetStartedPageContext = createContext(false);
+
+interface GetStartedMount {
+	accountId: string;
+	workspaceSlug: string;
+	variant: "corner" | "entry";
+}
 
 /**
- * Whether the reader's Get started list can show in the bottom-right corner, and the card's state.
- * Only for the signed-in member's own workspace pages where Ask Hephaestus showed before: never for
- * someone who is not a member, and not on the conversation, admin, settings or legal pages. A list that the reader hid or finished loads
- * nothing; the account menu shows it again.
+ * Where the reader's Get started offer shows: for the signed-in member's own workspace pages where
+ * Ask Hephaestus can show, never for someone who is not a member, and not on the conversation,
+ * admin, settings or legal pages. A wide window has the corner button; a narrow one a line at the
+ * top of the page. An offer the reader hid loads nothing; the Get started page shows it again.
  */
-function useGetStartedCornerState(pathname: string) {
+function useGetStartedOffer(pathname: string): {
+	available: boolean;
+	mount: GetStartedMount | undefined;
+} {
 	const { isAuthenticated, isLoading, getUserId } = useAuth();
 	const { workspaceSlug } = useActiveWorkspaceSlug();
 	const { role } = useWorkspaceAccess();
 	const accountId = getUserId();
 	const record = useGetStartedRecord(accountId, workspaceSlug);
-	const [card, setCard] = useState<{ open: boolean; opening: GetStartedOpening }>({
-		open: false,
-		opening: "reader",
-	});
-	const [shown, setShown] = useState(false);
-	// A new page closes the card, as it closes the Ask Hephaestus panel: a step that leads to a page
-	// opens that page in front.
-	const [cardPath, setCardPath] = useState(pathname);
-	if (pathname !== cardPath) {
-		setCardPath(pathname);
-		setCard((current) => ({ ...current, open: false }));
-	}
+	const narrow = useIsMobile();
 	const available =
 		!isLoading &&
 		isAuthenticated &&
@@ -270,48 +284,16 @@ function useGetStartedCornerState(pathname: string) {
 		role !== undefined &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
-	const mounted = available && record !== "hidden" && record !== "finished";
-	const visible = mounted && shown;
-	// Focus never lands under the pill: the browser keeps this room free when it scrolls an element
-	// into view (WCAG 2.4.11).
-	useEffect(() => {
-		if (!visible) {
-			return;
-		}
-		const root = document.documentElement;
-		root.style.scrollPaddingBottom = CORNER_ROOM;
-		return () => {
-			root.style.scrollPaddingBottom = "";
-		};
-	}, [visible]);
-	const control: GetStartedCorner | undefined = available
-		? {
-				show: () => {
-					writeGetStartedRecord(accountId, workspaceSlug, "open");
-					setCard({ open: true, opening: "reader" });
-				},
-				// Only while the corner is there: a hidden or finished list has no card to open.
-				reopen: () => {
-					if (mounted) {
-						setCard({ open: true, opening: "self" });
-					}
-				},
-			}
-		: undefined;
 	return {
-		control,
-		shown: visible,
-		mount: mounted
-			? {
-					accountId,
-					workspaceSlug,
-					open: card.open,
-					opening: card.opening,
-					onOpenChange: (open: boolean, opening: GetStartedOpening = "reader") =>
-						setCard({ open, opening }),
-					onShownChange: setShown,
-				}
-			: undefined,
+		available,
+		mount:
+			// Not on the pages that Get started itself leads to: its own page and the example.
+			available &&
+			record !== "hidden" &&
+			pathname !== `/w/${workspaceSlug}/onboarding` &&
+			pathname !== `/w/${workspaceSlug}/example`
+				? { accountId, workspaceSlug, variant: narrow ? "entry" : "corner" }
+				: undefined,
 	};
 }
 
@@ -582,7 +564,7 @@ function HeaderContainer() {
 	const { workspaceSlug: pageWorkspaceSlug } = useActiveWorkspaceSlug();
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
-	const getStartedCorner = use(GetStartedCornerContext);
+	const showGetStarted = use(GetStartedPageContext);
 	const showConversationPanel =
 		!isLoading && isAuthenticated && !isConversationPanelExcludedRoute(pathname);
 	const effectiveName =
@@ -650,7 +632,7 @@ function HeaderContainer() {
 					</CatchBoundary>
 				)
 			}
-			onShowGetStarted={getStartedCorner?.show}
+			showGetStarted={showGetStarted}
 			onLogin={openLogin}
 			onRetrySession={retrySession}
 			onLogout={() => {
@@ -724,7 +706,7 @@ function sidebarContextOf(pathname: string): SidebarContext {
 	return "main";
 }
 
-function AppSidebarContainer() {
+function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { pathname } = useLocation();
 	const { isAuthenticated, username, isAppAdmin } = useAuth();
 	const waitingReports = useWaitingProductFeedback(isAppAdmin);
@@ -789,6 +771,7 @@ function AppSidebarContainer() {
 
 	return (
 		<AppSidebar
+			getStarted={getStarted}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={workspaceAccess.role === "OWNER"}
 			isAppAdmin={isAppAdmin}

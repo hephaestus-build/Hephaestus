@@ -37,6 +37,11 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 export type SidebarContext = "main" | "admin";
 
 export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
+	/**
+	 * The reader's Get started offer, above the footer's links: in the sidebar's own column, so it
+	 * never covers the page. Absent where it does not show.
+	 */
+	getStarted?: React.ReactNode;
 	isAdmin: boolean;
 	isOwner?: boolean;
 	isAppAdmin: boolean;
@@ -81,6 +86,7 @@ export function AppSidebar({
 	workspacesLoading = false,
 	workspaceCreation,
 	onClick,
+	getStarted,
 	...props
 }: AppSidebarProps) {
 	const { isMobile, setOpenMobile } = useSidebar();
@@ -213,6 +219,7 @@ export function AppSidebar({
 			</SidebarHeader>
 			<SidebarContent onClick={handleSectionClick}>{sidebarContent}</SidebarContent>
 			<SidebarFooter onClick={handleSectionClick}>
+				{getStarted}
 				<NavFooter
 					isAppAdmin={isAppAdmin}
 					waitingReports={waitingReports}

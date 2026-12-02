@@ -8,13 +8,13 @@ import { getStartedRecordKey } from "@/components/onboarding/get-started-record"
  */
 const RECORD = getStartedRecordKey("", "").slice(0, -1);
 
-/** A returning reader: whoever signs in, they finished Get started, so no pill or card covers the page. */
+/** A returning reader: whoever signs in, they hid Get started, so no corner button or entry shows. */
 export async function asReturningReader(context: BrowserContext): Promise<void> {
 	await context.addInitScript((record) => {
 		// oxlint-disable-next-line typescript/unbound-method -- the original is called below with the storage it was asked on.
 		const read = Storage.prototype.getItem;
 		Storage.prototype.getItem = function getItem(key) {
-			return key.startsWith(record) ? "finished" : read.call(this, key);
+			return key.startsWith(record) ? "hidden" : read.call(this, key);
 		};
 	}, RECORD);
 }

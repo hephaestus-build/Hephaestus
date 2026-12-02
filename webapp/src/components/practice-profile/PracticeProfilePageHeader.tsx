@@ -1,5 +1,4 @@
 import { ArrowRightIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { cn } from "cn";
 
@@ -46,22 +45,19 @@ export interface PracticeProfilePageHeaderProps {
 	practiceCount: number;
 	groupCount: number;
 	isLoading?: boolean;
-	/** The control that starts the guided tour; absent where the reader cannot take it. */
-	tourAction?: ReactNode;
 }
 
 export const PRACTICE_PROFILE_TITLE = "Practice profile";
 
 /**
  * What a first visit needs to know, in the page's own voice: what is reviewed. Each part of the page
- * explains itself in an (i) beside it, and the guided tour shows how the parts connect.
+ * explains itself in an (i) beside it.
  */
 export const PRACTICE_PROFILE_INTRO =
 	"Hephaestus reviews your work against the practices your workspace cares about. What it records appears here.";
 
 /**
- * Who can see what on the Practice profile. The (i) beside the intro and the guided tour both say it,
- * from here.
+ * Who can see what on the Practice profile. The (i) beside the intro says it, from here.
  */
 export const PROFILE_AUDIENCE =
 	"Your Practice profile is yours. No admin can open it. Feedback on a pull request is visible to everyone who can see that pull request. Workspace admins see practice results on the work, with no name. They see why you disagree with a result for 30 days, so they can correct it.";
@@ -103,14 +99,13 @@ export function PracticeProfilePageHeader({
 	practiceCount,
 	groupCount,
 	isLoading = false,
-	tourAction,
 }: PracticeProfilePageHeaderProps) {
 	return (
 		<header className="flex flex-col gap-3">
 			<div className="flex min-w-0 flex-col gap-2">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 					<h1 className="text-2xl font-semibold tracking-tight">{PRACTICE_PROFILE_TITLE}</h1>
-					<div data-tour-slot="chip" className="max-w-full min-w-0">
+					<div className="max-w-full min-w-0">
 						{isLoading ? (
 							<Skeleton className="h-5 w-64 rounded-full" />
 						) : (
@@ -122,17 +117,11 @@ export function PracticeProfilePageHeader({
 					{PRACTICE_PROFILE_INTRO} {AUDIENCE_INFO}
 				</p>
 			</div>
-			{/* The action's row holds its place while the page loads, so nothing under it moves when it comes. */}
-			{tourAction !== undefined && (
-				<div className="-ml-2.5 flex">
-					{isLoading ? <Skeleton className="ml-2.5 h-7 w-28" /> : tourAction}
-				</div>
-			)}
 			{/* One link names the destination and covers the card with a pseudo-element, so the whole
 			    card is the pointer path while the words stay the keyboard path. The words turn highlight
 			    blue while the card is hovered, as every inline link on the practice surfaces does on
 			    its own hover. */}
-			<div data-tour-slot="ring">
+			<div>
 				<StandingSummaryBox
 					layout="fill"
 					label={
@@ -144,7 +133,6 @@ export function PracticeProfilePageHeader({
 					className="group/panel relative transition-colors hover:bg-sidebar"
 				>
 					<InlineLink
-						data-tour-slot="see-all-groups"
 						render={<DetailStackLink entry={ALL_PRACTICE_GROUPS_LEVEL} />}
 						className="inline-flex w-full items-center gap-1.5 text-sm font-medium whitespace-nowrap group-hover/panel:text-highlight group-hover/panel:underline after:absolute after:inset-0 sm:w-auto sm:shrink-0 sm:self-center"
 					>
