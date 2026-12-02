@@ -666,6 +666,60 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldMentionTheReporterOfAHeldReportOnlyWhileTheirChoiceIsOn(boolean mention) {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        storeMention(id, "synthetic-reporter");
+        UUID other = send(newReporter(), true);
+        storeMention(other, "other-reporter");
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()),
+                new FilingDTOs.UpdateProductFeedbackSharingDTO(true, mention));
+        when(issues.isPrivate(any())).thenReturn(Optional.of(false));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        93, "I_93", "https://github.com/acme/feedback-public/issues/93"));
+        fileWhatIsDue(id);
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(issues).create(eq(PUBLIC_REPOSITORY), anyString(), body.capture(), any());
+        if (mention) assertThat(body.getValue()).contains("Reported by @synthetic-reporter.");
+        else assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
+        assertThat(filings.findById(other).orElseThrow().getMentionLogin()).isEqualTo("other-reporter");
+    }
+
+    @Test
+    void shouldClearAWithdrawnMentionWhileAReportIsFilingAndKeepTheRecordOfAFiledOne() {
+        Account reporter = newReporter();
+        UUID filingNow = send(reporter, true);
+        heldForPublic(filingNow);
+        storeMention(filingNow, "synthetic-reporter");
+        jdbc.update("UPDATE product_feedback_filing SET state = 'FILING' WHERE feedback_id = ?", filingNow);
+        // An account can send one report per minute.
+        jdbc.update(
+                "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 hour'"
+                        + " WHERE account_id = ?",
+                reporter.getId());
+        UUID filed = send(reporter, true);
+        filedPrivately(filed);
+        storeMention(filed, "synthetic-reporter");
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
+
+        assertThat(filings.findById(filingNow).orElseThrow().getMentionLogin()).isNull();
+        assertThat(filings.findById(filed).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
+    }
+
+    private void storeMention(UUID id, String login) {
+        jdbc.update("UPDATE product_feedback_filing SET mention_login = ? WHERE feedback_id = ?", login, id);
+    }
+
     @Test
     void shouldEndAnExpandedFallbackTitleWithoutBlockingTheNextReport() {
         UUID oversized = privateReportDue();

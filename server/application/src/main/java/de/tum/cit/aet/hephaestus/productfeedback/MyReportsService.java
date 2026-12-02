@@ -105,10 +105,12 @@ class MyReportsService {
         Instant now = clock.instant();
         consents.save(new ProductFeedbackConsent(
                 accountId, request.allowPublic(), request.mention(), destination.getNoticeVersion(), now));
-        if (!request.allowPublic()) {
+        if (!request.allowPublic() || !request.mention()) {
             // Locked: a claim that takes a held row at this moment must not be overwritten by this flush.
             for (ProductFeedbackFiling filing : filings.lockAllByAccount(accountId)) {
-                if (!filing.isAllowPublic()) continue;
+                // Also a row that is filing: when its write did not reach GitHub, it is rendered again.
+                if (!request.mention() && !isOnGitHub(filing)) filing.setMentionLogin(null);
+                if (request.allowPublic() || !filing.isAllowPublic()) continue;
                 if (!isOnGitHub(filing)) keepPrivate(filing, now);
                 else if (filing.getRoute() == FilingRoute.PRIVATE) filing.setAllowPublic(false);
             }
