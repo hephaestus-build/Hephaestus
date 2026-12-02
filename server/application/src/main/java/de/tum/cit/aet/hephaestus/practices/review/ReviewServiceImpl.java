@@ -232,6 +232,12 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
+        return snapshots.audienceFacts(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Instant> publicReviewedAt(long workspaceId, UUID reviewId) {
         return snapshots.publicReviewedAt(workspaceId, reviewId);
     }

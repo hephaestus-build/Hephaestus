@@ -127,17 +127,24 @@ public class PracticeResultStaging {
         return new StageResponseDTO(slug(request), digest(request));
     }
 
+    /** {@link FeedbackProducerSelection#holdTeam}: the team that a seal locks before the submitted version. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FeedbackProducerSelection.TeamHold holdTeam(long workspaceId, UUID reviewId) {
+        return producers.holdTeam(workspaceId, reviewId);
+    }
+
     /**
      * Seals an attempt whose submitted version ended: its open and staged assignments end without a result, nothing of
      * the version is kept, and no producer is handed the review.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void sealEnded(AdmissionIdentity identity, ReviewJob job, String digest) {
+    public void sealEnded(
+            AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.TeamHold team) {
         var slugs = assignments.load(job).stream()
                 .collect(
                         Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
         var withheld = assignments.withholdEndedVersion(job);
-        var choice = producers.observationsOnly(job);
+        var choice = producers.observationsOnly(job, team);
         job.setFeedbackProducer(choice.producer());
         job.setFeedbackProducerReason(choice.reason());
         var capture = job.getCapture() == null
@@ -216,12 +223,17 @@ public class PracticeResultStaging {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void finishSeal(AdmissionIdentity identity, ReviewJob job, String digest, List<StagedPractice> staged) {
+    public void finishSeal(
+            AdmissionIdentity identity,
+            ReviewJob job,
+            String digest,
+            List<StagedPractice> staged,
+            FeedbackProducerSelection.TeamHold team) {
         var review = assignments.review(job);
         boolean handsOff = review.kind() == ReviewKind.ITEM && review.origin() != ReviewOrigin.TRIAL;
         // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
         if (handsOff) {
-            var choice = producers.choose(job, review, digest);
+            var choice = producers.choose(job, review, digest, team);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
         }

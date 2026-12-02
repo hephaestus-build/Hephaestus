@@ -228,6 +228,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     Optional<ReviewVersionFacts> findVersionFacts(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    @Query("SELECT new de.tum.cit.aet.hephaestus.practices.review.ReviewAudienceRow("
+            + "r.itemId, r.kind, r.origin, r.audience, r.audienceTeamId) FROM Review r"
+            + " WHERE r.id = :reviewId AND r.workspaceId = :workspaceId")
+    Optional<ReviewAudienceRow> findAudienceRow(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /**
      * The version that the newest earlier closed review read for the practice, of the same item and review setup as
      * {@code reviewId}, a trial aside. Review rows stay when the results of an ended version are deleted, so this names

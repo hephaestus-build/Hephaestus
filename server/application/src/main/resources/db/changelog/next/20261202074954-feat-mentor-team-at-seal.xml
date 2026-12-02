@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796032800000-1" author="hephaestus">
+        <comment>A seal of team work records why it took the team mentor or only the observations (ADR 0165): the reason column accepts the five team reasons.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED',
+        'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE',
+        'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND',
+        'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM',
+        'TEAM_BOUND'));
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+UPDATE public.review_job SET feedback_producer_reason = 'TEAM_MENTORING_OFF'
+    WHERE feedback_producer_reason IN ('NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM',
+        'TEAM_BOUND');
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED',
+        'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE',
+        'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND',
+        'TEAM_MENTORING_OFF'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

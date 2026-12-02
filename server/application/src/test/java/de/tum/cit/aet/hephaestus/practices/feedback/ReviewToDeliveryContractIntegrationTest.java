@@ -1246,8 +1246,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             later.setWorkspaceId(review.workspaceId());
 
             // The gate is closed now, so only the pin can make the later job MENTOR.
-            FeedbackProducerSelection.Choice inherited =
-                    transactions.execute(status -> producerSelection.choose(later, snapshot, "b".repeat(64)));
+            FeedbackProducerSelection.Choice inherited = transactions.execute(status ->
+                    producerSelection.choose(later, snapshot, "b".repeat(64), FeedbackProducerSelection.TeamHold.NONE));
             assertThat(inherited)
                     .isEqualTo(new FeedbackProducerSelection.Choice(
                             FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
@@ -1257,7 +1257,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 review.workspaceId(),
                                 review.identity().jobId()))
                         .isOne();
-                assertThat(producerSelection.choose(later, snapshot, "b".repeat(64)))
+                assertThat(producerSelection.choose(
+                                later, snapshot, "b".repeat(64), FeedbackProducerSelection.TeamHold.NONE))
                         .as("the first job was pruned")
                         .isEqualTo(new FeedbackProducerSelection.Choice(
                                 FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
