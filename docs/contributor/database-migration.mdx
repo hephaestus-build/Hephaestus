@@ -338,6 +338,10 @@ Thus, a release that adds a person-data store ships as a short stopped upgrade: 
 It ships a `.migration` fragment whose heading starts with `#### 🔴 Stop every role` ([Release management](./release-management.mdx)).
 The maintainer allows this for every release that adds a person-data store (2026-11-30).
 
+`scripts/check-changelog-compatibility.ts` enforces it.
+It compares the `@PersonDataStores` names of the head with those of the previous release.
+If a store was added or removed, it fails unless such a fragment exists.
+
 A request that a server froze before the upgrade lacks the keys of the new store.
 A live store (`selectionMustStayUnchanged()` is false) then takes an empty selection and erases its current matches, so the request finishes and loses nothing.
 A store whose selection must stay unchanged needs the frozen keys of each request, so a new store must be live.
