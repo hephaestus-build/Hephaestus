@@ -155,8 +155,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           LEG: ${{ env.QUALITY_LEG }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          # A merge group's bundle budget compares with where the group leaves main, so a group behind
-          # another judges the growth of the pull requests ahead of it too. A pull request uses its merge base.
+          # A merge group's bundle budget starts where the group leaves main, so a group behind another
+          # judges the pull requests ahead of it too, each against the entry before it. A pull request uses
+          # its merge base.
           BUNDLE_BASE: ${{ inputs.merge_group_base }}
           HEPHAESTUS_NODE_TEST_SHARD: ${{ env.NODE_TEST_SHARD }}
         # 15 minutes, under the job's 20: a hung task is named in the log and the summary before the

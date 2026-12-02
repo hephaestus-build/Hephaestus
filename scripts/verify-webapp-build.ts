@@ -1,8 +1,9 @@
 /**
  * Builds the webapp, checks the committed route tree, and holds the bundle budget against the build
  * of the commit this change merges onto: `BUNDLE_BASE`, which a merge group sets to where it leaves
- * main, or the merge base with `origin/main`. Both builds use one install, so neither a stale install nor
- * growth that landed earlier counts against the change.
+ * main, or the merge base with `origin/main`. A merge group judges each entry from there against the
+ * entry before it (`bundleChanges`). The builds use one install, so neither a stale install nor
+ * growth that landed earlier counts against a change.
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -10,6 +11,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { bundleChanges } from "./lib/bundle-changes.ts";
 import { isSet } from "./lib/env.ts";
 import { staleInstall } from "./lib/install.ts";
 import { isRecord } from "./lib/json.ts";
@@ -133,23 +135,36 @@ if (changed) {
 
 const requested = process.env.BUNDLE_BASE;
 const base = isSet(requested) ? requested : mergeBase();
-const baseName = git("log", "-1", "--format=%h (%s)", base);
+const name = (commit: string) => git("log", "-1", "--format=%h (%s)", commit);
 if (!differs(base, ...BUNDLE_INPUTS)) {
-	console.log(`No bundle input differs from ${baseName}, so the bundle cannot have grown.`);
+	console.log(`No bundle input differs from ${name(base)}, so the bundle cannot have grown.`);
 	process.exit(0);
 }
+const changes = bundleChanges(
+	ROOT,
+	base,
+	process.env.GITHUB_EVENT_NAME === "merge_group",
+	BUNDLE_INPUTS,
+);
 
-const started = Date.now();
+/** A built bundle: its metadata and the accepted growth of its tree. */
+interface Built {
+	metadata: string;
+	accepted: string;
+}
+
 const directory = mkdtempSync(path.join(tmpdir(), "webapp-base-build-"));
 const links: string[] = [];
-try {
-	const archive = path.join(directory, "base.tar");
-	const copy = path.join(directory, "base");
-	git("archive", "--prefix=base/", `--output=${archive}`, base);
+
+/** Builds the bundle of `commit` in its own copy, with this checkout's install unless its lockfile differs. */
+function build(commit: string): Built {
+	const started = Date.now();
+	const tree = commit.slice(0, 12);
+	const archive = path.join(directory, `${tree}.tar`);
+	const copy = path.join(directory, tree);
+	git("archive", `--prefix=${tree}/`, `--output=${archive}`, commit);
 	run("tar", ["-xf", archive, "-C", directory], ROOT);
-	const head = path.join(directory, "head-metadata.json");
-	copyFileSync(path.join(ROOT, METADATA), head);
-	if (differs(base, "pnpm-lock.yaml")) {
+	if (differs(commit, "pnpm-lock.yaml")) {
 		refuseStaleInstall("its build cannot be compared with the base's own install");
 		// The head's Node.js builds both trees, so the comparison measures only the code. A change
 		// of the Node.js pin would otherwise fail the base's own `devEngines` check here.
@@ -168,36 +183,64 @@ try {
 		);
 	} else {
 		// The same install: a junction, because Windows creates one without extra rights.
-		for (const tree of [".", "webapp"]) {
-			const link = path.join(copy, tree, "node_modules");
-			symlinkSync(path.join(ROOT, tree, "node_modules"), link, "junction");
+		for (const sub of [".", "webapp"]) {
+			const link = path.join(copy, sub, "node_modules");
+			symlinkSync(path.join(ROOT, sub, "node_modules"), link, "junction");
 			links.push(link);
 		}
 	}
-	const cli = viteCli(copy);
 	// A base from before this comparison checks its own committed baseline in its build; in update
 	// mode it writes that throwaway copy's file instead of failing on a stale number there.
-	run(process.execPath, [cli, "-C", "webapp", "build"], copy, {
+	run(process.execPath, [viteCli(copy), "-C", "webapp", "build"], copy, {
 		...process.env,
 		BUNDLE_BUDGET: "update",
+		BUNDLE_MEASURE_ONLY: "1",
 	});
-	console.log(`The base build took ${Math.round((Date.now() - started) / 1000)} s.`);
-	const compared = spawnSync(
-		process.execPath,
-		[
-			"webapp/tools/bundle-budget/compare.ts",
-			head,
-			path.join(copy, METADATA),
-			baseName,
-			path.join(copy, "webapp", "tools", "bundle-budget", "accepted-growth"),
-		],
-		{
-			cwd: ROOT,
-			stdio: "inherit",
-			env: updating ? { ...process.env, BUNDLE_ACCEPTED_BY: acceptedBy() } : process.env,
-		},
-	);
-	process.exitCode = compared.status ?? 1;
+	console.log(`The build of ${name(commit)} took ${Math.round((Date.now() - started) / 1000)} s.`);
+	return {
+		metadata: path.join(copy, METADATA),
+		accepted: path.join(copy, "webapp", "tools", "bundle-budget", "accepted-growth"),
+	};
+}
+
+try {
+	const head: Built = {
+		metadata: path.join(directory, "head-metadata.json"),
+		accepted: path.join(ROOT, "webapp", "tools", "bundle-budget", "accepted-growth"),
+	};
+	copyFileSync(path.join(ROOT, METADATA), head.metadata);
+	const built = new Map<string, Built>([["HEAD", head]]);
+	for (const change of changes) {
+		built.set(change.before, build(change.before));
+	}
+	let failed = false;
+	for (const change of changes) {
+		const [from, to] = [built.get(change.before), built.get(change.after)];
+		if (from === undefined || to === undefined) {
+			throw new Error(`No build of ${change.before} or ${change.after}`);
+		}
+		if (changes.length > 1) {
+			console.log(`The merge group's entry ${name(change.after)}:`);
+		}
+		const compared = spawnSync(
+			process.execPath,
+			[
+				"webapp/tools/bundle-budget/compare.ts",
+				to.metadata,
+				from.metadata,
+				name(change.before),
+				from.accepted,
+				to.accepted,
+			],
+			{
+				cwd: ROOT,
+				stdio: "inherit",
+				env: updating ? { ...process.env, BUNDLE_ACCEPTED_BY: acceptedBy() } : process.env,
+			},
+		);
+		failed ||= compared.status !== 0;
+	}
+	process.exitCode = failed ? 1 : 0;
 } finally {
 	// Unlink the junctions first: a recursive removal must never reach the install they point at.
 	for (const link of links) {
