@@ -18,7 +18,7 @@ public final class ContactPolicy {
     private static final Duration ANSWER_DELAY = Duration.ofSeconds(30);
     private static final Duration ANSWER_LIFETIME = Duration.ofHours(1);
     private static final Duration CHECK_IN_GRACE = Duration.ofMinutes(30);
-    private static final Duration OFTEN_SPACING = Duration.ofHours(3);
+    static final Duration OFTEN_SPACING = Duration.ofHours(3);
 
     private ContactPolicy() {}
 

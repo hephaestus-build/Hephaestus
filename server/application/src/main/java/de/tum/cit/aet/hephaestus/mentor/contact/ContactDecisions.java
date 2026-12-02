@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.QuietHours;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.RequestedResult;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Routing;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Unprompted;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -31,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whether the mentor may reach a person now (ADR 0139), decided over the stored facts: the person's check-in, the
- * instance's silent mode and their time zone. The caller binds the owner and gives the {@link Moment}. A row of another
+ * unprompted notices they already had, the instance's silent mode and their time zone. The caller binds the owner and gives the {@link Moment}. A row of another
  * account reads as none, so a call bound to the wrong owner finds no agreement.
  *
  * <p>Until a person's contact settings are stored, their controls are the ADR 0139 defaults: not paused, the Sometimes
@@ -47,6 +48,7 @@ public class ContactDecisions {
     private static final Budget NO_NOTICES = new Budget(0, null);
 
     private final MentorCheckInRepository checkIns;
+    private final MentorNoticeRepository notices;
     private final AccountDirectory accounts;
     private final SilentModeQuery silentMode;
 
@@ -84,6 +86,11 @@ public class ContactDecisions {
         return decide(account, new RequestedResult(), moment);
     }
 
+    /** A message that the mentor starts for a reason in code; only its notification spends the daily budget. */
+    public Decision unprompted(long account, Unprompted contact, Moment moment) {
+        return decide(account, contact, moment);
+    }
+
     private Decision decide(long account, Contact contact, Moment moment) {
         ZonedDateTime local =
                 moment.now().atZone(accounts.timeZone(account).orElse(AccountDirectory.DEFAULT_TIME_ZONE));
@@ -100,7 +107,18 @@ public class ContactDecisions {
                 QuietHours.DEFAULT,
                 Initiative.SOMETIMES,
                 null);
+        Budget budget = contact instanceof Unprompted ? budget(account, local) : NO_NOTICES;
         return ContactPolicy.decide(
-                new Facts(contact, moment.boundary(), local, routing, controls, moment.attention(), NO_NOTICES));
+                new Facts(contact, moment.boundary(), local, routing, controls, moment.attention(), budget));
+    }
+
+    /** The notices on the person's local date, and the last one within the spacing, which may be yesterday's. */
+    private Budget budget(long account, ZonedDateTime local) {
+        Instant now = local.toInstant();
+        Instant dayStart = local.toLocalDate().atStartOfDay(local.getZone()).toInstant();
+        Instant spacingStart = now.minus(ContactPolicy.OFTEN_SPACING);
+        Instant from = dayStart.isBefore(spacingStart) ? dayStart : spacingStart;
+        int today = Math.toIntExact(notices.countSince(account, dayStart, now));
+        return new Budget(today, notices.lastSince(account, from, now).orElse(null));
     }
 }

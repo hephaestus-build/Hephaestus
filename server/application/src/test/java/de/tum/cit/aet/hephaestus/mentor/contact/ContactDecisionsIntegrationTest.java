@@ -14,10 +14,17 @@ import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Boundary;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Decision;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Delivery;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Message;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Qualification;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Reason;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Transport;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Unprompted;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Update;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -32,15 +39,23 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The contact decisions over the stored facts. Nothing in production writes a check-in yet, so the test writes it as
- * the bound owner. The person lives in Berlin; the check-in is due on Monday 2026-12-07 at 09:00 there.
+ * The contact decisions over the stored facts. Nothing in production writes a check-in or a notice yet, so the test
+ * writes a check-in as the bound owner and a notice in the effect store's row shape. The person lives in Berlin; the
+ * check-in is due on Monday 2026-12-07 at 09:00 there.
  */
 class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     private static final Instant DUE = Instant.parse("2026-12-07T08:00:00Z");
     /** 23:00 in Berlin, inside the default quiet hours. */
     private static final Instant NIGHT = Instant.parse("2026-12-07T22:00:00Z");
 
+    /** 12:00 in Berlin, outside quiet hours. */
+    private static final Instant NOON = Instant.parse("2026-12-07T11:00:00Z");
+
     private static final Attention UNSEEN = new Attention(false, null);
+    private static final Unprompted NEW_PROBLEM =
+            new Unprompted(Update.NEW_ADMITTED_PROBLEM, Qualification.CURRENT, false, false, null, null);
+
+    private final JdbcTemplate storeOwner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
     private ContactDecisions decisions;
@@ -53,6 +68,9 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private InstanceSettingsService settings;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -135,6 +153,90 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                         new Message(Reason.ELIGIBLE, null),
                         Route.SLACK_DM,
                         new Delivery(Reason.SILENT_MODE, null, null)));
+    }
+
+    @Test
+    void shouldHoldASecondUnpromptedNotificationAfterANoticeSentToday() {
+        long delivered = person();
+        notice(delivered, Instant.parse("2026-12-07T07:30:00Z"), "DELIVERED");
+        long inFlight = person();
+        notice(inFlight, Instant.parse("2026-12-07T07:30:00Z"), null);
+        Decision held = new Decision(
+                new Message(Reason.ELIGIBLE, null), Route.SLACK_DM, new Delivery(Reason.DAILY_LIMIT, null, null));
+
+        assertThat(as(delivered, () -> unpromptedAtNoon(delivered)))
+                .as("Sometimes allows one unprompted notice on the local date")
+                .isEqualTo(held);
+        assertThat(as(inFlight, () -> unpromptedAtNoon(inFlight)))
+                .as("a notice that its transport has not settled yet counts too")
+                .isEqualTo(held);
+    }
+
+    @Test
+    void shouldNotifyWhenTheOnlyNoticeWasOnThePreviousLocalDate() {
+        long owner = person();
+        // 21:00 in Berlin on Sunday: the previous local date, though less than a day ago.
+        notice(owner, Instant.parse("2026-12-06T20:00:00Z"), null);
+
+        assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
+                .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+    }
+
+    @Test
+    void shouldNotCountANoticeThatItsTransportRefused() {
+        long owner = person();
+        notice(owner, Instant.parse("2026-12-07T07:30:00Z"), "REFUSED");
+
+        assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
+                .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+    }
+
+    @Test
+    void shouldNotCountANoticeOfAnotherAccount() {
+        long owner = person();
+        long other = person();
+        notice(other, Instant.parse("2026-12-07T07:30:00Z"), null);
+
+        assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
+                .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+        assertThat(as(owner, () -> unpromptedAtNoon(other).delivery()))
+                .as("row-level security hides another account's notices from the bound owner")
+                .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+    }
+
+    /** At send, an unprompted message keeps the Slack route that its batch was claimed on. */
+    private Decision unpromptedAtNoon(long account) {
+        return decisions.unprompted(account, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM));
+    }
+
+    /** An unprompted notice, in the row shape of the effect store, committed at {@code createdAt}. */
+    private void notice(long account, Instant createdAt, @Nullable String outcome) {
+        long workspace = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("contact-" + UUID.randomUUID()))
+                .getId());
+        storeOwner.update(
+                """
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, effect_key, kind, audience_transport,
+                    audience_container_id, transport, route_team_id, route_channel_id, route_source_ts,
+                    route_connection_id, route_linked_account_id, route_native_asker_id, route_fingerprint,
+                    scope_account_generation, scope_reader_epoch, scope_consent_epoch, scope_authority, deadline, marker,
+                    outcome, outcome_provider_ref, outcome_reason, settled_at, created_at)
+                VALUES (?, ?, 'PERSONAL', ?, ?, 'UNPROMPTED_NOTICE', 'SLACK', 'D1', 'SLACK', 'T1', 'D1',
+                    '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', ?, ?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(),
+                account,
+                workspace,
+                "unprompted:" + account + ":" + UUID.randomUUID(),
+                account,
+                "f".repeat(64),
+                Timestamp.from(createdAt.plusSeconds(3600)),
+                "m".repeat(64),
+                outcome,
+                "DELIVERED".equals(outcome) ? "1700000000.000200" : null,
+                "REFUSED".equals(outcome) ? "channel_not_found" : null,
+                outcome == null ? null : Timestamp.from(createdAt.plusSeconds(60)),
+                Timestamp.from(createdAt));
     }
 
     private Decision dispatch(long account, UUID checkIn) {
