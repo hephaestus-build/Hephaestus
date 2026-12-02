@@ -55,7 +55,7 @@ public final class PostgreSQLTestContainer {
 
     /** The chart's SQL files, as the migration Job and the monitor Job run them. */
     private static final List<String> CHART_SQL =
-            List.of("database-quiet.sql", "database-roles.sql", "database-monitor.sql");
+            List.of("database-quiet.sql", "database-roles.sql", "database-monitor.sql", "database-reader.sql");
 
     private static final List<String> CHART_SCRIPTS = List.of("database-roles.sh", "database-monitor.sh");
 
@@ -63,12 +63,15 @@ public final class PostgreSQLTestContainer {
             "database-quiet.sql",
             "database-roles.sql",
             "database-monitor.sql",
+            "database-reader.sql",
             "database-roles.sh",
             "database-monitor.sh",
+            "database-reader.sh",
             "scram-sha-256.pl");
 
     private static final String MIGRATED_TEMPLATE_DATABASE = "hephaestus_template_dev";
     private static final Pattern DATABASE_NAME = Pattern.compile("[a-z][a-z0-9_]*");
+    private static final Pattern LAST_DAY = Pattern.compile("[0-9a-z-]+");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PostgreSQLTestContainer.class);
 
@@ -269,6 +272,24 @@ public final class PostgreSQLTestContainer {
     public static synchronized ExecResult runChartScriptAs(
             String script, String database, String administrator, Map<String, String> environment) {
         return execShell(getInstance(), chartScriptCommand(script, database, administrator), environment);
+    }
+
+    /**
+     * Runs the chart's {@code database-reader.sh} as an operator does, with the last day of access first and the
+     * password in the environment, and returns how it ended.
+     */
+    public static synchronized ExecResult runDatabaseReaderAs(
+            String database, String administrator, String lastDay, Map<String, String> environment) {
+        validateDatabaseName(database);
+        validateDatabaseName(administrator);
+        if (!LAST_DAY.matcher(lastDay).matches()) {
+            throw new IllegalArgumentException("Invalid last day: " + lastDay);
+        }
+        return execShell(
+                getInstance(),
+                "sh " + CHART_FILES + "database-reader.sh " + lastDay + " --username=" + administrator + " --dbname="
+                        + database,
+                environment);
     }
 
     private static String chartScriptCommand(String script, String database, String administrator) {
