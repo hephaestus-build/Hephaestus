@@ -621,7 +621,7 @@ No ruleset requires that status.
 The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
 The heavy legs are `Server package`, `Quality`, `Server tests` and `Images`.
 `Build`, `Kubernetes` and `Release evidence preflight` wait through `Server package` or `Images`.
-Thus, an advisory against the whole base ends the group before a heavy leg takes a runner.
+Thus, a failed dependency check ends the group before a heavy leg takes a runner ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 `Workflow lint`, `Image advisories` and `Pinned upstream images` run beside `Security`.
 
 One `Security` job calls the scan in every event.

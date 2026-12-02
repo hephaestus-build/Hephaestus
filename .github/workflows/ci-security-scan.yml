@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ""
+      whole-tree:
+        description: "Fail on every dependency finding, not only on what the change introduced (the Version PR)"
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -65,25 +70,41 @@ jobs:
         with:
           sarif_file: "trivy-results.sarif"
 
-      # Every dependency in the checkout, not only the ones a pull request changes, so an advisory
-      # published against an untouched pin fails this job on the next push to main.
-      - name: Enforce dependency vulnerability policy
-        id: dependency-policy
+      # Every dependency in the checkout, and the same scan of the event base, so the verdict below can
+      # tell a finding this change introduced from one the base already had (ADR 0174). The head's
+      # exceptions judge both trees. The base worktree lives outside the checkout, so the head scan
+      # never sees it.
+      - name: Scan dependencies for the vulnerability policy
+        id: dependency-scan
         continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_SKIP_DB_UPDATE: "true"
+          WHOLE_TREE: ${{ inputs.whole-tree }}
+        run: |
+          scan() {
+            trivy fs --cache-dir "$TRIVY_CACHE_DIR" --scanners vuln --severity HIGH,CRITICAL \
+              --ignore-unfixed --ignorefile "$GITHUB_WORKSPACE/security/trivy-dependency-ignore.yaml" \
+              --format json --output "$1" .
+          }
+          scan "$RUNNER_TEMP/dependencies-head.json"
+          if [ "$WHOLE_TREE" != true ] && [ -n "$EVENT_BASE" ]; then
+            git worktree add --detach "$RUNNER_TEMP/dependency-base" "$EVENT_BASE"
+            (cd "$RUNNER_TEMP/dependency-base" && scan "$RUNNER_TEMP/dependencies-base.json")
+          fi
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.dependency-scan.outcome == 'success'
         with:
-          scan-type: "fs"
-          scan-ref: "."
-          format: "table"
-          scanners: "vuln"
-          severity: "HIGH,CRITICAL"
-          ignore-unfixed: true
-          exit-code: "1"
-          trivyignores: "security/trivy-dependency-ignore.yaml"
-          cache: "false"
-          skip-setup-trivy: true
+          node-version-file: package.json
+
+      - name: Enforce dependency vulnerability policy
+        id: dependency-policy
+        if: steps.dependency-scan.outcome == 'success'
+        continue-on-error: true
+        run: |
+          base="$RUNNER_TEMP/dependencies-base.json"
+          [ -f "$base" ] || base=""
+          node scripts/check-dependency-findings.ts "$RUNNER_TEMP/dependencies-head.json" ${base:+"$base"}
 
       - name: Secret detection
         id: secrets

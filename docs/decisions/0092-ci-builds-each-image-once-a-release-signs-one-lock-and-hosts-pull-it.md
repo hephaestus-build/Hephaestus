@@ -5,6 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 
 **Supersedes:** [ADR 0034](0034-signed-release-image-lock.md), [ADR 0042](0042-hosts-pull-their-own-releases.md)
+**Amended by:** [ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)
 
 **Builds on:** [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md), [ADR 0089](0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md)
 
@@ -112,6 +113,10 @@ Rules 2 and 12 have no test. Review catches a build step in `release.yml` and a 
 - SLSA, [Security levels v1.0](https://slsa.dev/spec/v1.0/levels). L2 needs provenance "tied to that infrastructure through a digital signature". L3 must keep signing secrets from "the user-defined build steps". This sets the honest claim of rule 5 at L2, and it names the gap that option 6 declines.
 - Sigstore, [Signing overview](https://docs.sigstore.dev/cosign/signing/overview/). Fulcio binds "an ephemeral key to an OpenID Connect identity", and Rekor logs each signing event. Rule 7 therefore has no key to store or rotate. The verifier pins an identity, not a key.
 - GitHub Docs, [Artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations). "Artifact attestations by itself provides SLSA v1.0 Build Level 2." Reusable workflows can isolate the build for L3. This is the evidence for rule 5 and the cost of option 6.
+
+## Update — 2026-12-01: a push reports an image refusal
+
+Decision 3 still judges each image where it is built. On a `main` push, a refusal is reported and does not fail, because the merge group judged the change. The release evidence gate still fails on it ([ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
 ## Already priced and declined
 
