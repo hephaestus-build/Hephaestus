@@ -7,7 +7,7 @@ export const REGISTRY_RETRY_DELAYS_MS = [30_000, 90_000];
 
 /**
  * A registry read that can succeed when repeated: a manifest the CDN does not serve yet, an HTTP 5xx,
- * a dropped connection, or a read that hung until its own deadline. A digest mismatch is never
+ * a dropped connection, a CDN's TLS error, or a read that hung until its own deadline. A digest mismatch is never
  * transient: it means the content changed. An abort for any reason other than the deadline, such as
  * a cancelled job, is not repeated either.
  */
@@ -22,7 +22,7 @@ export function isTransientRegistryFailure(error: unknown): boolean {
 	if (/digest mismatch|unexpected digest/iu.test(stderr)) {
 		return false;
 	}
-	return /not found|\b5\d\d\b|bad gateway|service unavailable|gateway timeout|httpReadSeeker|failed open|connection (?:reset|refused)|i\/o timeout|TLS handshake timeout|\bEOF\b/iu.test(
+	return /not found|\b5\d\d\b|bad gateway|service unavailable|gateway timeout|httpReadSeeker|failed open|connection (?:reset|refused)|i\/o timeout|TLS handshake timeout|tls: internal error|\bEOF\b/iu.test(
 		stderr,
 	);
 }
