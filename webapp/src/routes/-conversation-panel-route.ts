@@ -1,5 +1,9 @@
 export function isConversationRoute(pathname: string) {
-	return pathname === "/conversation" || /^\/w\/[^/]+\/conversation(?:\/|$)/u.test(pathname);
+	return (
+		pathname === "/conversation" ||
+		pathname === "/mentor" ||
+		/^\/w\/[^/]+\/conversation(?:\/|$)/u.test(pathname)
+	);
 }
 
 export function isConversationPanelExcludedRoute(pathname: string) {

@@ -53,7 +53,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceCreation } from "@/hooks/use-workspace-creation";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import { prefillConversationDraft } from "@/lib/composer-drafts";
-import { workspacePlace } from "@/lib/conversation-place";
+import { PERSONAL_PLACE, workspacePlace } from "@/lib/conversation-place";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
@@ -576,7 +576,10 @@ function HeaderContainer() {
 	// Opens the conversation with a question in its draft; the developer reads it and sends it. The panel
 	// opens over this page where it shows, and the conversation page opens elsewhere.
 	const askHephaestus = (draft: string) => {
+		// An account with no workspace asks in its own place.
 		if (chromeWorkspaceSlug === undefined) {
+			prefillConversationDraft(PERSONAL_PLACE, draft);
+			void navigate({ to: "/mentor" });
 			return;
 		}
 		prefillConversationDraft(workspacePlace(chromeWorkspaceSlug), draft);
