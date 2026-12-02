@@ -12,6 +12,7 @@ import {
 } from "@/components/conversation/ConversationTimeline";
 import { ConversationTimelineSkeleton } from "@/components/conversation/ConversationTimelineSkeleton";
 import { Greeting } from "@/components/conversation/Greeting";
+import { PersonalConversationNotice } from "@/components/conversation/PersonalConversationNotice";
 import { ThreadGone } from "@/components/conversation/ThreadPanel";
 import { liveTurnOf } from "@/components/conversation/timeline-rows";
 import { WeeklyDigestCard } from "@/components/conversation/WeeklyDigestCard";
@@ -28,7 +29,13 @@ import {
 import { useSupportShare } from "@/hooks/use-support-share";
 import { rememberCarriedPage, useCarriedPages } from "@/lib/carried-pages";
 import { copyToClipboard } from "@/lib/clipboard";
-import { mainConversationDraftKey, useHasDraft, writeDraft } from "@/lib/composer-drafts";
+import {
+	mainConversationDraftKey,
+	readDraft,
+	useHasDraft,
+	writeDraft,
+} from "@/lib/composer-drafts";
+import type { PersonalReadiness } from "@/lib/conversation-availability";
 import { type ConversationPlace, workspaceOf, workspacePlace } from "@/lib/conversation-place";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -160,27 +167,43 @@ export function MainConversation({
 	const workspaceSlug = workspaceOf(place);
 	const workspace = useWorkspace(workspaceSlug);
 	const state = useConversationTimeline(place);
-	const actions = useConversationActions(place);
+	const draftKey = mainConversationDraftKey(place);
+	const drafting = useHasDraft(draftKey);
+	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
+	// Each question chooses again: the page goes only with the question it was attached to.
+	const [attached, setAttached] = useState(false);
+	const carriedPages = useCarriedPages();
+	// An example question goes into an empty draft, and the composer takes focus. Examples show only
+	// while nothing is typed, so one never replaces the developer's words.
+	const putInDraft = (text: string) => {
+		writeDraft(draftKey, text);
+		setExampleFocusRequest((request) => request + 1);
+	};
+	// In the person's own place, a send refused because their AI is not ready keeps its words: they
+	// go back into the composer, before anything typed since, under the reason and its next step.
+	const [refusal, setRefusal] = useState<PersonalReadiness>();
+	const actions = useConversationActions(
+		place,
+		place.kind === "personal"
+			? {
+					onRefused: (readiness, text) => {
+						const typed = readDraft(draftKey).trim();
+						putInDraft(typed === "" ? text : `${text}\n\n${typed}`);
+						setRefusal(readiness);
+					},
+				}
+			: {},
+	);
 	// Share with support is a workspace's (ADR 0164): the person's own place offers none.
 	const support = useSupportShare(workspaceSlug);
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
 	// header button's dot, for answers in its threads too. The person's own place has no read marker.
 	useMarkConversationRead(place);
 	const stoppable = stoppableTurn(state);
-	const draftKey = mainConversationDraftKey(place);
 	const question =
 		state.status === "ready" && jumpToTurn !== undefined
 			? state.entries.find((entry) => entry.kind === "USER" && entry.turnId === jumpToTurn)?.id
 			: undefined;
-	const drafting = useHasDraft(draftKey);
-	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
-	// Each question chooses again: the page goes only with the question it was attached to.
-	const [attached, setAttached] = useState(false);
-	const carriedPages = useCarriedPages();
-	const askExample = (question: string) => {
-		writeDraft(draftKey, question);
-		setExampleFocusRequest((request) => request + 1);
-	};
 	return (
 		<>
 			<ConversationTimeline
@@ -194,41 +217,45 @@ export function MainConversation({
 				jumpTo={jumpTo ?? question}
 				carriedPages={carriedPages}
 				actions={offeredActions(actions, canAsk, support?.open)}
-				empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
+				empty={emptyConversation(canAsk, drafting ? undefined : putInDraft)}
 				composer={
 					canAsk ? (
-						<ConversationComposer
-							label="Message Hephaestus"
-							placeholder="Message Hephaestus"
-							focusOnMount={focusComposer || exampleFocusRequest > 0}
-							focusRequest={focusRequest + exampleFocusRequest}
-							draftKey={draftKey}
-							context={
-								attachablePage ? (
-									<div className="flex min-w-0 flex-wrap items-center gap-1 *:min-w-0">
-										{pageContext?.chip}
-										<Suspense fallback={null}>
-											<AttachPageToggle attached={attached} onAttachedChange={setAttached} />
-										</Suspense>
-									</div>
-								) : (
-									pageContext?.chip
-								)
-							}
-							onSend={(text) => {
-								const requestId = actions.send(text, { pageContext: pageContext?.label });
-								// The page snapshot goes with the question once the model side reads it.
-								if (attachablePage && attached) {
-									rememberCarriedPage(requestId, attachablePage.name);
-									setAttached(false);
+						<>
+							{refusal !== undefined && <PersonalConversationNotice readiness={refusal} />}
+							<ConversationComposer
+								label="Message Hephaestus"
+								placeholder="Message Hephaestus"
+								focusOnMount={focusComposer || exampleFocusRequest > 0}
+								focusRequest={focusRequest + exampleFocusRequest}
+								draftKey={draftKey}
+								context={
+									attachablePage ? (
+										<div className="flex min-w-0 flex-wrap items-center gap-1 *:min-w-0">
+											{pageContext?.chip}
+											<Suspense fallback={null}>
+												<AttachPageToggle attached={attached} onAttachedChange={setAttached} />
+											</Suspense>
+										</div>
+									) : (
+										pageContext?.chip
+									)
 								}
-							}}
-							stop={
-								stoppable === undefined
-									? undefined
-									: { label: "Stop answer", onStop: () => actions.onStop(stoppable) }
-							}
-						/>
+								onSend={(text) => {
+									setRefusal(undefined);
+									const requestId = actions.send(text, { pageContext: pageContext?.label });
+									// The page snapshot goes with the question once the model side reads it.
+									if (attachablePage && attached) {
+										rememberCarriedPage(requestId, attachablePage.name);
+										setAttached(false);
+									}
+								}}
+								stop={
+									stoppable === undefined
+										? undefined
+										: { label: "Stop answer", onStop: () => actions.onStop(stoppable) }
+								}
+							/>
+						</>
 					) : undefined
 				}
 			/>

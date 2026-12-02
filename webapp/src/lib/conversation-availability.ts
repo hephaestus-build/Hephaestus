@@ -1,4 +1,5 @@
 import type { WorkspaceOnboarding } from "@/api/types.gen";
+import { isRecord } from "@/lib/is-record";
 
 type MemberAiChoice = NonNullable<WorkspaceOnboarding["aiChoice"]>;
 
@@ -95,3 +96,57 @@ export const CONVERSATION_NOTICE_COPY = {
 	ConversationNotice["reason"],
 	{ title: string; description: string | { before: string; after: string }; cta?: string }
 >;
+
+/**
+ * Why Hephaestus will not answer in the person's own place yet, as the personal AI readiness names
+ * it (`GET /user/personal-ai`). A refusal at send names the same cause, so both say it in the same
+ * words and offer the same next step.
+ */
+export type PersonalReadiness = "CHOOSE_AI" | "CONFIRM_SCOPE" | "AI_OFF" | "NOT_SET_UP";
+
+const REFUSAL_READINESS: Record<string, PersonalReadiness> = {
+	"conversation.refused.choice-required": "CHOOSE_AI",
+	"conversation.refused.confirm-scope": "CONFIRM_SCOPE",
+	"conversation.refused.no-ai": "AI_OFF",
+	"conversation.refused.not-set-up": "NOT_SET_UP",
+};
+
+/** The readiness a refused send names, from its `label.code`; none for any other failure. */
+export function refusalReadiness(error: unknown): PersonalReadiness | undefined {
+	if (!isRecord(error) || !isRecord(error.label) || typeof error.label.code !== "string") {
+		return undefined;
+	}
+	return Object.hasOwn(REFUSAL_READINESS, error.label.code)
+		? REFUSAL_READINESS[error.label.code]
+		: undefined;
+}
+
+/**
+ * The notice per readiness. A cause the person can change links to their AI choice in Settings; one
+ * only the instance operator can change has no `cta`.
+ */
+export const PERSONAL_READINESS_COPY = {
+	CHOOSE_AI: {
+		title: "Choose which AI may handle your work",
+		description:
+			"Hephaestus answers your own questions once you choose. You answer once, for your whole account.",
+		cta: "Make your AI choice",
+	},
+	CONFIRM_SCOPE: {
+		title: "Confirm your AI choice for your own questions",
+		description:
+			"You made your AI choice for work in a workspace. Confirm it for the questions you ask here, or choose again.",
+		cta: "Review your AI choice",
+	},
+	AI_OFF: {
+		title: "Ask Hephaestus is off for you",
+		description:
+			"You chose No AI, so Hephaestus does not answer your questions. Your goal and your past conversations stay.",
+		cta: "Change your AI choice",
+	},
+	NOT_SET_UP: {
+		title: "Ask Hephaestus is not set up for your own questions yet",
+		description:
+			"No AI model is ready for questions outside a workspace. Ask your instance operator to set one up.",
+	},
+} satisfies Record<PersonalReadiness, { title: string; description: string; cta?: string }>;

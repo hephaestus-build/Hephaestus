@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 
+import { PERSONAL_READINESS_COPY } from "@/lib/conversation-availability";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { ConversationFake } from "@/test/conversation-server";
@@ -90,4 +91,65 @@ it.each([
 	expect(screen.getByRole("link", { name: "Open your conversation" }).getAttribute("href")).toBe(
 		"/mentor",
 	);
+});
+
+/** A send refused because the person's AI is not ready: a 409 with the refusal's label code. */
+async function sendRefused(code: string) {
+	serve(fake);
+	server.use(
+		http.post("*/user/conversation/turns", () =>
+			HttpResponse.json(
+				{ status: 409, title: "Conflict", label: { code, text: "Hephaestus cannot answer yet." } },
+				{ status: 409 },
+			),
+		),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/mentor");
+	await user.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		QUESTION,
+	);
+	await user.keyboard("{Enter}");
+}
+
+const QUESTION = "How do I give kinder review comments?";
+
+/** The words are back in the composer, not left as an unsent message with Retry. */
+function expectWordsKept() {
+	expect(
+		screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Hephaestus" }).value,
+	).toBe(QUESTION);
+	expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
+}
+
+it.each([
+	{
+		code: "conversation.refused.choice-required",
+		readiness: "CHOOSE_AI",
+		step: "Make your AI choice",
+	},
+	{
+		code: "conversation.refused.confirm-scope",
+		readiness: "CONFIRM_SCOPE",
+		step: "Review your AI choice",
+	},
+	{ code: "conversation.refused.no-ai", readiness: "AI_OFF", step: "Change your AI choice" },
+] as const)(
+	"keeps the words, says why and offers the step when a send is refused with $code",
+	async ({ code, readiness, step }) => {
+		await sendRefused(code);
+		await screen.findByText(PERSONAL_READINESS_COPY[readiness].title);
+		expectWordsKept();
+		expect(screen.getByRole("link", { name: step }).getAttribute("href")).toBe(
+			"/settings#ai-choice",
+		);
+	},
+);
+
+it("keeps the words and says why, with no step, when no model is set up for the person", async () => {
+	await sendRefused("conversation.refused.not-set-up");
+	await screen.findByText(PERSONAL_READINESS_COPY.NOT_SET_UP.title);
+	expectWordsKept();
+	expect(screen.queryByRole("link", { name: /AI choice/u })).toBeNull();
 });

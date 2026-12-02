@@ -197,7 +197,9 @@ export function SettingsPage({
 					)}
 
 					<Separator />
-					<AiChoiceSection {...aiChoiceRest} loading={aiChoiceLoading} />
+					<div id="ai-choice" className="scroll-mt-20">
+						<AiChoiceSection {...aiChoiceRest} loading={aiChoiceLoading} />
+					</div>
 
 					{browserAssistantProps !== undefined && (
 						<>

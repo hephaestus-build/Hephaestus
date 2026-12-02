@@ -56,6 +56,7 @@ import {
 	workspacePlace,
 } from "@/lib/conversation-place";
 
+import { type PersonalReadiness, refusalReadiness } from "@/lib/conversation-availability";
 import { type PendingMessage, readAtOf, turnRequestOf } from "@/lib/conversation-entry";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
@@ -274,7 +275,18 @@ function useVote(place: ConversationPlace) {
 }
 
 /** Every write the developer can make to their conversation. A user view renders none of them. */
-export function useConversationActions(place: ConversationPlace): ConversationActions {
+interface ActionOptions {
+	/**
+	 * A send refused because the person's AI is not ready here. The send leaves the unsent messages:
+	 * the caller puts its words back in the composer and says why, with the step that changes it.
+	 */
+	onRefused?: (readiness: PersonalReadiness, text: string) => void;
+}
+
+export function useConversationActions(
+	place: ConversationPlace,
+	{ onRefused }: ActionOptions = {},
+): ConversationActions {
 	const queryClient = useQueryClient();
 	/** Removes every attempt to send one message from the unsent ones. */
 	const forgetSend = (requestId: string) => {
@@ -301,6 +313,13 @@ export function useConversationActions(place: ConversationPlace): ConversationAc
 		// A message the server did not store, unreachable or refused, stays on screen with Retry until
 		// the developer deletes it or the page reloads.
 		gcTime: Infinity,
+		onError: (error, { body }) => {
+			const readiness = refusalReadiness(error);
+			if (readiness !== undefined && onRefused !== undefined) {
+				forgetSend(body.requestId);
+				onRefused(readiness, body.text);
+			}
+		},
 		onSuccess: (submission, variables) => {
 			const requestId = turnRequestOf(variables)?.requestId;
 			inOrder(queryClient, place, () => {
@@ -377,11 +396,12 @@ export function useConversationActions(place: ConversationPlace): ConversationAc
 		ask: {
 			// The same question from the same page: the stored question keeps the page it was asked from,
 			// so a retry after a reload, from another page, still sends it.
-			onTryAgain: (question) =>
+			onTryAgain: (question) => {
 				send(question.text, {
 					parentEntryId: question.parentEntryId,
 					pageContext: question.pageContext,
-				}),
+				});
+			},
 			onRetrySend: (requestId) => {
 				const request = queryClient
 					.getMutationCache()
