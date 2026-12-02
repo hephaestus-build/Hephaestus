@@ -173,24 +173,28 @@ AS $function$
     WHERE r.finished_at >= since
 $function$;
 
--- The model calls of review jobs that started since the given time (llm_usage_event). The table also holds the calls
--- of a person's private conversations, which a diagnosis of reviews has no purpose for, so only the calls of review
--- jobs pass. The model, the costs, the payer and the pricing stay closed.
+-- The model calls of review jobs and their practice scripts that started since the given time (llm_usage_event). The
+-- table also holds the calls of conversations, mentor attempts, product feedback drafts and probes, which a diagnosis
+-- of reviews has no purpose for, so only these four source types pass. The model, the costs, the payer and the pricing
+-- stay closed.
 CREATE OR REPLACE FUNCTION diagnosis.review_job_llm_calls(since timestamptz DEFAULT now() - interval '1 day')
     RETURNS TABLE (call_id uuid, workspace_id bigint, job_id uuid, job_attempt integer, review_id uuid,
-                   practice_id bigint, run_id uuid, lease_epoch integer, job_type text, call_state text,
+                   practice_id bigint, run_id uuid, lease_epoch integer, source_type text, job_type text,
+                   call_state text,
                    failure_kind text, failure_status integer, input_tokens bigint, output_tokens bigint,
                    cache_read_tokens bigint, cache_write_tokens bigint, total_calls integer, started_at timestamptz,
                    occurred_at timestamptz, failed_at timestamptz)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT e.id, e.workspace_id, e.source_id, e.source_attempt, e.review_id, e.practice_id, e.run_id, e.lease_epoch,
-           e.job_type::text, e.call_state::text, diagnosis.code(e.call_failure -> 'kind'),
+           e.source_type::text, e.job_type::text, e.call_state::text, diagnosis.code(e.call_failure -> 'kind'),
            (diagnosis.typed(e.call_failure -> 'status', 'number') #>> '{}')::integer,
            e.input_tokens, e.output_tokens, e.cache_read_tokens, e.cache_write_tokens, e.total_calls, e.started_at,
            e.occurred_at, e.failed_at
     FROM public.llm_usage_event e
-    WHERE e.source_type = 'REVIEW_JOB' AND e.started_at >= since
+    WHERE e.source_type IN ('REVIEW_JOB', 'PRACTICE_SCRIPT_DECISION', 'PRACTICE_SCRIPT_EMBEDDING',
+                            'PRACTICE_SCRIPT_RERANKING')
+      AND e.started_at >= since
 $function$;
 
 -- The size of each composition basis, by class of file (review_composition_basis.payload). The payload holds the

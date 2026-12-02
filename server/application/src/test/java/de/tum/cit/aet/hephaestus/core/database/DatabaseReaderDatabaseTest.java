@@ -34,6 +34,8 @@ class DatabaseReaderDatabaseTest {
     private static final long ITEM_ID = 917_001L;
     private static final UUID JOB_ID = UUID.randomUUID();
     private static final UUID PERSONAL_TURN_ID = UUID.randomUUID();
+    private static final UUID CONVERSATION_TURN_ID = UUID.randomUUID();
+    private static final UUID MENTOR_ATTEMPT_ID = UUID.randomUUID();
 
     /**
      * A finished job's output: the runner's timings beside learner text, a free-text end error, and per-turn texts and
@@ -85,7 +87,8 @@ class DatabaseReaderDatabaseTest {
                           "reviewSessions": {"modelCalls": 2, "evidenceRefusals": 1, "why": "LEARNER why"}}',
                         now(), 'LEARNER error', 10)
                     """.formatted(JOB_ID, ITEM_ID, ITEM_ID, ITEM_ID));
-            // One model call of the review job, and one of a person's private conversation, which never passes.
+            // Model calls of the review job and of its practice script, which pass, and of a private conversation, a
+            // workspace conversation and a mentor attempt, which never pass.
             statement.execute("""
                     INSERT INTO public.llm_usage_event (id, workspace_id, job_type, source_type, source_id,
                         source_attempt, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
@@ -93,9 +96,25 @@ class DatabaseReaderDatabaseTest {
                     VALUES (gen_random_uuid(), %d, 'REVIEW', 'REVIEW_JOB', '%s', 1, 'LEARNER-model', 61000, 900,
                             40000, 5000, 'CHAT', 'ENDED', now() - interval '1 second', now(),
                             '{"kind": "upstream_status", "status": 529}', now()),
+                           (gen_random_uuid(), %d, 'PRACTICE_SCRIPT', 'PRACTICE_SCRIPT_DECISION', '%s', 1,
+                            'LEARNER-model', 300, 20, 0, 0, 'DECISION', 'ENDED', now() - interval '1 second', now(),
+                            NULL, NULL),
                            (gen_random_uuid(), NULL, 'PERSONAL', 'PERSONAL_CONVERSATION', '%s', 0, 'LEARNER-model',
+                            7000, 300, 0, 0, 'CHAT', 'ENDED', now() - interval '1 second', now(), NULL, NULL),
+                           (gen_random_uuid(), %d, 'CONVERSATION', 'CONVERSATION_TURN', '%s', 0, 'LEARNER-model',
+                            7000, 300, 0, 0, 'CHAT', 'ENDED', now() - interval '1 second', now(), NULL, NULL),
+                           (gen_random_uuid(), %d, 'MENTOR', 'MENTOR_ATTEMPT', '%s', 0, 'LEARNER-model',
                             7000, 300, 0, 0, 'CHAT', 'ENDED', now() - interval '1 second', now(), NULL, NULL)
-                    """.formatted(ITEM_ID, JOB_ID, PERSONAL_TURN_ID));
+                    """.formatted(
+                            ITEM_ID,
+                            JOB_ID,
+                            ITEM_ID,
+                            JOB_ID,
+                            PERSONAL_TURN_ID,
+                            ITEM_ID,
+                            CONVERSATION_TURN_ID,
+                            ITEM_ID,
+                            MENTOR_ATTEMPT_ID));
             // A composition basis whose paths and bytes name learner content: only class sizes may pass.
             statement.execute("""
                     INSERT INTO public.review_composition_basis (job_id, workspace_id, admission_attempt,
@@ -244,8 +263,8 @@ class DatabaseReaderDatabaseTest {
     }
 
     /**
-     * The model calls of review jobs: the reader gets their token counts and closed failure codes. The calls of a
-     * person's private conversation never pass, and the table itself stays closed.
+     * The model calls of review jobs and their practice scripts: the reader gets their token counts and closed failure
+     * codes. The calls of conversations and mentor attempts never pass, and the table itself stays closed.
      */
     @Test
     void shouldReturnOnlyTheModelCallsOfReviewJobs() throws SQLException {
@@ -254,7 +273,7 @@ class DatabaseReaderDatabaseTest {
             var call = asReader.queryForMap("""
                     SELECT job_attempt, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens,
                            failure_kind, failure_status
-                    FROM diagnosis.review_job_llm_calls() WHERE job_id = ?
+                    FROM diagnosis.review_job_llm_calls() WHERE job_id = ? AND source_type = 'REVIEW_JOB'
                     """, JOB_ID);
             assertThat(call)
                     .containsEntry("job_attempt", 1)
@@ -264,11 +283,20 @@ class DatabaseReaderDatabaseTest {
                     .containsEntry("output_tokens", 900L)
                     .containsEntry("failure_kind", "upstream_status")
                     .containsEntry("failure_status", 529);
+            assertThat(asReader.queryForList(
+                            "SELECT source_type || '/' || input_tokens FROM diagnosis.review_job_llm_calls()"
+                                    + " WHERE job_id = ? ORDER BY source_type",
+                            String.class,
+                            JOB_ID))
+                    .containsExactly("PRACTICE_SCRIPT_DECISION/300", "REVIEW_JOB/61000");
             assertThat(asReader.queryForObject(
                             "SELECT count(*) FROM diagnosis.review_job_llm_calls(now() - interval '1 year')"
-                                    + " WHERE job_id = ? OR job_type <> 'REVIEW'",
+                                    + " WHERE job_id IN (?, ?, ?) OR source_type NOT IN ('REVIEW_JOB',"
+                                    + " 'PRACTICE_SCRIPT_DECISION', 'PRACTICE_SCRIPT_EMBEDDING', 'PRACTICE_SCRIPT_RERANKING')",
                             Long.class,
-                            PERSONAL_TURN_ID))
+                            PERSONAL_TURN_ID,
+                            CONVERSATION_TURN_ID,
+                            MENTOR_ATTEMPT_ID))
                     .isZero();
             for (String column : List.of("input_tokens", "source_type", "model", "cost_usd", "payer_account_id")) {
                 assertRefused(asReader, "SELECT " + column + " FROM public.llm_usage_event", "42501");
