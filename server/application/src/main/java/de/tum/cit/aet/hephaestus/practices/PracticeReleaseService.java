@@ -101,7 +101,8 @@ public class PracticeReleaseService {
         EntityTagPrecondition.requireExact(precondition, proposal.etag());
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
         var merged = PracticeDefinitionMerge.apply(proposal.base(), proposal.current(), proposal.offered(), choices);
-        versions.append(practice, merged, SecurityUtils.getCurrentAccountId().orElseThrow());
+        versions.appendFromCatalog(
+                practice, merged, SecurityUtils.getCurrentAccountId().orElseThrow());
         practice.setCatalogBase(catalog.practice(Objects.requireNonNull(practice.getCatalogSlug()))
                 .effective());
         practices.save(practice);
@@ -134,7 +135,7 @@ public class PracticeReleaseService {
         if (!practice.getKind().equals(document.kind()))
             throw new InvalidInputException("A catalog reset cannot change the practice's item kind.");
         groups.restoreCatalogBinding(ctx, practice, document.groupSlug());
-        versions.append(
+        versions.appendFromCatalog(
                 practice,
                 document.definition(),
                 SecurityUtils.getCurrentAccountId().orElseThrow());

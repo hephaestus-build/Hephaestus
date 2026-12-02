@@ -39,7 +39,7 @@ public final class RuntimeJobTestData {
 
     /** A capture's readiness report in which one practice runs, as every attempt that starts its sandbox has one. */
     public static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt) {
-        var contract = new SourceContractVersion("3.0.0");
+        var contract = new SourceContractVersion("3.1.0");
         var check = new SourceReadinessCheck(
                 new SourceKind("scm.pull-request.core"), contract, decidedAt, decidedAt, true, List.of());
         return new AutomatedReviewReadinessReport(

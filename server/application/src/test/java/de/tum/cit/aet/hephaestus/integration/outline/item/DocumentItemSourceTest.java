@@ -101,7 +101,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         readyDocument();
         when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
         var pinned = source.pin(item, null);
-        assertThat(pinned.integration().instanceKey()).isEqualTo("team-a");
+        assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("team-a");
         var capture = source.capture(pinned, request());
         assertThat(new String(
                         Objects.requireNonNull(capture.files().get(DocumentContentSource.BODY_KEY)),
@@ -339,6 +339,6 @@ class DocumentItemSourceTest extends BaseUnitTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.0.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.1.0", 3);
     }
 }

@@ -27,7 +27,7 @@ public class PracticeVersionService {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final JsonMapper mapper;
-    private final PracticeDefinitionValidator validator;
+    private final SourceContractPins pins;
     private final PracticeDrafts drafts;
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
@@ -41,7 +41,25 @@ public class PracticeVersionService {
 
     @Transactional
     public PracticeVersion append(Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
-        return appendVersion(practice, definition, createdByAccountId, null);
+        return appendVersion(practice, definition, createdByAccountId, null, false);
+    }
+
+    /** Whether the practice's current version is this definition, as given or as an edit would save it. */
+    public boolean isCurrent(Practice practice, PracticeDefinition definition) {
+        var current = practice.getCurrentVersion().getDefinition();
+        return current.equals(mapper.valueToTree(definition))
+                || current.equals(mapper.valueToTree(pins.forEdit(definition)));
+    }
+
+    /**
+     * As {@link #append(Practice, PracticeDefinition, Long)}, for a definition that the catalog holds: a reset and an
+     * accepted release. It keeps the catalog's pin while its sources match, so the practice stays equal to the
+     * catalog.
+     */
+    @Transactional
+    public PracticeVersion appendFromCatalog(
+            Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
+        return appendVersion(practice, definition, createdByAccountId, null, true);
     }
 
     /** As {@link #append(Practice, PracticeDefinition, Long)}, for a definition read from the practice repository. */
@@ -51,18 +69,21 @@ public class PracticeVersionService {
             PracticeDefinition definition,
             @Nullable Long createdByAccountId,
             @Nullable String sourceCommit) {
-        return appendVersion(practice, definition, createdByAccountId, sourceCommit);
+        return appendVersion(practice, definition, createdByAccountId, sourceCommit, false);
     }
 
     private PracticeVersion appendVersion(
             Practice practice,
-            PracticeDefinition definition,
+            PracticeDefinition requested,
             @Nullable Long createdByAccountId,
-            @Nullable String sourceCommit) {
+            @Nullable String sourceCommit,
+            boolean fromCatalog) {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        validator.validate(locked.getKind(), definition);
+        var definition = fromCatalog ? requested : pins.forEdit(requested);
+        if (fromCatalog) pins.validateCatalog(locked.getKind(), definition);
+        else pins.validate(locked.getKind(), definition);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -89,11 +110,15 @@ public class PracticeVersionService {
      * current.
      */
     @Transactional
-    public PracticeVersion tryOut(Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
+    public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        validator.validate(locked.getKind(), definition);
+        // A definition that equals the current version is that version, whatever contract it pins.
+        if (locked.getCurrentVersion().getDefinition().equals(mapper.valueToTree(requested)))
+            return locked.getCurrentVersion();
+        var definition = pins.forEdit(requested);
+        pins.validate(locked.getKind(), definition);
         JsonNode tree = mapper.valueToTree(definition);
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
         var known = versions
@@ -133,11 +158,16 @@ public class PracticeVersionService {
         var workspace = request.workspaceId();
         var slug = request.slug();
         var kind = request.kind();
-        var definition = request.definition();
         var groupId = request.groupId();
         var position = request.position();
         var createdByAccountId = request.createdByAccountId();
-        validator.validate(kind, definition);
+        // A catalog practice is a definition that the catalog already holds, so it keeps its pin while its sources
+        // match. A folder of the practice repository, or a draft that a folder made, is read as an edit: it saves at
+        // the current contract.
+        boolean fromFolder = request.sourceCommit() != null || request.state() == PracticeState.DRAFT;
+        var definition = fromFolder ? pins.forEdit(request.definition()) : request.definition();
+        if (request.catalogSlug() == null) pins.validate(kind, definition);
+        else pins.validateCatalog(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
         // the practice and its first version.
         Long practiceId = (Long) Objects.requireNonNull(entityManager)

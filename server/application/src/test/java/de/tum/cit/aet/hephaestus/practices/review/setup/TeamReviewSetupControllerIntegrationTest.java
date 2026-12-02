@@ -69,7 +69,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         course = data.scenario();
         teamMentoring(course, true);
         admin = ReviewIntegrationData.memberToken(course);
-        practice = Objects.requireNonNull(course.practice().getId());
+        // A team review pins a submitted version, so a team is offered a practice for team work.
+        practice = practice(course, PracticeState.ACTIVE);
         team = team(course, "Cups");
     }
 
@@ -83,8 +84,9 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                                 + " WHERE id = ?",
                         setup.id()))
                 .containsEntry("workspace_id", workspace(course))
-                .containsEntry("name", course.practice().getSlug())
-                .containsEntry("item_kind", course.practice().getKind().value())
+                .containsEntry(
+                        "name", jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, practice))
+                .containsEntry("item_kind", "team.board")
                 .containsEntry("audience", "TEAM")
                 .containsEntry("enabled", true)
                 .containsEntry("removed_at", null);
@@ -225,6 +227,21 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAPracticeThatDoesNotReviewTeamWorkAndOfferNothing() {
+        long pullRequests = Objects.requireNonNull(course.practice().getId());
+        var earlier = offered(team, practice, UUID.randomUUID());
+
+        offer(team, pullRequests, UUID.randomUUID())
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(earlier.id());
+        assertThat(setupsOf(team)).containsExactly(earlier.id());
+        assertThat(audit(team)).hasSize(1);
+    }
+
+    @Test
     void shouldRefuseAMemberWithoutTheAdminRoleAndACallerWithoutAToken() {
         String member = "mock-jwt-member-" + data.member(workspace(course)).getId();
 
@@ -344,8 +361,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                 .create(new PracticeVersionService.NewPractice(
                         workspace(s),
                         "offer-" + UUID.randomUUID().toString().substring(0, 8),
-                        new ItemKind("scm.pull_request"),
-                        DefinitionTestFixtures.definition(),
+                        new ItemKind("team.board"),
+                        DefinitionTestFixtures.teamBoard(),
                         null,
                         0,
                         s.account().getId(),

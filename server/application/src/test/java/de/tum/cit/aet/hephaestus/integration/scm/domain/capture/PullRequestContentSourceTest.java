@@ -947,7 +947,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.0.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.1.0", 3, null, Set.of(CORE, DIFF));
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }
@@ -985,7 +985,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     List.of(owner),
                     registry,
                     new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.0.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
                 var commits = objectMapper
@@ -1075,7 +1075,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     List.of(owner),
                     registry,
                     new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.0.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())
                         .containsKey("context/metadata.json")

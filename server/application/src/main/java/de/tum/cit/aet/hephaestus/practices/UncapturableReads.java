@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceCatalog;
+import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -14,15 +14,23 @@ public record UncapturableReads(String contract, String currentContract, List<Pr
         sources = List.copyOf(sources);
     }
 
-    /** Returns null when the catalog captures every declared read for the item kind. */
-    public static @Nullable UncapturableReads of(SourceCatalog current, PracticeReads reads, String itemKind) {
+    /**
+     * Returns null when the catalog captures every declared read for the item kind under the definition's pin: the
+     * current contract, or its predecessor while every read source is identical in both.
+     */
+    public static @Nullable UncapturableReads of(
+            ClasspathSourceCatalogRegistry catalogs, PracticeReads reads, String itemKind) {
+        var current = catalogs.current();
         var sources = reads.sources().stream()
                 .filter(read -> current.source(read.source())
                         .filter(contract -> contract.appliesTo(itemKind))
                         .isEmpty())
                 .toList();
         String currentContract = current.version().value();
-        if (reads.contract().equals(currentContract) && sources.isEmpty()) return null;
+        boolean pinAccepted = catalogs.acceptsPin(
+                reads.contract(),
+                reads.sources().stream().map(PracticeReadSource::source).toList());
+        if (pinAccepted && sources.isEmpty()) return null;
         return new UncapturableReads(reads.contract(), currentContract, sources);
     }
 }

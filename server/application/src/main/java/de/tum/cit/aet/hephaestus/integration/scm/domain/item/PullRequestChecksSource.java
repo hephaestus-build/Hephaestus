@@ -41,7 +41,8 @@ class PullRequestChecksSource implements ItemChecksSource {
     @Override
     @Transactional(readOnly = true)
     public ItemChecks checks(ItemSnapshot pinned, @Nullable UUID eventId) {
-        if (pinned.integration().kind() != IntegrationKind.GITHUB) return ItemChecks.NONE_REPORTED;
+        var integration = pinned.integration();
+        if (integration == null || integration.kind() != IntegrationKind.GITHUB) return ItemChecks.NONE_REPORTED;
         var item = pinned.item();
         var checks = eventId != null
                 ? PullRequestChecksRecord.retained(

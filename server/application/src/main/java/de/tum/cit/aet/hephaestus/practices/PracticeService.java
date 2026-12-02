@@ -327,7 +327,7 @@ public class PracticeService {
             throw new InvalidInputException(
                     "A practice keeps the kind of work that it reviews, and its folder names another kind.");
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        if (!practice.getCurrentVersion().getDefinition().equals(mapper.valueToTree(document.definition())))
+        if (!versions.isCurrent(practice, document.definition()))
             versions.append(
                     practice,
                     document.definition(),

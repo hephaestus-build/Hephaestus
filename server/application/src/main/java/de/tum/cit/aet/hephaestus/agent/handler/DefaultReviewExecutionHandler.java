@@ -295,7 +295,7 @@ public class DefaultReviewExecutionHandler {
         PracticeReads reads = scope == ReviewKind.SCAN
                 ? Objects.requireNonNull(definition.scan()).reads()
                 : definition.reads();
-        var uncapturable = UncapturableReads.of(sourceCatalog.current(), reads, itemKind);
+        var uncapturable = UncapturableReads.of(sourceCatalog, reads, itemKind);
         if (uncapturable == null) return null;
         return new UnsupportedReads(
                 assignment.practiceSlug(),

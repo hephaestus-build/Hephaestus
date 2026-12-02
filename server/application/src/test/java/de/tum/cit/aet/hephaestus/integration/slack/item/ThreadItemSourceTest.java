@@ -142,8 +142,8 @@ class ThreadItemSourceTest extends BaseUnitTest {
         allowCapture();
         var pinned = source.pin(item, null);
         assertThat(pinned.item().itemId()).isEqualTo(41L);
-        assertThat(pinned.integration().instanceKey()).isEqualTo("T1");
-        assertThat(pinned.integration().connectionId()).isEqualTo(21L);
+        assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("T1");
+        assertThat(Objects.requireNonNull(pinned.integration()).connectionId()).isEqualTo(21L);
         assertThat(pinned.roles()).singleElement().satisfies(role -> {
             assertThat(role.identity().subject()).isEqualTo("U1");
             assertThat(role.identity().teamId()).isEqualTo("T1");
@@ -311,8 +311,8 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var pinned = source.pin(item, null);
-        assertThat(pinned.integration().instanceKey()).isEqualTo("T1");
-        assertThat(pinned.integration().connectionId()).isEqualTo(21L);
+        assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("T1");
+        assertThat(Objects.requireNonNull(pinned.integration()).connectionId()).isEqualTo(21L);
         assertThat(source.capture(pinned, request()).files()).containsKey(ThreadCaptureSource.OUTPUT_KEY);
         verify(connections, never()).findActive(7L, IntegrationKind.SLACK);
     }
@@ -464,6 +464,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.0.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
     }
 }

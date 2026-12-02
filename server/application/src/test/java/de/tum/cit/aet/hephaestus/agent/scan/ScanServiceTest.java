@@ -69,7 +69,7 @@ class ScanServiceTest extends BaseUnitTest {
                 List.of("generated/**"),
                 List.of("pom.xml"),
                 new PracticeReads(
-                        "3.0.0",
+                        "3.1.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE))));
         var definition = new PracticeDefinition(
                 d.name(),

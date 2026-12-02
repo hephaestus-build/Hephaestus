@@ -8,8 +8,8 @@
     "context/citable-records/scm.pull-request.core/3def842354871a3cd17f74a605e0b0589cf3d70eee0b395c9deeec8953d5668b.txt" : "First line\nSecond line"
   },
   "manifest" : {
-    "contractVersion" : "3.0.0",
-    "catalogDigest" : "01b9ea3673a3b7b5b0870ea660eff53d3102599e1aa3b2907cefc5e5a3252027",
+    "contractVersion" : "3.1.0",
+    "catalogDigest" : "a17fa9600188b1e54389e1ebe93804581a68d614b79f11fd53e44198ae7f289f",
     "itemKind" : "scm.pull_request",
     "capturedAt" : "2026-10-14T00:00:00Z",
     "sources" : [ {

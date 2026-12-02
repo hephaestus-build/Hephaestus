@@ -11,6 +11,9 @@
             "core::exception",
             "core::person-data",
             "core::runtime",
+            // The team item source captures submitted versions as review evidence (ADR 0165).
+            "evidence",
+            "evidence::capture",
             "integration.core::items",
             "integration.core::spi",
             "project::spi",

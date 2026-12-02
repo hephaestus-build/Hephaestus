@@ -111,7 +111,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
                         key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
@@ -122,7 +122,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         staging, HEAD, "d".repeat(40), bytes.length, 1, true, Set.of()));
         var source = RepositoryTreeContentSource.KIND;
         var capture = service.capture(
-                pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.0.0", 3));
+                pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.1.0", 3));
         var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         try (var prepared = new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(ScmItemEvents.FILE, Map.of(source, capture))) {
@@ -171,7 +171,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
                         key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
@@ -182,7 +182,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         staging, HEAD, "d".repeat(40), bytes.length, 1, true, Set.of()))
                 .thenThrow(new IllegalStateException("The second snapshot fails"));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "3.0.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "3.1.0", 3);
 
         assertThatThrownBy(() ->
                         service.captureEach(pinned, List.of(request, request), ScmCapturePreparation.fromMirror()))
@@ -243,7 +243,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
                         key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
@@ -252,7 +252,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         permitted.add("src/a.ts");
         var contribution = service.capture(
                 pinned,
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.0.0", 3, permitted));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.1.0", 3, permitted));
         var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         try (var prepared = new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(ScmItemEvents.FILE, Map.of(source, contribution))) {
@@ -286,7 +286,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         var key = new RepositoryKey(1, 3);
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
@@ -309,7 +309,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         UUID.randomUUID(),
                         0,
                         Set.of(source),
-                        "3.0.0",
+                        "3.1.0",
                         3,
                         inventory.stream().map(ScmFileVersions.Entry::path).collect(Collectors.toSet())));
         assertThat(contribution.stateOverrides())

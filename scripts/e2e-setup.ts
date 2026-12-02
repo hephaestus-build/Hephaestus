@@ -476,7 +476,7 @@ export async function definePractices(
 			reviewOn: { events: entry.events, state: {} },
 			appliesWhen: null,
 			about: "AUTHOR",
-			reads: { contract: "3.0.0", sources: needs },
+			reads: { contract: "3.1.0", sources: needs },
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: entry.criteria,
 			script: null,

@@ -38,7 +38,7 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(PracticeDrafts.class, () -> mock(PracticeDrafts.class))
             .withBean(PracticeIdentities.class, PracticeIdentities::new)
             .withBean(PracticeVersionRepository.class, () -> mock(PracticeVersionRepository.class))
-            .withBean(PracticeDefinitionValidator.class, () -> mock(PracticeDefinitionValidator.class))
+            .withBean(SourceContractPins.class, () -> mock(SourceContractPins.class))
             .withBean(JsonMapper.class, () -> mapper)
             .withBean(AccountDirectory.class, () -> accounts)
             .withBean(AccountIdentityQuery.class, () -> identities)

@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -25,6 +26,71 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
                     + " WHERE workspace_id = :workspaceId AND id = :itemId AND removed_at IS NULL",
             nativeQuery = true)
     Optional<UUID> findStandingItemTeam(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /** The kind of the workspace's team item, or empty if the item is removed or the workspace has none with this id. */
+    @Query(
+            value = "SELECT kind FROM team_item"
+                    + " WHERE workspace_id = :workspaceId AND id = :itemId AND removed_at IS NULL",
+            nativeQuery = true)
+    Optional<String> findStandingItemKind(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /**
+     * The version if it is available now, by the database clock, and belongs to the workspace's standing item of this
+     * kind. A team's removal removes its items in the same transaction, so a standing item has a standing team.
+     */
+    @Query(
+            value = "SELECT v.sequence_number FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.kind = :kind AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()",
+            nativeQuery = true)
+    Optional<Integer> findAvailableSequence(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("kind") String kind,
+            @Param("versionId") UUID versionId);
+
+    /**
+     * Every element of every snapshot of the version, with its snapshot, in line order, while the version is available
+     * as {@link #findAvailableSequence} reads it. A snapshot without elements comes as one row with no element. One
+     * statement, so an end that commits beside it is either read or not.
+     */
+    @Query(
+            value = "SELECT s.snapshot_key AS \"snapshotKey\", s.role AS \"role\","
+                    + " CAST(s.limitations AS text) AS \"limitations\","
+                    + " e.text AS \"text\", e.first_line AS \"firstLine\", e.last_line AS \"lastLine\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+                    + " LEFT JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.kind = :kind AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+                    + " ORDER BY s.snapshot_key, e.first_line",
+            nativeQuery = true)
+    List<SnapshotLine> findAvailableSnapshotLines(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("kind") String kind,
+            @Param("versionId") UUID versionId);
+
+    interface SnapshotLine {
+        String getSnapshotKey();
+
+        String getRole();
+
+        String getLimitations();
+
+        @Nullable
+        String getText();
+
+        @Nullable
+        Integer getFirstLine();
+
+        @Nullable
+        Integer getLastLine();
+    }
 
     /** Share-locks the version until the transaction ends; a missing one locks nothing. */
     @Query(

@@ -111,7 +111,7 @@ The next major version of the source-use contract renames it.
 
 ## Source catalog
 
-The machine-readable [catalog](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.0.0/catalog.json), its adjacent JSON Schemas, and the checks in [`gate:contracts`](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/validate-source-use-contracts.ts) jointly define conformance.
+The machine-readable [catalog](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.1.0/catalog.json), its adjacent JSON Schemas, and the checks in [`gate:contracts`](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/validate-source-use-contracts.ts) jointly define conformance.
 Schema validation alone is insufficient.
 Standard JSON Schema `uniqueItems` compares whole values, not a selected identity property.
 The [validation checks](#validation) separate resource validation and digest checks from the server's catalog and governance checks.
@@ -131,8 +131,15 @@ The constraints with direct authoring consequences are:
   It cannot answer "is all of it here?".
   An author who asserts an absence asks exactly this question. Linked-work number extraction cannot establish that it found every relationship. Outline renders every
   permitted mirrored document and can report `COMPLETE` for that mirror scope, not upstream currentness.
-- Three sources cannot be logically empty — the pull-request, issue, and document core records.
+- Four sources cannot be logically empty — the pull-request, issue, and document core records, and the team work elements.
   Every other source may be validly empty.
+- The team work sources (`team.work.elements` and `team.work.supporting`) read the version that a team submitted, as this server stores it (ADR 0165).
+  They read no provider and never fetch the version's live link.
+  A review pins the version by its id. The source refuses every version that is not available, and every version of another item, kind or workspace, with `ITEM_REMOVED`.
+  The elements source stages the main snapshot's elements at the line numbers that the submission stored.
+  A snapshot that the capturing tool limited makes the source `PARTIAL`, so an absence claim needs a complete source.
+  A main snapshot without elements leaves the elements source unavailable, not empty.
+  Which person may read a team's work is the reader's check, not the source's.
 - The checks source (`scm.pull-request.checks`) carries `head_checks`, `head_check_runs`, and `merge_state_status` in `checks.json`.
   The core record carries none of these fields.
   It carries `head_check_runs` only when a read listed them for that head.
@@ -318,7 +325,7 @@ Currentness is derived:
 - source resources are immutable within a published contract version. Any semantic change creates a new
   version. The item record schemas under `contracts/items/` are not source resources.
   An optional field added to a record keeps the contract version.
-- the server ships and loads only the current version. An older version leaves the tree as a whole directory once no
+- the server ships and loads the current version, and reads its [compatible predecessor](#compatible-predecessor) only to compare sources. An older version leaves the tree as a whole directory once no
   practice pins it. Git keeps its bytes. `check-source-use-contract-immutability.ts` refuses a partial removal and the
   removal of the newest version. A new version must be above every published one, so a retired version never returns.
 - an [explicit practice upgrade](#cut-a-contract-version) controls when a practice moves to another source-contract version.
@@ -419,7 +426,7 @@ Run commands from the repository root.
 
 4. Set `ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE` to the new version.
    The registry derives current resource paths and the runtime digest from this value.
-   It accepts only the current contract.
+   It accepts the current contract, and a predecessor pin only as [Compatible predecessor](#compatible-predecessor) states.
    Keep published resources unchanged for verification.
 5. Update current-version documentation and fixtures without changing historical contract resources.
    Cover the new catalog, its pinned digest, and rejection of unsupported versions in the registry tests.
@@ -437,6 +444,30 @@ It also updates their catalog comparison bases.
 Historical versions stay unchanged.
 The [currentness rules](#change-and-staleness) apply after the update.
 The [catalog update path](./practice-catalog.mdx#workspace-adoption-lifecycle) owns workspace proposal and acceptance behavior.
+
+### Compatible predecessor
+
+A minor version can accept a pin to the version before it.
+The registry declares one predecessor in `ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE`.
+Version 3.1.0 declares 3.0.0.
+
+- The runtime accepts a predecessor pin only when every source that it reads is identical in both versions.
+  A source is identical when its catalog entry and the use decisions that it names hold the same JSON values.
+- A changed source ends the acceptance.
+  A practice that pins the predecessor and reads that source is withheld as `source_contract_unsupported`.
+- A definition keeps a predecessor pin in three cases, and only while every source that it reads is identical:
+  - A bundled catalog definition, or an unchanged adoption copy of one.
+  - A catalog definition that an instance customized before the current version. It keeps its pin when it installs or is adopted.
+  - A folder of the practice repository that pins the predecessor. It reads and compares as unchanged.
+- Every other save pins the current version.
+  An edit, a change to a folder, and a new authored definition save at the current version.
+  The save API refuses a new authored definition that pins the predecessor.
+- The bundled catalog keeps the predecessor pin until its next real content change.
+  That change moves it to the current version.
+
+`ClasspathSourceCatalogRegistryTest` asserts that every source of the predecessor is identical.
+A change to one of these sources fails that test.
+That change then needs a new cut and an explicit upgrade.
 
 ### Validation
 

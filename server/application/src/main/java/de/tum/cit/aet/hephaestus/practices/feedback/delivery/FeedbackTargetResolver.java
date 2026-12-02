@@ -52,7 +52,12 @@ public class FeedbackTargetResolver {
             var source = sources.sourceFor(item);
             // An edit, a retraction or a readback acts on the copy already on the work, whatever its version is now.
             var snapshot = source.pin(item, existing ? null : version);
-            return new FeedbackTarget(item, snapshot.integration(), version);
+            // Team work came through no connection and has no copy on the work: its descriptor offers none, so its
+            // feedback goes through team feedback and never reaches this resolver.
+            var integration = snapshot.integration();
+            if (integration == null)
+                throw new IllegalStateException("Work without a connection has no copy on the work");
+            return new FeedbackTarget(item, integration, version);
         } catch (ItemCaptureException failure) {
             switch (failure.code()) {
                 case ITEM_REMOVED -> throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE, failure);

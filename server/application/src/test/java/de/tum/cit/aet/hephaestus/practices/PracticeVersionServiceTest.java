@@ -20,7 +20,9 @@ class PracticeVersionServiceTest extends BaseUnitTest {
             mock(PracticeRepository.class),
             mock(PracticeVersionRepository.class),
             MAPPER,
-            mock(PracticeDefinitionValidator.class),
+            mock(
+                    SourceContractPins.class,
+                    call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(0) : null),
             mock(PracticeDrafts.class),
             mock(PracticeIdentities.class),
             mock(PracticeReviewDigest.class));

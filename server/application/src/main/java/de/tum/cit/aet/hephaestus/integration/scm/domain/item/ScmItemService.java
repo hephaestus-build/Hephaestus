@@ -441,10 +441,13 @@ public class ScmItemService implements ItemSource {
             if (!parsed.blobId().equals(file.objectId())) throw versionUnavailable();
             version = requested;
         }
+        // SCM work always arrives through a connection; a repository without one is not this source's.
+        var integration = holder.integration();
+        if (integration == null) throw invisible();
         return new ItemSnapshot(
                 item,
                 version,
-                holder.integration(),
+                integration,
                 Map.of("mode", file.mode()),
                 List.of(),
                 new ItemLabel(
@@ -455,7 +458,7 @@ public class ScmItemService implements ItemSource {
                         null,
                         repository.getNameWithOwner(),
                         null,
-                        holder.integration().kind()));
+                        integration.kind()));
     }
 
     /**
@@ -498,7 +501,7 @@ public class ScmItemService implements ItemSource {
                             ? null
                             : occasion(pinned.item(), pinned.version(), eventId);
             ItemSnapshot verified = occasion != null ? occasion.snapshot() : pinItem(pinned.item(), pinned.version());
-            if (!verified.integration().equals(pinned.integration())
+            if (!Objects.equals(verified.integration(), pinned.integration())
                     || !verified.roles().equals(pinned.roles())) throw versionUnavailable();
             if (requests.stream()
                     .anyMatch(request -> !request.sourceContractVersion()

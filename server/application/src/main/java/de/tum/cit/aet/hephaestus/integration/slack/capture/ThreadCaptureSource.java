@@ -63,16 +63,17 @@ public class ThreadCaptureSource {
         if (!request.sources().contains(SOURCE)) {
             return contribution(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
+        var integration = pinned.integration();
         if (!ThreadEvents.THREAD.equals(pinned.item().kind())
-                || pinned.integration().kind() != IntegrationKind.SLACK
-                || pinned.integration().workspaceId() != pinned.item().workspaceId())
+                || integration == null
+                || integration.kind() != IntegrationKind.SLACK
+                || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
+        var instanceKey = integration.instanceKey();
         boolean connected =
                 connections.findActiveConnections(pinned.item().workspaceId(), IntegrationKind.SLACK).stream()
-                        .anyMatch(connection -> Objects.equals(
-                                connection.getInstanceKey(),
-                                pinned.integration().instanceKey()));
+                        .anyMatch(connection -> Objects.equals(connection.getInstanceKey(), instanceKey));
         if (!connected) {
             return contribution(
                     Map.of(),

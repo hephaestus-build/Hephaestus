@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
+import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositorySyncDTO;
@@ -88,7 +89,11 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
     private final PracticeGroupRepository groups = mock(PracticeGroupRepository.class);
     private final PracticeVersionService versions = mock(PracticeVersionService.class);
     private final PracticeVersionRepository versionRows = mock(PracticeVersionRepository.class);
-    private final PracticeDefinitionValidator validator = mock(PracticeDefinitionValidator.class);
+    /** Passes each definition through unchanged; a test stubs the check of a save. */
+    private final SourceContractPins pins = mock(
+            SourceContractPins.class,
+            call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(0) : null);
+
     private final List<Practice> existing = new ArrayList<>();
     private final PracticeRepositorySync sync;
 
@@ -105,7 +110,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 groups,
                 versions,
                 versionRows,
-                validator,
+                pins,
                 WorkspacePortFixtures.queries(workspaces),
                 MAPPER,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -162,6 +167,19 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
 
         verify(practices).moveToRepository(CONTEXT, "explain", document(CHANGED), COMMIT);
         assertThat(report.practices()).containsExactly(untried("explain", PracticeSyncStatus.UPDATED));
+    }
+
+    /** A folder that still pins the predecessor contract equals the version that its first change saved at 3.1.0. */
+    @Test
+    void shouldTakeAFolderOnThePredecessorContractAsUnchangedWhenItsSavedFormIsTheStoredVersion() {
+        var folder = DefinitionTestFixtures.onPredecessorContract(CHANGED);
+        practice("explain", CHANGED, PracticeEditedIn.REPOSITORY);
+        doReturn(CHANGED).when(pins).forEdit(folder);
+
+        var report = apply(Map.of("explain", valid(folder)));
+
+        verifyNoInteractions(practices);
+        assertThat(report.practices()).containsExactly(result("explain", PracticeSyncStatus.UNCHANGED));
     }
 
     /** The state after a sync is the input of the next one: a second sync of the same commit writes nothing. */
@@ -274,7 +292,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         when(practices.createFromRepository(CONTEXT, "explain", document(DEFINITION), COMMIT))
                 .thenReturn(detached("explain", DEFINITION, PracticeEditedIn.REPOSITORY));
         doThrow(new InvalidInputException("Choose the current source contract for a new definition."))
-                .when(validator)
+                .when(pins)
                 .validate(KIND, retired(DEFINITION));
 
         var report = apply(Map.of("explain", valid(DEFINITION)));
