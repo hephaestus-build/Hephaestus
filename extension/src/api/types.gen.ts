@@ -25311,6 +25311,51 @@ export type GetTeamReviewFileCoverageResponses = {
 export type GetTeamReviewFileCoverageResponse =
 	GetTeamReviewFileCoverageResponses[keyof GetTeamReviewFileCoverageResponses];
 
+export type WithdrawTeamVersionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		versionId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}";
+};
+
+export type WithdrawTeamVersionErrors = {
+	/**
+	 * The team mentor is off, you are not a current member of the team project, or it has no such version
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change is in progress. Try again
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawTeamVersionError = WithdrawTeamVersionErrors[keyof WithdrawTeamVersionErrors];
+
+export type WithdrawTeamVersionResponses = {
+	/**
+	 * The version is withdrawn or had already ended
+	 */
+	204: void;
+};
+
+export type WithdrawTeamVersionResponse =
+	WithdrawTeamVersionResponses[keyof WithdrawTeamVersionResponses];
+
 export type GetAllTeamsData = {
 	body?: never;
 	path: {
