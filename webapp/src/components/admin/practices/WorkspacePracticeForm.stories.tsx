@@ -71,9 +71,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Create: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		// The level is the full viewport at 320px, so the longest form in the app has to fit it by
 		// scrolling down and never across.

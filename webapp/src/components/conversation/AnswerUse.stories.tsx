@@ -192,7 +192,8 @@ export const ManySources: Story = {
 /** At 320 px the longest document name wraps inside the panel. */
 export const PhoneWidth: Story = {
 	args: ManySources.args,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(

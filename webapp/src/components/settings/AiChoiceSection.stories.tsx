@@ -111,7 +111,8 @@ export const LoadFailed: Story = {
 
 export const Narrow: Story = {
 	args: { choice: "IN_HOUSE_ONLY" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		// The viewport parameter is applied by the viewport addon and ignored where it is not; at
 		// 1440px the overflow assertion below would pass without proving anything.

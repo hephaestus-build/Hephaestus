@@ -450,9 +450,9 @@ export const ExpandedMobileReflow: Story = {
 		detailReport,
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 1024] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, canvasElement }) => {
 		const panel = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
 		const rollupScroller = horizontalScrollParentOf(

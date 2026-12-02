@@ -189,7 +189,8 @@ export const FailedToLoad: Story = {
 };
 
 export const Narrow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await acceptTerms();
 		await answer(/Yes, allow research use/u);

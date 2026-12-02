@@ -9,8 +9,8 @@ const meta = {
 	component: Footer,
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "desktop" },
 	},
+	globals: { viewport: { value: "desktop" } },
 	tags: ["autodocs"],
 } satisfies Meta<typeof Footer>;
 

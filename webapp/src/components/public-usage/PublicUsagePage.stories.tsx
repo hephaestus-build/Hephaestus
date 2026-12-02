@@ -133,8 +133,8 @@ export const History: Story = {
 /** The history at phone width in dark mode: the figures stack, and each half-year stays readable. */
 export const HistoryOnAPhone: Story = {
 	args: History.args,
-	globals: { theme: "dark" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "April – September 2026" })).toBeVisible();
 		const workspaces = canvas.getByText("Workspaces").closest("div");

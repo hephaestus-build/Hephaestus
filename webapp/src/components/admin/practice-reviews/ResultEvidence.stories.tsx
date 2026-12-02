@@ -256,8 +256,8 @@ export const Mobile: Story = {
 	},
 	parameters: {
 		chromatic: { disableSnapshot: true },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("heading", { name: "The code changes", level: 4 });
 		await expectNoPageOverflow();

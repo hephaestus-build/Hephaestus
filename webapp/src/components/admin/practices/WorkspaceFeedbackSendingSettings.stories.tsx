@@ -62,9 +62,8 @@ export const Sending: Story = {
 
 export const SendingPausedInDarkMode: Story = {
 	args: { settings: { ...settings, deliveryStatus: "PAUSED" } },
-	globals: { theme: "dark" },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
 	play: async ({ args, canvas, userEvent }) => {

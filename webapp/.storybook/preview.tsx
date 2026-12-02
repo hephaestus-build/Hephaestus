@@ -130,6 +130,9 @@ function StorybookThemeProvider({ theme, children }: { theme: string; children: 
 }
 
 const preview: Preview = {
+	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
+	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
+	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
 	parameters: {
 		// Base UI focus guards redirect focus immediately but axe flags their hidden sentinels.
 		// https://github.com/mui/base-ui/issues/4668

@@ -69,7 +69,7 @@ export const SaveError: Story = {
 
 export const UnreadableGitLabToken: Story = {
 	args: { providerLabel: "GitLab" },
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<div className="space-y-4">
 			<WorkspaceConnectionStateNotice
@@ -118,7 +118,7 @@ export const GitHubExpiryError: Story = {
 };
 
 export const UnreadableGitHubToken: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<div className="space-y-4">
 			<WorkspaceConnectionStateNotice

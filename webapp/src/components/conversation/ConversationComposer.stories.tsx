@@ -225,7 +225,7 @@ export const DraftsStayWithTheirAudience: Story = {
 
 /** A long team name shortens inside the composer; the label never runs past its edge. */
 export const LongTeamName: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		label: "Message the team",
 		audience: {

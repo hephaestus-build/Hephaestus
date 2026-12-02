@@ -112,6 +112,7 @@ export const Dark: Story = { globals: { theme: "dark" } };
 /** The longest description, at the narrowest supported width. */
 export const OnAPhone: Story = {
 	args: { code: "client_not_registered" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

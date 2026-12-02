@@ -301,7 +301,8 @@ export const Missing: Story = {
 
 /** At 320px the standing summary wraps under the title and nothing leaves the panel. */
 export const MobileReflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expectNoPanelOverflow(panel);
@@ -315,7 +316,8 @@ export const MobileReflow: Story = {
 
 /** Below `sm` the standing summary spans the header under the title rather than hugging its legend. */
 export const MobileSummarySpansHeader: Story = {
-	parameters: { viewport: { defaultViewport: "mobile" }, chromatic: { viewports: [375] } },
+	parameters: { chromatic: { viewports: [375] } },
+	globals: { viewport: { value: "mobile" } },
 	play: async () => {
 		await settledDrawerPanel();
 		// At 320px the legend alone fills the column, so a box that hugs it only shows from here up.

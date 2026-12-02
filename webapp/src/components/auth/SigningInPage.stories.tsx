@@ -40,6 +40,7 @@ export const Dark: Story = { args: { showBackLink: true }, globals: { theme: "da
 
 export const OnAPhone: Story = {
 	args: { showBackLink: true },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

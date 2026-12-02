@@ -70,9 +70,9 @@ export const LongName: Story = {
 		subject: { id: 8, displayName: "gpt-5-turbo-preview-2026-07-01-eu-central-fallback" },
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectDialogFitsViewport();
 		await expectControlOnScreen(screen.getByRole("button", { name: /^cancel$/iu }));

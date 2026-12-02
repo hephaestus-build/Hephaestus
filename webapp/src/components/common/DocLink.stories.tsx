@@ -59,7 +59,7 @@ export const LongText: Story = {
 		doc: "practiceScriptGuide",
 		children: "Write a practice script that decides in code before the review model reads the work",
 	},
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link")).toHaveAttribute(
 			"href",

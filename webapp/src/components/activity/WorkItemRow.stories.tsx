@@ -86,7 +86,8 @@ export const Issue: Story = {
 
 export const LongTitle: Story = {
 	args: { work: longTitlePullRequest },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
@@ -95,7 +96,8 @@ export const LongTitle: Story = {
 /** A request to two of Ada's teams names both, and the caption wraps rather than overflows. */
 export const TeamRequest: Story = {
 	args: { work: twoTeamsReviewRequest },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("through payments and Billing Reliability")).toBeVisible();
 		await expectNoPageOverflow();
@@ -137,7 +139,8 @@ export const Asking: Story = {
 /** The action wraps under the title rather than widening the page. */
 export const ReviewNowReflow: Story = {
 	args: { work: longTitlePullRequest, reviewNow: { onReviewNow: fn(), asking: false } },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

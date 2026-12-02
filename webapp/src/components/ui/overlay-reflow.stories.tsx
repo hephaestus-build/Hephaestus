@@ -58,9 +58,9 @@ const meta = {
 	tags: ["autodocs"],
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { disableSnapshot: true },
 	},
+	globals: { viewport: { value: "reflow" } },
 } satisfies Meta;
 
 export default meta;
@@ -217,7 +217,7 @@ export const ComboboxOverlay = reflowStory(
 
 /** The trade the fix makes: a viewport-positioned popup is not carried along by a scroll for free. */
 export const FollowsTriggerOnPageScroll: Story = {
-	parameters: { viewport: { defaultViewport: "mobile" } },
+	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<div className="p-4">
 			<div className="h-[150vh]" />
@@ -242,7 +242,7 @@ export const FollowsTriggerOnPageScroll: Story = {
 
 /** And inside a dialog, whose body is its own scroller and whose popup is itself `fixed`. */
 export const FollowsTriggerInDialogBody: Story = {
-	parameters: { viewport: { defaultViewport: "mobile" } },
+	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<Dialog defaultOpen>
 			<DialogContent>
@@ -279,7 +279,7 @@ export const FollowsTriggerInDialogBody: Story = {
 
 /** The same trade inside a scroll container, which is how the sidebar and every long list behave. */
 export const FollowsTriggerInScrollArea: Story = {
-	parameters: { viewport: { defaultViewport: "mobile" } },
+	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<ScrollArea className="h-64 w-full border">
 			<div className="p-4">

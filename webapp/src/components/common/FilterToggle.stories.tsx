@@ -64,7 +64,8 @@ export const Chosen: Story = {
 };
 
 export const NarrowViewport: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		// The toggle row is display-none here, so the select is the whole control.
 		await expect(canvas.getByRole("combobox", { name: "Filter by kind of work" })).toBeVisible();

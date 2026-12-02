@@ -125,8 +125,8 @@ export const ManyDays: Story = {
 export const Narrow: Story = {
 	parameters: {
 		chromatic: { viewports: [320] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("table", TABLE);
 		await expectNoPageOverflow();

@@ -127,9 +127,9 @@ export const LongestPracticeInText: Story = {
 		segments: [text("You kept to "), practice(PRACTICE_SLUG, LONGEST_PRACTICE_NAME), text(".")],
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas }) => {
 		await expectNoPageOverflow();
 		const name = canvas.getByText(LONGEST_PRACTICE_NAME);

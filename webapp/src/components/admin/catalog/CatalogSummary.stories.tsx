@@ -53,7 +53,8 @@ export const ReviewingChanges: Story = {
 
 export const NarrowViewport: Story = {
 	args: UpdatesWaiting.args,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},

@@ -60,7 +60,8 @@ export const NoRawData: Story = {
 
 /** A long value scrolls inside the raw data, so the sheet keeps the width of the screen. */
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const body = within(document.body);
 		await expectSettledVisible(await body.findByText("Raw data"));

@@ -99,7 +99,7 @@ export const Deleting: Story = {
 export const LongWorkspaceSlug: Story = {
 	args: { workspaceSlug: "averylongworkspaceslugwithoutnaturalbreakpointsthatmustwraponsmall" },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 };

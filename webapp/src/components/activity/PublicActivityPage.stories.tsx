@@ -594,9 +594,9 @@ export const PersonReflow: Story = {
 	args: { detail: adaDetail },
 	parameters: {
 		router: { initialUrl: "/?detail=person:ada" },
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await settledDrawerPanel();
 		await expectNoPageOverflow();
@@ -664,7 +664,8 @@ export const PersonUpdating: Story = {
 };
 
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

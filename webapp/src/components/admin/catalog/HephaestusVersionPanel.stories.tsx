@@ -187,7 +187,8 @@ export const KeepingSavedVersion: Story = {
 
 export const NarrowViewport: Story = {
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }), shipped },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},

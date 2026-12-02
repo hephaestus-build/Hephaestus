@@ -118,7 +118,8 @@ export const Mobile: Story = {
 		search: { ...UNFILTERED, state: ["DELIVERED", "WITHHELD"] },
 		total: 7,
 	},
-	parameters: { chromatic: { viewports: [320] }, viewport: { defaultViewport: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await canvas.findByTitle("Delivery: Delivered");
 	},
@@ -141,7 +142,8 @@ export const APracticeOnAPhone: Story = {
 		search: { ...UNFILTERED, practiceSlug: ["thin-controllers"] },
 		total: 3,
 	},
-	parameters: { chromatic: { viewports: [320] }, viewport: { defaultViewport: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("3 pieces of feedback match your filters.");
 		await canvas.findByTitle("Practice: Thin controllers");

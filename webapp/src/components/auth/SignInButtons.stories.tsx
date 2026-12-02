@@ -104,7 +104,8 @@ export const LongProviderName: Story = {
 			],
 		},
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };
 
 /**

@@ -189,8 +189,8 @@ export const RefreshFailed: Story = {
 
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

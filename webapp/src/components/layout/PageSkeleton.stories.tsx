@@ -41,6 +41,7 @@ export const Default: Story = {
 export const Dark: Story = { globals: { theme: "dark" } };
 
 export const OnAPhone: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

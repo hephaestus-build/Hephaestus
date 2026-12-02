@@ -250,9 +250,9 @@ export const MobileReflow: Story = {
 		readiness: { ...READY, approvalBeforePosting: true },
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };
 

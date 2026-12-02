@@ -240,7 +240,7 @@ export const PhoneLongNames: Story = {
 			},
 		],
 	},
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(window.innerWidth).toBe(320);
 		const trigger = canvas.getByRole("button", {

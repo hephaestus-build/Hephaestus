@@ -544,7 +544,8 @@ export const PressingALayerBringsItToTheFront: Story = {
  * below itself at the end of the scroll.
  */
 export const RegionsReachThePanelEdges: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { disableSnapshot: true } },
+	parameters: { chromatic: { disableSnapshot: true } },
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		children: (entry, level) => (
 			<>
@@ -798,7 +799,8 @@ export const NarrowViewport: Story = {
 			{ kind: "practice", id: "describe-what-and-why" },
 		],
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		const frontmost = popupAt(1);

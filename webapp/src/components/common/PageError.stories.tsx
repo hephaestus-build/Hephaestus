@@ -152,6 +152,7 @@ export const Dark: Story = { globals: { theme: "dark" } };
 /** Retry, the way home and the reference wrap rather than push the page sideways. */
 export const OnAPhone: Story = {
 	args: { cause: "failed", onRetry: fn(), reference: REFERENCE },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

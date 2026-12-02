@@ -89,7 +89,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-	parameters: { viewport: { defaultViewport: "desktop" } },
+	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas }) => {
 		const table = await canvas.findByRole("table", LIST);
 		const days = [...new Set(reviews.map(dayOf))];
@@ -195,8 +195,8 @@ export const WithRequestedReview: Story = {
 export const Mobile: Story = {
 	parameters: {
 		chromatic: { disableSnapshot: true },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await canvas.findByRole("table", LIST);
 		await expectNoPageOverflow();

@@ -115,7 +115,8 @@ export const LongContent: Story = {
 };
 
 export const NarrowViewport: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };
 
 export const DarkMode: Story = {

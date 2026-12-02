@@ -1194,7 +1194,8 @@ export const ReadyForPracticePages: Story = {
 
 export const Reflow: Story = {
 	args: { feedback: ready({ ...longFeedbackDetail, destination: "ON_WORK" }) },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
@@ -1235,7 +1236,8 @@ export const AwaitingApproval: Story = {
 
 export const AwaitingApprovalReflow: Story = {
 	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("button", { name: "Approve for delivery" })).toBeVisible();
@@ -1322,7 +1324,8 @@ function readsBefore(first: HTMLElement, second: HTMLElement): boolean {
 
 export const InApprovalQueueReflow: Story = {
 	args: InApprovalQueue.args,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(

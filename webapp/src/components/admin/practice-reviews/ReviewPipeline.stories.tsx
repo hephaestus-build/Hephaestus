@@ -208,7 +208,8 @@ export const WithoutComparison: Story = {
 
 /** Below the container's breakpoint the three tiles stack rather than squeezing. */
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("list", { name: "Stages" });
 		await expectNoPageOverflow();
