@@ -284,6 +284,12 @@ final class PersonDataRecovery implements SmartLifecycle {
                         accountId, List.of(), account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));
             }
             unlinked.removeIf(identity -> erasures.identityDone(identity, accountId));
+            // An identity that another restored account links names a different person: the administrator path would
+            // erase that account. Stop before any step, as main does on the conflict.
+            for (var identity : unlinked) {
+                @Nullable Long owner = erasures.linkedAccount(identity);
+                if (owner != null && owner != accountId) throw new IllegalArgumentException();
+            }
             if (!unlinked.isEmpty())
                 people.add(new Subject(
                         null, unlinked, account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));

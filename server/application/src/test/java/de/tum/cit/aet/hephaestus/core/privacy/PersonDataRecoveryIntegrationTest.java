@@ -49,7 +49,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -514,10 +513,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 restartStore(named, "recovery_restart_account", "status='DELETED'", 0, failingStore, failures);
         var laterStore =
                 restartStore(named, "recovery_restart_later", "display_name='erased'", 1, failingStore, failures);
+        var journal = new RecordingPrivacyJournal();
         var restartService = advisedService(
                 new PersonDataRegistry(List.of(new RestartStores(List.of(accountStore, laterStore)))),
                 List.of(),
-                (kind, refs) -> {});
+                journal);
         String manifest = """
                 {"version":6,"restorePoint":"%s","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -541,16 +541,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
 
         // A later recovery names the same account again: its erasure finished, so admission starts nothing new.
-        var before = Instant.now();
+        int recorded = journal.facts().size();
         try (var context = context(
                 manifest(manifest.formatted("2026-01-02T00:00:00Z", person)), new AtomicBoolean(), restartService)) {
             context.refresh();
         }
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM person_data_request WHERE created_at >= ?",
-                        Long.class,
-                        Timestamp.from(before)))
-                .isZero();
+        assertThat(journal.facts())
+                .as("a new erasure would record its person fact")
+                .hasSize(recorded);
     }
 
     private JdbcPersonDataStore restartStore(
@@ -568,6 +566,92 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 return super.erase(selection, person);
             }
         };
+    }
+
+    /**
+     * A listed identity that the account does not link is done only when its restriction's request finished or is the
+     * account's own. A restriction of another kind, or owned by another person's request, leaves it to the administrator.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"OWN_REQUEST", "OTHER_REQUEST", "HIDE_PUBLIC"})
+    void shouldTakeAnUnlinkedIdentityAsDoneOnlyFromItsRestrictionsRequest(String restriction, CapturedOutput output)
+            throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        long person = account("Person whose identity a restriction names");
+        long other = account("Another person with an erasure");
+        UUID own = service.preview(administratorId, person, List.of()).request().getId();
+        service.requestErasure(own, administratorId, false, false);
+        UUID foreign =
+                service.preview(administratorId, other, List.of()).request().getId();
+        service.requestErasure(foreign, administratorId, false, false);
+        String subject = Long.toString(6_000_000 + person % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind, active_request_id)"
+                        + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
+                provider,
+                subject,
+                restriction.equals("HIDE_PUBLIC") ? "HIDE_PUBLIC" : "ERASED",
+                switch (restriction) {
+                    case "OWN_REQUEST" -> own;
+                    case "OTHER_REQUEST" -> foreign;
+                    default -> null;
+                });
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
+                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  "externalCopiesRemoved":false}}]}
+                """.formatted(person, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            if (restriction.equals("OWN_REQUEST")) {
+                context.refresh();
+                assertThat(processing).isTrue();
+                assertThat(service.get(own).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            } else {
+                assertThatThrownBy(context::refresh).hasStackTraceContaining("Erasure recovery is incomplete");
+                assertThat(output).contains("MANIFEST_INVALID");
+            }
+        }
+    }
+
+    /** An identity that another restored account links names a different person: main stopped on the conflict too. */
+    @Test
+    void shouldStopWhenAListedIdentityBelongsToAnotherRestoredAccount(CapturedOutput output) throws Exception {
+        long provider = githubProvider();
+        long person = account("Person who deleted their account");
+        long other = account("Person who still links the identity");
+        String subject = Long.toString(7_000_000 + person % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'MANUAL')",
+                other,
+                provider,
+                subject);
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
+                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  "externalCopiesRemoved":false}}]}
+                """.formatted(person, person, subject)));
+        assertThat(output).contains("IDENTITY_INVALID");
+        assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
+    private long githubProvider() {
+        var inventory = beans.getBean(IdentityProviderRepository.class);
+        if (inventory
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .isEmpty())
+            inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+        return Objects.requireNonNull(inventory
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow()
+                .getId());
     }
 
     /** K5: a departure deletes the person's notes in that workspace again and withdraws nothing. */
