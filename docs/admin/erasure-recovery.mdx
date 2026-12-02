@@ -226,7 +226,7 @@ What each fact does:
   That search can find a copy outside Hephaestus that the erasure did not list.
   Then the erasure waits for an administrator to remove it.
   It keeps its hold, startup continues, and the completion record counts it as `erasures.waiting_for_administrator`.
-  A fact that names one of the person's identities without a resolution of the copies stops startup instead.
+  For an identity that no restored account links, a found copy stops startup unless the fact resolves the copies.
 - An erasure that the restored database left unfinished finishes before start.
   Its selection can name a store that only a newer release knows.
   Then it keeps its hold, and that release finishes it.
