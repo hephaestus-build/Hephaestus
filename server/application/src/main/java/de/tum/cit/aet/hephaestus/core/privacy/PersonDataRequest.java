@@ -89,10 +89,15 @@ public class PersonDataRequest {
     @Version
     private long version;
 
-    /** Delivers an open preview to its person, until the preview expires. A second delivery changes nothing. */
-    public void deliver(Instant now) {
+    /**
+     * Delivers an open preview to its person, until the preview expires. Returns whether this call delivered it: a
+     * second delivery changes nothing.
+     */
+    public boolean deliver(Instant now) {
         if (state != State.PREVIEW) throw new IllegalStateException("Only a preview can be delivered");
-        if (deliveredAt == null) deliveredAt = now;
+        if (deliveredAt != null) return false;
+        deliveredAt = now;
+        return true;
     }
 
     /** Admits the erasure of a preview, or resumes a failed one. */

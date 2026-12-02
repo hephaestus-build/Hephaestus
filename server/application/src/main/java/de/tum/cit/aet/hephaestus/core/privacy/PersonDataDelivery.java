@@ -44,10 +44,11 @@ class PersonDataDelivery {
 
     /**
      * Delivers an open preview to the account that it names. The scope must be the account's own: an identity that the
-     * account does not hold would hand another person's data to it.
+     * account does not hold would hand another person's data to it. Returns whether this call delivered the preview: a
+     * repeated delivery changes nothing.
      */
     @Transactional
-    public PersonDataRequest deliver(UUID id) {
+    public boolean deliver(UUID id) {
         PersonDataRequest r = requests.lock(id).orElseThrow(PersonDataDelivery::notFound);
         if (!open(r)) throw conflict("This preview is no longer available. Preview the person again.");
         Long accountId = personData.scope(r).accountId();
@@ -57,8 +58,7 @@ class PersonDataDelivery {
         if (!active(accountId)) throw conflict("This account cannot sign in, so it cannot download the records.");
         if (currentScope(r, accountId).isEmpty())
             throw conflict("The preview names an identity that the account does not hold. Preview the account alone.");
-        r.deliver(Instant.now());
-        return r;
+        return r.deliver(Instant.now());
     }
 
     /** The person's open deliveries, newest first: only those that a download would render. */
@@ -66,16 +66,18 @@ class PersonDataDelivery {
     public List<Delivery> deliveries(PersonAct act) {
         long accountId = owners.fromPrincipal(act);
         if (!active(accountId)) return List.of();
-        return jdbc
-                .queryForList(
-                        "SELECT id FROM person_data_request WHERE state='PREVIEW' AND delivered_at IS NOT NULL"
-                                + " AND scope_json IS NOT NULL AND (scope_json::jsonb)->>'accountId'=?"
-                                + " ORDER BY delivered_at DESC LIMIT 20",
-                        UUID.class,
-                        Long.toString(accountId))
-                .stream()
+        var ids = jdbc.queryForList(
+                "SELECT id FROM person_data_request WHERE state='PREVIEW' AND delivered_at IS NOT NULL"
+                        + " AND scope_json IS NOT NULL AND (scope_json::jsonb)->>'accountId'=?"
+                        + " ORDER BY delivered_at DESC LIMIT 20",
+                UUID.class,
+                Long.toString(accountId));
+        if (ids.isEmpty()) return List.of();
+        // Every listed request names this account, so one resolution of its scope serves them all.
+        var current = scopes.resolve(accountId, List.of());
+        return ids.stream()
                 .flatMap(id -> requests.findById(Objects.requireNonNull(id)).stream())
-                .filter(r -> delivered(r) && currentScope(r, accountId).isPresent())
+                .filter(r -> delivered(r) && holds(r, accountId, current))
                 .map(r -> new Delivery(r.getId(), Objects.requireNonNull(r.getDeliveredAt()), r.getExpiresAt()))
                 .toList();
     }
@@ -116,12 +118,16 @@ class PersonDataDelivery {
      * the owner of the rows that the stores read (ADR 0127).
      */
     private Optional<PersonScope> currentScope(PersonDataRequest r, long accountId) {
-        var frozenScope = personData.scope(r);
-        if (!Objects.equals(frozenScope.accountId(), accountId)) return Optional.empty();
+        if (!Objects.equals(personData.scope(r).accountId(), accountId)) return Optional.empty();
         var current = scopes.resolve(accountId, List.of());
-        return Set.copyOf(current.identities()).containsAll(frozenScope.identities())
-                ? Optional.of(current)
-                : Optional.empty();
+        return holds(r, accountId, current) ? Optional.of(current) : Optional.empty();
+    }
+
+    /** Whether {@code current}, the account's scope now, still holds every identity of the request's preview. */
+    private boolean holds(PersonDataRequest r, long accountId, PersonScope current) {
+        var frozenScope = personData.scope(r);
+        return Objects.equals(frozenScope.accountId(), accountId)
+                && Set.copyOf(current.identities()).containsAll(frozenScope.identities());
     }
 
     private boolean active(long accountId) {

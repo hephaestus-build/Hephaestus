@@ -106,6 +106,22 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(d.expiresAt()).isEqualTo(expiry);
             assertThat(d.deliveredAt()).isEqualTo(delivered);
         });
+        // The audit trail names the request, never the person. Each call records one event, and the repeat says so.
+        assertThat(auditDetails("PERSON_DATA_PREVIEWED", request)).containsExactly("{\"request\":\"" + request + "\"}");
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
+                .containsExactly(
+                        "{\"request\":\"" + request + "\",\"first\":true}",
+                        "{\"request\":\"" + request + "\",\"first\":false}");
+    }
+
+    private List<@Nullable String> auditDetails(String type, UUID request) {
+        return jdbc.queryForList(
+                "SELECT details FROM auth_event WHERE event_type=? AND acting_account_id=? AND details LIKE ?"
+                        + " ORDER BY occurred_at, id",
+                String.class,
+                type,
+                admin,
+                "{\"request\":\"" + request + "\"%");
     }
 
     @Test

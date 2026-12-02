@@ -136,7 +136,9 @@ public class PersonDataAdminController {
                 CurrentAccount.requireId(),
                 body.accountId(),
                 body.identities().stream().map(IdentityDTO::identity).toList());
-        record(AuthEvent.EventType.PERSON_DATA_PREVIEWED);
+        record(
+                AuthEvent.EventType.PERSON_DATA_PREVIEWED,
+                request(snapshot.request().getId()));
         return response(snapshot);
     }
 
@@ -167,8 +169,9 @@ public class PersonDataAdminController {
                     + " the account cannot sign in",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PersonDataRequestDTO> deliver(@PathVariable UUID id) {
-        delivery.deliver(id);
-        record(AuthEvent.EventType.PERSON_DATA_EXPORTED);
+        // Every call records one event (AuditedRequestCheck). "first" tells a repeat, which changes nothing, apart.
+        boolean first = delivery.deliver(id);
+        record(AuthEvent.EventType.PERSON_DATA_EXPORTED, "{\"request\":\"" + id + "\",\"first\":" + first + "}");
         return response(service.get(id));
     }
 
@@ -198,13 +201,19 @@ public class PersonDataAdminController {
                 CurrentAccount.requireId(),
                 body.externalCopiesRemoved(),
                 Boolean.TRUE.equals(body.externalCopiesUnconfirmed()));
-        record(AuthEvent.EventType.PERSON_DATA_ERASURE_REQUESTED);
+        record(AuthEvent.EventType.PERSON_DATA_ERASURE_REQUESTED, request(id));
         return response(service.get(id));
     }
 
-    private void record(AuthEvent.EventType type) {
+    /** The details of an event that names the request, never the person: the request's own record holds its scope. */
+    private static String request(UUID id) {
+        return "{\"request\":\"" + id + "\"}";
+    }
+
+    private void record(AuthEvent.EventType type, String details) {
         if (!audit.event(type, AuthEvent.Result.SUCCESS)
                 .actingAccount(CurrentAccount.requireId())
+                .details(details)
                 .record())
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
