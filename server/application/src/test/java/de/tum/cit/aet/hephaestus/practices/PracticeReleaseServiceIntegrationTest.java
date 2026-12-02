@@ -248,7 +248,11 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 ctx,
                 source.slug(),
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(customizedRelease.etag())),
-                Map.of(PracticeDefinitionField.CRITERIA, PracticeReleaseChoice.OFFERED));
+                Map.of(
+                        PracticeDefinitionField.CRITERIA,
+                        PracticeReleaseChoice.OFFERED,
+                        PracticeDefinitionField.READS,
+                        PracticeReleaseChoice.OFFERED));
         assertThat(versions.definitionOf(customized.getCurrentVersion()).reads().contract())
                 .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
         customization.reset(
