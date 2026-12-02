@@ -3,7 +3,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 
 import type { PersonDataRequest } from "@/api/types.gen";
 import { Stateful } from "@/stories/stateful";
-import { daysAfter } from "@/stories/story-clock";
+import { daysAfter, minutesBefore } from "@/stories/story-clock";
 
 import { InstancePersonDataPage } from "./InstancePersonDataPage";
 
@@ -26,7 +26,8 @@ const request = {
 } satisfies PersonDataRequest;
 
 const onErase = fn();
-const ready = { status: "ready", request, onErase } as const;
+const onDeliver = fn();
+const ready = { status: "ready", request, onDeliver, onErase } as const;
 
 const meta = {
 	component: InstancePersonDataPage,
@@ -333,8 +334,70 @@ export const Complete: Story = {
 export const Expired: Story = {
 	args: { state: { ...ready, request: { ...request, state: "EXPIRED", scope: undefined } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Preview again to erase/u)).toBeVisible();
+		await expect(canvas.getByText(/Preview again to deliver or erase/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /deliver/iu })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
+	},
+};
+
+/** The admin hands the preview's records to the person's own data exports, and never receives them. */
+export const Deliver: Story = {
+	args: { state: ready },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Deliver to the person" }));
+		await expect(onDeliver).toHaveBeenCalledOnce();
+	},
+};
+
+export const Delivering: Story = {
+	args: { state: { ...ready, pendingAction: "deliver" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /Delivering/u })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.getByRole("button", { name: "Erase data…" })).toBeDisabled();
+	},
+};
+
+export const Delivered: Story = {
+	args: { state: { ...ready, request: { ...request, deliveredAt: minutesBefore(5) } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Delivered to the person")).toBeVisible();
+		await expect(canvas.getByText(/You do not receive them/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Delivered" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Erase data…" })).toBeEnabled();
+	},
+};
+
+export const DeliveryRefused: Story = {
+	args: {
+		state: {
+			...ready,
+			actionError: {
+				status: 409,
+				detail:
+					"The preview names an identity that the account does not hold. Preview the account alone.",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("does not hold");
+		await expect(canvas.getByRole("button", { name: "Deliver to the person" })).toBeEnabled();
+	},
+};
+
+/** A preview of identities alone has no account to deliver to. */
+export const IdentitiesOnly: Story = {
+	args: {
+		state: {
+			...ready,
+			request: { ...request, scope: { identities: [{ providerId: 1, subject: "314" }] } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Deliver to the person" })).toBeDisabled();
+		await expect(canvas.getByText(/Preview the account to deliver/u)).toBeVisible();
 	},
 };
 

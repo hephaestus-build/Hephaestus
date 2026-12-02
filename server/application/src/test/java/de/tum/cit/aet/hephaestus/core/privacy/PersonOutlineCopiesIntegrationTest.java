@@ -618,9 +618,15 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("outline_document_content").size()).isEqualTo(2);
         assertThat(export.path("outline_document_editor").size()).isEqualTo(1);
         assertThat(export.path("outline_document_collaborator").size()).isEqualTo(1);
+        // A document that the person only edited or collaborated on is named without its title or body.
+        assertThat(export.path("outline_document_content").toString()).doesNotContain("title", "body_markdown");
         assertThat(export.toString())
-                .contains("Target copied body")
-                .doesNotContain("Other profile canary", "Other editor canary", "Unrelated body canary");
+                .doesNotContain(
+                        "Target copied body",
+                        "Shared target work",
+                        "Other profile canary",
+                        "Other editor canary",
+                        "Unrelated body canary");
         service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())

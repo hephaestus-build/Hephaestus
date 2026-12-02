@@ -295,6 +295,11 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         private final NamedParameterJdbcTemplate jdbc;
         private final ObjectMapper mapper;
         private final String predicate;
+        /**
+         * The exported fields of a call. A source can be another developer's review that copied the person's data, so
+         * no call names its payer.
+         */
+        private final String call;
 
         LedgerStore(
                 NamedParameterJdbcTemplate jdbc,
@@ -310,6 +315,10 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             this.jdbc = jdbc;
             this.mapper = mapper;
             this.predicate = predicate;
+            this.call = Arrays.stream(columns.split(","))
+                    .filter(column -> !column.equals("payer_account_id"))
+                    .map(column -> "'" + column + "',t." + column)
+                    .collect(Collectors.joining(",", "jsonb_build_object(", ")"));
         }
 
         @Override
@@ -372,14 +381,13 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         private List<JsonNode> exportSources(PersonDataSelection selection) {
             if (sourceKeys(selection).isEmpty()) return List.of();
             return jdbc.query(
-                    """
-                    SELECT jsonb_build_object('source_id', s.source_id, 'workspace_id', s.workspace_id, 'calls',
-                        COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.started_at, t.id) FROM llm_usage_event t
-                                  WHERE t.workspace_id IS NOT DISTINCT FROM s.workspace_id AND t.source_id = s.source_id
-                                    AND t.source_type <> 'PERSONAL_CONVERSATION'), '[]'::jsonb))::text
-                    FROM jsonb_to_recordset(CAST(:keys AS jsonb)) AS s(source_id uuid, workspace_id bigint)
-                    ORDER BY s.source_id
-                    """,
+                    "SELECT jsonb_build_object('source_id', s.source_id, 'workspace_id', s.workspace_id, 'calls',"
+                            + " COALESCE((SELECT jsonb_agg(" + call
+                            + " ORDER BY t.started_at, t.id) FROM llm_usage_event t"
+                            + " WHERE t.workspace_id IS NOT DISTINCT FROM s.workspace_id AND t.source_id = s.source_id"
+                            + " AND t.source_type <> 'PERSONAL_CONVERSATION'), '[]'::jsonb))::text"
+                            + " FROM jsonb_to_recordset(CAST(:keys AS jsonb)) AS s(source_id uuid, workspace_id bigint)"
+                            + " ORDER BY s.source_id",
                     Map.of("keys", keys(selection)),
                     (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
         }

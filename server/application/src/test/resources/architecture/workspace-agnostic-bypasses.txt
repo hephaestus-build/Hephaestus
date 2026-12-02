@@ -245,6 +245,7 @@ de.tum.cit.aet.hephaestus.core.database.backup.BackupScheduleMonitor
 de.tum.cit.aet.hephaestus.core.database.publication.EventPublicationStore
 de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository
 de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService
+de.tum.cit.aet.hephaestus.core.privacy.PersonDataDelivery
 de.tum.cit.aet.hephaestus.core.privacy.PersonDataJobRunner
 de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequestRepository
 de.tum.cit.aet.hephaestus.core.privacy.PersonDataService

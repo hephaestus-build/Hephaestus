@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameter
 import de.tum.cit.aet.hephaestus.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.core.settings.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
@@ -312,6 +313,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own support shares: each read binds the caller's account, and a share names its workspace
             // only for display (SupportShareIntegrationTest).
             OwnSupportShareController.class,
+            // The records that an instance admin delivered for the caller's access request: a delivery answers only
+            // the account that its preview froze, across every workspace, and 404 to anyone else
+            // (PersonDataDeliveryIntegrationTest).
+            PersonDataDeliveryController.class,
             InstanceFeedbackController.class,
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.

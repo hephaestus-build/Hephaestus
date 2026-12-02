@@ -1,13 +1,18 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { ExternalDelivery, PersonDataRequest } from "@/api/types.gen";
+import type { ExternalDelivery, InstanceSettings, PersonDataRequest } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
 import { server } from "@/mocks/server";
-import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	loadRouteCode,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin/person-data"), ROUTE_RENDER_WAIT.timeout);
 
@@ -124,5 +129,78 @@ describe("person data route", () => {
 		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
 		await erase(undefined, "Resume erasure");
 		await screen.findByText(reply.locator, undefined, ROUTE_RENDER_WAIT);
+	});
+});
+
+const deliveryPreview = {
+	id: "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b91",
+	state: "PREVIEW",
+	expiresAt: "2026-12-02T09:00:00.000Z",
+	counts: { slack_message: 2 },
+	completed: {},
+	externalDeliveries: [],
+	scope: { accountId: 42, identities: [] },
+} satisfies Wire<PersonDataRequest>;
+
+describe("instance person data delivery", () => {
+	beforeEach(() => {
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([])),
+			http.get("*/admin/settings", () =>
+				HttpResponse.json({ etag: "1", silentModeEngaged: false } satisfies InstanceSettings),
+			),
+			http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
+		);
+	});
+
+	it("delivers a preview to the person and shows that the admin does not receive it", async () => {
+		const delivered = { ...deliveryPreview, deliveredAt: "2026-11-30T09:00:00.000Z" };
+		server.use(
+			http.get(`*/admin/person-data/${deliveryPreview.id}`, () =>
+				HttpResponse.json(deliveryPreview),
+			),
+			http.post(`*/admin/person-data/${deliveryPreview.id}/delivery`, () => {
+				server.use(
+					http.get(`*/admin/person-data/${deliveryPreview.id}`, () => HttpResponse.json(delivered)),
+				);
+				return HttpResponse.json(delivered);
+			}),
+		);
+		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Deliver to the person" }, ROUTE_RENDER_WAIT),
+		);
+
+		await expect(screen.findByText("Delivered to the person")).resolves.not.toBeNull();
+		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delivered" }).disabled).toBe(
+			true,
+		);
+	});
+
+	it("keeps the preview on screen when the server refuses the delivery", async () => {
+		server.use(
+			http.get(`*/admin/person-data/${deliveryPreview.id}`, () =>
+				HttpResponse.json(deliveryPreview),
+			),
+			http.post(`*/admin/person-data/${deliveryPreview.id}/delivery`, () =>
+				HttpResponse.json(
+					{
+						status: 409,
+						title: "Conflict",
+						detail: "The preview names an identity that the account does not hold.",
+					},
+					{ status: 409 },
+				),
+			),
+		);
+		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Deliver to the person" }, ROUTE_RENDER_WAIT),
+		);
+
+		await expect(screen.findByText(/does not hold/u)).resolves.not.toBeNull();
+		expect(screen.getByRole("cell", { name: "slack_message" }).textContent).toBe("slack_message");
 	});
 });

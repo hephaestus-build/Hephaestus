@@ -48,9 +48,9 @@ Option 4.
    - Earlier `USER_VIEW` audit rows stay. They are the record of the reads that happened.
 2. **An instance admin cannot download a person's data.** The preview and the erasure of a person-data request stay.
    - The admin delivers the frozen scope to the person's own data exports. Only the person downloads it, until the preview expires.
-   - A download holds only the preview's records that the person's current scope still selects, read in one snapshot. A record that left the scope, such as a document that no longer names the person, is not in it. What the person does after the preview does not join it.
+   - A download holds only the preview's records that the person's current scope still selects, read in one snapshot. A record that left the scope, such as a document that no longer names the person, is not in it. No unfrozen key joins it; a frozen row shows its current content.
    - Delivery needs the person's account. It refuses a scope with an identity that the account does not hold, because that identity can be another person's.
-   - The delivery ships in #5390. Until then, no console path hands over the records, and the operator answers an access request outside Hephaestus.
+   - The delivery shipped in #5390.
 3. **Per-person results for admins is removed.** The setting, its column and every person field and person filter of the staff review routes go.
    - Each workspace that had it on gets one configuration audit row.
    - The copy on the work still names its developer, as the work itself does ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 12).
@@ -83,7 +83,6 @@ Option 4.
 - Bad: an admin sees a person's problem only after the person shares it.
 - Bad: an answer can quote work that the recipient cannot read on the provider. The person sees the exact preview and can share the diagnostics only.
 - Bad: a share of a turn that still runs can lose its text when the answer grows.
-- Bad: until #5390 ships, the operator answers an access request outside Hephaestus.
 - Bad: a person without an account cannot get a delivery. The operator answers that request from the server's storage.
 - Bad: the erasure preview still counts rows per store for one person. The operator needs the counts to confirm the scope of the request. The preview is audited and needs a recent sign-in.
 
@@ -92,7 +91,8 @@ Option 4.
 - `StaffRoutesReturnNoPrivateContentTest` fails when a staff route returns a type that a person's own conversation, Practice profile or support share routes return, or a `@PrivateContent` type. The support share read is its one exception. It also fails when a class named for View as user, Per-person results for admins or impersonation exists.
 - `StepUpGateIntegrationTest.shouldRefuseARequestThatStillCarriesTheRemovedUserViewHeaders` fails when the old headers reach a page.
 - `SupportShareIntegrationTest` fails when a share serves after its expiry or revocation, serves another recipient, shows changed or deleted text, or does not count a read.
-- `AccountErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient. #5390 adds the proofs of the delivery.
+- `AccountErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient.
+- `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
 - `FeedbackReviewControllerIntegrationTest` and `PracticeReviewOutputControllerIntegrationTest` fail when a disagreement's explanation shows after 30 days.
 - `PerPersonResultsRemovalMigrationTest` fails when the removal does not record one audit row for each workspace that had the setting on.
 

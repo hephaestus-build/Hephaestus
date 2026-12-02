@@ -132,6 +132,68 @@ describe("useAccountDangerZone — data export", () => {
 	});
 });
 
+describe("useAccountDangerZone — records delivered for an access request", () => {
+	const delivery = {
+		id: "11111111-1111-1111-1111-111111111111",
+		deliveredAt: "2026-11-30T10:00:00Z",
+		expiresAt: "2026-12-02T10:00:00Z",
+	};
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	it("lists a delivery and saves its records as a file", async () => {
+		vi.stubGlobal("Blob", FetchBlob);
+		const { createObjectURL } = captureExportDownloads();
+		const payload = { stores: { slack_message: [] } };
+		server.use(
+			http.get("*/user/person-data-deliveries", () => HttpResponse.json([delivery])),
+			http.get("*/user/person-data-deliveries/:id/download", () => HttpResponse.json(payload)),
+		);
+		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Download records" }));
+
+		await waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce());
+		const savedCall = createObjectURL.mock.calls.at(0);
+		assert(savedCall);
+		const [file] = savedCall;
+		assert(file instanceof FetchBlob);
+		await expect(file.text()).resolves.toBe(JSON.stringify(payload));
+	});
+
+	it("says that an ended delivery is gone, and saves nothing", async () => {
+		const { createObjectURL } = captureExportDownloads();
+		server.use(
+			http.get("*/user/person-data-deliveries", () => HttpResponse.json([delivery])),
+			http.get("*/user/person-data-deliveries/:id/download", () =>
+				HttpResponse.json({ status: 404, detail: "gone" }, { status: 404 }),
+			),
+		);
+		renderWithClient(
+			<>
+				<DangerZone onAccountDeleted={vi.fn()} />
+				<Toaster />
+			</>,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Download records" }));
+
+		await screen.findByText(
+			"These records are no longer available. Ask your privacy contact to deliver them again.",
+		);
+		expect(createObjectURL).not.toHaveBeenCalled();
+	});
+
+	it("shows nothing when no records were delivered", async () => {
+		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);
+		await screen.findByRole("button", { name: /Request export/u });
+		expect(screen.queryByRole("heading", { name: "Records for your access request" })).toBeNull();
+	});
+});
+
 /** The trigger button (collapsed) is labelled "Delete account"; opening reveals the confirm input. */
 function openDeleteDialog() {
 	fireEvent.click(screen.getByRole("button", { name: "Delete account" }));

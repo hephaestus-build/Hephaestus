@@ -417,7 +417,8 @@ hephaestus:
             delete-user:
                 capacity: ${HEPHAESTUS_AUTH_RATE_LIMIT_DELETE_USER_CAPACITY:3}
                 period: ${HEPHAESTUS_AUTH_RATE_LIMIT_DELETE_USER_PERIOD:1h}
-            # POST /user/exports (async bundle assembly) — keyed by account, IP fallback. The
+            # POST /user/exports (async bundle assembly) and GET /user/person-data-deliveries/{id}/download
+            # (reads every person-data store) — keyed by account, IP fallback. The
             # GET /user/exports/{id}/download is intentionally NOT limited (cheap ownership-gated read).
             export:
                 capacity: ${HEPHAESTUS_AUTH_RATE_LIMIT_EXPORT_CAPACITY:10}

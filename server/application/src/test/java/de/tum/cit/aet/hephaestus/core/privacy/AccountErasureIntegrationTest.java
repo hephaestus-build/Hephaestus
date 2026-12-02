@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
@@ -151,6 +152,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class AccountErasureIntegrationTest extends BaseIntegrationTest {
+    private static final String ADMIN_BROWSER = "admin-browser-agent";
+
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 
@@ -1619,6 +1622,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 recoveryEntry,
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
                 Map.of("workspaceId", recoveryWorkspaceId, "accountId", targetId)));
+        // An admin's request about the person: its address and browser are the admin's.
+        jdbc.update(
+                "INSERT INTO auth_event(id,account_id,acting_account_id,event_type,result,ip_inet,user_agent,occurred_at)"
+                        + " VALUES (996099,?,?,'ACCOUNT_STATUS_CHANGED','SUCCESS','192.0.2.7'::inet,?,now())",
+                targetId,
+                administratorId,
+                ADMIN_BROWSER);
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -1702,11 +1712,55 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.get(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
                 .isEqualTo(3L);
         assertThat(counts.get("conversation_entry_feedback_copy")).isEqualTo(2L);
+        // A person export holds only the person's own data (PersonDataContributor#export).
+        assertThat(export.path("stores").path("trial"))
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row.has("report")).isFalse());
+        assertThat(export.path("stores").path("llm_usage_event").findValues("calls"))
+                .isNotEmpty()
+                .allSatisfy(calls -> calls.forEach(
+                        call -> assertThat(call.has("payer_account_id")).isFalse()));
+        assertThat(export.path("stores").path("outline_document_content"))
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row.propertyNames()).doesNotContain("title", "slug", "body_markdown"));
+        // The fixture's signer is not one of the person's logins, so the export names the commit without it.
+        assertThat(export.path("stores").path("git_commit"))
+                .isNotEmpty()
+                .allSatisfy(row ->
+                        assertThat(row.path("signature_signer_login").isNull()).isTrue());
+        assertThat(export.path("stores").path("git_commit_authored_content"))
+                .filteredOn(row -> row.path("id").asLong() == 997020L)
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("message").isNull()).isTrue());
+        assertThat(export.path("stores").path("git_commit_authored_content").toString())
+                .doesNotContain(PersonErasureAllStoresFixture.OTHER_AUTHORS_MESSAGE);
+        assertThat(export.path("stores").path("auth_event"))
+                .filteredOn(row -> row.path("id").asLong() == 996099L)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("ip_inet").isNull()).isTrue();
+                    assertThat(row.path("user_agent").isNull()).isTrue();
+                });
+        assertThat(export.path("stores").path("auth_event"))
+                .filteredOn(row -> row.path("id").asLong() == 996011L)
+                .singleElement()
+                .satisfies(row ->
+                        assertThat(row.path("user_agent").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY));
+        assertThat(export.path("stores").toString()).doesNotContain(ADMIN_BROWSER);
+        assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
+        // The copies are in another person's conversation: the export names them without their words.
+        assertThat(export.path("stores").path("conversation_entry_feedback_copy"))
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row.propertyNames())
+                        .containsExactlyInAnyOrder("id", "conversation_id", "kind", "created_at"));
         assertThat(export.path("stores")
                         .path("conversation_entry_feedback_copy")
                         .toString())
-                .contains("Target guidance copied into another conversation")
-                .doesNotContain("Other reply to erased feedback", "account_id", "credential-canary");
+                .doesNotContain(
+                        "Target guidance copied into another conversation",
+                        "Other reply to erased feedback",
+                        "account_id",
+                        "credential-canary");
         assertThat(counts.get("slack_message")).isEqualTo(2L);
         // Tool results in another member's conversation are redacted, and a composer transcript is transient and
         // derived from inputs exported elsewhere: both are erased, never exported.
@@ -2688,5 +2742,40 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 toolResult,
                 job.getId(),
                 workspace.getId());
+    }
+
+    /**
+     * The person's thread resolution exports in full. The same resolution, once its feedback is another developer's,
+     * exports its keys alone. The change rolls back.
+     */
+    private void assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(
+            JsonNode export, PersonScope frozen, long otherAccount) {
+        var resolutions = export.path("stores").path("feedback_thread_resolution");
+        assertThat(resolutions)
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row.has("thread_ref")).isTrue());
+        var first = resolutions.get(0);
+        var key = new PersonDataSelection.RowKey(Map.of(
+                "id",
+                first.path("id").asString(),
+                "workspace_id",
+                first.path("workspace_id").asString()));
+        var store = registry.stores().stream()
+                .filter(candidate -> candidate.store().equals("feedback_thread_resolution"))
+                .findFirst()
+                .orElseThrow();
+        var rolledBack = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        rolledBack.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update(
+                    "UPDATE feedback f SET person_account_id=? FROM feedback_copy c, feedback_thread_resolution r"
+                            + " WHERE r.id=? AND c.id=r.copy_id AND f.id=c.feedback_id AND f.workspace_id=c.workspace_id",
+                    otherAccount,
+                    UUID.fromString(first.path("id").asString()));
+            assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
+        });
     }
 }

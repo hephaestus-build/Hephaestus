@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -30,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,15 +42,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * An erasure across a rolling release that adds a live store (#5382). Two services share one database and differ only
- * in their inventory: the older one lacks the live store {@code avatar_step} that the newer one adds. Neither direction
- * may stop the erasure: an older replica leaves a request it cannot read, and a newer replica erases its live store for
- * a request that an older replica froze.
+ * An erasure and the store inventory of the server that runs it (#5459). Two services share one database and differ only
+ * in their inventory: the older one lacks the live store {@code avatar_step} that the newer one adds. A request frozen
+ * before the upgrade finishes on the newer server. A server fails a request that names a store or a receipt that it does
+ * not know: a release that adds a store is a stopped upgrade, so this happens only after a downgrade.
  */
-class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
+class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 
@@ -86,7 +91,10 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private UserRepository users;
 
-    private final SimpleMeterRegistry olderMeters = new SimpleMeterRegistry();
+    @Autowired
+    private IdentityRepository links;
+
+    private List<PersonDataContributor> contributors = List.of();
     private PersonDataService older;
     private PersonDataService newer;
     private TransactionTemplate tx;
@@ -118,44 +126,44 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
                 "id",
                 "avatar_url=NULL",
                 1);
-        older = service(new OlderCatalog(List.of(profile)), olderMeters);
-        newer = service(new NewerCatalog(List.of(profile, avatar)), new SimpleMeterRegistry());
+        contributors = List.of(profile, avatar);
+        older = service(new OlderCatalog(List.of(profile)), new SimpleMeterRegistry());
+        newer = service(new NewerCatalog(contributors), new SimpleMeterRegistry());
         tx = new TransactionTemplate(transactions);
     }
 
     @Test
-    void shouldLeaveARequestThatANewerReleaseFrozeAndCompleteItThere() {
+    void shouldFailARequestThatNamesAStoreThisServerDoesNotKnow() {
         UUID id = admit(newer);
 
         older.run(id);
 
-        assertWaiting(id);
-        assertThat(profileName()).isEqualTo("Target profile");
-        newer.run(id);
-        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(profileName()).isNull();
-        assertThat(avatar()).isNull();
+        assertFailed(id);
+        assertThat(profileName()).as("no store is erased").isEqualTo("Target profile");
     }
 
+    /** A receipt of an unknown store appears between two store steps: the next step refuses to run. */
     @Test
-    void shouldLeaveARequestWhoseReceiptsNameAStoreOfANewerRelease() {
-        UUID id = admit(older);
-        // A newer replica erased its live store, and the pass ended before the request completed.
-        jdbc.update("UPDATE \"user\" SET avatar_url=NULL WHERE id=?", target.getId());
-        String receipts = mapper.writeValueAsString(
-                Map.of("avatar_step", new PersonDataStoreReceipt(1, Instant.parse("2026-11-27T00:00:00Z"), adminId)));
-        jdbc.update("UPDATE person_data_request SET completed_json=? WHERE id=?", receipts, id);
+    void shouldFailWhenAReceiptOfAnUnknownStoreAppearsBeforeAStoreStep() {
+        UUID id = admit(newer);
+        var pass = serviceWithGhostReceiptAt(id, 3);
 
-        older.run(id);
+        pass.run(id);
 
-        assertWaiting(id);
-        assertThat(profileName()).isEqualTo("Target profile");
-        assertThat(PersonDataStoreReceipt.read(
-                        mapper, requests.findById(id).orElseThrow().getCompletedJson()))
-                .as("the older pass wrote no receipt")
-                .isEqualTo(PersonDataStoreReceipt.read(mapper, receipts));
-        newer.run(id);
-        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertFailed(id);
+        assertThat(profileName()).as("the first store is erased").isNull();
+        assertThat(avatar()).as("the second store is not").isEqualTo("https://avatar.example.test/42");
+    }
+
+    /** A receipt of an unknown store appears after the last store step: the request does not complete. */
+    @Test
+    void shouldFailWhenAReceiptOfAnUnknownStoreAppearsBeforeCompletion() {
+        UUID id = admit(newer);
+        var pass = serviceWithGhostReceiptAt(id, 4);
+
+        pass.run(id);
+
+        assertFailed(id);
         assertThat(profileName()).isNull();
         assertThat(avatar()).isNull();
     }
@@ -173,17 +181,58 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
         assertThat(avatar()).isNull();
     }
 
+    /**
+     * A live store takes an empty selection for a request frozen before it existed. Its erasure still deletes every row
+     * that matches the person when its step runs, so a row written after the freeze goes too.
+     */
     @Test
-    void shouldAdmitOnAnOlderReplicaAPreviewThatANewerReleaseMade() {
-        UUID id = admit(newer, older);
+    void shouldEraseARowOfANewLiveStoreThatAppearedAfterTheFreeze() {
+        UUID id = admit(older);
+        jdbc.update("UPDATE \"user\" SET avatar_url='https://avatar.example.test/late' WHERE id=?", target.getId());
 
-        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        older.run(id);
-        assertWaiting(id);
+        newer.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(avatar()).isNull();
+    }
+
+    /** Once the erasure is requested, the write fence refuses every new write for the person, also into a new store. */
+    @Test
+    void shouldRefuseAWriteForThePersonOnceTheErasureIsRequested() {
+        var account = accounts.saveAndFlush(new Account("Person with an account"));
+        long accountId = Objects.requireNonNull(account.getId());
+        var link = new Identity();
+        link.setAccount(account);
+        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setProviderUserKey("42");
+        links.saveAndFlush(link);
+        Boolean heldBefore = tx.execute(status -> fence.holdForAccountWrite(accountId));
+        assertThat(heldBefore).isTrue();
+        UUID id = Objects.requireNonNull(tx.execute(status -> older.preview(adminId, accountId, List.of())))
+                .request()
+                .getId();
+        tx.executeWithoutResult(status -> older.requestErasure(id, adminId, true, false));
+
+        Boolean accountHeld = tx.execute(status -> fence.holdForAccountWrite(accountId));
+        Boolean identityHeld = tx.execute(status ->
+                fence.holdForWrite(List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null))));
+        assertThat(accountHeld).isFalse();
+        assertThat(identityHeld).isFalse();
         newer.run(id);
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(profileName()).isNull();
-        assertThat(avatar()).isNull();
+    }
+
+    @Test
+    void shouldRefuseOnAnOlderServerAPreviewThatANewerServerMade() {
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
+        UUID id = Objects.requireNonNull(tx.execute(status -> newer.preview(adminId, null, identities)))
+                .request()
+                .getId();
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> older.requestErasure(id, adminId, true, false)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Create a new preview");
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
     }
 
     private UUID admit(PersonDataService by) {
@@ -200,18 +249,39 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    /** The older replica changed nothing, did not fail the request and counted the deferral. */
-    private void assertWaiting(UUID id) {
+    private void assertFailed(UUID id) {
         var request = requests.findById(id).orElseThrow();
-        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        assertThat(request.getFailureCode()).isNull();
-        assertThat(olderMeters
-                        .counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS)
-                        .count())
-                .isOne();
+        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(request.getFailureCode()).isEqualTo("STORE_ERASURE_FAILED");
+    }
+
+    /**
+     * The newer service, whose {@code call}-th journal check, the one after the store steps before it, commits a receipt
+     * of a store that it does not know, as a server of another release could.
+     */
+    private PersonDataService serviceWithGhostReceiptAt(UUID id, int call) {
+        var shipping = mock(PrivacyJournalShipping.class);
+        var calls = new AtomicInteger();
+        when(shipping.erasurePending(id)).thenAnswer(invocation -> {
+            if (calls.incrementAndGet() == call)
+                jdbc.update(
+                        "UPDATE person_data_request SET completed_json=(completed_json::jsonb || CAST(? AS jsonb))::text"
+                                + " WHERE id=?",
+                        mapper.writeValueAsString(Map.of(
+                                "ghost_step",
+                                new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId))),
+                        id);
+            return false;
+        });
+        return service(new NewerCatalog(contributors), new SimpleMeterRegistry(), shipping);
     }
 
     private PersonDataService service(PersonDataCatalog catalog, SimpleMeterRegistry meters) {
+        return service(catalog, meters, mock(PrivacyJournalShipping.class));
+    }
+
+    private PersonDataService service(
+            PersonDataCatalog catalog, SimpleMeterRegistry meters, PrivacyJournalShipping shipping) {
         List<PersonDataCatalog> catalogs = List.of(catalog);
         return new PersonDataService(
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
@@ -227,7 +297,7 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 meters,
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class),
+                shipping,
                 replyDeletions);
     }
 

@@ -4,6 +4,7 @@ import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
 } from "@/components/auth/ConfirmAccessDialog";
+import { RelativeTime } from "@/components/common/RelativeTime";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -24,12 +25,29 @@ const DELETE_CONFIRM_PHRASE = "delete my account";
 /** Where the reader's data export stands. `stalled`: the server still works on it after three minutes. */
 export type DataExportState = "idle" | "requesting" | "preparing" | "ready" | "stalled" | "failed";
 
+/** Records that an instance admin delivered for the reader's access request. Only the reader downloads them. */
+export interface DeliveredRecords {
+	id: string;
+	/** After this time the records can no longer be downloaded. */
+	expiresAt: Date;
+}
+
+/** The reader's delivered records: none is the usual case, so loading shows nothing. */
+export type DeliveredRecordsState =
+	| { status: "loading" }
+	| { status: "error"; onRetry: () => void }
+	| { status: "ready"; items: DeliveredRecords[] };
+
 export interface DangerZoneSectionProps {
 	dataExport: {
 		state: DataExportState;
 		downloading: boolean;
 		onRequest: () => void;
 		onDownload: () => void;
+		delivered: DeliveredRecordsState;
+		/** The delivered records being downloaded now, if any. */
+		downloadingDelivered?: string;
+		onDownloadDelivered: (id: string) => void;
 	};
 	deletion: {
 		/** The signed-in account is known, so the server can confirm whose account to delete. */
@@ -57,6 +75,7 @@ export function DangerZoneSection({ dataExport, deletion }: DangerZoneSectionPro
 			</div>
 
 			<DataExportRow {...dataExport} />
+			<DeliveredRecordsRow {...dataExport} />
 			<DeleteAccountRow {...deletion} />
 		</section>
 	);
@@ -104,6 +123,57 @@ function DataExportRow({
 					</Button>
 				)}
 			</div>
+		</div>
+	);
+}
+
+/**
+ * Records that an instance admin prepared for the reader's access request (GDPR Art. 15). Hephaestus reads them at the
+ * download, so a record deleted since then is not in the file.
+ */
+function DeliveredRecordsRow({
+	delivered,
+	downloadingDelivered,
+	onDownloadDelivered,
+}: DangerZoneSectionProps["dataExport"]) {
+	if (
+		delivered.status === "loading" ||
+		(delivered.status === "ready" && delivered.items.length === 0)
+	) {
+		return null;
+	}
+	return (
+		<div className="space-y-2 py-2">
+			<h3 className="text-base font-medium">Records for your access request</h3>
+			{delivered.status === "error" ? (
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-sm text-muted-foreground" role="alert">
+						We could not check for records from your access request.
+					</p>
+					<Button variant="outline" size="sm" onClick={delivered.onRetry}>
+						Try again
+					</Button>
+				</div>
+			) : (
+				<ul aria-label="Records for your access request" className="space-y-2">
+					{delivered.items.map((records) => (
+						<li key={records.id} className="flex flex-wrap items-center justify-between gap-2">
+							<p className="text-sm leading-relaxed text-muted-foreground">
+								Your instance admin prepared these records for your request. Only you can download
+								them. They expire <RelativeTime value={records.expiresAt} />.
+							</p>
+							<Button
+								pending={downloadingDelivered === records.id}
+								variant="outline"
+								size="sm"
+								onClick={() => onDownloadDelivered(records.id)}
+							>
+								Download records
+							</Button>
+						</li>
+					))}
+				</ul>
+			)}
 		</div>
 	);
 }

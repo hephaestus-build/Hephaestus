@@ -303,6 +303,7 @@ The [database prerequisites](../admin/compatibility-policy#database-baseline-pre
 ### Expand and contract
 
 These rolling rules apply to every release after the 1.0 cutover, every release candidate included: each one rolls.
+A release with a `#### 🔴 Stop every role` fragment is the exception, for example one that adds a [person-data store](#a-new-person-data-store).
 Only the cutover itself stopped every role ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0070-1-0-is-a-cutover-release.md#decision), [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md#decision)).
 
 A change that the previous release cannot run beside takes two releases.
@@ -331,31 +332,18 @@ Prove that an unsupported queued kind stays unclaimed, and that the preceding re
 
 #### A new person-data store
 
-An erasure pass compares the stores that a request froze and erased with the replica's inventory.
-A release that includes #5458 and #5492 (issue #5382) handles a new store in both directions of a roll:
+An erasure pass compares the stores that a request froze and erased with the server's inventory.
+A server fails a request that names a store or a receipt that it does not know, with `STORE_ERASURE_FAILED`.
+Thus, a release that adds a person-data store ships as a short stopped upgrade: no server of the previous release runs beside it.
+It ships a `.migration` fragment whose heading starts with `#### 🔴 Stop every role` ([Release management](./release-management.mdx)).
+The maintainer allows this for every release that adds a person-data store (2026-11-30).
 
-- A replica can confirm an erasure whose preview a newer replica made.
-  It checks the stores that it knows and admits the request.
-- A replica can meet a store or a receipt that it does not know.
-  It then stops the pass and leaves the request for a replica of the newer release.
-  The request does not fail, and each store that the pass already erased keeps its receipt.
-- A replica that has a live store that an older request lacks erases that store with an empty selection.
-  A live store (`selectionMustStayUnchanged()` is false) erases its current matches, so this loses nothing.
+A request that a server froze before the upgrade lacks the keys of the new store.
+A live store (`selectionMustStayUnchanged()` is false) then takes an empty selection and erases its current matches, so the request finishes and loses nothing.
+A store whose selection must stay unchanged needs the frozen keys of each request, so a new store must be live.
 
-Add a new store in this order:
-
-1. Ship its table in one release, with no store and no writer.
-2. Register the store as a live store in a later release whose preceding release includes #5458 and #5492.
-   A release with #5458 alone still refuses to confirm a preview that a newer replica made.
-3. Add its writers one release after the registration.
-   An older replica can complete an erasure without the new store.
-   So nothing may write the table before every replica knows the store.
-
-A new store must be live.
-A store whose selection must stay unchanged needs the frozen keys of each request.
-A request that froze before the store existed lacks them, so a replica fails it.
-The request stays in the database, so a release that stops every role fails it too.
-Do not remove a store from the inventory either: a request that names it then waits for a replica that knows it.
+Do not remove a store from the inventory while a request names it.
+A release that removes a store finishes or fails every open erasure before the upgrade.
 
 The changelog compatibility guard checks each changelog that the latest release tag does not have.
 That tag is the latest published release merged into the head, a release candidate such as `v1.0.0-rc.1` included, but not a tag on the head itself.

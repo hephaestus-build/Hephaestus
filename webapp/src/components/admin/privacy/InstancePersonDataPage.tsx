@@ -1,4 +1,4 @@
-import { ChevronDownIcon, UserSearchIcon } from "lucide-react";
+import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
@@ -58,9 +58,11 @@ export type InstancePersonDataPageState =
 	| {
 			status: "ready";
 			request: PersonDataRequest;
-			pendingAction?: "erase";
-			/** A rejected erasure; the preview stays on screen. */
+			pendingAction?: "deliver" | "erase";
+			/** A rejected delivery or erasure; the preview stays on screen. */
 			actionError?: unknown;
+			/** Hands the preview's records to the person's own data exports. The admin never receives them. */
+			onDeliver: () => void;
 			onErase: (resolution: ExternalCopiesResolution) => void;
 	  };
 
@@ -325,8 +327,8 @@ function RequestCard({
 					{stores.length === 1 ? "store" : "stores"}.{" "}
 					{request.state === "PREVIEW" && (
 						<>
-							Erasure uses exactly these rows. If the data changes, preview again. This preview
-							expires <RelativeTime value={request.expiresAt} />.
+							Delivery and erasure use exactly these rows. If the data changes, preview again. This
+							preview expires <RelativeTime value={request.expiresAt} />.
 						</>
 					)}
 					{request.state === "ERASING" &&
@@ -337,12 +339,23 @@ function RequestCard({
 						`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
 					{request.state === "COMPLETE" &&
 						"The audit record keeps store counts and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
-					{request.state === "EXPIRED" && "Preview again to erase."}
+					{request.state === "EXPIRED" && "Preview again to deliver or erase."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-6">
 				{state.actionError !== undefined && (
 					<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
+				)}
+				{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
+					<Alert>
+						<CheckCircle2Icon aria-hidden />
+						<AlertTitle>Delivered to the person</AlertTitle>
+						<AlertDescription>
+							The person can download these records in their settings, under Export your data, until
+							this preview expires <RelativeTime value={request.expiresAt} />. You do not receive
+							them. Tell the person that the records are ready.
+						</AlertDescription>
+					</Alert>
 				)}
 				{request.scope && (
 					<section aria-labelledby={`${request.id}-scope`} className="space-y-2">
@@ -466,7 +479,8 @@ function RequestCard({
 					</Collapsible>
 				)}
 				{canErase && (
-					<div className="flex flex-wrap gap-2">
+					<div className="flex flex-wrap items-center gap-2">
+						{request.state === "PREVIEW" && <DeliverButton state={state} />}
 						<Button
 							pending={pendingAction === "erase"}
 							variant="destructive"
@@ -490,5 +504,37 @@ function RequestCard({
 				/>
 			</CardContent>
 		</Card>
+	);
+}
+
+/**
+ * Hands the preview's records to the person, never to the admin (ADR 0164). Only a preview of an account can be
+ * delivered: an identity without an account has nowhere to receive them.
+ */
+function DeliverButton({
+	state,
+}: {
+	state: Extract<InstancePersonDataPageState, { status: "ready" }>;
+}) {
+	const { request, pendingAction } = state;
+	const hasAccount = request.scope?.accountId !== undefined;
+	const delivered = request.deliveredAt !== undefined;
+	return (
+		<>
+			<Button
+				pending={pendingAction === "deliver"}
+				variant="outline"
+				disabled={!hasAccount || delivered || pendingAction !== undefined}
+				onClick={state.onDeliver}
+			>
+				{pendingAction === "deliver" && "Delivering…"}
+				{pendingAction !== "deliver" && (delivered ? "Delivered" : "Deliver to the person")}
+			</Button>
+			{!hasAccount && (
+				<span className="text-sm text-muted-foreground">
+					Only a preview of an account can be delivered. Preview the account to deliver.
+				</span>
+			)}
+		</>
 	);
 }

@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -69,6 +72,10 @@ import tools.jackson.databind.ObjectMapper;
     "review_schedule"
 })
 public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConversationCopySource {
+    private static final String THREAD_RESOLUTION_COLUMNS =
+            "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
+                    + "resolve_written,stop_reason,changed_at";
+
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     private static final String RESULT_IDS =
             "SELECT id FROM result WHERE person_account_id=:account OR (evidence_version="
@@ -145,6 +152,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 400),
                         // A trial that read the person's work, or evidence derived from their copies, loses its
                         // report: the report cites that work (ADR 0118). Its memberships go with the review_item store.
+                        // The report holds every developer's outcome, so a person export names the trial without it.
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -156,7 +164,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                         + " OR m.job_id=ANY(:derivedJobs) OR EXISTS(SELECT 1 FROM"
                                         + " jsonb_array_elements_text(COALESCE(m.detail->'custody'->'sourceJobIds','[]'::jsonb))"
                                         + " source(value) WHERE source.value::uuid=ANY(:derivedJobs))))",
-                                "id,workspace_id,status,created_at,completed_at,report",
+                                "id,workspace_id,status,created_at,completed_at",
                                 "id,workspace_id",
                                 "report=NULL",
                                 -181),
@@ -209,10 +217,34 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "feedback_thread_resolution",
                                 "feedback_thread_resolution",
                                 "t.copy_id IN(SELECT id FROM feedback_copy WHERE feedback_id IN(" + FEEDBACK_IDS + "))",
-                                "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,resolve_written,stop_reason,changed_at",
+                                THREAD_RESOLUTION_COLUMNS,
                                 "id,workspace_id",
                                 "",
-                                -215),
+                                -215) {
+                            // A resolution of another developer's feedback, which copied the person's data, is that
+                            // developer's: a person export names it by its keys alone.
+                            @Override
+                            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                                long account = Objects.requireNonNullElse(frozenScope.accountId(), -1L);
+                                String full = Arrays.stream(THREAD_RESOLUTION_COLUMNS.split(","))
+                                        .map(column -> "'" + column + "',t." + column)
+                                        .collect(Collectors.joining(",", "jsonb_build_object(", ")"));
+                                return querySelected(
+                                                "(CASE WHEN EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback f ON"
+                                                        + " f.id=c.feedback_id AND f.workspace_id=c.workspace_id WHERE"
+                                                        + " c.id=t.copy_id AND f.person_account_id=" + account
+                                                        + ") THEN "
+                                                        + full
+                                                        + " ELSE jsonb_build_object('id',t.id,'workspace_id',"
+                                                        + "t.workspace_id) END)::text",
+                                                "feedback_thread_resolution t",
+                                                selection)
+                                        .stream()
+                                        .sorted(Comparator.comparing(
+                                                row -> row.path("id").asString()))
+                                        .toList();
+                            }
+                        },
                         // Its actor is the connection's provider account: with a personal token, a person. Only the
                         // account id goes, so Hephaestus still knows its resolution of the thread of another developer.
                         new JdbcPersonDataStore(

@@ -205,6 +205,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.equals("/user/exports")) {
             return Endpoint.EXPORT;
         }
+        // The download of a delivered access request reads every person-data store at each call.
+        if ("GET".equals(method) && path.matches("/user/person-data-deliveries/[^/]+/download")) {
+            return Endpoint.EXPORT;
+        }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }

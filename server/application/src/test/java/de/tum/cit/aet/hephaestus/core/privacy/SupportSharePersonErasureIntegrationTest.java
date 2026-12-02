@@ -60,7 +60,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @Test
-    void shouldEraseThePersonsSharesAndTheSharesAddressedToThemWithAReceiptEach() {
+    void shouldDeleteBothShareStoresWithAReceiptEachWhenThePersonIsErased() {
         UUID own = share(person, recipient);
         UUID received = share(other, person);
         UUID unrelated = share(other, recipient);
@@ -86,7 +86,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @Test
-    void shouldEraseAShareMadeAfterThePreview() {
+    void shouldDeleteAShareWhenItWasMadeAfterThePreview() {
         var preview = personData.preview(administrator, person, List.of());
         UUID late = share(person, recipient);
         UUID lateReceived = share(other, person);
@@ -97,7 +97,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @Test
-    void shouldFinishAnErasureThatAReleaseWithoutTheShareStoresFroze() {
+    void shouldFinishTheErasureWhenAReleaseWithoutTheShareStoresFrozeIt() {
         UUID own = share(person, recipient);
         UUID received = share(other, person);
         var preview = personData.preview(administrator, person, List.of());
@@ -112,7 +112,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @Test
-    void shouldExportTheOwnSharesAndOnlyTheTimesOfAShareAddressedToThePerson() {
+    void shouldExportOnlyTheIdAndTimesWhenAShareIsAddressedToThePerson() {
         UUID own = share(person, recipient);
         UUID received = share(other, person);
         var preview = personData.preview(administrator, person, List.of());
@@ -133,7 +133,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** A share to oneself is the person's own share: one store holds it, so its erasure counts it once. */
     @Test
-    void shouldCountAShareToOneselfAsTheOwnShareOnly() {
+    void shouldCountTheShareOnceWhenThePersonSharesWithThemselves() {
         UUID self = share(person, person);
         var preview = personData.preview(administrator, person, List.of());
         assertThat(mapper.readTree(preview.request().getCountsJson()).path(OWN).asLong())
@@ -179,8 +179,12 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
         return id;
     }
 
+    /** The shares of this test's workspace. */
     private List<UUID> shares() {
-        return jdbc.queryForList("SELECT id FROM support_share ORDER BY created_at", UUID.class).stream()
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM support_share WHERE workspace_id=? ORDER BY created_at", UUID.class, workspace)
+                .stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }

@@ -8,6 +8,7 @@ import type {
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
 	AdminCreateLoginProviderResponse,
+	AdminDeliverPersonDataResponse,
 	AdminErasePersonDataResponse,
 	AdminGetInstanceSettingsResponse,
 	AdminGetLlmUsageReportResponse,
@@ -131,6 +132,7 @@ import type {
 	ListOwnResultsResponse,
 	ListOwnReviewsResponse,
 	ListOwnSupportSharesResponse,
+	ListPersonDataDeliveriesResponse,
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
@@ -475,6 +477,9 @@ export const adminUpdateLoginProviderResponseTransformer = async (
 };
 
 const personDataRequestSchemaResponseTransformer = (data: any) => {
+	if (data.deliveredAt) {
+		data.deliveredAt = new Date(data.deliveredAt);
+	}
 	data.expiresAt = new Date(data.expiresAt);
 	return data;
 };
@@ -489,6 +494,13 @@ export const adminPreviewPersonDataResponseTransformer = async (
 export const adminGetPersonDataRequestResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetPersonDataRequestResponse> => {
+	data = personDataRequestSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminDeliverPersonDataResponseTransformer = async (
+	data: any,
+): Promise<AdminDeliverPersonDataResponse> => {
 	data = personDataRequestSchemaResponseTransformer(data);
 	return data;
 };
@@ -1036,6 +1048,19 @@ export const getPasskeyStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetPasskeyStatusResponse> => {
 	data = passkeyStatusSchemaResponseTransformer(data);
+	return data;
+};
+
+const personDataDeliverySchemaResponseTransformer = (data: any) => {
+	data.deliveredAt = new Date(data.deliveredAt);
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+export const listPersonDataDeliveriesResponseTransformer = async (
+	data: any,
+): Promise<ListPersonDataDeliveriesResponse> => {
+	data = data.map((item: any) => personDataDeliverySchemaResponseTransformer(item));
 	return data;
 };
 

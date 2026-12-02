@@ -51,6 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class PersonDataAdminController {
     private final PersonDataService service;
+    private final PersonDataDelivery delivery;
     private final PersonIdentityResolver resolver;
     private final ObjectMapper mapper;
     private final AuthEventLogger audit;
@@ -116,7 +117,13 @@ public class PersonDataAdminController {
             @NonNull List<ExternalDeliveryDTO> externalDeliveries,
             @Nullable String failureCode,
             PersonDataRequest.@Nullable WaitingFor waitingFor,
-            @Nullable PersonDataScopeDTO scope) {}
+            @Nullable PersonDataScopeDTO scope,
+
+            @Schema(
+                    description = "When the preview was delivered to the person's own data exports. The person can"
+                            + " download it until expiresAt.")
+            @Nullable
+            Instant deliveredAt) {}
 
     @PostMapping("/preview")
     @RequiresRecentSignIn
@@ -136,6 +143,32 @@ public class PersonDataAdminController {
     @GetMapping("/{id}")
     @Operation(operationId = "adminGetPersonDataRequest", summary = "Get a person-data preview or erasure receipt")
     public ResponseEntity<PersonDataRequestDTO> get(@PathVariable UUID id) {
+        return response(service.get(id));
+    }
+
+    @PostMapping("/{id}/delivery")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_EXPORTED")
+    @Operation(
+            operationId = "adminDeliverPersonData",
+            summary = "Deliver the preview's records to the person's own data exports",
+            description = "The administrator never receives the records. The person downloads them in Settings until"
+                    + " the preview's expiresAt.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "OK",
+            content =
+                    @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = PersonDataRequestDTO.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The preview ended, names no account, names an identity that the account does not hold, or"
+                    + " the account cannot sign in",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<PersonDataRequestDTO> deliver(@PathVariable UUID id) {
+        delivery.deliver(id);
+        record(AuthEvent.EventType.PERSON_DATA_EXPORTED);
         return response(service.get(id));
     }
 
@@ -205,6 +238,7 @@ public class PersonDataAdminController {
                         locations,
                         r.getFailureCode(),
                         r.getState() == State.ERASING ? r.getWaitingFor() : null,
-                        resolvedScope));
+                        resolvedScope,
+                        r.getDeliveredAt()));
     }
 }

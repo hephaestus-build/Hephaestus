@@ -78,8 +78,22 @@ public class PersonDataRequest {
     @Column(name = "completed_at")
     private @Nullable Instant completedAt;
 
+    /**
+     * When an instance admin delivered this preview to the person's own data exports (ADR 0164). The request stores no
+     * copy: each download renders the frozen rows then. The delivery ends when the preview ends.
+     */
+    @Column(name = "delivered_at")
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant deliveredAt;
+
     @Version
     private long version;
+
+    /** Delivers an open preview to its person, until the preview expires. A second delivery changes nothing. */
+    public void deliver(Instant now) {
+        if (state != State.PREVIEW) throw new IllegalStateException("Only a preview can be delivered");
+        if (deliveredAt == null) deliveredAt = now;
+    }
 
     /** Admits the erasure of a preview, or resumes a failed one. */
     public void startErasure(@Nullable Long administratorAccountId) {

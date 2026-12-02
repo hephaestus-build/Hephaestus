@@ -3,14 +3,20 @@ package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -44,6 +50,12 @@ import tools.jackson.databind.ObjectMapper;
     "issue_merger"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog {
+    private static final String GIT_COMMIT_COLUMNS =
+            "id,sha,message,message_body,html_url,authored_at,committed_at,additions,deletions,changed_files,"
+                    + "author_email,signature_valid,authored_by_committer,committed_via_web,parent_count,last_sync_at,"
+                    + "created_at,updated_at,repository_id,author_id,signature_state,signature_was_signed_by_github,"
+                    + "parent_shas,status_check_rollup_state,git_details_captured_at";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final WorkspaceNamespaceReservation namespaceReservations;
@@ -221,10 +233,31 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "git_commit",
                         "git_commit",
                         "t.author_id = ANY(:users)",
-                        "id,sha,message,message_body,html_url,authored_at,committed_at,additions,deletions,changed_files,author_email,signature_valid,authored_by_committer,committed_via_web,parent_count,last_sync_at,created_at,updated_at,repository_id,author_id,signature_state,signature_signer_login,signature_was_signed_by_github,parent_shas,status_check_rollup_state,git_details_captured_at",
+                        GIT_COMMIT_COLUMNS,
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL",
-                        250),
+                        250) {
+                    // The signer of a commit that the person authored can be another person, such as the committer.
+                    // A person export shows the signer only when it is one of the person's logins on that provider.
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        String own = "EXISTS(SELECT 1 FROM \"user\" u JOIN repository r ON r.provider_id=u.provider_id"
+                                + " WHERE r.id=t.repository_id AND u.id = ANY(" + userIds(frozenScope) + ")"
+                                + " AND lower(u.login)=lower(t.signature_signer_login))";
+                        return querySelected(
+                                        Arrays.stream(GIT_COMMIT_COLUMNS.split(","))
+                                                        .map(column -> "'" + column + "',t." + column)
+                                                        .collect(Collectors.joining(",", "jsonb_build_object(", ","))
+                                                + "'signature_signer_login',CASE WHEN " + own
+                                                + " THEN t.signature_signer_login END)::text",
+                                        "git_commit t",
+                                        selection)
+                                .stream()
+                                .sorted(Comparator.comparing(
+                                        row -> row.path("id").asString()))
+                                .toList();
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -264,7 +297,25 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,sha,repository_id,message,message_body,authored_at,committed_at",
                         "id",
                         "message='',message_body=NULL",
-                        180),
+                        180) {
+                    // The message of a commit that the person only co-authored is its author's text: a person export
+                    // names that commit without it.
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        String authored = "t.author_id = ANY(" + userIds(frozenScope) + ")";
+                        return querySelected(
+                                        "jsonb_build_object('id',t.id,'sha',t.sha,'repository_id',t.repository_id,"
+                                                + "'message',CASE WHEN " + authored + " THEN t.message END,"
+                                                + "'message_body',CASE WHEN " + authored + " THEN t.message_body END,"
+                                                + "'authored_at',t.authored_at,'committed_at',t.committed_at)::text",
+                                        "git_commit t",
+                                        selection)
+                                .stream()
+                                .sorted(Comparator.comparing(
+                                        row -> row.path("id").asString()))
+                                .toList();
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -286,5 +337,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "merged_by_id=NULL",
                         250));
+    }
+
+    /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */
+    private static String userIds(PersonScope scope) {
+        return scope.userIds().stream().map(String::valueOf).collect(Collectors.joining(",", "ARRAY[", "]::bigint[]"));
     }
 }

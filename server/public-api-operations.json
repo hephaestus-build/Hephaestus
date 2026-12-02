@@ -504,6 +504,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /user/person-data-deliveries",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /user/person-data-deliveries/{id}/download",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /user/personal-goal",
 		"access": "internal"
 	},
@@ -1301,6 +1309,10 @@
 	},
 	{
 		"operation": "POST /admin/person-data/preview",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/person-data/{id}/delivery",
 		"access": "internal"
 	},
 	{
