@@ -22,8 +22,8 @@ The provider event inbox in PostgreSQL keeps each verified webhook delivery with
 
 | Event | Retention | Where to change it |
 | --- | --- | --- |
-| Handled | 3 days after its handling | `hephaestus.integration.consumer.replay-window` |
-| Dead letter | 30 days after its failure | `hephaestus.integration.consumer.dead-retention` |
+| Handled | 3 days after its handling | Fixed in the chart |
+| Dead letter | 30 days after its failure | Fixed in the chart |
 | Waiting or in handling | Until it is handled or becomes a dead letter | — |
 
 Workspace deletion removes that workspace's events through the workspace foreign key.
