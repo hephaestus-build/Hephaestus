@@ -1912,7 +1912,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("MEMBERSHIP_ENDED");
         // Both closures may retain only anonymised, tombstone or control rows.
         var resolvedAfter = resolver.resolve(targetAccount.getId(), frozen.identities());
-        long targetId = Objects.requireNonNull(targetAccount.getId());
         Map<String, Long> reselected = asJob(targetId, () -> registry.counts(registry.select(resolvedAfter)));
         var frozenAfter = asJob(targetId, () -> registry.select(frozen));
         Map<String, List<Long>> remaining = new TreeMap<>();
