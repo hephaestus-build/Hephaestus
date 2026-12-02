@@ -184,12 +184,19 @@
 			"error",
 			{ "allow": ["**/*.css", "@tanstack/react-router", "react"] }
 		],
-		// This kit is Base UI, not Radix: a slot is passed as an element through `render=`.
+		// This kit is UI SDK, not Radix: a part changes its element through `render=`.
 		"react/forbid-component-props": [
 			"error",
-			{ "forbid": [{ "propName": "asChild", "message": "Base UI slots through `render={<X/>}`." }] }
+			{
+				"forbid": [
+					{
+						"propName": "asChild",
+						"message": "A UI SDK part changes its element through `render={<X/>}`."
+					}
+				]
+			}
 		],
-		// Base UI passes the control through `render=` and keeps the label in the wrapper's children,
+		// A part passes the control through `render=` and keeps the label in the wrapper's children,
 		// where no jsx-a11y rule can see it. It also does not model `<datalist>`, where a valueless
 		// `<option>` is the correct spelling. Expect this from any rule that inspects children.
 		"jsx-a11y/control-has-associated-label": "off",
