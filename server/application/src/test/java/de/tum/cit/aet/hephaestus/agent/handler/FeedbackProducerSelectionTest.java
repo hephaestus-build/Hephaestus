@@ -11,6 +11,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerSelection.TeamHold;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.util.ArrayList;
@@ -66,6 +69,7 @@ class FeedbackProducerSelectionTest {
     private final TeamReviewIntake teams = mock(TeamReviewIntake.class);
     private final TeamFeedbackPort teamFeedback = mock(TeamFeedbackPort.class);
     private final TeamAiPermission teamAi = mock(TeamAiPermission.class);
+    private final TeamResults teamResults = mock(TeamResults.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
 
     @BeforeEach
@@ -352,6 +356,54 @@ class FeedbackProducerSelectionTest {
                 .thenReturn(Optional.of(new ReviewSnapshotQuery.AudienceFacts(ReviewKind.ITEM, origin, item, team)));
     }
 
+    @Test
+    void shouldLinkTheResultsOfASealToTheTeamThatReadsTheReview() {
+        var team = UUID.randomUUID();
+        var result = UUID.randomUUID();
+        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(team));
+
+        selection(properties)
+                .linkTeamResults(
+                        job, new AdmissionReceipt(List.of(result), List.of()), new TeamHold.Locked(team, List.of()));
+
+        verify(teamResults).link(job.getWorkspaceId(), team, List.of(result));
+    }
+
+    @Test
+    void shouldLinkTheResultsOfATeamReviewWhoseSealHoldsNoTeam() {
+        var team = UUID.randomUUID();
+        var result = UUID.randomUUID();
+        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(team));
+
+        selection(properties).linkTeamResults(job, new AdmissionReceipt(List.of(result), List.of()), TeamHold.NONE);
+
+        verify(teamResults).link(job.getWorkspaceId(), team, List.of(result));
+    }
+
+    @Test
+    void shouldLinkNothingForAReviewWithoutATeamAudience() {
+        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.empty());
+
+        selection(properties)
+                .linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
+
+        verifyNoInteractions(teamResults);
+    }
+
+    @Test
+    void shouldFailTheSealThatHoldsAnotherTeamThanTheReviewsAudience() {
+        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId()))
+                .thenReturn(Optional.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> selection(properties)
+                        .linkTeamResults(
+                                job,
+                                new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()),
+                                new TeamHold.Locked(UUID.randomUUID(), List.of())))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(teamResults);
+    }
+
     private void teamReview(ReviewOrigin origin, boolean activeWorkspace) {
         facts(TEAM_ITEM, origin, TEAM);
         when(workspaces.holdActive(job.getWorkspaceId())).thenReturn(activeWorkspace);
@@ -373,7 +425,8 @@ class FeedbackProducerSelectionTest {
                 teamItems,
                 teams,
                 teamFeedback,
-                teamAi);
+                teamAi,
+                teamResults);
     }
 
     private void assigned(ReviewAssignmentSnapshot... assigned) {

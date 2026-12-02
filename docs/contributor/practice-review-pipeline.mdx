@@ -954,6 +954,16 @@ A member's erasure keeps it. A deletion of the review deletes it.
 For `OBSERVATIONS` with a team audience, the pinning seal writes one `team_feedback` row `WITHHELD` with the reason.
 A seal of an ended version writes no such row.
 
+After it writes the results, the seal of a team review links them to the team.
+It links a result in one statement.
+The result has no person, and it comes from the team's review of a submitted version.
+Another result stays unlinked.
+The rule of the table `team_result` then checks the item and its version, so a refusal there is a bug that fails the seal.
+
+The review's audience names the team, and the seal fails if it holds another team.
+The link is immutable, goes with its result, and a repeated seal adds none.
+The call takes no lock: the seal already holds the team, the version and the review.
+
 The member set must hold until the seal commits.
 So the seal locks the members before it holds the submitted version, in this order:
 

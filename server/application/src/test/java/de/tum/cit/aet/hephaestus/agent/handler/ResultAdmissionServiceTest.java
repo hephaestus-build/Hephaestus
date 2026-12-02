@@ -88,6 +88,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.practices.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -1053,6 +1054,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mock(TeamItems.class),
                 mock(TeamReviewIntake.class),
                 mock(TeamFeedbackPort.class),
-                mock(TeamAiPermission.class));
+                mock(TeamAiPermission.class),
+                mock(TeamResults.class));
     }
 }

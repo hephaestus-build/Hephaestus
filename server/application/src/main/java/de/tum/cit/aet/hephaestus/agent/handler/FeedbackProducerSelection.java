@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Instant;
@@ -76,6 +78,7 @@ public class FeedbackProducerSelection {
     private final TeamReviewIntake teams;
     private final TeamFeedbackPort teamFeedback;
     private final TeamAiPermission teamAi;
+    private final TeamResults teamResults;
 
     FeedbackProducerSelection(
             FeedbackProducerProperties properties,
@@ -88,7 +91,8 @@ public class FeedbackProducerSelection {
             TeamItems teamItems,
             TeamReviewIntake teams,
             TeamFeedbackPort teamFeedback,
-            TeamAiPermission teamAi) {
+            TeamAiPermission teamAi,
+            TeamResults teamResults) {
         this.properties = properties;
         this.pins = pins;
         this.assignments = assignments;
@@ -100,6 +104,7 @@ public class FeedbackProducerSelection {
         this.teams = teams;
         this.teamFeedback = teamFeedback;
         this.teamAi = teamAi;
+        this.teamResults = teamResults;
         if (properties.isAllowMentorBeforeAdviceErasure())
             log.warn("A seal may choose the mentor before the release that opens it: for a synthetic proof environment"
                     + " only");
@@ -132,6 +137,19 @@ public class FeedbackProducerSelection {
         if (!teamAi.permitsTeamWork(workspaceId))
             return new TeamHold.Refused(FeedbackProducerReason.TEAM_AI_NOT_PERMITTED, true);
         return new TeamHold.Locked(team.get(), teams.lockMembers(workspaceId, team.get()));
+    }
+
+    /**
+     * Links what the seal wrote to the team that reads the review. The team is the review's audience, read under the
+     * seal's review lock and never changed after it is written; a seal that holds a team holds this one.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, TeamHold team) {
+        var audience = reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId());
+        if (team instanceof TeamHold.Locked locked
+                && !audience.map(locked.teamId()::equals).orElse(false))
+            throw new IllegalStateException("The seal holds another team than the review's audience");
+        audience.ifPresent(teamId -> teamResults.link(job.getWorkspaceId(), teamId, receipt.resultIds()));
     }
 
     /**

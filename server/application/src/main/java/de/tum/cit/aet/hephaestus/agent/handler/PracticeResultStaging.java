@@ -222,6 +222,12 @@ public class PracticeResultStaging {
                         .toList());
     }
 
+    /** {@link FeedbackProducerSelection#linkTeamResults}: what the seal wrote, linked to the team that reads it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, FeedbackProducerSelection.TeamHold team) {
+        producers.linkTeamResults(job, receipt, team);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void finishSeal(
             AdmissionIdentity identity,
