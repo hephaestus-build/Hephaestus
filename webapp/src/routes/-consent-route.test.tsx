@@ -1,5 +1,5 @@
 import { noop } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -130,7 +130,11 @@ describe("a notice answered elsewhere", () => {
 			...consentOutstanding,
 		);
 		const { router } = renderRouteAtWithRouter("/consent?returnTo=%2Fsettings");
-		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		await within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT)).findByRole(
+			"alert",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		server.use(http.get("*/user/consent", () => HttpResponse.json({ ...notice, completed: true })));
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 
@@ -158,17 +162,22 @@ describe("consent recovery", () => {
 			...consentOutstanding,
 		);
 		renderRouteAtWithRouter("/");
-		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const main = await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT);
+		const alert = await within(main).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		expect(protectedReads).toBe(0);
 		server.use(http.get("*/user/consent", () => HttpResponse.json(notice)));
-		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await screen.findByRole("checkbox", { name: /terms of use/iu });
 	});
 
 	it("returns to the intended destination when retry discovers onboarding was already completed", async () => {
 		server.use(http.get("*/user/consent", () => new HttpResponse(null, { status: 503 })));
 		const { router } = renderRouteAtWithRouter("/consent?returnTo=%2Fabout");
-		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		await within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT)).findByRole(
+			"alert",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		server.use(http.get("*/user/consent", () => HttpResponse.json({ ...notice, completed: true })));
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/about"));
@@ -185,7 +194,7 @@ describe("consent recovery", () => {
 		);
 		await userEvent.click(screen.getByRole("radio", { name: /keep my data out of research/u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
-		await screen.findByRole("alert");
+		await within(screen.getByRole("main")).findByRole("alert");
 
 		// A failed write is the server's problem, not the reader's: nothing they chose is undone, and
 		// the same answers can be sent again.

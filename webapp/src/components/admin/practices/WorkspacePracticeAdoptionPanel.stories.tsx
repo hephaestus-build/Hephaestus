@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import storybookPreview from "#.storybook/preview";
 
 import { definitionOf, mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
@@ -116,8 +116,9 @@ export const NameUnavailable = meta.story({
 	args: { state: ready({ preview: { ...preview, availability: "SLUG_CONFLICT" } }) },
 	play: async () => {
 		// Words, colour and icon all come from one registry entry, so the alert and the chip agree.
+		const panel = within(await settledDrawerPanel());
 		await expectSettledVisible(
-			await screen.findByText("Another workspace practice already uses this identifier."),
+			panel.getByText("Another workspace practice already uses this identifier."),
 		);
 		await expect(screen.getAllByText("Name in use")).toHaveLength(2);
 		await expect(screen.queryByRole("button", { name: "Add practice" })).not.toBeInTheDocument();
@@ -168,7 +169,7 @@ export const Loading = meta.story({
 		// It is `aria-hidden`, so the proof is the DOM, not a role.
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
-		await expect(screen.queryByRole("status")).not.toBeInTheDocument();
+		await expect(within(panel).queryByRole("status")).not.toBeInTheDocument();
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Loading catalog practice",
 		);

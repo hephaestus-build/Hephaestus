@@ -299,7 +299,7 @@
 			"rules": { "import/no-relative-parent-imports": "off" }
 		},
 		{
-			// The three entries below restate the `sonner` entry for their own trees, and the entry after them
+			// The three entries below restate the toast entry for their own trees, and the entry after them
 			// exempts the two adapters.
 			"files": ["src/**"],
 			"excludeFiles": ["src/lib/**", "src/components/**"],
@@ -315,9 +315,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -348,9 +348,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -391,9 +391,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -430,9 +430,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -473,9 +473,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -497,9 +497,8 @@
 			}
 		},
 		{
-			// The two adapters over sonner, and the only files that may import it. Each imports nothing else
-			// that the entries above restrict.
-			"files": ["src/lib/toast.ts", "src/components/ui/sonner.tsx"],
+			// Only the toast facade and host may import the SDK toast parts.
+			"files": ["src/lib/toast.ts", "src/components/ui/ToastHost.tsx"],
 			"rules": { "no-restricted-imports": "off" }
 		},
 		{

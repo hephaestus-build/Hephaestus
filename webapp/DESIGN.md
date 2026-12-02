@@ -205,7 +205,7 @@ Thus, they add no specificity.
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
 
 **A `*.module.css` is only for what a utility cannot express.**
-The tree has three: `HephaestusMark`, the landing scene and the fade of a streaming answer.
+The modules cover `HephaestusMark`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
 Each holds one or more of these:
 
 - `@keyframes`.
@@ -213,6 +213,7 @@ Each holds one or more of these:
 - A `clip-path`.
 - A grid whose descendants override their `grid-row` or `grid-column` at a breakpoint.
 - `HephaestusMark`'s size, which a container's `[&_svg]:size-4` would outrank as a utility.
+- Toast stack positions and exit motion, calculated from the UI SDK layout and swipe variables.
 
 Anything that a utility can express stays a utility.
 A module rule for one `letter-spacing` or `margin` is a utility in the wrong file.

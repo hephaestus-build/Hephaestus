@@ -20,7 +20,7 @@ import { WorkspaceSyncResourcesTable } from "./WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
 vi.mock("@/lib/toast", () => ({
-	toast: { success: vi.fn(), message: vi.fn(), error: vi.fn() },
+	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
 function renderContainer({ livePushUnavailable = false } = {}) {
@@ -379,7 +379,7 @@ describe("Outline integration — sync now", () => {
 		fireEvent.click(syncButton);
 
 		await waitFor(() => expect(syncRequestBody).toStrictEqual({ type: "RECONCILIATION" }));
-		await waitFor(() => expect(toast.message).toHaveBeenCalledWith("Sync in progress"));
+		await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Sync in progress"));
 	});
 });
 

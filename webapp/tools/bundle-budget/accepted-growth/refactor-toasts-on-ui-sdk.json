@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 403577,
+			"acceptedBy": "branch refactor/toasts-on-ui-sdk",
+			"reason": "Activity Undo stays visible while the server restores visibility, offers Retry on rejection, and announces a failure even after the toast was closed. The entry grew by 2,360 gzip bytes, from 401,217 to 403,577."
+		}
+	]
+}

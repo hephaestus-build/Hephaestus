@@ -1,7 +1,8 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { toast } from "@/lib/toast";
+import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { PageError } from "./PageError";
@@ -15,8 +16,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: { cause: "failed" },
-	// The preview's Toaster and the page's navigator outlive a story: a message left open or a stubbed
-	// clipboard would reach the next story in the same page.
+	// The toast queue and clipboard stub can outlive a story.
 	beforeEach: () => () => {
 		toast.dismiss();
 		Reflect.deleteProperty(navigator, "clipboard");
@@ -62,7 +62,8 @@ export const WithReference = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Copy reference" }));
 
 		await expect(writeText).toHaveBeenCalledWith(REFERENCE);
-		await expect(await within(document.body).findByText("Reference copied")).toBeVisible();
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		await expectSettledVisible(messages.getByText("Reference copied"));
 	},
 });
 
@@ -76,9 +77,10 @@ export const ReferenceNotCopied = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: "Copy reference" }));
 
-		await expect(
-			await within(document.body).findByText("We could not copy that to the clipboard. Try again."),
-		).toBeVisible();
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		await expectSettledVisible(
+			messages.getByText("We could not copy that to the clipboard. Try again."),
+		);
 		await expect(canvas.getByText("4bf92f35")).toBeVisible();
 	},
 });

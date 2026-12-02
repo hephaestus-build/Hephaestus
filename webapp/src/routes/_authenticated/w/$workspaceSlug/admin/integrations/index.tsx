@@ -106,7 +106,7 @@ function IntegrationOverviewCardContainer({
 			if (connectionId == null) {
 				return;
 			}
-			toast.message(`${entry.displayName}: ${returnedJobMessage(job)}`);
+			toast.info(`${entry.displayName}: ${returnedJobMessage(job)}`);
 			await queryClient.invalidateQueries({
 				queryKey: getConnectionSyncStatusQueryKey({ path: { workspaceSlug, connectionId } }),
 			});

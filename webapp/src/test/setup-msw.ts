@@ -39,8 +39,8 @@ client.setConfig({ baseUrl: environment.serverUrl });
 // builds the timeout error again outside it, so only the discarded attempts skip the print.
 const { getElementError } = getConfig();
 configure({
-	// UI SDK keeps closed content such as a tooltip in the page with `hidden`, which no reader sees.
-	defaultIgnore: "script, style, [hidden], [hidden] *",
+	// Match rendered text separately from the copy UI SDK writes into its shared live regions.
+	defaultIgnore: "script, style, [hidden], [hidden] *, [data-ui-sdk-announcer]",
 	getElementError(message, container) {
 		if (Reflect.get(getConfig(), "_disableExpensiveErrorDiagnostics") !== true) {
 			return getElementError(message, container);
@@ -51,16 +51,7 @@ configure({
 	},
 });
 
-// jsdom lays nothing out, but `getComputedStyle` still matches every rule of every stylesheet against
-// the element, and the role queries call it for each candidate and its ancestors. This removes every
-// stylesheet that the imports above inserted: today only Sonner's, which `@/lib/toast` loads. None of
-// its rules hides an element, so no role query changes its answer.
-for (const style of document.head.querySelectorAll("style")) {
-	style.remove();
-}
-
-// jsdom has no ResizeObserver; UI SDK's parts and our own components observe element sizes. A stub
-// that never fires is enough — no assertion depends on the measurements.
+// jsdom has no ResizeObserver; UI SDK parts and app components observe element sizes.
 vi.stubGlobal("ResizeObserver", ObserverStub);
 
 // jsdom has no `matchMedia`; the toaster asks it for `prefers-reduced-motion` on mount.
@@ -87,7 +78,7 @@ window.scrollTo = () => {
 	/* layout is not modelled here */
 };
 
-// jsdom has no pointer capture; sonner asks for it on pointerdown to track a toast swipe.
+// jsdom has no pointer capture for gestures such as swiping a toast.
 if (typeof Element.prototype.setPointerCapture !== "function") {
 	Element.prototype.setPointerCapture = () => {
 		/* no pointer to capture */
@@ -151,11 +142,11 @@ beforeEach(() => {
 });
 afterEach(({ task }) => {
 	server.resetHandlers();
-	// Sonner's toast store is a module singleton that outlives a test's render, and a `Toaster`
-	// replays every still-active toast to itself on mount — so a toast raised in one test reappears
-	// in the next one's DOM and answers its queries. Dismissing marks them all inactive, which is
-	// what the replay reads.
+	// The toast queue and its live regions outlive the rendered test.
 	toast.dismiss();
+	for (const region of document.querySelectorAll("[data-ui-sdk-announcer]")) {
+		region.remove();
+	}
 	// Drafts live for the tab; each test is a new tab.
 	clearDrafts();
 	// Session storage outlives a test too, such as the overview's remembered range: each test starts

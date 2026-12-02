@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import environment from "@/environment";
 import { server } from "@/mocks/server";
 import { useUpdateNotice } from "./use-update-notice";
@@ -25,7 +25,7 @@ function renderNotice() {
 		<QueryClientProvider client={queryClient}>
 			<NoticeProbe />
 			<input aria-label="Draft" defaultValue="Keep this text" />
-			<Toaster />
+			<ToastHost />
 		</QueryClientProvider>,
 	);
 }
@@ -100,7 +100,7 @@ it("removes its notice when the page unmounts so another toaster does not replay
 	const { unmount } = renderNotice();
 	await screen.findByText("Hephaestus was updated");
 	unmount();
-	render(<Toaster />);
+	render(<ToastHost />);
 	expect(screen.queryByText("Hephaestus was updated")).toBeNull();
 });
 

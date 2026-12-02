@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import storybookPreview from "#.storybook/preview";
 
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
@@ -158,9 +158,10 @@ export const FailedToLoad = meta.story({
 export const PlanWentStale = meta.story({
 	args: { state: ready({}, "stale") },
 	play: async () => {
-		const changed = await screen.findByText("The catalog changed while you were reading");
-		await expectSettledVisible(changed);
-		await expect(changed.closest('[role="status"]')).toBeVisible();
+		const region = within(await settledDrawerPanel()).getByRole("status");
+		await expectSettledVisible(
+			within(region).getByText("The catalog changed while you were reading"),
+		);
 		await expect(screen.getByRole("button", { name: "Add 1 practice" })).toBeEnabled();
 	},
 });

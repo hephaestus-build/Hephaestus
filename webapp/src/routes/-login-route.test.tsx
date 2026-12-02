@@ -140,7 +140,7 @@ describe("contextual sign-in", () => {
 	it("uses the generic error for inherited object-property names", async () => {
 		renderRouteAtWithRouter("/login?error=__proto__");
 		await screen.findByText("We could not sign you in", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("alert").textContent).toContain(
+		expect(within(screen.getByRole("main")).getByRole("alert").textContent).toContain(
 			"Try again. If it keeps failing, contact your instance operator.",
 		);
 	});
@@ -198,7 +198,9 @@ describe("contextual sign-in", () => {
 			]),
 		);
 		renderRouteAtWithRouter("/login");
-		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		const main = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
+		await main.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const retry = await main.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		try {
 			await expectPendingRetry(retry, readCount);
 		} finally {

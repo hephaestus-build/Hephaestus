@@ -321,7 +321,7 @@ export const Loading = meta.story({
 		// It is `aria-hidden`, so the proof is the DOM, not a role.
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
-		await expect(screen.queryByRole("status")).not.toBeInTheDocument();
+		await expect(within(panel).queryByRole("status")).not.toBeInTheDocument();
 		// The drawer is named by what is loading while its title's shape stands in.
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Loading practice");
 	},
