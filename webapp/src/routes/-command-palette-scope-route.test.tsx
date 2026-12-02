@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
@@ -273,4 +273,194 @@ describe("Ask Hephaestus from the search", () => {
 		await expect(screen.findByText("No commands match")).resolves.not.toBeNull();
 		expect(screen.queryAllByRole("option")).toStrictEqual([]);
 	});
+});
+
+/** The page under the palette is not under test; its own read fails. */
+const TEAMS_UNAVAILABLE = http.get("*/workspaces/:workspaceSlug/teams", () =>
+	HttpResponse.json(null, { status: 503 }),
+);
+
+/** The row that Enter runs now. */
+function highlightedName() {
+	const option = screen
+		.queryAllByRole("option")
+		.find((each) => each.getAttribute("aria-selected") === "true");
+	return option?.querySelector("[data-slot=command-item-text]")?.textContent ?? option?.textContent;
+}
+
+describe("the highlight when no page matches", () => {
+	it("is on Ask Hephaestus for a member, the one row", async () => {
+		mockWorkspace();
+		server.use(TEAMS_UNAVAILABLE);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/teams");
+		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "quarterly bonus");
+
+		await waitFor(() => expect(optionNames()).toStrictEqual(["Ask Hephaestus: “quarterly bonus”"]));
+		expect(highlightedName()).toBe("Ask Hephaestus: “quarterly bonus”");
+	});
+
+	it("is on Ask Hephaestus for an admin, last, with the members search above it", async () => {
+		mockWorkspace({ role: "ADMIN" });
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
+			TEAMS_UNAVAILABLE,
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/teams");
+		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "quarterly bonus");
+
+		await waitFor(() =>
+			expect(optionNames()).toStrictEqual([
+				"Search members for “quarterly bonus”",
+				"Ask Hephaestus: “quarterly bonus”",
+			]),
+		);
+		await waitFor(() => expect(highlightedName()).toBe("Ask Hephaestus: “quarterly bonus”"));
+		await user.keyboard("{ArrowUp}");
+		expect(highlightedName()).toBe("Search members for “quarterly bonus”");
+	});
+
+	it.each([
+		["a member", "MEMBER"],
+		["an admin", "ADMIN"],
+	] as const)("stays on the page that matches for %s", async (_, role) => {
+		mockWorkspace({ role });
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
+			TEAMS_UNAVAILABLE,
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/teams");
+		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "teams");
+
+		await waitFor(() => expect(optionNames().at(-1)).toBe("Ask Hephaestus: “teams”"));
+		await waitFor(() => expect(highlightedName()).toBe("Teams"));
+	});
+});
+
+const ROLES = [
+	["a member", "MEMBER"],
+	["an admin", "ADMIN"],
+] as const;
+
+/** Every request other than a read that goes out while the test runs, by method and path. */
+function recordWrites(): string[] {
+	const writes: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		if (request.method !== "GET") {
+			writes.push(`${request.method} ${new URL(request.url).pathname}`);
+		}
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
+	return writes;
+}
+
+/** The workspace for a role, with the page under the palette and an admin's names served. */
+function mockRole(role: "MEMBER" | "ADMIN", onboarding: WorkspaceOnboarding = ANSWERS) {
+	const conversation = mockWorkspace({ role, onboarding });
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
+		TEAMS_UNAVAILABLE,
+	);
+	return conversation;
+}
+
+describe("Enter on Ask Hephaestus when no page matches", () => {
+	it.each(ROLES)(
+		"puts the words into the composer's draft for %s, and sends nothing",
+		async (_, role) => {
+			const conversation = mockRole(role);
+			const user = userEvent.setup();
+			renderRouteAtWithRouter("/w/acme/teams");
+			await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+			const field = await openPalette();
+			await user.type(field, "quarterly bonus");
+			await waitFor(() => expect(highlightedName()).toBe("Ask Hephaestus: “quarterly bonus”"));
+			const writes = recordWrites();
+
+			await user.keyboard("{Enter}");
+
+			const composer = await screen.findByRole(
+				"textbox",
+				{ name: "Message Hephaestus" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(composer).toHaveProperty("value", "quarterly bonus");
+			expect(conversation.submissions).toStrictEqual([]);
+			expect(writes).toStrictEqual([]);
+		},
+	);
+});
+
+describe("Ask Hephaestus in the search without an AI choice that answers", () => {
+	it.each([
+		["No AI", NO_AI],
+		["an unanswered AI choice", CHOICE_REQUIRED],
+	] as const)(
+		"is not there for a member under %s, and Enter does nothing",
+		async (_, onboarding) => {
+			const conversation = mockRole("MEMBER", onboarding);
+			const user = userEvent.setup();
+			const { router } = renderRouteAtWithRouter("/w/acme/teams");
+			await screen.findByRole("heading", { level: 1, name: "Teams" }, ROUTE_RENDER_WAIT);
+			const field = await openPalette();
+			await user.type(field, "quarterly bonus");
+			await screen.findByText("No commands match", undefined, ROUTE_RENDER_WAIT);
+			const writes = recordWrites();
+
+			await user.keyboard("{Enter}");
+
+			expect(screen.queryAllByRole("option")).toStrictEqual([]);
+			expect(router.state.location.href).toBe("/w/acme/teams");
+			expect(screen.getByRole("combobox", { name: "Search pages and actions" })).toHaveProperty(
+				"value",
+				"quarterly bonus",
+			);
+			expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
+			expect(conversation.submissions).toStrictEqual([]);
+			expect(writes).toStrictEqual([]);
+		},
+	);
+
+	it.each([
+		["No AI", NO_AI],
+		["an unanswered AI choice", CHOICE_REQUIRED],
+	] as const)(
+		"is not there for an admin under %s: Enter runs the members search, the one match",
+		async (_, onboarding) => {
+			const conversation = mockRole("ADMIN", onboarding);
+			const user = userEvent.setup();
+			const { router } = renderRouteAtWithRouter("/w/acme/teams");
+			await screen.findByRole("heading", { level: 1, name: "Teams" }, ROUTE_RENDER_WAIT);
+			const field = await openPalette();
+			await user.type(field, "quarterly bonus");
+			await waitFor(() =>
+				expect(optionNames()).toStrictEqual(["Search members for “quarterly bonus”"]),
+			);
+			expect(highlightedName()).toBe("Search members for “quarterly bonus”");
+			const writes = recordWrites();
+			// The members page loads data this test does not serve, so it stops at the address.
+			server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
+
+			await user.keyboard("{Enter}");
+
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/members"));
+			expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
+			expect(conversation.submissions).toStrictEqual([]);
+			expect(writes).toStrictEqual([]);
+		},
+	);
 });
