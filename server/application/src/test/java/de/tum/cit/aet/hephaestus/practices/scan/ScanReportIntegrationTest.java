@@ -439,6 +439,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 .path("uri")
                                 .asString())
                         .isEqualTo("src/Main.java"));
+        assertThat(run.path("properties").path("hephaestus").path("counts").has("excludedItemLevelProblems"))
+                .as("a scan of files only exports the counts it did before")
+                .isFalse();
 
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
                 .param("team", team)
@@ -977,6 +980,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .map(result -> result.path("message").path("text").asString())
                         .toList())
                 .containsExactlyInAnyOrder("Problem 0", "Problem 1");
+        assertThat(run.path("tool").path("driver").path("rules"))
+                .extracting(rule -> rule.path("id").asString())
+                .containsExactly(scenario.owner().practice().getSlug());
         assertThat(run.path("results"))
                 .allSatisfy(result -> assertThat(result.has("baselineState")).isTrue());
         assertThat(run.path("baselineGuid").asString())
