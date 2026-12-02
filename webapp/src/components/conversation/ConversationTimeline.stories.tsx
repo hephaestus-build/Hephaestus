@@ -659,8 +659,9 @@ export const LongAnswerStoredWhileReadingItsStart: Story = {
 			question,
 			{ at: "peek", question },
 			async () => userEvent.click(canvas.getByRole("button", { name: "Next" })),
+			// In the log: for a second, the live region also announces the answer's final paragraph.
 			async () => {
-				await canvas.findByText(wordsOf(220));
+				await within(canvas.getByRole("log")).findByText(wordsOf(220));
 			},
 		);
 	},

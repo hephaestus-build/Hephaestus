@@ -1,13 +1,5 @@
 import { ArrowDownIcon, MessageSquareWarningIcon } from "lucide-react";
-import {
-	type ReactNode,
-	type RefObject,
-	useEffect,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -418,102 +410,35 @@ function TimelineError({ onRetry }: { onRetry: () => void }) {
 	);
 }
 
-/** Where the scroller put the opening view, for the rows it had then: at the end, or the last anchor at an offset from the top. */
-type OpeningPlacement = { rowCount: number } & (
-	| { atEnd: true }
-	| { atEnd: false; anchorOffset: number }
-);
-
-const offsetIn = (viewport: HTMLElement, element: HTMLElement) =>
-	element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-
 /**
- * The first row that renders while the view opens, or `undefined` once it has opened.
+ * The rows that have rendered once. Each row renders in the commit that adds it, and may skip
+ * rendering from two frames later, when `contain-intrinsic-size: auto` holds its real height.
  *
- * The scroller places the opening view in its own layout effect, which runs before this one. It
- * decides from the last anchor (`start`) and the rows after it, which always render. The rows above
- * that the view shows are still 10rem placeholders then, so when they render at their real height,
- * the content moves under the view. Before the browser paints, this renders rows upward from `start`,
- * one more each time and then twice as many, until they fill one view height, and puts the view back
- * where the scroller placed it. Rows that arrive meanwhile, such as an older page, end the window: the
- * scroller places the view for them. A frame after the rows render, `contain-intrinsic-size: auto`
- * holds their real heights, and they skip rendering again when away from the view.
- *
- * A view that opens on a linked message (`jumpTo`) has no window: the scroller places that message
- * itself, also when it arrives on an older page, and keeps its place as the page settles. That opening
- * ends the window too, so the link going away later, as when the reader opens a thread, starts none.
+ * The scroller measures rows in the commit that adds them, before the browser renders them: to place
+ * the opening view, to keep the view in place when older rows arrive above it, and to bring a linked
+ * message into view. Under `content-visibility: auto`, a row that never rendered measures its 10rem
+ * placeholder and takes its real height a frame later, so the content moves under the view. The
+ * browser's scroll anchoring does not take up that change. After the scroller moves the view onto such
+ * rows, the browser keeps no place. When one of them is partly in view, its own change of height moves
+ * the rows below it.
  */
-function useOpeningWindow(
-	content: RefObject<HTMLDivElement | null>,
-	rowCount: number,
-	start: number,
-	jumpTo: string | undefined,
-): number | undefined {
-	const [from, setFrom] = useState<number>();
-	const [phase, setPhase] = useState<"opening" | "rendered" | "opened">("opening");
-	const placement = useRef<OpeningPlacement>(undefined);
-	const step = useRef(1);
-	if (jumpTo !== undefined && phase === "opening" && rowCount > 0) {
-		setPhase("opened");
-	}
-	useLayoutEffect(() => {
-		const viewport = content.current?.closest<HTMLElement>(
-			"[data-slot='message-scroller-viewport']",
-		);
-		const items = [
-			...(content.current?.querySelectorAll<HTMLElement>(
-				":scope > [data-slot='message-scroller-item']",
-			) ?? []),
-		];
-		const anchor = items[start];
-		const last = items.at(-1);
-		if (
-			jumpTo !== undefined ||
-			phase !== "opening" ||
-			rowCount === 0 ||
-			!viewport ||
-			!anchor ||
-			!last
-		) {
-			return;
-		}
-		if (placement.current === undefined) {
-			placement.current =
-				viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1
-					? { rowCount, atEnd: true }
-					: { rowCount, atEnd: false, anchorOffset: offsetIn(viewport, anchor) };
-		} else if (placement.current.rowCount !== rowCount) {
-			setPhase("rendered");
-			return;
-		} else if (placement.current.atEnd) {
-			viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight;
-		} else {
-			viewport.scrollTop += offsetIn(viewport, anchor) - placement.current.anchorOffset;
-		}
-		const first = from ?? start;
-		const shown =
-			last.getBoundingClientRect().bottom - (items[first] ?? anchor).getBoundingClientRect().top;
-		if (shown < viewport.clientHeight && first > 0) {
-			setFrom(Math.max(0, first - step.current));
-			step.current *= 2;
-			return;
-		}
-		setPhase("rendered");
-	}, [content, from, jumpTo, phase, rowCount, start]);
+function useRenderedRows(keys: string[]): ReadonlySet<string> {
+	const [rendered, setRendered] = useState<ReadonlySet<string>>(() => new Set());
+	const unrendered = keys.filter((key) => !rendered.has(key)).join("\n");
 	useEffect(() => {
-		if (phase !== "rendered") {
+		if (unrendered === "") {
 			return;
 		}
 		let frame = requestAnimationFrame(() => {
 			frame = requestAnimationFrame(() => {
-				setPhase("opened");
+				setRendered((current) => new Set([...current, ...unrendered.split("\n")]));
 			});
 		});
 		return () => {
 			cancelAnimationFrame(frame);
 		};
-	}, [phase]);
-	return jumpTo !== undefined || phase === "opened" ? undefined : (from ?? start);
+	}, [unrendered]);
+	return rendered;
 }
 
 /**
@@ -575,13 +500,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	const anchors = useAnchorKeys(rows, state.status === "ready");
 	const isAnchor = (key: string) => anchors.opened.has(key) || anchors.sent.has(key);
 	const lastAnchor = rows.map(({ key }) => isAnchor(key)).lastIndexOf(true);
-	const content = useRef<HTMLDivElement>(null);
-	const openingFrom = useOpeningWindow(
-		content,
-		rows.length,
-		lastAnchor === -1 ? rows.length - 1 : lastAnchor,
-		jumpTo,
-	);
+	const rendered = useRenderedRows(rows.map(({ key }) => key));
 	const first = rows[0];
 	const firstDay = first !== undefined && first.kind !== "live" ? first.day : undefined;
 
@@ -600,7 +519,6 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 							{state.status === "ready" && rows.length === 0 && empty}
 							{firstDay && <DayMarker date={firstDay} />}
 							<MessageScrollerContent
-								ref={content}
 								aria-busy={liveTurn !== undefined}
 								aria-live={liveTurn !== undefined || lastWasStreamed ? "off" : undefined}
 								className="gap-4"
@@ -612,15 +530,12 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 											key={row.key}
 											messageId={row.messageId}
 											scrollAnchor={isAnchor(row.key)}
-											// The scroller measures rows in the commit that adds them, before the browser
-											// renders them: the last anchor and the rows after it, for the opening view
-											// (the end when that last turn fits, else its question at its peek) and for a
-											// sent question's place. Under `content-visibility: auto` a row not rendered
-											// yet measures its 10rem placeholder, so those rows always render. While the
-											// view opens, the rows it shows render too (`useOpeningWindow`).
+											// A row renders until it has rendered once (`useRenderedRows`). The last anchor
+											// and the rows after it always render: the scroller measures them again as they
+											// change, for a sent question's place and the space below it, and a row that
+											// skips rendering keeps the height it had.
 											className={
-												(openingFrom !== undefined && index >= openingFrom) ||
-												(lastAnchor !== -1 && index >= lastAnchor)
+												!rendered.has(row.key) || (lastAnchor !== -1 && index >= lastAnchor)
 													? "[content-visibility:visible]"
 													: undefined
 											}
