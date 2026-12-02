@@ -744,3 +744,9 @@ void test("Renovate never moves the Ichnaea pin: only the pin step, after verify
 		/^github:hephaestus-build\/ichnaea#[0-9a-f]{40}$/u,
 	);
 });
+
+// The merge queue tests every update on the current main, so a rebase on each new commit of main
+// only reruns the pull request's CI.
+void test("Renovate rebases a pull request only when it conflicts with main", () => {
+	assert.equal(config.rebaseWhen, "conflicted");
+});
