@@ -101,7 +101,9 @@ export const Foldable: Story = {
 export const WithInfo: Story = {
 	args: { info: <InfoTip label="About review guidance">What a review checks.</InfoTip> },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "Review guidance" })).toBeVisible();
+		const heading = canvas.getByRole("heading", { name: "Review guidance" });
+		await expect(heading).toBeVisible();
+		await expect(within(heading).queryByRole("button")).toBeNull();
 		await expect(canvas.getByRole("region", { name: "Review guidance" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "About review guidance" }));
 		await expect(within(await settledPopup()).getByText("What a review checks.")).toBeVisible();
