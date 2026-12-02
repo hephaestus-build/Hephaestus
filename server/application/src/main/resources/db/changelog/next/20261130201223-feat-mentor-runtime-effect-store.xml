@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1795987354081-1" author="hephaestus">
-        <comment>A mentor effect is one post that the mentor will write for a request, or a person's notice on a binding: its key, route, scope stamp and settlement, as references and never as text. It belongs to its request's person or project team, and goes with its request, its team, its workspace and its workspace's Slack. A person-data request lists and erases a person's effects, also those of the questions that they asked a team. Nothing writes these rows yet.</comment>
+        <comment>A mentor effect is one post that the mentor will write for a request, or a notice to a person: its key, route, scope stamp and settlement, as references and never as text. It belongs to its request's person or project team, and goes with its request, its team, its workspace and its workspace's Slack. A person-data request lists and erases a person's effects, also those of the questions that they asked a team. Nothing writes these rows yet.</comment>
         <sql splitStatements="false"><![CDATA[
 -- workspace_id is the route's workspace, and a team row's team is of that workspace. A notice has no request: it is
--- keyed by its person and binding, so the purge and the Slack disconnect delete it by its workspace.
+-- keyed by its person, so the purge and the Slack disconnect delete it by its workspace.
 CREATE TABLE public.mentor_effect (
     id UUID NOT NULL CONSTRAINT mentor_effectPK PRIMARY KEY,
     account_id BIGINT,
@@ -51,10 +51,10 @@ CREATE TABLE public.mentor_effect (
     CONSTRAINT ck_mentor_effect_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
     CONSTRAINT ck_mentor_effect_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
     CONSTRAINT ck_mentor_effect_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM'),
-    CONSTRAINT ck_mentor_effect_kind CHECK (kind IN ('RECEIPT', 'RETENTION_NOTICE', 'ANSWER', 'CONTINUATION',
-        'TERMINAL_FAILURE')),
+    CONSTRAINT ck_mentor_effect_kind CHECK (kind IN ('RECEIPT', 'RETENTION_NOTICE', 'UNPROMPTED_NOTICE', 'ANSWER',
+        'CONTINUATION', 'TERMINAL_FAILURE', 'RETRACT')),
     -- Only a notice has no request, and a request's effect pins its version and delivery generation.
-    CONSTRAINT ck_mentor_effect_request CHECK ((request_id IS NULL) = (kind = 'RETENTION_NOTICE')
+    CONSTRAINT ck_mentor_effect_request CHECK ((request_id IS NULL) = (kind IN ('RETENTION_NOTICE', 'UNPROMPTED_NOTICE'))
         AND (request_version IS NULL) = (request_id IS NULL)
         AND (delivery_generation IS NULL) = (request_id IS NULL)),
     CONSTRAINT ck_mentor_effect_audience_transport CHECK (audience_transport IN ('SLACK', 'APP')),

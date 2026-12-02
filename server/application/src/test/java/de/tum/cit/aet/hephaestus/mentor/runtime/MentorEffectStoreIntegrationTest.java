@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -46,6 +48,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -86,6 +91,23 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(count(effect(workspace, person(colleague), null, "RETENTION_NOTICE", "SLACK", notice)))
                 .as("another person's notice of the same key")
                 .isOne();
+    }
+
+    /** A notice that the mentor sends on its own has no request, and its person reads its kind back. */
+    @Test
+    void shouldKeepAnUnpromptedNoticeWithNoRequest() {
+        long workspace = workspace();
+        UUID request = slackRequest(workspace, member);
+        UUID notice = effect(workspace, person(member), null, "UNPROMPTED_NOTICE", "SLACK", "unprompted:" + member + ":1");
+
+        MentorEffect read = as(() -> owners.ofJob(member), () -> entityManager.find(MentorEffect.class, notice));
+
+        assertThat(read.getKind()).isEqualTo(EffectKind.UNPROMPTED_NOTICE);
+        assertThat(read.getRequestId()).isNull();
+        assertThat(read.getAccountId()).isEqualTo(member);
+        refused(
+                () -> effect(workspace, person(member), request, "UNPROMPTED_NOTICE", "SLACK", "u1"),
+                "ck_mentor_effect_request");
     }
 
     @Test
