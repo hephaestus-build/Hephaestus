@@ -21,7 +21,7 @@ export interface PersonalConversationNoticeProps {
  * cause only the instance operator can change offers no step.
  */
 export function PersonalConversationNotice({ readiness }: PersonalConversationNoticeProps) {
-	const copy: { title: string; description: string; cta?: string } =
+	const copy: { title: string; description?: string; cta?: string } =
 		PERSONAL_READINESS_COPY[readiness];
 	return (
 		<Empty>
@@ -30,7 +30,7 @@ export function PersonalConversationNotice({ readiness }: PersonalConversationNo
 					<HephaestusMark size={48} pad={2} />
 				</EmptyMedia>
 				<EmptyTitle>{copy.title}</EmptyTitle>
-				<EmptyDescription>{copy.description}</EmptyDescription>
+				{copy.description !== undefined && <EmptyDescription>{copy.description}</EmptyDescription>}
 			</EmptyHeader>
 			{copy.cta !== undefined && (
 				<EmptyContent>

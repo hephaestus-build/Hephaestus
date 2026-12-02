@@ -133,9 +133,7 @@ export const PERSONAL_READINESS_COPY = {
 		cta: "Make your AI choice",
 	},
 	CONFIRM_SCOPE: {
-		title: "Your AI choice does not cover your own questions yet",
-		description:
-			"You made your AI choice for work in a workspace. It does not cover the questions you ask here yet.",
+		title: "Your AI choice covers your work in a workspace, not the questions you ask here.",
 	},
 	AI_OFF: {
 		title: "Ask Hephaestus is off for you",
@@ -148,4 +146,4 @@ export const PERSONAL_READINESS_COPY = {
 		description:
 			"No AI model is ready for questions outside a workspace. Ask your instance operator to set one up.",
 	},
-} satisfies Record<PersonalReadiness, { title: string; description: string; cta?: string }>;
+} satisfies Record<PersonalReadiness, { title: string; description?: string; cta?: string }>;

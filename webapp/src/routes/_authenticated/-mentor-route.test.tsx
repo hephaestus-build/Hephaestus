@@ -145,13 +145,16 @@ it.each([
 );
 
 it.each([
-	{ code: "conversation.refused.confirm-scope", readiness: "CONFIRM_SCOPE" },
-	{ code: "conversation.refused.not-set-up", readiness: "NOT_SET_UP" },
+	{
+		code: "conversation.refused.confirm-scope",
+		says: "Your AI choice covers your work in a workspace, not the questions you ask here.",
+	},
+	{ code: "conversation.refused.not-set-up", says: PERSONAL_READINESS_COPY.NOT_SET_UP.title },
 ] as const)(
 	"keeps the words and says why, with no step, when a send is refused with $code",
-	async ({ code, readiness }) => {
+	async ({ code, says }) => {
 		await sendRefused(code);
-		await screen.findByText(PERSONAL_READINESS_COPY[readiness].title);
+		await screen.findByText(says);
 		expectWordsKept();
 		expect(screen.queryByRole("link", { name: /AI choice/u })).toBeNull();
 	},
