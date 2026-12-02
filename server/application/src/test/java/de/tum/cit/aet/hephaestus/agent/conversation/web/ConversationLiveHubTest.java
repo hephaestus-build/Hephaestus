@@ -77,6 +77,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final AtomicBoolean current = new AtomicBoolean(true);
     /** How many authority checks still find a writer holding a row; each such check fails as the database would. */
     private final AtomicInteger busy = new AtomicInteger();
+
     private static final ScopeStamp STAMP = new ScopeStamp(
             ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Workspace(WORKSPACE, 5));
     private final AtomicLong epoch = new AtomicLong();

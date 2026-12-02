@@ -25,8 +25,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
-import java.sql.Connection;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -47,6 +47,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -105,6 +106,12 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ApplicationContext beans;
+
+    @Autowired
+    private ConversationScopeFence scopeFence;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private User developer;
     private Workspace workspace;
@@ -1047,7 +1054,14 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
             }
             entryService.append(
                     workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Words after a held row"));
-            Thread.sleep(500);
+            Thread.sleep(150); // NOPMD - the held row over time is the case
+            // The frame waits between its tries holding nothing: a history writer for the same owner takes the history
+            // scope exclusively at once, and no pooled connection is kept.
+            assertTimeout(
+                    Duration.ofMillis(300),
+                    () -> transactions.executeWithoutResult(
+                            status -> scopeFence.exclude(workspace.getId(), accountId(developer))));
+            Thread.sleep(350); // NOPMD - the held row over time is the case
             writer.commit();
 
             assertThat(reader.readLine()).isEqualTo("event:entry");
