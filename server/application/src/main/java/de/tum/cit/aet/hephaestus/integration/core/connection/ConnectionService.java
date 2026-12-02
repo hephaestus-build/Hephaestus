@@ -730,6 +730,9 @@ public class ConnectionService {
         }
         if (req.next() == IntegrationState.ACTIVE) connection.finishProviderCredentialRetention();
         Connection saved = connectionRepository.save(connection);
+        // The write advances the Slack binding guard by trigger. Flushed here, a revocation holds the guard before its
+        // listeners write, not whenever a later query happens to flush.
+        connectionRepository.flush();
         if (req.next() == IntegrationState.UNINSTALLED && retainForTeardown) {
             eventPublisher.publishEvent(new ProviderTeardownRequested(
                     Objects.requireNonNull(saved.getId()),
