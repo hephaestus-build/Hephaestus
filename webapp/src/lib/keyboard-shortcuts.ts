@@ -10,7 +10,7 @@ export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
  *
  * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry: the registry's
  * typing check lets a plain letter, such as G then a letter or `?`, through in a combobox or an open
- * menu. The registry for the keys with a modifier alone would make two mechanisms of one.
+ * menu. Using the registry only for the keys with a modifier would give one job two mechanisms.
  */
 export interface KeyboardShortcut {
 	/** One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. */

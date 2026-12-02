@@ -10,7 +10,7 @@ During that frame, the panel can compute to `opacity: 0`.
 A bare `toBeVisible()` then fails on a perfectly mounted element.
 It is **not** a duration problem: the attribute is a lifecycle marker.
 
-The story canvas makes that frame opaque (`webapp/.storybook/vitest.setup.ts`).
+The story canvas makes that frame opaque (`webapp/.storybook/preview.tsx`).
 A story that opts back into real time with `withAnimationTime` does not get that.
 Neither does a browser test.
 There, use `expectSettledVisible` / `settledPopup()` from `webapp/src/stories/overlay.ts`.
