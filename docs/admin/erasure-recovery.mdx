@@ -361,14 +361,44 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each course workspace has the course end that it had before the restore.
-   The journal does not hold a course end.
-   A backup from before a change brings back the earlier date and the later expiry dates of team work.
-   Find the `team_work.retention.changed` log records since the backup.
-   For each workspace, take the last record.
-   A workspace admin sets that course end again with `PUT /workspaces/{slug}/admin/team-work/retention`.
-   The request sends `confirm: true`.
-   For a record with `courseEndsOn=null`, the admin clears the course end again.
+5. Each course workspace has the course end and the team work end dates that it had before the restore.
+   The journal does not hold a course end, so a workspace admin replays the changes since the backup.
+   A course end only moves the end dates of team work earlier, and a cleared course end keeps them.
+   So every change counts for the end dates, and only the last change sets the course end.
+   1. Find the `team_work.retention.changed` log records since the backup.
+      Each record names `workspaceId`, `courseEndsOn` and `keepUntil`.
+      A record with `courseEndsOn=null` is a cleared course end.
+   2. Find the slug of each workspace in the bundled database:
+
+      ```bash
+      kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+        sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+      SELECT id, slug FROM workspace WHERE id IN (<workspace IDs from the records>);
+      SQL
+      ```
+
+   3. Check the keep period before you replay.
+      `GET /api/workspaces/{slug}/admin/team-work/retention` returns `keepAfterCourseEnd`.
+      For each dated record, `keepUntil` must be the start of the day after `courseEndsOn` plus that period, in UTC.
+      If a record differs, the keep period changed after it.
+      Then do not replay: a replay sets other end dates, and the result is unverified.
+      Check the end dates as in step 6, and let the workspace admin set the course end by hand.
+   4. For each record with a date, send `PUT /api/workspaces/{slug}/admin/team-work/retention`.
+      The body is `{"courseEndsOn":"<courseEndsOn>","confirm":true}`.
+      Send every such record of the workspace, in any order.
+   5. Then apply the last record of the workspace again.
+      For a date, send the same `PUT`. For `courseEndsOn=null`, send `DELETE` to the same path.
+      The log has no sequence number, but the records of one workspace are written one after the other.
+      If the last two records of a workspace are less than one second apart, the last one is not certain.
+      Then the workspace admin decides which course end applies. The end dates do not depend on it.
+   6. Check the two results separately.
+      `GET` returns the expected `courseEndsOn`.
+      No available version of the workspace ends after the smallest `keepUntil` of its records:
+
+      ```sql
+      SELECT max(expires_at) FROM team_item_version
+       WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > now();
+      ```
 
 ## Troubleshooting
 
