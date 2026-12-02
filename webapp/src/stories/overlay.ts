@@ -38,7 +38,7 @@ function enteringAnimationsOf(element: Element): Animation[] {
 /**
  * `toBeVisible()` on something inside a just-opened overlay, once the overlay has actually arrived.
  *
- * The story tests give every animation zero time (`.storybook/vitest.setup.ts`), so a keyframe fade
+ * Every story gives every animation zero time (`.storybook/preview.tsx`), so a keyframe fade
  * has no transparent frame there. Two cases remain. Base UI stamps `data-starting-style` on a popup
  * for the frame it mounts in and clears it on the next one. Where the styles it selects hold the popup
  * at `opacity: 0`, as the drawer's do under reduced motion, an assertion inside that frame reads the

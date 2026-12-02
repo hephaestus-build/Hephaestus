@@ -2,8 +2,8 @@ import type { Decorator } from "@storybook/react";
 import { useLayoutEffect } from "react";
 
 /**
- * While `<html>` has this attribute, animations and transitions take their own time in the story tests.
- * Otherwise every one ends the moment it starts (`.storybook/vitest.setup.ts`).
+ * While `<html>` has this attribute, animations and transitions take their own time in a story.
+ * Otherwise every one ends the moment it starts (`.storybook/preview.tsx`).
  */
 export const ANIMATION_TIME_ATTRIBUTE = "data-story-animation-time";
 

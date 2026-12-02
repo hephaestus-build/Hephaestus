@@ -21,7 +21,7 @@ import { deferred } from "@/test/async";
 
 // Test-only, hidden from Storybook (`!dev`): these pin the rules of `webapp/DESIGN.md` § Motion on
 // what reduced motion leaves alone, because the story tests run under it. A popup's computed
-// `transition-property` survives the zero animation time of `.storybook/vitest.setup.ts`: it names
+// `transition-property` survives the zero animation time of `.storybook/preview.tsx`: it names
 // `opacity` when the popup fades, and is "none" when it opens at once (`data-instant`).
 const meta = {
 	tags: ["!dev"],

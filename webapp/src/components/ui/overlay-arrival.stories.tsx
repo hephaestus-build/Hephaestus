@@ -14,7 +14,8 @@ import { expectSettledVisible } from "@/stories/overlay";
 
 // Test-only, hidden from Storybook (`!dev`): these stories assert that an overlay is visible once it
 // opens. A popup fades from its `data-starting-style` frame, which is transparent by design, so each
-// story waits for that frame to clear. In Storybook the fade runs at full length.
+// story waits for that frame to clear. A story that tests the fade itself takes its time with
+// `withAnimationTime`.
 const meta = {
 	tags: ["!dev"],
 	parameters: { chromatic: { disableSnapshot: true } },
