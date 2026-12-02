@@ -408,7 +408,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExpireTheReadyExportThatHoldsAnAnswerTheErasureRemovesAndKeepAnUnrelatedOne() {
+    void shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne() {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
         ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
         end(turn, "Alex reviews it.");
@@ -417,11 +417,13 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("Unrelated")).getId());
         long developerExport = readyExport(developer);
         long unrelatedExport = readyExport(unrelated);
+        // The erasure is active and its last step will redact the answer, so the export leaves it out (#5668).
         assertThat(new String(
                         Objects.requireNonNull(
                                 export(developerExport, developer).getPayload()),
                         StandardCharsets.UTF_8))
-                .contains("Alex reviews it.");
+                .contains("Who reviews the API?")
+                .doesNotContain("Alex reviews it.");
 
         run(erasure);
 

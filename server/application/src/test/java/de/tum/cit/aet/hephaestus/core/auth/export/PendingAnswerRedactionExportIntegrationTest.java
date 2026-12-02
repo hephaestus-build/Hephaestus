@@ -296,8 +296,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
      */
     @Test
     void shouldLeaveOutEveryMessageThatTheErasureThenRedacts() {
-        copyingConversation(teammate, workspace);
-        UUID conversation = conversation(teammate, workspace);
+        // One main conversation per account and workspace: the later turns continue it.
+        UUID conversation = copyingConversation(teammate, workspace);
         UUID first = turn(conversation, teammate, workspace);
         message(conversation, first, "USER", "How do I pin my images?");
         UUID bound = showing(conversation, first, derived, DERIVED);
@@ -311,8 +311,10 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
                 SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id
                 WHERE c.account_id=? AND e.kind IN ('USER','ANSWER','DIGEST') AND e.redacted_at IS NULL
                 """, (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)), teammate);
-        var leftOut = Objects.requireNonNull(new TransactionTemplate(transactionManager)
-                .execute(status -> pendingAnswers.pendingAmong(teammate, messages)));
+        var leftOut = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            ownerScope.ofJob(teammate);
+            return pendingAnswers.pendingAmong(teammate, messages);
+        }));
 
         personData.requestErasure(request, administrator, true, false);
         personData.run(request);
@@ -330,7 +332,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
      * A conversation in the workspace: a greeting before any tool result, then a question whose turn read a repository
      * file, the answer after it, and a later digest.
      */
-    private void copyingConversation(long account, Workspace in) {
+    private UUID copyingConversation(long account, Workspace in) {
         UUID conversation = conversation(account, in);
         UUID greeting = turn(conversation, account, in);
         entry(in, conversation, account, greeting, "USER", "Hello.", null);
@@ -340,6 +342,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         entry(in, conversation, account, read, "TOOL_RESULT", "", readResult());
         entry(in, conversation, account, read, "ANSWER", COPIED, null);
         entry(in, conversation, account, null, "DIGEST", "A digest of the week.", null);
+        return conversation;
     }
 
     /** The erased developer; {@link #copyingWork} records a review whose evidence copied their data. */
@@ -387,16 +390,21 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
                         .fail("TEST"));
     }
 
+    /** The export's messages, read under the owner's scope as the export worker reads them. */
     private List<String> texts(long account) {
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
-                .execute(status -> conversations.messages(account).stream()
-                        .map(AccountConversationExport.Message::text)
-                        .toList()));
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            ownerScope.ofJob(account);
+            return conversations.messages(account).stream()
+                    .map(AccountConversationExport.Message::text)
+                    .toList();
+        }));
     }
 
     private @Nullable String chatPieceBody() {
-        var received = Objects.requireNonNull(
-                new TransactionTemplate(transactionManager).execute(status -> feedbackExport.received(teammate)));
+        var received = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            ownerScope.ofJob(teammate);
+            return feedbackExport.received(teammate);
+        }));
         return received.stream()
                 .filter(row -> row.feedbackId().equals(own))
                 .flatMap(row -> row.pieces().stream())

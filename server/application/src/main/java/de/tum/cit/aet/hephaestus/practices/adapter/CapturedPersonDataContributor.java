@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -18,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Retained product custody keeps exact-person selection independent of runtime receipt lifetime. */
-final class CapturedPersonDataContributor implements PersonDataContributor {
+final class CapturedPersonDataContributor implements PersonDataContributor, PersonConversationRedactionSeeds {
     private final PersonDataContributor store;
     private final PersonIdentityResolver identities;
     private final NamedParameterJdbcTemplate jdbc;
@@ -109,6 +111,15 @@ final class CapturedPersonDataContributor implements PersonDataContributor {
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         return store.erase(selection, frozenScope);
+    }
+
+    /** The wrapped store's seed, as its {@link #erase} redacts it; none for a store that redacts no conversation. */
+    @Override
+    public ConversationRedactionSeed pendingConversationRedaction(
+            PersonDataSelection selection, PersonScope frozenScope, long ownerAccountId) {
+        return store instanceof PersonConversationRedactionSeeds seeds
+                ? seeds.pendingConversationRedaction(selection, frozenScope, ownerAccountId)
+                : ConversationRedactionSeed.NONE;
     }
 
     @Override
