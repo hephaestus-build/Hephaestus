@@ -123,7 +123,8 @@ export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
 /**
  * A modal dialog in the middle of the page. A side panel, such as a detail level, the Ask Hephaestus
  * panel or a sheet, is modal only to keep focus in it: it is a place of its own, and the search may
- * cover it. UI SDK marks a drawer's content with its side, and a sheet sets its own.
+ * cover it. UI SDK marks a drawer's content with its side, and a sheet sets its own. A positioned
+ * popup also has a side, so a popover made modal would not hold the shortcuts either.
  */
 const MODAL_DIALOG = '[aria-modal="true"]:not([data-side])';
 
