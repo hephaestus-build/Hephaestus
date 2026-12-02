@@ -13,6 +13,7 @@
  */
 import { appendFileSync, readFileSync } from "node:fs";
 
+import { requestArtifact } from "./lib/artifact-http.ts";
 import { isSet, requiredEnv } from "./lib/env.ts";
 import { asArray, asRecord, asString, parseJson, readJsonFileSync } from "./lib/json.ts";
 import { output, run } from "./lib/process.ts";
@@ -140,21 +141,20 @@ export function advisoriesToOpen(
 	);
 }
 
+// A short upstream outage is not news: a 5xx or a dropped connection gets bounded retries, each with a
+// log line. A longer outage still fails the run.
 async function fetchPage(url: string): Promise<string> {
-	const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
-	if (response.status !== 200 || response.body === null) {
-		throw new Error(`${url} answered ${response.status}`);
+	const { bytes } = await requestArtifact(
+		url,
+		{ accept: "text/html", redirects: false },
+		{ attempts: 4, delayMs: 5000 },
+	).catch((error: unknown) => {
+		throw new Error(`${url} is unavailable`, { cause: error });
+	});
+	if (bytes.byteLength > PAGE_LIMIT_BYTES) {
+		throw new Error(`${url} exceeds ${PAGE_LIMIT_BYTES} bytes`);
 	}
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for await (const chunk of response.body) {
-		size += chunk.byteLength;
-		if (size > PAGE_LIMIT_BYTES) {
-			throw new Error(`${url} exceeds ${PAGE_LIMIT_BYTES} bytes`);
-		}
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks).toString("utf8");
+	return Buffer.from(bytes).toString("utf8");
 }
 
 if (import.meta.main) {
