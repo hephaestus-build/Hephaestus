@@ -8,11 +8,15 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -49,6 +53,7 @@ class PersonDataReplyDeletions {
     private final JdbcTemplate jdbc;
     private final AgentActions actions;
     private final ObjectMapper mapper;
+    private final PrivacyJournal journal;
 
     /** What the erasure step of the frozen replies does on this pass. */
     enum Gate {
@@ -59,6 +64,13 @@ class PersonDataReplyDeletions {
         /** Every delete ended, and one reply is neither gone nor resolved. */
         NEEDS_ADMINISTRATOR
     }
+
+    /**
+     * What a recovery run's replayed facts say about the person's frozen replies. A resolution covers a reply whose delete
+     * failed: the restored rows show that failure, so a later Resume listed it. Only a settled fact covers a reply with no
+     * outcome, because no delete of it ran in the restored timeline (#5979).
+     */
+    record Evidence(boolean resolution, boolean settled) {}
 
     /** One frozen reply as the request records it. */
     record Reply(
@@ -85,11 +97,11 @@ class PersonDataReplyDeletions {
     /**
      * Records the frozen replies, enqueues one delete for each that has no outcome yet, and says what the erasure step
      * does. Runs under the request lock in the step's transaction: the request row, then the outbox action, then the
-     * erasure's feedback (`transactions.mdx` § 6). A recovery run enqueues nothing, because no outbox runs during it: a
-     * reply that is not gone needs the manifest's resolution.
+     * erasure's feedback (`transactions.mdx` § 6). A recovery run ({@code recovery} not null) enqueues nothing and never
+     * waits, because no outbox runs during it: a reply that is not gone needs the replayed facts' evidence.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Gate gate(UUID request, PersonDataSelection frozen, boolean recovery, boolean manifestResolved) {
+    public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
         for (var row : frozen.rows()) {
             long workspace = Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")));
             String locator = Objects.requireNonNull(row.columns().get("locator"));
@@ -101,24 +113,43 @@ class PersonDataReplyDeletions {
                     workspace,
                     locator);
         }
-        if (!recovery)
+        if (recovery == null)
             jdbc.query(
                             "SELECT id,workspace_id FROM person_data_reply_deletion WHERE request_id=? AND outcome IS NULL"
                                     + " ORDER BY created_at,id",
                             (rs, n) -> new Object[] {rs.getObject(1, UUID.class), rs.getLong(2)},
                             request)
                     .forEach(open -> enqueue(request, (UUID) open[0], (Long) open[1]));
+        else {
+            if (recovery.resolution()) resolve(request);
+            if (recovery.settled())
+                jdbc.update(
+                        "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
+                                + " AND resolved_at IS NULL AND outcome IS NULL",
+                        request);
+            // The restored attempt time belongs to a run that never finished. Without this, the first "not now" after
+            // the administrator resumes would end the delete at once, because the 24 h cap counts from it.
+            jdbc.update(
+                    "UPDATE person_data_reply_deletion SET first_attempt_at=NULL WHERE request_id=? AND outcome IS NULL",
+                    request);
+        }
         var replies = recorded(request).values();
         if (replies.stream().allMatch(reply -> reply.removed() || reply.resolvedAt() != null)) return Gate.READY;
-        if (recovery) {
-            if (!manifestResolved) return Gate.NEEDS_ADMINISTRATOR;
-            jdbc.update(
-                    "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
-                            + " AND resolved_at IS NULL AND (outcome IS NULL OR outcome NOT IN ('DELETED','ALREADY_GONE'))",
-                    request);
-            return Gate.READY;
-        }
+        if (recovery != null) return Gate.NEEDS_ADMINISTRATOR;
         return replies.stream().anyMatch(reply -> reply.outcome() == null) ? Gate.WAITING : Gate.NEEDS_ADMINISTRATOR;
+    }
+
+    /**
+     * Records that the request's reply gate passed with frozen replies: each one is gone, or an administrator resolved
+     * it. A later recovery replays the fact, so it needs no administrator for a reply whose delete it never saw (#5979).
+     * The step that passes the gate calls it once, in its transaction, so the fact never outlives a rolled-back pass.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settled(PersonScope person) {
+        Map<String, Object> refs = new HashMap<>();
+        if (person.accountId() != null) refs.put("accountId", person.accountId());
+        refs.put("identities", person.identities());
+        journal.record(PrivacyJournalKind.SLACK_REPLIES_SETTLED, refs);
     }
 
     /**

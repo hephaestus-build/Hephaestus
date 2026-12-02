@@ -142,7 +142,7 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.PERSON_ERASED
                         && Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
                         && refs.containsKey("externalCopiesUnconfirmed"))
-                || (kind == PrivacyJournalKind.PERSON_ERASED
+                || ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
                         && !refs.containsKey("accountId")
                         && refs.get("identities") instanceof List<?> identities
                         && identities.isEmpty())) {
@@ -164,6 +164,7 @@ final class PrivacyJournalReferences {
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
+            case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED -> Set.of("keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
