@@ -1,0 +1,40 @@
+name: CI / Story plays nightly
+
+# A pull request opens every story in a plain frame of the built Storybook only when the Storybook
+# setup changes (the `story-plays` filter). A change elsewhere, such as a component or a dependency,
+# can still make a play fail there and pass in the story tests, so the check runs each night on main.
+# A failure goes to the one issue that CI / Scheduled failures keeps for this workflow.
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: story-plays-nightly
+  cancel-in-progress: false
+
+jobs:
+  Quality:
+    name: "Quality"
+    uses: ./.github/workflows/ci-quality-gates.yml
+    # A called workflow may not ask for more than its caller grants, also for the jobs that skip here,
+    # so this grants what cicd.yml's Quality call grants.
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+      statuses: write
+      packages: read
+    # Expressions, so that actionlint reads each value as the string that the input declares, not as a boolean.
+    # zizmor's obfuscation audit would fold them back into the literals that actionlint rejects.
+    with:
+      webapp_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      extension_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      application_server_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      tooling_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      windows_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      client_generators_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      story_plays: ${{ 'true' }} # zizmor: ignore[obfuscation]

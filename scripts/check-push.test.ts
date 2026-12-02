@@ -309,6 +309,7 @@ void test("a split suite runs whole when its shared helpers or a workflow change
 		"scripts/ci-contract-release-checks.test.ts",
 		"scripts/ci-contract-release.test.ts",
 		"scripts/ci-contract-server.test.ts",
+		"scripts/ci-contract-story-plays.test.ts",
 		"scripts/ci-contract-supply-chain.test.ts",
 		"scripts/ci-contract.test.ts",
 	];
