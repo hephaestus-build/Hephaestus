@@ -345,6 +345,8 @@ void describe("ci-contract: tooling", () => {
 				"scripts/check-story-prose.ts",
 				"scripts/check-story-states.ts",
 				"scripts/check-story-states.test.ts",
+				"scripts/check-theme-tokens.ts",
+				"scripts/check-theme-tokens.test.ts",
 			]) {
 				assert.ok(inputs.includes(input), `${input} must select ${scope}`);
 			}

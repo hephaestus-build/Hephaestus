@@ -138,6 +138,7 @@ Each rule has one owner and one check:
 | Hide or disable a control for a role | `AGENTS.md` § Role-based gating | `admin/-route.test.ts`, then a review question |
 | Long content, reflow at 320px, dark | `storybook-components` skill, `rules/story-args-and-coverage.md` | A story at the `reflow` viewport, a story with `globals: { theme: "dark" }` |
 | UI text and accessible names | [Writing standard](../docs/contributor/simplified-technical-english.mdx) § UI and user-facing text | `hephaestus/ui-text-voice` |
+| Contrast of each color role, in light and dark | `src/styles/theme-tokens.css` | `gate:components` runs `scripts/check-theme-tokens.ts`: 4.5:1 for text, 3:1 for a control edge and the ring |
 | Words, colors and icons of a status | § Status vocabularies | The `StatusDefs` type requires an icon |
 | Motion and reduced motion | § Motion | The story suite runs under reduced motion |
 | Undo or confirm a write | § Design principles, item 3 | A route test: an action that offers Undo opens no dialog first |

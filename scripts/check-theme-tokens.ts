@@ -1,0 +1,191 @@
+/**
+ * The color roles in `webapp/src/styles/theme-tokens.css` keep their contrast in both themes. The web
+ * app and the extension share the file, so a token that fails here fails on every surface that uses it.
+ *
+ * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
+ * on the grounds it sits on. The ring and the edge of a control need 3:1 against those grounds
+ * (SC 1.4.11). The ratio is WCAG's relative luminance, from the OKLCH values through linear sRGB,
+ * clipped to the sRGB gamut as a browser draws it. A value with alpha is skipped, because its contrast
+ * depends on what is under it.
+ *
+ * `KNOWN_FAILURES` is shrink-only. An entry that passes, or no longer names a checked pair, fails.
+ */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const TOKEN_FILE = "webapp/src/styles/theme-tokens.css";
+
+const GROUNDS = ["background", "card", "popover"] as const;
+const TEXT = 4.5;
+const NON_TEXT = 3;
+
+/** Text tones that the app sets on a ground with `text-*`. */
+const TEXT_TONES = ["muted-foreground", "destructive", "success", "warning", "highlight"] as const;
+/** Lines that identify a control or show focus. */
+const EDGES = ["ring", "input"] as const;
+
+/** Today's failures, as `<theme> <foreground> on <ground>`. #5923 owns the edges. */
+export const KNOWN_FAILURES: ReadonlySet<string> = new Set([
+	"light input on background",
+	"light input on card",
+	"light input on popover",
+	"dark input on background",
+	"dark input on card",
+	"dark input on popover",
+	"dark destructive-foreground on destructive",
+]);
+
+export type Theme = "light" | "dark";
+export interface Pair {
+	theme: Theme;
+	foreground: string;
+	ground: string;
+	minimum: number;
+	ratio: number;
+}
+
+const blockOf = (css: string, selector: string): string => {
+	const start = css.indexOf(selector);
+	if (start === -1) {
+		throw new Error(`${TOKEN_FILE} has no ${selector} block.`);
+	}
+	const open = css.indexOf("{", start);
+	return css.slice(open + 1, css.indexOf("\n}", open));
+};
+
+const declarations = (block: string): Map<string, string> =>
+	new Map(
+		[...block.matchAll(/--(?<name>[a-z0-9-]+):\s*(?<value>[^;]+);/gu)].map((match) => [
+			match.groups?.name ?? "",
+			(match.groups?.value ?? "").trim(),
+		]),
+	);
+
+const resolve = (tokens: ReadonlyMap<string, string>, name: string): string | undefined => {
+	let value = tokens.get(name);
+	for (let depth = 0; value !== undefined && depth < 8; depth += 1) {
+		const reference = /^var\(--(?<target>[a-z0-9-]+)\)$/u.exec(value)?.groups?.target;
+		if (reference === undefined) {
+			return value;
+		}
+		value = tokens.get(reference);
+	}
+	return undefined;
+};
+
+const clip = (channel: number): number => Math.min(1, Math.max(0, channel));
+
+/** Linear sRGB of an opaque `oklch(L C H)`, or undefined for any other value. */
+export function linearSrgb(value: string): readonly [number, number, number] | undefined {
+	const match = /^oklch\((?<l>[\d.]+)(?<percent>%?)\s+(?<c>[\d.]+)\s+(?<h>[\d.]+)\)$/u.exec(value);
+	if (match?.groups === undefined) {
+		return undefined;
+	}
+	const { l: rawL, percent, c, h } = match.groups;
+	const lightness = Number(rawL) / (percent === "%" ? 100 : 1);
+	const hue = (Number(h) * Math.PI) / 180;
+	const a = Number(c) * Math.cos(hue);
+	const b = Number(c) * Math.sin(hue);
+	const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	return [
+		clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+		clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+		clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+	];
+}
+
+const luminance = ([r, g, b]: readonly [number, number, number]): number =>
+	0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+export function contrast(first: string, second: string): number | undefined {
+	const one = linearSrgb(first);
+	const two = linearSrgb(second);
+	if (one === undefined || two === undefined) {
+		return undefined;
+	}
+	const high = Math.max(luminance(one), luminance(two));
+	const low = Math.min(luminance(one), luminance(two));
+	return (high + 0.05) / (low + 0.05);
+}
+
+const label = (pair: Pick<Pair, "theme" | "foreground" | "ground">): string =>
+	`${pair.theme} ${pair.foreground} on ${pair.ground}`;
+
+export interface Measurement {
+	pairs: readonly Pair[];
+	/** Pairs below their minimum that `KNOWN_FAILURES` does not name. */
+	failing: readonly Pair[];
+	/** `KNOWN_FAILURES` entries that pass, or name no checked pair. */
+	stale: readonly string[];
+}
+
+export function measure(
+	css: string,
+	knownFailures: ReadonlySet<string> = KNOWN_FAILURES,
+): Measurement {
+	const light = declarations(blockOf(css, ":root"));
+	const dark = new Map([...light, ...declarations(blockOf(css, ".dark {"))]);
+	const pairs: Pair[] = [];
+	for (const [theme, tokens] of [
+		["light", light],
+		["dark", dark],
+	] as const) {
+		const wanted: [string, string, number][] = [];
+		for (const name of tokens.keys()) {
+			if (tokens.has(`${name}-foreground`)) {
+				wanted.push([`${name}-foreground`, name, TEXT]);
+			}
+		}
+		for (const ground of GROUNDS) {
+			wanted.push(
+				...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
+				...EDGES.map((edge): [string, string, number] => [edge, ground, NON_TEXT]),
+			);
+		}
+		for (const [foreground, ground, minimum] of wanted) {
+			const front = resolve(tokens, foreground);
+			const back = resolve(tokens, ground);
+			const ratio = front === undefined || back === undefined ? undefined : contrast(front, back);
+			if (ratio !== undefined) {
+				pairs.push({ theme, foreground, ground, minimum, ratio });
+			}
+		}
+	}
+	const failing = pairs.filter(
+		(pair) => pair.ratio < pair.minimum && !knownFailures.has(label(pair)),
+	);
+	const failingLabels = new Set(
+		pairs.filter((pair) => pair.ratio < pair.minimum).map((pair) => label(pair)),
+	);
+	const stale = [...knownFailures].filter((entry) => !failingLabels.has(entry)).toSorted();
+	return { pairs, failing, stale };
+}
+
+if (import.meta.main) {
+	const { pairs, failing, stale } = measure(
+		await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8"),
+	);
+	if (pairs.length === 0) {
+		console.error(`No color pairs found in ${TOKEN_FILE} — this check would pass unchecked.`);
+		process.exit(1);
+	}
+	for (const pair of failing) {
+		console.error(
+			`${TOKEN_FILE}: ${label(pair)} is ${pair.ratio.toFixed(2)}:1, below ${pair.minimum}:1.`,
+		);
+	}
+	for (const entry of stale) {
+		console.error(
+			`scripts/check-theme-tokens.ts: remove "${entry}" from KNOWN_FAILURES. It passes now, or it is no longer checked.`,
+		);
+	}
+	if (failing.length > 0 || stale.length > 0) {
+		process.exit(1);
+	}
+	console.log(
+		`check-theme-tokens: ${pairs.length - KNOWN_FAILURES.size} of ${pairs.length} color pairs meet their contrast; ${KNOWN_FAILURES.size} known failures to fix.`,
+	);
+}
