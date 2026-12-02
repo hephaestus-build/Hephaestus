@@ -118,6 +118,10 @@ export const JOB_TYPE_LABEL = {
 	BACKFILL: "Backfill",
 } satisfies Record<string, string>;
 
+export function isActiveSyncJob(job: Pick<SyncJob, "status">) {
+	return job.status === "PENDING" || job.status === "RUNNING";
+}
+
 /**
  * What the job a trigger returned says, never that this request created it: the server answers an
  * active job of the same type with that job, so a request can come back with a run someone else
@@ -127,8 +131,7 @@ export function returnedJobMessage(
 	job: Pick<SyncJob, "type" | "status" | "cancelRequested">,
 ): string {
 	const noun = job.type === "BACKFILL" ? "Backfill" : "Sync";
-	const active = job.status === "PENDING" || job.status === "RUNNING";
-	if (active && job.cancelRequested) {
+	if (isActiveSyncJob(job) && job.cancelRequested) {
 		return `Still stopping; no new ${noun.toLowerCase()} started`;
 	}
 	if (job.status === "PENDING") {

@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
+import { useState } from "react";
 import { z } from "zod";
 import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
+import type { SyncJob } from "@/api/types.gen";
 
+import { isActiveSyncJob } from "@/components/admin/integrations/sync-format";
 import { WorkspaceConnectionStateNotice } from "@/components/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceGitLabDisconnect } from "@/components/admin/integrations/WorkspaceGitLabDisconnect";
 import { WorkspaceGitLabProjectSelection } from "@/components/admin/integrations/WorkspaceGitLabProjectSelection";
@@ -16,6 +19,7 @@ import { WorkspaceStoppedGitLabProjects } from "@/components/admin/integrations/
 import { WorkspaceSyncResourcesTable } from "@/components/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/components/admin/integrations/WorkspaceSyncStatusHeader";
 import { OutboundMark } from "@/components/common/outbound-link";
+import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -26,6 +30,28 @@ import { workspaceAdminHead } from "@/lib/page-title";
 import { scmProviderOf } from "@/lib/scm-provider";
 
 const SCM_ICONS = { GITHUB: GitHubIcon, GITLAB: GitLabIcon };
+const SYNC_HISTORY_ID = "scm-sync-history";
+
+// The status and history reads can arrive in either order. The same run cannot go backwards.
+function runStage(job: SyncJob) {
+	if (!isActiveSyncJob(job)) {
+		return 3;
+	}
+	if (job.cancelRequested) {
+		return 2;
+	}
+	return job.status === "RUNNING" ? 1 : 0;
+}
+
+function latestJob(job: SyncJob, ...candidates: (SyncJob | undefined)[]) {
+	let latest = job;
+	for (const candidate of candidates) {
+		if (candidate?.id === job.id && runStage(candidate) >= runStage(latest)) {
+			latest = candidate;
+		}
+	}
+	return latest;
+}
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
@@ -50,7 +76,39 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const scm = useScmIntegration(slug);
+	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
+	const scm = useScmIntegration(slug, (job, path) => {
+		setReceipt((current) =>
+			path.workspaceSlug === slug && current.connectionId === path.connectionId
+				? { ...current, job: latestJob(job, current.job) }
+				: current,
+		);
+	});
+	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;
+	const canReadRun = !header.error || queryErrorIsRetryable(header.error.cause);
+	const status = header.error ? undefined : header.status;
+	// On return to this page, adopt the active run before it moves to history.
+	const knownJob =
+		(receipt.connectionId === connectionId ? receipt.job : undefined) ?? status?.activeJob;
+	const historyJob = history.jobs.find((job) => job.id === knownJob?.id);
+	const followedJob =
+		knownJob && canReadRun
+			? latestJob(knownJob, historyJob, status?.lastJob, status?.activeJob)
+			: undefined;
+	if (receipt.connectionId !== connectionId || receipt.job !== followedJob) {
+		setReceipt({ connectionId, job: followedJob });
+	}
+
+	let runDetails: string | undefined;
+	if (followedJob) {
+		if (header.error) {
+			runDetails = "Details could not load. Status unconfirmed.";
+		} else if (history.isError || history.refreshFailure) {
+			runDetails = "Details could not load.";
+		} else if (!historyJob && !history.isLoading && !header.triggeringType) {
+			runDetails = "This run is outside this page.";
+		}
+	}
 	const repairId = Route.useSearch().repairConnection ?? scm.repairConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
@@ -81,6 +139,7 @@ function ScmIntegrationPage() {
 			)}
 
 			<WorkspaceSyncStatusHeader
+				key={connectionId}
 				label={label}
 				actions={
 					isAppInstallationWorkspace ? (
@@ -95,7 +154,12 @@ function ScmIntegrationPage() {
 						</a>
 					) : undefined
 				}
-				{...scm.syncStatusHeaderProps}
+				{...header}
+				syncRun={{
+					job: followedJob,
+					details: runDetails,
+					historyHref: `#${SYNC_HISTORY_ID}`,
+				}}
 			/>
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
@@ -121,7 +185,15 @@ function ScmIntegrationPage() {
 
 			{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
 
-			{hasConnection && <WorkspaceJobHistoryCard {...scm.jobHistoryProps} />}
+			{hasConnection && (
+				<section id={SYNC_HISTORY_ID} aria-label="Sync history">
+					<WorkspaceJobHistoryCard
+						{...history}
+						jobs={history.jobs.map((job) => (job.id === followedJob?.id ? followedJob : job))}
+						followedJobId={followedJob?.id}
+					/>
+				</section>
+			)}
 			{scm.gitLabDisconnectProps && <WorkspaceGitLabDisconnect {...scm.gitLabDisconnectProps} />}
 			{typeof repairId === "number" && (
 				<WorkspaceProviderRepairs

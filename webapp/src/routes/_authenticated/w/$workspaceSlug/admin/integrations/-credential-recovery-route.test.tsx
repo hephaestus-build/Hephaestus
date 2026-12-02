@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
 import {
+	getConnectionSyncStatusQueryKey,
 	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogQueryKey,
 	getRepositoriesToMonitorQueryKey,
@@ -1576,6 +1577,286 @@ describe("source-control connection Retry", () => {
 		expect(screen.queryByText("We could not load GitLab sync status")).toBeNull();
 		expect(statusReads.connectionIds).toStrictEqual(["7", "7"]);
 		expect(lookups.answers).toHaveLength(lookupsBefore + 1);
+	});
+});
+
+const scmUrl = "/w/acme/admin/integrations/scm";
+const scmSyncApi = "*/workspaces/acme/connections/7/sync";
+const receiptJob = {
+	id: 51,
+	createdAt: "2026-10-15T08:00:00Z",
+	type: "RECONCILIATION",
+	trigger: "MANUAL",
+	status: "PENDING",
+	cancelRequested: false,
+} satisfies Wire<SyncJob>;
+const runningReceiptJob = { ...receiptJob, status: "RUNNING" } satisfies Wire<SyncJob>;
+const trackedRun = { name: /Tracked run/u };
+const runStatus = { name: "Sync run status" };
+
+function serveScmRun(kind: "GITHUB" | "GITLAB" = "GITLAB") {
+	const { entry, status, workspace } = mockConnection(kind);
+	entry.credentialsUnreadableSince = undefined;
+	const state = {
+		job: undefined as Wire<SyncJob> | undefined,
+		previous: [] as Wire<SyncJob>[],
+		statusUnavailable: false,
+		publishTrigger: true,
+		cancelReply: Promise.resolve(),
+		triggers: [] as unknown[],
+		cancels: [] as unknown[],
+	};
+	server.use(
+		http.get(scmSyncApi, () => {
+			if (state.statusUnavailable) {
+				return failed(503);
+			}
+			const { job } = state;
+			const active = job?.status === "PENDING" || job?.status === "RUNNING";
+			return HttpResponse.json({
+				...status,
+				activeJob: active ? job : undefined,
+				lastJob: active ? state.previous[0] : job,
+			});
+		}),
+		http.get(`${scmSyncApi}/jobs`, ({ request }) => {
+			const page = new URL(request.url).searchParams.get("page");
+			const jobs = state.job ? [state.job, ...state.previous] : state.previous;
+			return HttpResponse.json({
+				content: page === "0" ? jobs : state.previous,
+				totalPages: state.previous.length > 0 ? 2 : 1,
+			});
+		}),
+		http.post(`${scmSyncApi}/jobs`, async ({ request }) => {
+			state.triggers.push(await request.json());
+			if (state.publishTrigger) {
+				state.job = receiptJob;
+			}
+			return HttpResponse.json(receiptJob, { status: 202 });
+		}),
+		http.patch(`${scmSyncApi}/jobs/:jobId`, async ({ params, request }) => {
+			state.cancels.push({ id: String(params.jobId), body: await request.json() });
+			await state.cancelReply;
+			state.job = { ...runningReceiptJob, cancelRequested: true };
+			return HttpResponse.json(state.job, { status: 202 });
+		}),
+	);
+	return { state, workspace, entry, status };
+}
+
+async function refreshScmRun(queryClient: QueryClient) {
+	const path = { workspaceSlug: "acme", connectionId: 7 };
+	return reread(
+		queryClient,
+		getConnectionSyncStatusQueryKey({ path }),
+		listConnectionSyncJobsQueryKey({ path }),
+	);
+}
+
+async function startScmRun(user: ReturnType<typeof userEvent.setup>) {
+	const sync = await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+	await user.click(sync);
+	await screen.findByText("Sync queued");
+	return sync;
+}
+
+describe("source-control sync receipt", () => {
+	it("follows the queued and running job from the trigger response to its history row", async () => {
+		const { state } = serveScmRun("GITHUB");
+		state.publishTrigger = false;
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		await startScmRun(userEvent.setup());
+		const link = screen.getByRole("link", { name: "Sync history" });
+		expect(link.getAttribute("href")).toBe(
+			`#${screen.getByRole("region", { name: "Sync history" }).id}`,
+		);
+		state.job = receiptJob;
+		await refreshScmRun(queryClient);
+		const row = await screen.findByRole("row", trackedRun);
+		expect(row.dataset.jobId).toBe("51");
+		within(row).getByText("Pending");
+
+		state.job = { ...runningReceiptJob, progress: { currentStep: "Syncing acme/ledger" } };
+		await refreshScmRun(queryClient);
+		await screen.findByText("Sync in progress");
+		screen.getByText("Syncing acme/ledger");
+		within(screen.getByRole("row", trackedRun)).getByText("Running");
+	});
+
+	it("marks only the requested job and says when it is outside the current page", async () => {
+		const { state } = serveScmRun();
+		state.previous = [{ ...receiptJob, id: 50, status: "FAILED" }];
+		renderRouteAt(scmUrl);
+		const user = userEvent.setup();
+		await startScmRun(user);
+		const row = await screen.findByRole("row", trackedRun);
+		expect(row.dataset.jobId).toBe("51");
+		screen.getByText("Failed");
+		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync queued");
+
+		await user.click(screen.getByRole("button", { name: "Go to next page" }));
+		await screen.findByText("This run is outside this page.");
+		expect(screen.queryByRole("row", trackedRun)).toBeNull();
+		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync queued");
+	});
+
+	it("keeps the last confirmed status through an outage and retries without a write", async () => {
+		const { state } = serveScmRun();
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const user = userEvent.setup();
+		await startScmRun(user);
+		state.statusUnavailable = true;
+		await refreshScmRun(queryClient);
+		await screen.findByText("Details could not load. Status unconfirmed.");
+		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync queued");
+		expect(screen.getByRole("row", trackedRun).dataset.jobId).toBe("51");
+
+		state.statusUnavailable = false;
+		state.job = runningReceiptJob;
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await screen.findByText("Sync in progress");
+		expect(screen.queryByText(/Status unconfirmed/u)).toBeNull();
+		expect(state.triggers).toStrictEqual([{ type: "RECONCILIATION" }]);
+		expect(state.cancels).toHaveLength(0);
+	});
+
+	it("clears the receipt on a connection change and on a workspace change", async () => {
+		const { state, entry, status, workspace } = serveScmRun("GITHUB");
+		let connectionId = 7;
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspace, workspaceListItem("other", { providerType: "GITHUB" })]),
+			),
+			http.get("*/workspaces/acme/connections/catalog", () =>
+				HttpResponse.json([{ ...entry, connectionId }]),
+			),
+			http.get("*/workspaces/acme/connections/8/sync", () =>
+				HttpResponse.json({ ...status, connectionId: 8 }),
+			),
+			http.get("*/workspaces/acme/connections/8/sync/jobs", () =>
+				HttpResponse.json({ content: [], totalPages: 0 }),
+			),
+			http.get("*/workspaces/acme/connections/8/sync/resources", () => HttpResponse.json([])),
+		);
+		const { queryClient, router } = renderRouteAtWithRouter(scmUrl);
+		const user = userEvent.setup();
+		const switchConnection = async (id: number) => {
+			connectionId = id;
+			await reread(queryClient, getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }));
+		};
+		await startScmRun(user);
+		state.job = { ...receiptJob, status: "SUCCEEDED" };
+		await refreshScmRun(queryClient);
+		await screen.findByText("Sync succeeded");
+		await switchConnection(8);
+		await screen.findByText("No syncs yet");
+		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
+		await switchConnection(7);
+		await screen.findByText("Succeeded");
+		expect(screen.queryByRole("row", trackedRun)).toBeNull();
+		await startScmRun(user);
+
+		await act(async () =>
+			router.navigate({
+				to: "/w/$workspaceSlug/admin/integrations/scm",
+				params: { workspaceSlug: "other" },
+			}),
+		);
+		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
+	});
+
+	it("announces both server outcomes of cancel once and keeps focus through each change", async () => {
+		for (const [status, result] of [
+			["SUCCEEDED", "Succeeded"],
+			["CANCELLED", "Canceled"],
+		] as const) {
+			const { state } = serveScmRun();
+			const reply = deferred();
+			state.cancelReply = reply.promise;
+			const { queryClient } = renderRouteAtWithRouter(scmUrl);
+			const user = userEvent.setup();
+			await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+			const live = screen.getByRole("status", runStatus);
+			expect(live.getAttribute("aria-live")).toBe("polite");
+			const health = screen.getByRole("status", { name: /Connection health/u });
+			expect(health.getAttribute("aria-live")).toBe("off");
+			const announcements: (string | null)[] = [];
+			const observer = new MutationObserver(() => {
+				announcements.push(live.textContent);
+			});
+			observer.observe(live, { childList: true, subtree: true, characterData: true });
+			try {
+				const sync = await startScmRun(user);
+				expect(document.activeElement).toBe(sync);
+				state.job = runningReceiptJob;
+				await refreshScmRun(queryClient);
+				await screen.findByText("Sync in progress");
+				expect(document.activeElement).toBe(sync);
+
+				const cancel = screen.getByRole("button", { name: "Cancel sync" });
+				await user.click(cancel);
+				expect(document.activeElement).toBe(cancel);
+				await expect(screen.findByRole("button", { name: "Canceling…" })).resolves.toBe(cancel);
+				expect(live.textContent).toBe("Sync in progress");
+				expect(state.cancels).toStrictEqual([{ id: "51", body: { cancelRequested: true } }]);
+				reply.resolve();
+				const stopping = "Still stopping; no new sync started";
+				await screen.findByText(stopping);
+				expect(document.activeElement).toBe(cancel);
+				await refreshScmRun(queryClient);
+				expect(document.activeElement).toBe(cancel);
+				expect(announcements).toStrictEqual(["Sync queued", "Sync in progress", stopping]);
+
+				state.job = { ...runningReceiptJob, status, cancelRequested: true };
+				await refreshScmRun(queryClient);
+				const terminal = `Sync ${result.toLowerCase()}`;
+				await expect(screen.findByText(terminal)).resolves.toBe(live);
+				within(screen.getByRole("row", trackedRun)).getByText(result);
+				expect(document.activeElement).toBe(cancel);
+				expect(cancel.getAttribute("aria-disabled")).toBe("true");
+				expect(cancel.getAttribute("tabindex")).toBe("-1");
+				expect(screen.queryByRole("button", { name: "Cancel sync" })).toBeNull();
+				expect(announcements).toStrictEqual([
+					"Sync queued",
+					"Sync in progress",
+					stopping,
+					terminal,
+				]);
+			} finally {
+				reply.resolve();
+				observer.disconnect();
+				cleanup();
+			}
+		}
+	});
+
+	it("picks up a run that is active on return and marks its history row after it ends", async () => {
+		const { state } = serveScmRun();
+		const { router, queryClient } = renderRouteAtWithRouter(scmUrl);
+		await startScmRun(userEvent.setup());
+		await act(async () =>
+			router.navigate({
+				to: "/w/$workspaceSlug/admin/integrations",
+				params: { workspaceSlug: "acme" },
+			}),
+		);
+
+		state.job = runningReceiptJob;
+		await refreshScmRun(queryClient);
+		await act(async () =>
+			router.navigate({
+				to: "/w/$workspaceSlug/admin/integrations/scm",
+				params: { workspaceSlug: "acme" },
+			}),
+		);
+		await screen.findByText("Sync in progress", undefined, ROUTE_RENDER_WAIT);
+		state.job = { ...runningReceiptJob, status: "SUCCEEDED" };
+		await refreshScmRun(queryClient);
+		await screen.findByText("Sync succeeded");
+		const row = screen.getByRole("row", trackedRun);
+		expect(row.dataset.jobId).toBe("51");
+		within(row).getByText("Succeeded");
 	});
 });
 

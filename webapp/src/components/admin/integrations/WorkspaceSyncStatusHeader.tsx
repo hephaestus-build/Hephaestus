@@ -1,7 +1,7 @@
 import { ChevronDownIcon, DatabaseIcon, GaugeIcon, WebhookIcon, ZapOffIcon } from "lucide-react";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode, useState } from "react";
 
-import type { ConnectionSyncStatus, RateLimitSnapshot } from "@/api/types.gen";
+import type { ConnectionSyncStatus, RateLimitSnapshot, SyncJob } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
@@ -26,9 +26,11 @@ import { hasText } from "@/lib/text";
 
 import {
 	freshnessTone,
+	isActiveSyncJob,
 	neverSyncedLabel,
 	nextRunLabel,
 	relativeTime,
+	returnedJobMessage,
 	type SyncTriggerType,
 	stateLabel,
 } from "./sync-format";
@@ -199,6 +201,65 @@ export interface SyncStatusHeaderError {
 	cause: unknown;
 }
 
+interface SyncRunReceiptProps {
+	job?: SyncJob;
+	details?: string;
+	historyHref: string;
+}
+
+function SyncRunReceipt({ job, details, historyHref }: SyncRunReceiptProps) {
+	return (
+		<div className={job ? "space-y-1 text-sm" : "sr-only"}>
+			<p role="status" aria-label="Sync run status" aria-live="polite" aria-atomic="true">
+				{job && returnedJobMessage(job)}
+			</p>
+			{job && (
+				<>
+					{details != null && <p className="text-muted-foreground">{details}</p>}
+					<a className="text-primary underline underline-offset-4" href={historyHref}>
+						Sync history
+					</a>
+				</>
+			)}
+		</div>
+	);
+}
+
+function activeSyncJob(active: SyncJob | undefined, followed: SyncJob | undefined) {
+	if (followed && active?.id === followed.id) {
+		return isActiveSyncJob(followed) ? followed : undefined;
+	}
+	return active;
+}
+
+function cancelControl(
+	job: SyncJob | undefined,
+	focusedJobId: number | undefined,
+	pending: boolean,
+	tracked: boolean,
+	readFailed: boolean,
+) {
+	// Keep the focused control in place until blur, including when a different job takes over.
+	if (focusedJobId != null && job?.id !== focusedJobId) {
+		return { jobId: undefined, label: "Cancel unavailable", tabIndex: -1, disabled: true };
+	}
+	if (!job) {
+		return;
+	}
+	let label = "Cancel sync";
+	if (job.cancelRequested) {
+		label = "Stopping after current step…";
+	} else if (pending && tracked) {
+		label = "Canceling…";
+	}
+	return {
+		jobId: job.id,
+		label,
+		tabIndex: 0,
+		disabled: readFailed || pending || job.cancelRequested,
+	};
+}
+
 export interface WorkspaceSyncStatusHeaderProps {
 	/** The integration's name, for copy that has to name it ("No GitHub connection found"). */
 	label: string;
@@ -225,6 +286,7 @@ export interface WorkspaceSyncStatusHeaderProps {
 	onCancel: () => void;
 	/** Integration-specific trailing controls, e.g. GitHub's "Manage installation" link. */
 	actions?: ReactElement | undefined;
+	syncRun?: SyncRunReceiptProps;
 }
 
 /**
@@ -252,29 +314,33 @@ export function WorkspaceSyncStatusHeader({
 	onBackfill,
 	onCancel,
 	actions,
+	syncRun,
 }: WorkspaceSyncStatusHeaderProps) {
 	const now = useNow();
+	const [focusedCancelJobId, setFocusedCancelJobId] = useState<number>();
+	const followedJob = syncRun?.job;
+	const receipt = syncRun && <SyncRunReceipt {...syncRun} />;
+	const tracksRuns = syncRun != null;
 
-	if (error) {
-		return (
-			<ConnectionCard>
-				<QueryErrorAlert
-					error={error.cause}
-					title={
-						error.failedQuery === "connection"
-							? `We could not load the ${label} connection`
-							: `We could not load ${label} sync status`
-					}
-					onRetry={onRetry}
-				/>
-			</ConnectionCard>
-		);
+	const readError = error && (
+		<QueryErrorAlert
+			error={error.cause}
+			title={
+				error.failedQuery === "connection"
+					? `We could not load the ${label} connection`
+					: `We could not load ${label} sync status`
+			}
+			onRetry={onRetry}
+		/>
+	);
+	if (readError && (!followedJob || !status)) {
+		return <ConnectionCard receipt={receipt}>{readError}</ConnectionCard>;
 	}
 	if (isLoading) {
 		// Mirrors the loaded layout — a headline line, a diagnostics row, a button row — so
 		// resolving swaps text into boxes already the right size instead of shifting the page.
 		return (
-			<ConnectionCard>
+			<ConnectionCard receipt={receipt}>
 				<div className="space-y-4">
 					<Skeleton className="h-5 w-72" />
 					<div className="flex flex-wrap gap-8">
@@ -292,7 +358,7 @@ export function WorkspaceSyncStatusHeader({
 	}
 	if (!status) {
 		return (
-			<ConnectionCard>
+			<ConnectionCard receipt={receipt}>
 				<p className="text-sm text-muted-foreground">
 					No {label} connection found for this workspace.
 				</p>
@@ -300,7 +366,14 @@ export function WorkspaceSyncStatusHeader({
 		);
 	}
 
-	const { activeJob } = status;
+	const activeJob = activeSyncJob(status.activeJob, followedJob);
+	const cancel = cancelControl(
+		activeJob,
+		focusedCancelJobId,
+		isCancelling,
+		tracksRuns,
+		error != null,
+	);
 	const canBackfill = status.backfillSupported && onBackfill != null;
 	const isTriggerBusy = triggeringType != null || activeJob != null;
 	// A stopping job may be retried only as its own type: INITIAL is the server's to run, and a
@@ -316,13 +389,15 @@ export function WorkspaceSyncStatusHeader({
 	const nextRun = nextRunLabel(status.nextScheduledSyncAt, now);
 
 	return (
-		<ConnectionCard>
+		<ConnectionCard receipt={receipt}>
+			{readError}
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 				{!credentialsUnreadableSince && (
 					<WorkspaceConnectionHealthBadge
 						health={status.health}
 						synced={status.lastSuccessfulSyncAt != null}
 						isSyncing={activeJob != null}
+						announce={!tracksRuns}
 					/>
 				)}
 				<p className="text-sm">
@@ -354,9 +429,11 @@ export function WorkspaceSyncStatusHeader({
 
 			<ConnectionDiagnostics status={status} />
 
-			<WorkspaceActiveJobProgress job={activeJob} />
+			<WorkspaceActiveJobProgress
+				job={followedJob && activeJob?.id !== followedJob.id ? undefined : activeJob}
+			/>
 
-			{isConnectionActive && (!credentialsUnreadableSince || activeJob) && (
+			{isConnectionActive && (!credentialsUnreadableSince || cancel != null) && (
 				<div className="flex flex-wrap items-center gap-2 pt-2">
 					{/* Sync / Backfill / Cancel act on one connection, so they read as one control. */}
 					<ButtonGroup>
@@ -366,6 +443,8 @@ export function WorkspaceSyncStatusHeader({
 								onClick={onSync}
 								triggeringType={triggeringType}
 								activeJob={activeJob}
+								disabled={error != null}
+								announce={!tracksRuns}
 								onRecover={onRecover}
 							/>
 						)}
@@ -376,7 +455,7 @@ export function WorkspaceSyncStatusHeader({
 										<Button
 											variant="outline"
 											size="sm"
-											disabled={isTriggerBusy}
+											disabled={isTriggerBusy || error != null}
 											aria-label="More sync options"
 										>
 											<ChevronDownIcon className="size-4" />
@@ -390,14 +469,18 @@ export function WorkspaceSyncStatusHeader({
 								</DropdownMenuContent>
 							</DropdownMenu>
 						)}
-						{activeJob && (
+						{cancel && (
 							<Button
 								variant="outline"
 								size="sm"
-								disabled={isCancelling || activeJob.cancelRequested}
+								disabled={cancel.disabled}
+								focusableWhenDisabled={tracksRuns}
+								tabIndex={cancel.tabIndex}
+								onFocus={() => setFocusedCancelJobId(tracksRuns ? cancel.jobId : undefined)}
+								onBlur={() => setFocusedCancelJobId(undefined)}
 								onClick={onCancel}
 							>
-								{activeJob.cancelRequested ? "Stopping after current step…" : "Cancel sync"}
+								{cancel.label}
 							</Button>
 						)}
 					</ButtonGroup>
@@ -408,13 +491,16 @@ export function WorkspaceSyncStatusHeader({
 	);
 }
 
-function ConnectionCard({ children }: { children: ReactNode }) {
+function ConnectionCard({ children, receipt }: { children: ReactNode; receipt?: ReactNode }) {
 	return (
 		<Card>
 			<CardHeader>
 				<WorkspaceIntegrationCardHeading>Connection</WorkspaceIntegrationCardHeading>
 			</CardHeader>
-			<CardContent className="space-y-4">{children}</CardContent>
+			<CardContent className="space-y-4">
+				{children}
+				{receipt}
+			</CardContent>
 		</Card>
 	);
 }

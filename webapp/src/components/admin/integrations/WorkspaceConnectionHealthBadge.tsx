@@ -20,12 +20,14 @@ export interface WorkspaceConnectionHealthBadgeProps {
 	synced: boolean;
 	/** A running job supersedes a stale last-failed health so the badge reads "Syncing", not "Failed". */
 	isSyncing?: boolean;
+	announce?: boolean;
 }
 
 export function WorkspaceConnectionHealthBadge({
 	health,
 	synced,
 	isSyncing = false,
+	announce = true,
 }: WorkspaceConnectionHealthBadgeProps) {
 	const verified = health !== "HEALTHY" || synced;
 	const variant: BadgeVariant = isSyncing || !verified ? "secondary" : HEALTH_VARIANT[health];
@@ -34,7 +36,7 @@ export function WorkspaceConnectionHealthBadge({
 		<Badge
 			variant={variant}
 			role="status"
-			aria-live="polite"
+			aria-live={announce ? "polite" : "off"}
 			aria-label={`Connection health: ${label}`}
 		>
 			{label}
