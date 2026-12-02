@@ -16,6 +16,7 @@ import type {
 	OpenWork,
 	ReviewContext,
 	ReviewRequestOutcome,
+	SetMemberHiddenRequest,
 	WorkItem,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -42,6 +43,7 @@ beforeAll(
 			"/w/acme/activity",
 			"/w/acme/workspace-activity",
 			"/w/acme/practice-profile",
+			"/w/acme/admin/members",
 			"/w/acme/admin/settings",
 			"/settings",
 		),
@@ -92,6 +94,17 @@ const people = {
 		{ id: 8, key: "backend", name: "Backend", parentId: 5 },
 	],
 } satisfies Wire<ActivityPeople>;
+
+function peopleWithBobVisibility(hidden: boolean): Wire<ActivityPeople> {
+	return {
+		...people,
+		people: people.people.filter(({ person }) => !hidden || person.login !== "bob"),
+	};
+}
+
+function bobContributionCell() {
+	return within(screen.getByRole("row", { name: /Bob/u })).getByRole("cell", { name: "5" });
+}
 
 function servePeople(answers: readonly (Wire<ActivityPeople> | { status: number })[]) {
 	const served: { path: string; status: number }[] = [];
@@ -1152,6 +1165,98 @@ describe("Workspace activity", () => {
 		expect(first?.search).toBe("?range=90d");
 		expect(readsOf("/activity/work")).toHaveLength(0);
 		expect(router.state.location.href).toBe("/w/acme/workspace-activity");
+	});
+
+	it("refreshes the filtered people after hiding and showing a member in Members", async () => {
+		role = "ADMIN";
+		const user = userEvent.setup();
+		let hidden = false;
+		const bob = () =>
+			ownMembership("MEMBER", {
+				hidden,
+				account: {
+					id: "80",
+					status: "ACTIVE",
+					displayName: "Bob",
+					identities: [{ provider: "GITHUB", login: "bob", displayName: "Bob" }],
+				},
+			});
+		const beta = workspaceListItem("beta", { id: 2 });
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme"), beta])),
+			http.get("*/workspaces/beta", () => HttpResponse.json(beta)),
+			http.get("*/workspaces/acme/members", () =>
+				HttpResponse.json({ content: [bob()], page: 0, size: 10, totalElements: 1, totalPages: 1 }),
+			),
+			http.patch<never, SetMemberHiddenRequest>(
+				"*/workspaces/acme/members/80/hidden",
+				async ({ request }) => {
+					({ hidden } = await request.json());
+					return HttpResponse.json(bob());
+				},
+			),
+			http.get("*/workspaces/acme/activity/people", ({ request }) => {
+				record(request);
+				return HttpResponse.json(peopleWithBobVisibility(hidden));
+			}),
+		);
+		const { router, queryClient } = renderRouteAtWithRouter(
+			"/w/beta/workspace-activity?team=core",
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
+		const openPeople = async (workspaceSlug: string) => {
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/workspace-activity",
+					params: { workspaceSlug },
+					search: { team: "core" },
+				});
+			});
+		};
+		const openMembers = async () => {
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/admin/members",
+					params: { workspaceSlug: "acme" },
+				});
+			});
+		};
+		const hide = { name: "Hide Bob from workspace activity" };
+		const show = { name: "Show Bob in workspace activity" };
+
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		expect(
+			readsOf("/beta/activity/people").map((url) => url.searchParams.get("team")),
+		).toStrictEqual(["core"]);
+		await openPeople("acme");
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		bobContributionCell();
+		expect(
+			readsOf("/acme/activity/people").map((url) => url.searchParams.get("team")),
+		).toStrictEqual(["core"]);
+
+		await openMembers();
+		await user.click(await screen.findByRole("button", hide, ROUTE_RENDER_WAIT));
+		await screen.findByRole("button", show, ROUTE_RENDER_WAIT);
+		await openPeople("acme");
+		await screen.findByText("1 person", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("row", { name: /Bob/u })).toBeNull();
+
+		await openMembers();
+		await user.click(await screen.findByRole("button", show, ROUTE_RENDER_WAIT));
+		await screen.findByRole("button", hide, ROUTE_RENDER_WAIT);
+		await openPeople("acme");
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		bobContributionCell();
+
+		const betaPeopleKey = getActivityPeopleQueryKey({
+			path: { workspaceSlug: "beta" },
+			query: { range: "90d", team: "core" },
+		});
+		expect(queryClient.getQueryState(betaPeopleKey)?.isInvalidated).toBe(false);
+		await openPeople("beta");
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		expect(readsOf("/beta/activity/people")).toHaveLength(1);
 	});
 
 	describe("People read recovery", () => {
