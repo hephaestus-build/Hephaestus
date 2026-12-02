@@ -278,33 +278,26 @@ export function ResultLevel({
 					/>
 				</SectionStack>
 			</DrawerBody>
+			{/* Keyed, so marking or unmarking keeps its trigger, and with it the focus the popover gives back. */}
 			<DrawerFooter>
-				{incorrect === undefined ? (
-					<>
-						<MarkPopover
-							kind="ACCEPTED"
-							active={accepted}
-							disabled={isMarking}
-							onMark={onMark}
-							onRemoveMark={onRemoveMark}
-						/>
-						<MarkPopover
-							kind="INCORRECT"
-							active={undefined}
-							disabled={isMarking}
-							onMark={onMark}
-							onRemoveMark={onRemoveMark}
-						/>
-					</>
-				) : (
+				{incorrect === undefined && (
 					<MarkPopover
-						kind="INCORRECT"
-						active={incorrect}
+						key="ACCEPTED"
+						kind="ACCEPTED"
+						active={accepted}
 						disabled={isMarking}
 						onMark={onMark}
 						onRemoveMark={onRemoveMark}
 					/>
 				)}
+				<MarkPopover
+					key="INCORRECT"
+					kind="INCORRECT"
+					active={incorrect}
+					disabled={isMarking}
+					onMark={onMark}
+					onRemoveMark={onRemoveMark}
+				/>
 			</DrawerFooter>
 		</>
 	);

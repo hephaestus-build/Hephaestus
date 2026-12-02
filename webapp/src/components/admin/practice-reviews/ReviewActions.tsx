@@ -1,3 +1,4 @@
+import { useLevelActionFocus } from "@/components/layout/detail-drawer/use-level-action-focus";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -18,16 +19,18 @@ export interface ReviewActionsProps {
 
 /** Cancel for a review that still runs: it asks first, because a cancelled review cannot resume. */
 export function ReviewActions({ isCancelling, onCancel }: ReviewActionsProps) {
+	const { actionRef, finalFocus } = useLevelActionFocus();
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger
 				render={
-					<Button variant="outline" disabled={isCancelling}>
+					// Pending, not disabled, keeps the reader's focus while the cancel runs.
+					<Button ref={actionRef} variant="outline" pending={isCancelling}>
 						{isCancelling ? "Canceling…" : "Cancel review"}
 					</Button>
 				}
 			/>
-			<AlertDialogContent>
+			<AlertDialogContent finalFocus={finalFocus}>
 				<AlertDialogHeader>
 					<AlertDialogTitle>Cancel this review?</AlertDialogTitle>
 					<AlertDialogDescription>
@@ -36,7 +39,7 @@ export function ReviewActions({ isCancelling, onCancel }: ReviewActionsProps) {
 				</AlertDialogHeader>
 				<AlertDialogFooter>
 					<AlertDialogCancel>Keep review running</AlertDialogCancel>
-					<AlertDialogAction variant="destructive" disabled={isCancelling} onClick={onCancel}>
+					<AlertDialogAction variant="destructive" pending={isCancelling} onClick={onCancel}>
 						Cancel review
 					</AlertDialogAction>
 				</AlertDialogFooter>
