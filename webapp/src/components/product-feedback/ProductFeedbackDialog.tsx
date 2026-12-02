@@ -163,8 +163,8 @@ export function ProductFeedbackDialog({
 	return (
 		<>
 			{view === "minimized" && (
-				// Where the open panel docks, so the draft stays in one place.
-				<div className="fixed right-4 bottom-4 z-50">
+				// Above the corner where toasts appear, so a toast never covers the draft.
+				<div className="fixed right-4 bottom-20 z-50">
 					<Button
 						ref={draftButton}
 						variant="outline"

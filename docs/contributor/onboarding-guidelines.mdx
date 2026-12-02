@@ -202,11 +202,13 @@ It replaces the guided tour, which walked through the page with a spotlight over
   Thus, the example changes when the product changes, and no overlay governs another overlay.
 - **It says what it is.** A region at the top of every step says "This is an example, not your work".
   The page title and its main heading also say so.
-- **It reads and writes nothing.** The route has no loader and calls no query.
+- **It reads nothing from the server and writes nothing to it.** The route has no loader and calls no query.
   The data is the onboarding module's own, not a test fixture.
   The member's own feedback feed is never read here, because a read of that feed delivers the feedback.
   The card draws no rating, no Disagree, and no comment box, and no piece of work has an address.
-  Thus, nothing in it can write, send, or leave the page.
+  Thus, nothing in it can write to the server, send, or leave the page.
+  Its only record is a mark in this browser.
+  On the last step, the mark notes that the member followed the example. Get started then shows it as done.
 - **It starts nothing live.** The example sends no question to the AI and no feedback.
   A live request starts only from the person's own action on their own work, such as Send in Ask Hephaestus.
   Feedback that the person did not ask for must not reach them (the first [non-negotiable](https://github.com/hephaestus-build/Hephaestus/blob/main/AGENTS.md#what-we-will-not-compromise-on)).
@@ -250,7 +252,7 @@ Before you add guidance, an empty state, or a first-run step, check these points
 | Get started never opens by itself, and **Continue** leads to the first step that the member can take | `-practice-profile-route.test.tsx`, "waits in the sidebar while a step is open" |
 | On a narrow window, Get started is one line in the page, and its link moves focus to the Get started section | `-practice-profile-route.test.tsx`, "is one line in the page on a narrow window", and `e2e/get-started.spec.ts` at 320 px |
 | The sidebar button covers no focused control, and Escape gives focus back | `e2e/get-started.spec.ts` at 1280 px: a Tab walk through the whole Practice profile |
-| The example reads, writes, and sends nothing | `-practice-profile-route.test.tsx`, "walks a new member through the example" |
+| The example reads nothing from the server, writes nothing to it, and sends nothing | `-practice-profile-route.test.tsx`, "walks a new member through the example" |
 | Each state has a story: loading, read failed, setup to do, hidden, narrow, and dark | `GetStarted.stories.tsx`, `GetStartedPageSection.stories.tsx`, `FeedbackExamplePage.stories.tsx` |
 
 ## Sources
