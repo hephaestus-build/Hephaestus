@@ -5375,6 +5375,12 @@ paths:
               $ref: "#/components/schemas/UpdateCheckInRequest"
         required: true
       responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckIn"
+          description: The check-in as it is now
         "409":
           content:
             application/problem+json:
@@ -21639,8 +21645,9 @@ components:
           type: string
     CreateCheckInRequest:
       type: object
-      description: A new check-in. A repeated <code>requestId</code> returns the first
-        check-in.
+      description: |-
+        A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
+         reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
       properties:
         aboutGoal:
           type: boolean
@@ -34578,7 +34585,8 @@ components:
       type: object
       description: |-
         Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
-         value: this is a partial update.
+         value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
+         missing revision must be a bad request, not a stale one.
       properties:
         localTime:
           type: string

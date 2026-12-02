@@ -199,6 +199,7 @@ import type {
 	SyncPracticeRepositoryResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
+	UpdateCheckInResponse,
 	UpdateConnectionStatusResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
@@ -1010,6 +1011,13 @@ export const listCheckInsResponseTransformer = async (data: any): Promise<ListCh
 export const createCheckInResponseTransformer = async (
 	data: any,
 ): Promise<CreateCheckInResponse> => {
+	data = checkInSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateCheckInResponseTransformer = async (
+	data: any,
+): Promise<UpdateCheckInResponse> => {
 	data = checkInSchemaResponseTransformer(data);
 	return data;
 };

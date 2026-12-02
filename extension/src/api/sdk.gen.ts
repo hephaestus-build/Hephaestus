@@ -1137,6 +1137,7 @@ import type {
 	UpdateCatalogPracticeResponses,
 	UpdateCheckInData,
 	UpdateCheckInErrors,
+	UpdateCheckInResponses,
 	UpdateConnectionStatusData,
 	UpdateConnectionStatusErrors,
 	UpdateConnectionStatusResponses,
@@ -3769,8 +3770,8 @@ export const createCheckIn = <ThrowOnError extends boolean = false>(
  */
 export const updateCheckIn = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateCheckInData, ThrowOnError>,
-): RequestResult<unknown, UpdateCheckInErrors, ThrowOnError> =>
-	(options.client ?? client).patch<unknown, UpdateCheckInErrors, ThrowOnError>({
+): RequestResult<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError> =>
+	(options.client ?? client).patch<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/check-ins/{checkInId}",
 		...options,

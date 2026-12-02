@@ -3042,7 +3042,8 @@ export const CoverageOmissionSchema = {
 
 export const CreateCheckInRequestSchema = {
 	type: "object",
-	description: "A new check-in. A repeated <code>requestId</code> returns the first check-in.",
+	description:
+		"A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper\n reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.",
 	properties: {
 		aboutGoal: {
 			type: "boolean",
@@ -18769,7 +18770,7 @@ export const UpdateAccountStatusRequestTargetStatusSchema = {
 export const UpdateCheckInRequestSchema = {
 	type: "object",
 	description:
-		"Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its\n value: this is a partial update.",
+		"Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its\n value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a\n missing revision must be a bad request, not a stale one.",
 	properties: {
 		localTime: {
 			type: "string",

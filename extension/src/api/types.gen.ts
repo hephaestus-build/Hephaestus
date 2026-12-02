@@ -1600,7 +1600,8 @@ export type CoverageOmission = {
 };
 
 /**
- * A new check-in. A repeated <code>requestId</code> returns the first check-in.
+ * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
+ * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
  */
 export type CreateCheckInRequest = {
 	aboutGoal: boolean;
@@ -8420,7 +8421,8 @@ export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
 
 /**
  * Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
- * value: this is a partial update.
+ * value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
+ * missing revision must be a bad request, not a stale one.
  */
 export type UpdateCheckInRequest = {
 	localTime?: string;
@@ -14729,6 +14731,15 @@ export type UpdateCheckInErrors = {
 };
 
 export type UpdateCheckInError = UpdateCheckInErrors[keyof UpdateCheckInErrors];
+
+export type UpdateCheckInResponses = {
+	/**
+	 * The check-in as it is now
+	 */
+	200: CheckIn;
+};
+
+export type UpdateCheckInResponse = UpdateCheckInResponses[keyof UpdateCheckInResponses];
 
 export type GetConsentStatusData = {
 	body?: never;

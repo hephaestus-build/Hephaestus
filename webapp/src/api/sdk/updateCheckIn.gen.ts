@@ -3,15 +3,21 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import type { UpdateCheckInData, UpdateCheckInErrors } from "../types.gen.js";
+import { updateCheckInResponseTransformer } from "../transformers.gen.js";
+import type {
+	UpdateCheckInData,
+	UpdateCheckInErrors,
+	UpdateCheckInResponses,
+} from "../types.gen.js";
 
 /**
  * Pause, resume, stop or reschedule your check-in
  */
 export const updateCheckIn = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateCheckInData, ThrowOnError>,
-): RequestResult<unknown, UpdateCheckInErrors, ThrowOnError> =>
-	(options.client ?? client).patch<unknown, UpdateCheckInErrors, ThrowOnError>({
+): RequestResult<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError> =>
+	(options.client ?? client).patch<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError>({
+		responseTransformer: updateCheckInResponseTransformer,
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/check-ins/{checkInId}",
 		...options,

@@ -4,16 +4,20 @@ import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { Options } from "../../sdk.gen.js";
 import { updateCheckIn } from "../../sdk/updateCheckIn.gen.js";
-import type { UpdateCheckInData, UpdateCheckInError } from "../../types.gen.js";
+import type {
+	UpdateCheckInData,
+	UpdateCheckInError,
+	UpdateCheckInResponse,
+} from "../../types.gen.js";
 
 /**
  * Pause, resume, stop or reschedule your check-in
  */
 export const updateCheckInMutation = (
 	options?: Partial<Options<UpdateCheckInData>>,
-): UseMutationOptions<unknown, UpdateCheckInError, Options<UpdateCheckInData>> => {
+): UseMutationOptions<UpdateCheckInResponse, UpdateCheckInError, Options<UpdateCheckInData>> => {
 	const mutationOptions: UseMutationOptions<
-		unknown,
+		UpdateCheckInResponse,
 		UpdateCheckInError,
 		Options<UpdateCheckInData>
 	> = {
