@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -244,12 +245,17 @@ public class MentorIntake implements MentorIngress {
         }
     }
 
-    /** Another transport or a stamp for another account opens no request. */
+    /**
+     * Another transport or a stamp for another account opens no request. A busy guard is no refusal: it fails the
+     * receive transaction, and the provider's retry admits the event again.
+     */
     private Optional<ScopeStamp> stamp(IngressEnvelope envelope, long account) {
         if (envelope.audience().transport() != Transport.SLACK) return Optional.empty();
-        return authorization
-                .captureSlack(envelope.actor(), envelope.binding(), envelope.audience())
-                .filter(stamp -> stamp.accountId() == account);
+        var capture = authorization.captureSlack(envelope.actor(), envelope.binding(), envelope.audience());
+        if (capture instanceof MentorAuthorization.Capture.Busy) {
+            throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+        }
+        return capture.stamped().filter(stamp -> stamp.accountId() == account);
     }
 
     private static OpenedRequest opened(
@@ -263,7 +269,7 @@ public class MentorIntake implements MentorIngress {
                 new Authority(
                         "SLACK",
                         slack.workspaceId(),
-                        slack.workspaceGeneration(),
+                        null,
                         slack.bindingId(),
                         slack.bindingGeneration(),
                         slack.nativeActorId());

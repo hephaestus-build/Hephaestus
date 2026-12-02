@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.util.OptionalLong;
@@ -37,9 +38,10 @@ class WorkspaceAuthorityGenerations implements AuthorityGenerations {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public OptionalLong holdMember(long workspaceId, long accountId) {
-        var generation = workspaces.lockActiveAuthorityGeneration(workspaceId);
-        if (generation.isEmpty() || !memberships.isCurrentMember(workspaceId, accountId)) return OptionalLong.empty();
-        return OptionalLong.of(generation.get());
+    public Hold<Long> holdMember(long workspaceId, long accountId) {
+        Hold<Long> generation = Hold.skipped(
+                workspaces.lockActiveAuthorityGeneration(workspaceId), () -> workspaces.isActive(workspaceId));
+        if (!(generation instanceof Hold.Held<Long>)) return generation;
+        return memberships.isCurrentMember(workspaceId, accountId) ? generation : Hold.missing();
     }
 }

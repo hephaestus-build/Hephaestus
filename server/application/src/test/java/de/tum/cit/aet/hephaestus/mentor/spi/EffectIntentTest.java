@@ -55,7 +55,7 @@ class EffectIntentTest {
                 request,
                 new Audience(Transport.SLACK, 42L, "D1", null),
                 ROUTE,
-                new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(7L, 0L, 42L, 0L, "U1")),
+                new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(7L, 42L, 0L, "U1")),
                 basis,
                 Instant.parse("2026-11-30T12:00:00Z"),
                 "opaque");

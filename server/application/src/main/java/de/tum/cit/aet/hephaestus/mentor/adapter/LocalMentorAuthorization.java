@@ -1,8 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.BindingGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
@@ -10,77 +15,263 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalLong;
-import lombok.RequiredArgsConstructor;
+import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The local authority of a mentor admission: the account generation, then the workspace generation for a workspace
- * scope, each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in the
- * same order, account before workspace, and lock nothing else. A lock never waits: a writer that holds one fails the
- * caller's transaction, which rolls back and retries; only a missing or a stale proof denies.
+ * The local authority of a mentor admission: the account generation, then the workspace generation for a workspace or
+ * Slack scope, then the binding generation for a Slack scope, each read under the row lock that its narrowing writers
+ * take. Capture and recheck take the same guards in that order and lock nothing else: never the connection or a source
+ * row, which a Slack receive transaction can hold. Only a missing or a stale proof refuses.
  *
- * <p>An app audience has no connection, no local reader policy and no personal grant: a stamp with another reader or
- * consent epoch is refused, because neither record exists. A Slack scope captures nothing
- * until its binding guard lands, so a Slack question opens no request.
+ * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account or the
+ * workspace row holds it, also an unrelated edit such as a profile change, so a skipped guard is read again after a
+ * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
+ * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
+ * counts a held guard that a later read found free ({@code recovered}) and one that stayed held ({@code busy}).
+ *
+ * <p>No audience has a local reader policy or a personal grant yet: a stamp with another reader or consent epoch is
+ * refused, because neither record exists. A Slack actor's exact link is checked at capture; a later unlink raises the
+ * account generation, so the recheck needs only the generation. A hidden member is a member: hiding is a display
+ * setting, not an authority change.
+ *
+ * <p>A Slack recheck refuses one person without touching the others on the same connection. It compares that
+ * person's account generation, which their unlink and every narrowing of their membership raise, and it requires a
+ * current membership in an active workspace under the workspace guard. It never compares the workspace generation,
+ * which another member's narrowing raises. The binding generation covers the whole connection, and the workspace
+ * leaving active advances it, so a resume revives no Slack stamp.
  */
+@Slf4j
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 class LocalMentorAuthorization implements MentorAuthorization {
+    private static final String SLACK = "SLACK";
+    /** Reads of one guard before it answers busy. */
+    static final int READS = 3;
+    /** The pause before the second read; each later pause is one step longer. */
+    static final Duration PAUSE = Duration.ofMillis(25);
+
+    private static final String RECOVERED = "recovered";
+    private static final String BUSY = "busy";
+
     private final AccountGenerations accounts;
     private final AuthorityGenerations workspaces;
+    private final BindingGenerations bindings;
+    private final GitProviderRegistry providers;
+    private final MeterRegistry meters;
 
-    @Override
-    public Optional<ScopeStamp> captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId) {
-        if (!isApp(audience)) return Optional.empty();
-        OptionalLong account = accounts.holdActive(verifiedAccountId);
-        if (account.isEmpty()) return Optional.empty();
-        AuthorityScope authority;
-        if (workWorkspaceId == null) {
-            authority = new AuthorityScope.Personal();
-        } else {
-            OptionalLong workspace = workspaces.holdMember(workWorkspaceId, verifiedAccountId);
-            if (workspace.isEmpty()) return Optional.empty();
-            authority = new AuthorityScope.Workspace(workWorkspaceId, workspace.getAsLong());
+    LocalMentorAuthorization(
+            AccountGenerations accounts,
+            AuthorityGenerations workspaces,
+            BindingGenerations bindings,
+            GitProviderRegistry providers,
+            MeterRegistry meters) {
+        this.accounts = accounts;
+        this.workspaces = workspaces;
+        this.bindings = bindings;
+        this.providers = providers;
+        this.meters = meters;
+        for (Guard guard : Guard.values()) {
+            counter(meters, guard, RECOVERED);
+            counter(meters, guard, BUSY);
         }
-        return Optional.of(new ScopeStamp(
-                verifiedAccountId, account.getAsLong(), ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, authority));
     }
 
     @Override
-    public Optional<ScopeStamp> captureSlack(VerifiedActor actor, Binding binding, Audience audience) {
-        return Optional.empty();
+    public Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId) {
+        if (!isApp(audience)) return new Capture.Refused();
+        Hold<Long> account = hold(Guard.ACCOUNT, () -> accounts.holdActive(verifiedAccountId));
+        if (!(account instanceof Hold.Held<Long>(Long accountGeneration))) return refused(account);
+        if (workWorkspaceId == null) {
+            return stamped(verifiedAccountId, accountGeneration, new AuthorityScope.Personal());
+        }
+        long workspaceId = workWorkspaceId;
+        Hold<Long> workspace = hold(Guard.WORKSPACE, () -> workspaces.holdMember(workspaceId, verifiedAccountId));
+        if (!(workspace instanceof Hold.Held<Long>(Long workspaceGeneration))) return refused(workspace);
+        return stamped(
+                verifiedAccountId, accountGeneration, new AuthorityScope.Workspace(workspaceId, workspaceGeneration));
+    }
+
+    /** The link is read for the binding's exact team, as the transport resolved the actor. */
+    @Override
+    public Capture captureSlack(VerifiedActor actor, Binding binding, Audience audience) {
+        @Nullable Long linked = actor.linkedAccountId();
+        if (linked == null
+                || actor.nativeActorId().isBlank()
+                || binding.teamId().isBlank()
+                || !isSlack(audience, binding.connectionId())) return new Capture.Refused();
+        Optional<Long> provider = PersonSourceNamespace.from(SLACK, null)
+                .flatMap(namespace -> providers.findProviderId(SLACK, namespace.serverUrl()));
+        if (provider.isEmpty()) return new Capture.Refused();
+        long asker = linked;
+        long providerId = provider.get();
+        Hold<Long> account = hold(
+                Guard.ACCOUNT, () -> accounts.holdLinked(asker, providerId, actor.nativeActorId(), binding.teamId()));
+        if (!(account instanceof Hold.Held<Long>(Long accountGeneration))) return refused(account);
+        Hold<Long> workspace = hold(Guard.WORKSPACE, () -> workspaces.holdMember(binding.workspaceId(), asker));
+        if (!(workspace instanceof Hold.Held<Long>)) return refused(workspace);
+        Hold<BindingGenerations.ActiveBinding> guard =
+                hold(Guard.BINDING, () -> bindings.holdActive(binding.workspaceId(), binding.connectionId()));
+        if (!(guard instanceof Hold.Held<BindingGenerations.ActiveBinding>(var held))) return refused(guard);
+        if (!held.teamId().equals(binding.teamId())) return new Capture.Refused();
+        return stamped(
+                asker,
+                accountGeneration,
+                new AuthorityScope.Slack(
+                        binding.workspaceId(), binding.connectionId(), held.generation(), actor.nativeActorId()));
     }
 
     @Override
-    public boolean isCurrent(ScopeStamp stamp, Audience audience) {
+    public Recheck recheck(ScopeStamp stamp, Audience audience) {
+        if (stamp.readerEpoch() != ScopeStamp.NO_READER_POLICY || stamp.consentEpoch() != ScopeStamp.NO_GRANT) {
+            return Recheck.STALE;
+        }
         return switch (stamp.authority()) {
-            case AuthorityScope.Personal() -> currentApp(stamp, audience);
+            case AuthorityScope.Personal() -> isApp(audience) ? currentAccount(stamp) : Recheck.STALE;
             case AuthorityScope.Workspace(long workspace, long generation) ->
-                currentApp(stamp, audience) && held(workspaces.holdMember(workspace, stamp.accountId()), generation);
-            case AuthorityScope.Slack _ -> false;
+                isApp(audience)
+                        ? then(
+                                currentAccount(stamp),
+                                () -> matches(
+                                        hold(
+                                                Guard.WORKSPACE,
+                                                () -> workspaces.holdMember(workspace, stamp.accountId())),
+                                        generation))
+                        : Recheck.STALE;
+            case AuthorityScope.Slack slack ->
+                isSlack(audience, slack.bindingId())
+                        ? then(
+                                currentAccount(stamp),
+                                () -> then(
+                                        present(hold(
+                                                Guard.WORKSPACE,
+                                                () -> workspaces.holdMember(slack.workspaceId(), stamp.accountId()))),
+                                        () -> currentBinding(slack)))
+                        : Recheck.STALE;
         };
     }
 
     /** The account guard comes first, as in every capture, so two rechecks never wait on each other. */
-    private boolean currentApp(ScopeStamp stamp, Audience audience) {
-        return isApp(audience)
-                && stamp.readerEpoch() == ScopeStamp.NO_READER_POLICY
-                && stamp.consentEpoch() == ScopeStamp.NO_GRANT
-                && held(accounts.holdActive(stamp.accountId()), stamp.accountGeneration());
+    private Recheck currentAccount(ScopeStamp stamp) {
+        return matches(hold(Guard.ACCOUNT, () -> accounts.holdActive(stamp.accountId())), stamp.accountGeneration());
+    }
+
+    private Recheck currentBinding(AuthorityScope.Slack slack) {
+        Hold<BindingGenerations.ActiveBinding> guard =
+                hold(Guard.BINDING, () -> bindings.holdActive(slack.workspaceId(), slack.bindingId()));
+        return switch (guard) {
+            case Hold.Held<BindingGenerations.ActiveBinding>(var held) ->
+                held.generation() == slack.bindingGeneration() ? Recheck.CURRENT : Recheck.STALE;
+            case Hold.Missing<BindingGenerations.ActiveBinding> _ -> Recheck.STALE;
+            case Hold.Busy<BindingGenerations.ActiveBinding> _ -> Recheck.BUSY;
+        };
+    }
+
+    /**
+     * Reads one guard until a writer no longer holds it, at most {@link #READS} times. The skipped read raised no error,
+     * so the caller's transaction is still usable for the next read.
+     */
+    private <T> Hold<T> hold(Guard guard, Supplier<Hold<T>> read) {
+        for (int reads = 1; ; reads++) {
+            Hold<T> hold = read.get();
+            if (!(hold instanceof Hold.Busy<T>)) {
+                if (reads > 1) counter(meters, guard, RECOVERED).increment();
+                return hold;
+            }
+            if (reads == READS || !pause(guard, reads)) {
+                counter(meters, guard, BUSY).increment();
+                log.atWarn()
+                        .addKeyValue("event.name", "mentor.authority.busy")
+                        .addKeyValue("mentor.authority.guard", guard.label())
+                        .addKeyValue("mentor.authority.reads", reads)
+                        .log("A writer held a mentor authority guard through every read; the caller runs the work"
+                                + " again later");
+                return hold;
+            }
+        }
+    }
+
+    /** Whether the pause ran to its end; an interrupted pause keeps the interrupt and stops the reads. */
+    private static boolean pause(Guard guard, int reads) {
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.authority.retry")
+                .addKeyValue("mentor.authority.guard", guard.label())
+                .addKeyValue("mentor.authority.reads", reads)
+                .log("A writer held a mentor authority guard; reading it again");
+        try {
+            Thread.sleep(PAUSE.multipliedBy(reads));
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private static Recheck matches(Hold<Long> hold, long stamped) {
+        return switch (hold) {
+            case Hold.Held<Long>(Long current) -> current == stamped ? Recheck.CURRENT : Recheck.STALE;
+            case Hold.Missing<Long> _ -> Recheck.STALE;
+            case Hold.Busy<Long> _ -> Recheck.BUSY;
+        };
+    }
+
+    private static Recheck present(Hold<Long> hold) {
+        return switch (hold) {
+            case Hold.Held<Long> _ -> Recheck.CURRENT;
+            case Hold.Missing<Long> _ -> Recheck.STALE;
+            case Hold.Busy<Long> _ -> Recheck.BUSY;
+        };
+    }
+
+    /** The next guard is read only while every earlier one holds, so the guards keep their order. */
+    private static Recheck then(Recheck first, Supplier<Recheck> next) {
+        return first == Recheck.CURRENT ? next.get() : first;
+    }
+
+    private static Capture refused(Hold<?> hold) {
+        return hold instanceof Hold.Busy<?> ? new Capture.Busy() : new Capture.Refused();
+    }
+
+    private static Capture stamped(long account, long accountGeneration, AuthorityScope authority) {
+        return new Capture.Stamped(new ScopeStamp(
+                account, accountGeneration, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, authority));
     }
 
     private static boolean isApp(Audience audience) {
         return audience.transport() == Transport.APP && audience.connectionId() == null;
     }
 
-    private static boolean held(OptionalLong current, long stamped) {
-        return current.isPresent() && current.getAsLong() == stamped;
+    private static boolean isSlack(Audience audience, long connectionId) {
+        return audience.transport() == Transport.SLACK && Objects.equals(audience.connectionId(), connectionId);
+    }
+
+    private static Counter counter(MeterRegistry meters, Guard guard, String outcome) {
+        return Counter.builder(MentorMetrics.AUTHORITY_BUSY)
+                .description("Mentor authority guards that a writer held, by guard and outcome")
+                .tag("guard", guard.label())
+                .tag("outcome", outcome)
+                .register(meters);
+    }
+
+    /** The authority rows, in the order every capture and recheck reads them. */
+    private enum Guard {
+        ACCOUNT,
+        WORKSPACE,
+        BINDING;
+
+        String label() {
+            return name().toLowerCase(Locale.ROOT);
+        }
     }
 }

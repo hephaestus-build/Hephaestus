@@ -136,13 +136,19 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     Optional<String> lockStatusForShare(@Param("id") Long id);
 
     /**
-     * The authorization generation of an active account, share-locked without waiting: a held row fails the
-     * statement. Conflicts with {@link #lockStatusForUpdate}, which every status change takes first.
+     * The authorization generation of an active account, share-locked without waiting: a row that a writer holds is
+     * skipped, with no error, so the caller's transaction stays usable. Conflicts with {@link #lockStatusForUpdate},
+     * which every status change takes first, and with any other write of the row.
      */
     @Query(
-            value = "SELECT authority_generation FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE NOWAIT",
+            value = "SELECT authority_generation FROM account WHERE id = :id AND status = 'ACTIVE'"
+                    + " FOR SHARE SKIP LOCKED",
             nativeQuery = true)
     Optional<Long> lockActiveAuthorityGeneration(@Param("id") long id);
+
+    /** Whether the account is active, without a lock: it tells a skipped row from a missing one. */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM account WHERE id = :id AND status = 'ACTIVE')", nativeQuery = true)
+    boolean isActive(@Param("id") long id);
 
     /**
      * The consent fields as the row holds them: a projection reads the columns, never an {@link Account} that the

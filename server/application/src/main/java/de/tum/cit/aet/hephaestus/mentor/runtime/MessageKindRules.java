@@ -10,6 +10,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,14 +36,21 @@ class MessageKindRules implements MentorRequestKindRules {
         return new RouteAdmission.Refused("UNWIRED");
     }
 
+    /**
+     * A busy authority guard is no refusal: it fails the commit's transaction with a
+     * {@link CannotAcquireLockException}, and the holder commits again later.
+     */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request) {
         // No intake opens an app question yet; it refuses until the app intake brings its own checks.
-        if (request.getAudienceTransport() != Transport.SLACK
-                || !authorization.isCurrent(request.scopeStamp(), request.audience())) {
+        if (request.getAudienceTransport() != Transport.SLACK) {
             return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
         }
-        return Optional.empty();
+        return switch (authorization.recheck(request.scopeStamp(), request.audience())) {
+            case CURRENT -> Optional.empty();
+            case STALE -> Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
+            case BUSY -> throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+        };
     }
 
     /** An answer needs the basis it was written from, proven for this attempt at its lease epoch. */

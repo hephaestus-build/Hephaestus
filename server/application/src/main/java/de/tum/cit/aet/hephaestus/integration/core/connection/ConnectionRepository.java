@@ -44,6 +44,17 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         return findAndLockLifecycleConnection(id, workspaceId).orElseThrow(() -> new EmptyResultDataAccessException(1));
     }
 
+    /**
+     * Takes a Slack connection's binding guard for its transition, after the lifecycle lock and before anything the
+     * transition erases. The dispatch fence takes the guard before the provider store and the mentor rows, so a
+     * transition that erased first could deadlock with it. A connection of another kind has no guard row.
+     */
+    @Query(value = """
+            SELECT connection_id FROM slack_binding_guard WHERE workspace_id = :workspaceId AND connection_id = :id
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<Long> lockBindingGuard(@Param("id") long id, @Param("workspaceId") long workspaceId);
+
     @Query("SELECT c.version FROM Connection c WHERE c.id = :id AND c.workspace.id = :workspaceId")
     Optional<Long> findLifecycleVersion(@Param("id") long id, @Param("workspaceId") long workspaceId);
 

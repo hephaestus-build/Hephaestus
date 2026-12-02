@@ -1,0 +1,673 @@
+package de.tum.cit.aet.hephaestus.mentor.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.oauth.OAuthCallbackService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackConnectionStrategy;
+import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
+import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
+import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The Slack rows of the case table in MENTOR-AUTHORIZATION-DESIGN.md. Capture and recheck run as the application's
+ * database role. The writers are the product's own: the OAuth completion that installs, reinstalls and rebinds, the
+ * admin disconnect, the provider's revoke, the account's unlink and the membership's leave, raced on separate
+ * PostgreSQL transactions. Only Slack's token exchange is a test double.
+ */
+class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
+    private static final int PATIENCE_SECONDS = 20;
+
+    @Autowired
+    private MentorAuthorization authorization;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private AccountService accountService;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
+    private OAuthCallbackService callbacks;
+
+    @Autowired
+    private SlackConnectionStrategy strategy;
+
+    @Autowired
+    private SlackOAuthClient slack;
+
+    @Autowired
+    private MentorSourceEvidence evidence;
+
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+    private final String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    private final String team = "T" + suffix.toUpperCase(Locale.ROOT);
+    private final String subject = "U" + suffix.toUpperCase(Locale.ROOT);
+    private long account;
+    private long identity;
+    private Workspace workspace;
+    private long connection;
+    private Audience dm;
+    private Binding binding;
+    private VerifiedActor actor;
+
+    @BeforeEach
+    void setUp() {
+        account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Slack asker")).getId());
+        identity = link(account, subject, team);
+        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("mentor-" + suffix.substring(0, 8)));
+        memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
+        var pending = connections.saveAndFlush(new Connection(
+                workspace, IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
+        connection = Objects.requireNonNull(pending.getId());
+        install("first-token-" + suffix);
+        dm = new Audience(Transport.SLACK, connection, "D" + suffix, null);
+        binding = new Binding(workspaceId(), connection, team);
+        actor = new VerifiedActor(subject, account);
+    }
+
+    @AfterEach
+    void forgetTheTokenExchange() {
+        reset(slack);
+    }
+
+    @Test
+    void shouldStampTheLocalGenerationsWhenALinkedActorAsksOnItsExactBinding() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+
+        assertThat(stamp)
+                .isEqualTo(new ScopeStamp(
+                        account,
+                        accountGeneration(),
+                        ScopeStamp.NO_READER_POLICY,
+                        ScopeStamp.NO_GRANT,
+                        new AuthorityScope.Slack(workspaceId(), connection, guardGeneration(), subject)));
+        assertThat(current(stamp, dm)).isTrue();
+    }
+
+    @Test
+    void shouldOpenNoRequestWhenTheActorTeamWorkspaceBindingOrAudienceIsNotTheVerifiedOne() {
+        long stranger = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Not a member")).getId());
+        link(stranger, "U2" + suffix, team);
+        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("other-" + suffix.substring(0, 8)));
+        memberships.createMembership(other, account, WorkspaceRole.MEMBER);
+
+        assertThat(capture(new VerifiedActor(subject, null), binding, dm))
+                .as("unlinked")
+                .isEmpty();
+        assertThat(capture(new VerifiedActor("U9" + suffix, account), binding, dm))
+                .as("another actor")
+                .isEmpty();
+        assertThat(capture(new VerifiedActor("U2" + suffix, stranger), binding, dm))
+                .as("not a member")
+                .isEmpty();
+        assertThat(capture(actor, new Binding(workspaceId(), connection, "T9" + suffix), dm))
+                .as("another team")
+                .isEmpty();
+        assertThat(capture(actor, new Binding(Objects.requireNonNull(other.getId()), connection, team), dm))
+                .as("another workspace")
+                .isEmpty();
+        assertThat(capture(actor, new Binding(workspaceId(), Long.MAX_VALUE - connection, team), dm))
+                .as("no guard")
+                .isEmpty();
+        assertThat(capture(actor, binding, new Audience(Transport.SLACK, connection + 1, "D" + suffix, null)))
+                .as("another audience")
+                .isEmpty();
+        assertThat(capture(actor, binding, new Audience(Transport.APP, null, "thread-1", null)))
+                .as("the app")
+                .isEmpty();
+    }
+
+    /** An account that is not active captures nothing on its Slack binding, and an unblock does not revive a stamp. */
+    @Test
+    void shouldRefuseAnAccountThatIsNotActive() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long admin = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Mentor admin")).getId());
+
+        accountService.adminSetStatus(account, Account.Status.BLOCKED, admin);
+
+        assertThat(capture(actor, binding, dm)).as("a blocked account").isEmpty();
+        assertThat(current(stamp, dm)).isFalse();
+
+        accountService.adminSetStatus(account, Account.Status.ACTIVE, admin);
+        assertThat(current(stamp, dm)).as("an unblock does not revive it").isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    }
+
+    @Test
+    void shouldMakeAnEarlierStampStaleWhenTheConnectionIsRevokedAndReconnected() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = guardGeneration();
+
+        connectionService.transition(connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED"));
+
+        assertThat(guard()).containsEntry("active", false);
+        assertThat(guardGeneration()).isGreaterThan(before);
+        assertThat(current(stamp, dm)).isFalse();
+        assertThat(capture(actor, binding, dm)).as("a revoked binding").isEmpty();
+
+        install("rebound-token-" + suffix);
+        assertThat(guard()).containsEntry("active", true).containsEntry("team_id", team);
+        assertThat(current(stamp, dm))
+                .as("the same team and channel do not revive it")
+                .isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    }
+
+    /** A reinstall on the active connection gives it a new token: the earlier stamp fails, a new one holds. */
+    @Test
+    void shouldMakeAStampFromBeforeAReinstallStaleAndAdmitOneAfterIt() {
+        ScopeStamp before = capture(actor, binding, dm).orElseThrow();
+        long generation = guardGeneration();
+
+        install("reinstalled-token-" + suffix);
+
+        assertThat(connection().getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(guard()).containsEntry("active", true).containsEntry("team_id", team);
+        assertThat(guardGeneration()).isGreaterThan(generation);
+        assertThat(current(before, dm))
+                .as("the same team and connection do not keep it")
+                .isFalse();
+        ScopeStamp after = capture(actor, binding, dm).orElseThrow();
+        assertThat(current(after, dm)).isTrue();
+    }
+
+    @Test
+    void shouldMakeAStampFromBeforeADisconnectStale() {
+        ScopeStamp before = capture(actor, binding, dm).orElseThrow();
+
+        connectionService.disconnect(connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy);
+
+        assertThat(guard()).containsEntry("active", false);
+        assertThat(current(before, dm)).isFalse();
+        assertThat(capture(actor, binding, dm)).isEmpty();
+    }
+
+    /**
+     * A key rotation re-encrypts the same credential: it changes the ciphertext and the key version, never the
+     * credential generation, so the binding and its stamps stay.
+     */
+    @Test
+    void shouldKeepTheStampWhenTheEncryptionKeyRotates() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = guardGeneration();
+
+        owner.update(
+                "UPDATE connection SET credentials_encrypted = credentials_encrypted,"
+                        + " credentials_key_version = coalesce(credentials_key_version, 0) + 1 WHERE id = ?",
+                connection);
+
+        assertThat(guardGeneration()).isEqualTo(before);
+        assertThat(current(stamp, dm)).isTrue();
+    }
+
+    /**
+     * A's identity is unlinked on a connection that A and B share. Only A is refused, through A's account generation:
+     * A's in-flight stamp fails and A captures nothing, while B's stamp holds and B captures. The binding generation
+     * does not move. A relink of the same row does not revive A's old stamp.
+     */
+    @Test
+    void shouldRefuseOnlyThePersonWhoseSlackIdentityIsUnlinked() {
+        VerifiedActor colleague = colleague();
+        ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = accountGeneration();
+        long bindingGeneration = guardGeneration();
+
+        accountService.unlinkIdentity(account, identity);
+
+        assertThat(guardGeneration()).as("an unlink is no binding change").isEqualTo(bindingGeneration);
+        assertThat(accountGeneration()).isEqualTo(before + 1);
+        assertThat(current(stamp, dm)).as("A's in-flight stamp").isFalse();
+        assertThat(capture(actor, binding, dm)).as("A captures again").isEmpty();
+        assertThat(current(theirs, dm)).as("B's stamp").isTrue();
+        assertThat(current(capture(colleague, binding, dm).orElseThrow(), dm))
+                .as("B captures")
+                .isTrue();
+
+        owner.update("UPDATE identity SET disabled_at = NULL WHERE id = ?", identity);
+        assertThat(current(stamp, dm)).as("a relink does not revive it").isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    }
+
+    /**
+     * A's membership ends on a connection that A and B share. The workspace generation rises for the workspace's other
+     * work, but the Slack recheck does not compare it: only A is refused, and the binding generation does not move. A
+     * rejoin does not revive A's old stamp.
+     */
+    @Test
+    void shouldRefuseOnlyThePersonWhoseMembershipEnds() {
+        VerifiedActor colleague = colleague();
+        ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long workspaceBefore = workspaceGeneration();
+        long bindingGeneration = guardGeneration();
+
+        memberships.leave(workspaceId(), account);
+
+        assertThat(workspaceGeneration()).isGreaterThan(workspaceBefore);
+        assertThat(guardGeneration()).as("a leave is no binding change").isEqualTo(bindingGeneration);
+        assertThat(current(stamp, dm)).as("A's in-flight stamp").isFalse();
+        assertThat(capture(actor, binding, dm)).as("A captures again").isEmpty();
+        assertThat(current(theirs, dm)).as("B's stamp").isTrue();
+        assertThat(current(capture(colleague, binding, dm).orElseThrow(), dm))
+                .as("B captures")
+                .isTrue();
+
+        memberships.createMembership(workspaces.findById(workspaceId()).orElseThrow(), account, WorkspaceRole.MEMBER);
+        assertThat(current(stamp, dm)).as("a rejoin does not revive it").isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    }
+
+    /**
+     * A's role narrows but A stays a member, which is all a Slack audience needs: A's stamp from before the narrowing
+     * fails and A can be admitted again; B and the binding are untouched.
+     */
+    @Test
+    void shouldRefuseOnlyThePersonWhoseMembershipNarrows() {
+        owner.update(
+                "UPDATE membership SET role = 'ADMIN' WHERE workspace_id = ? AND account_id = ?",
+                workspaceId(),
+                account);
+        VerifiedActor colleague = colleague();
+        ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long bindingGeneration = guardGeneration();
+
+        owner.update(
+                "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                workspaceId(),
+                account);
+
+        assertThat(guardGeneration()).isEqualTo(bindingGeneration);
+        assertThat(current(stamp, dm)).as("A's stamp from before").isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm))
+                .as("A is still a member")
+                .isTrue();
+        assertThat(current(theirs, dm)).as("B's stamp").isTrue();
+    }
+
+    /** A suspension advances the binding generation, so a resume revives no Slack stamp. */
+    @Test
+    void shouldMakeEverySlackStampStaleWhenTheWorkspaceIsSuspendedAndResumed() {
+        VerifiedActor colleague = colleague();
+        ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long bindingGeneration = guardGeneration();
+
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+
+        assertThat(guardGeneration()).isEqualTo(bindingGeneration + 1);
+        assertThat(capture(actor, binding, dm)).as("a suspended workspace").isEmpty();
+
+        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(current(stamp, dm)).as("a resume does not revive it").isFalse();
+        assertThat(current(theirs, dm)).isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    }
+
+    /**
+     * The revocation holds the guard first: neither capture nor recheck waits, both answer busy, and the retry refuses.
+     */
+    @Test
+    void shouldAnswerBusyWithoutWaitingWhileARevocationHoldsTheGuard() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        var revoking = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> connectionService.transition(
+                        connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED")));
+
+        assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
+        assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
+                .isEqualTo(new Capture.Busy());
+        revoking.commitAfter(CompletableFuture.completedFuture(null));
+
+        assertThat(current(stamp, dm)).isFalse();
+        assertThat(capture(actor, binding, dm)).isEmpty();
+    }
+
+    /**
+     * A disconnect beside a dispatch fence that holds the guard (#5545). The fence takes the guard, then the stored
+     * message. The disconnect takes the guard before it erases that message, so it waits, and the fence reads the
+     * message and commits. A disconnect that erased first would hold the message while it waited for the guard, and
+     * the fence's read would deadlock with it.
+     */
+    @Test
+    void shouldMakeADisconnectWaitForAFenceThatHoldsTheGuard() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        String ts = storedMessage();
+        var holder = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        var fence = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
+            assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT);
+            holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            awaitQuietly(release);
+            return evidence.deleted(workspaceId(), channel(), ts);
+        }));
+        int fencePid = holder.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
+
+        var disconnect = CompletableFuture.runAsync(() -> connectionService.disconnect(
+                connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy));
+        try {
+            Awaitility.await()
+                    .atMost(PATIENCE_SECONDS, TimeUnit.SECONDS)
+                    .until(() -> disconnect.isDone() || blocks(fencePid));
+            assertThat(disconnect)
+                    .as("the disconnect waits for the fence's guard")
+                    .isNotDone();
+        } finally {
+            release.countDown();
+        }
+
+        assertThat(fence.get(PATIENCE_SECONDS, TimeUnit.SECONDS))
+                .as("the fence reads the message")
+                .isFalse();
+        disconnect.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
+        assertThat(current(stamp, dm)).isFalse();
+        assertThat(storedMessages()).as("the disconnect erased the message").isZero();
+    }
+
+    /** A disconnect that holds the guard first: the fence answers busy at once and never reaches the stored message. */
+    @Test
+    void shouldAnswerBusyBesideADisconnectThatHoldsTheGuard() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        storedMessage();
+        var disconnecting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> connectionService.disconnect(
+                        connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy));
+
+        try {
+            assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
+        } finally {
+            disconnecting.commitAfter(CompletableFuture.completedFuture(null));
+        }
+
+        assertThat(current(stamp, dm)).isFalse();
+        assertThat(storedMessages()).isZero();
+    }
+
+    /** The recheck holds the guard first: the revocation waits for its commit, then the next recheck refuses. */
+    @Test
+    void shouldHoldARevocationUntilTheRecheckCommits() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = guardGeneration();
+        var recheck = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
+
+        var revoke = CompletableFuture.runAsync(() -> connectionService.transition(
+                connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED")));
+        recheck.commitAfter(revoke, () -> {
+            assertThat(revoke).as("the revocation waits for the recheck").isNotDone();
+            assertThat(guardGeneration()).isEqualTo(before);
+        });
+        revoke.join();
+
+        assertThat(guardGeneration()).isGreaterThan(before);
+        assertThat(current(stamp, dm)).isFalse();
+    }
+
+    @Test
+    void shouldHoldAnUnlinkUntilTheCaptureCommits() throws Exception {
+        long before = accountGeneration();
+        var captured = new CompletableFuture<ScopeStamp>();
+        var capture = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> captured.complete(
+                        authorization.captureSlack(actor, binding, dm).stamped().orElseThrow()));
+
+        var unlink = CompletableFuture.runAsync(() -> accountService.unlinkIdentity(account, identity));
+        capture.commitAfter(
+                unlink,
+                () -> assertThat(unlink).as("the unlink waits for the capture").isNotDone());
+        unlink.join();
+
+        assertThat(captured.join().accountGeneration()).isEqualTo(before);
+        assertThat(current(captured.join(), dm)).isFalse();
+    }
+
+    /**
+     * A receive transaction holds the connection while intake captures: capture and recheck never touch it, and a
+     * held recheck leaves the connection free for that receiver.
+     */
+    @Test
+    void shouldNeitherLockNorWaitForTheConnection() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        var receiver = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", Long.class, connection));
+
+        assertThat(current(stamp, dm)).isTrue();
+        assertThat(capture(actor, binding, dm)).isPresent();
+        receiver.commitAfter(CompletableFuture.completedFuture(null));
+
+        var recheck = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
+        try {
+            assertThat(inTransaction(() -> jdbc.queryForList(
+                            "SELECT id FROM connection WHERE id = ? FOR UPDATE NOWAIT", Long.class, connection)))
+                    .containsExactly(connection);
+        } finally {
+            recheck.commitAfter(CompletableFuture.completedFuture(null));
+        }
+    }
+
+    /** A channel message in the Slack store of this workspace, which a disconnect erases. Its timestamp. */
+    private String storedMessage() {
+        String ts = "1700000000." + suffix.substring(0, 6);
+        owner.update(
+                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, ingested_at)"
+                        + " VALUES (?, ?, ?, ?, 'stored question', now())",
+                workspaceId(),
+                team,
+                channel(),
+                ts);
+        return ts;
+    }
+
+    private int storedMessages() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM slack_message WHERE workspace_id = ?", Integer.class, workspaceId()));
+    }
+
+    private String channel() {
+        return "C" + suffix.toUpperCase(Locale.ROOT);
+    }
+
+    /** Whether a PostgreSQL backend waits for {@code pid}. */
+    private boolean blocks(int pid) {
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                Boolean.class,
+                pid));
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(PATIENCE_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */
+    private Optional<ScopeStamp> capture(VerifiedActor who, Binding where, Audience audience) {
+        Capture captured = inTransaction(() -> authorization.captureSlack(who, where, audience));
+        assertThat(captured).as("no writer holds a guard").isNotInstanceOf(Capture.Busy.class);
+        return captured.stamped();
+    }
+
+    /** Whether the stamp is current. A busy answer fails the test: no writer holds a guard here. */
+    private boolean current(ScopeStamp stamp, Audience audience) {
+        Recheck answer = inTransaction(() -> authorization.recheck(stamp, audience));
+        assertThat(answer).as("no writer holds a guard").isNotEqualTo(Recheck.BUSY);
+        return answer == Recheck.CURRENT;
+    }
+
+    private <T> T inTransaction(Supplier<T> work) {
+        return Objects.requireNonNull(transactions.execute(status -> work.get()));
+    }
+
+    private long link(long to, String slackUser, String slackTeam) {
+        IdentityProvider slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        Identity link = new Identity();
+        link.setAccount(accounts.findById(to).orElseThrow());
+        link.setProviderId(Objects.requireNonNull(slack.getId()));
+        link.setProviderUserKey(slackUser);
+        link.setTeamKey(slackTeam);
+        link.setLinkedVia(Identity.LinkedVia.MANUAL);
+        return Objects.requireNonNull(identities.saveAndFlush(link).getId());
+    }
+
+    /**
+     * Completes a Slack OAuth flow for this connection through the server's own callback service. The first call
+     * installs it, a call on the active connection reinstalls it with a new token, and a call after a revoke rebinds it.
+     */
+    private void install(String token) {
+        when(slack.exchangeCode(anyString(), anyString()))
+                .thenReturn(new SlackOAuthClient.OAuthV2Access(
+                        true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
+        when(slack.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
+        Connection current = connection();
+        var ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId(), current.getInstanceKey(), connection);
+        var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
+        assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
+        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, account);
+    }
+
+    /** B: a second person linked in the same team and a member of the same workspace, asking on the same binding. */
+    private VerifiedActor colleague() {
+        long colleague = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Colleague")).getId());
+        link(colleague, "U3" + suffix, team);
+        memberships.createMembership(workspace, colleague, WorkspaceRole.MEMBER);
+        return new VerifiedActor("U3" + suffix, colleague);
+    }
+
+    private Connection connection() {
+        return connections.findById(connection).orElseThrow();
+    }
+
+    private static ConnectionService.TransitionRequest request(IntegrationState next, String event) {
+        return new ConnectionService.TransitionRequest(
+                next, event, "SYSTEM", null, UUID.randomUUID().toString(), "Mentor authorization test");
+    }
+
+    private long workspaceId() {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    private Map<String, @Nullable Object> guard() {
+        return owner.queryForMap("SELECT * FROM slack_binding_guard WHERE connection_id = ?", connection);
+    }
+
+    private long guardGeneration() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT generation FROM slack_binding_guard WHERE connection_id = ?", Long.class, connection));
+    }
+
+    private long accountGeneration() {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT authority_generation FROM account WHERE id = ?", Long.class, account));
+    }
+
+    private long workspaceGeneration() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT authority_generation FROM workspace WHERE id = ?", Long.class, workspaceId()));
+    }
+}

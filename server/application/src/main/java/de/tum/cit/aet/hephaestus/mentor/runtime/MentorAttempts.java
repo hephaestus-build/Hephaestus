@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -339,7 +340,9 @@ public class MentorAttempts {
      * revocation writers' guards. It then holds the Slack store's row of the question, the source, the request and the
      * attempt, in that order, against a delete, an edit, a Stop, a reclaim and the commit. Every writer that revokes or
      * erases takes these in the same order: authority, then the provider store, then the mentor rows. Only a Slack
-     * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only.
+     * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only. A
+     * busy authority guard is no refusal: it fails the caller's transaction with a {@link CannotAcquireLockException},
+     * and the caller checks again later.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
@@ -360,7 +363,11 @@ public class MentorAttempts {
             case APP -> false;
         };
         if (!checked) return false;
-        if (!authorization.isCurrent(stamp(account, target), audience)) return false;
+        var recheck = authorization.recheck(stamp(account, target), audience);
+        if (recheck == MentorAuthorization.Recheck.BUSY) {
+            throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+        }
+        if (recheck != MentorAuthorization.Recheck.CURRENT) return false;
         if (storeShowsDeleted(target)) return false;
         if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
         if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
@@ -414,7 +421,6 @@ public class MentorAttempts {
             case "SLACK" ->
                 new AuthorityScope.Slack(
                         Objects.requireNonNull(request.getScopeWorkspaceId()),
-                        Objects.requireNonNull(request.getScopeWorkspaceGeneration()),
                         Objects.requireNonNull(request.getScopeBindingId()),
                         Objects.requireNonNull(request.getScopeBindingGeneration()),
                         Objects.requireNonNull(request.getScopeNativeActorId()));
