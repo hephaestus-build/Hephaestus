@@ -344,6 +344,51 @@ The chart sizes the quota of each tier for the capacity of the servers.
 kubectl --namespace <release namespace> get pods
 ```
 
+## A namespace lists `Failed`, `Evicted` or `Completed` Pods that nobody started
+
+**Cause:** The kubelet stopped a Pod, for example under disk or memory pressure or at a host shutdown.
+A Deployment replaced it with a new Pod.
+The stopped Pod stays in the list until the Pod garbage collector deletes it.
+A stopped Pod is not a failed release.
+
+**Fix:**
+
+1. List the stopped Pods with their phase, reason and owner:
+
+   ```bash
+   kubectl --namespace <namespace> get pods --output 'custom-columns=NAME:.metadata.name,PHASE:.status.phase,REASON:.status.reason,OWNER:.metadata.ownerReferences[0].kind,CREATED:.metadata.creationTimestamp'
+   ```
+
+2. Read the phase and the reason of each Pod:
+   - Phase `Failed` with reason `Evicted`: the kubelet evicted the Pod under node pressure.
+     `kubectl describe pod` gives the message, which names the resource, such as `ephemeral-storage`.
+   - Phase `Succeeded` with exit code 0: the container ended cleanly while the kubelet stopped it.
+     Its condition `DisruptionTarget` gives the reason, such as `TerminationByKubelet`, and the message, such as an imminent node shutdown.
+3. A Pod with the owner `ReplicaSet` has a replacement.
+   Count the Pods that are `Running`, not the stopped ones.
+4. When Pods keep appearing, read the conditions and the events of the node.
+   `DiskPressure`, `ImageGCFailed` and `FreeDiskSpaceFailed` mean that the disk is too full: use [A volume or a node disk is full](#a-volume-or-a-node-disk-is-full).
+5. After you have read them, delete the `Failed` Pods:
+
+   ```bash
+   kubectl --namespace <namespace> delete pods --field-selector=status.phase=Failed
+   ```
+
+   Keep the `Succeeded` Pods of Jobs, such as a migration or a backup: their logs are the record of that run.
+   Delete a `Succeeded` Pod of a ReplicaSet by its name.
+
+**Check:** Each Deployment of the namespace is ready:
+
+```bash
+kubectl --namespace <namespace> get deployments
+```
+
+After a disk-pressure eviction of the cert-manager Pods, also check that each Certificate is ready:
+
+```bash
+kubectl get certificates --all-namespaces
+```
+
 ## A backup Job fails with `unable to find primary cluster`
 
 **Cause:** The backup Job cannot reach the TLS server of pgBackRest on port 8432 of the PostgreSQL Service.
