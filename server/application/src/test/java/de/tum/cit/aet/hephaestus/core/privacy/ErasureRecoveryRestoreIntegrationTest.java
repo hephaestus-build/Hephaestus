@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
@@ -1051,6 +1052,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     jdbc,
                                     new TransactionTemplate(transactions),
                                     beans.getBean(PrivacyJournalShipping.class),
+                                    mapper),
+                            new RestoredPersonErasures(
+                                    service,
+                                    beans.getBean(PersonDataRequestRepository.class),
+                                    jdbc,
+                                    beans.getBean(IssuedJwtRepository.class),
+                                    new TransactionTemplate(transactions),
+                                    beans.getBean(PersonDataRegistry.class),
                                     mapper),
                             new PersonDataRecoveryProperties(manifest.toString())));
             context.refresh();
