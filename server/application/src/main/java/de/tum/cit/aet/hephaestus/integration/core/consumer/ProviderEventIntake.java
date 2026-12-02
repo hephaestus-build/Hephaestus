@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.Ar
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,26 @@ public class ProviderEventIntake {
     public Optional<Receipt> storeHandled(long workspaceId, Arrival arrival) {
         requireWorkspace(workspaceId, arrival);
         return events.storeHandled(row(arrival, mapper)).map(ProviderEventIntake::receipt);
+    }
+
+    /**
+     * Keeps the payload of a delivery that {@link #storeHandled} stored without one, for a caller that decided only
+     * after its admission that the row may hold the content.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepPayload(long workspaceId, Receipt receipt, byte[] payload) {
+        if (events.storeHandledPayload(workspaceId, receipt.id(), payload) != 1) {
+            throw new IllegalStateException("Handled provider event " + receipt.id() + " is gone");
+        }
+    }
+
+    /**
+     * A header of the handled row of the workspace and provider whose headers hold all of {@code match}, such as the
+     * author that the row recorded for a message.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> handledHeader(long workspaceId, String provider, Map<String, String> match, String name) {
+        return events.handledHeader(workspaceId, provider, mapper.writeValueAsString(match), name);
     }
 
     /**

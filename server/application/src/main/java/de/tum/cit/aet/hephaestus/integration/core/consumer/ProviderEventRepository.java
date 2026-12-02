@@ -131,6 +131,28 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     Optional<ReceiptRow> storeHandled(@Param("event") NewEvent event);
 
+    /** Fills the payload of a handled row that was stored without one. */
+    @Modifying
+    @Query(value = """
+            UPDATE provider_event SET payload = :payload
+            WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
+            """, nativeQuery = true)
+    int storeHandledPayload(
+            @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("payload") byte[] payload);
+
+    /** One header of a handled row of the workspace whose headers hold every pair of {@code match}, a JSON object. */
+    @Query(value = """
+            SELECT headers ->> :name FROM provider_event
+            WHERE workspace_id = :workspaceId AND provider = :provider AND state = 'DONE'
+              AND headers @> CAST(:match AS jsonb) AND headers ->> :name IS NOT NULL
+            ORDER BY id LIMIT 1
+            """, nativeQuery = true)
+    Optional<String> handledHeader(
+            @Param("workspaceId") long workspaceId,
+            @Param("provider") String provider,
+            @Param("match") String match,
+            @Param("name") String name);
+
     /** Bounds implicit waits such as foreign keys and unique indexes for the caller's transaction. */
     @WorkspaceAgnostic("Sets a bound of the current transaction; it reads no table")
     @Query(value = "SELECT set_config('lock_timeout', :timeout, true)", nativeQuery = true)
