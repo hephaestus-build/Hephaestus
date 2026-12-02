@@ -6,7 +6,7 @@ import type {
 	LlmProbeResult,
 	UpdateLlmConnectionRequest,
 } from "@/api/types.gen";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -242,21 +242,19 @@ function AdminLlmConnectionFormDialogContent({
 						>
 							{testLabel}
 						</Button>
-						{/* Mounted empty, so a result is announced when it arrives (ARIA22). Polite: it answers
-						    the button the admin just pressed, and must not cut across what is being read. */}
-						<div role="status" className="not-empty:mt-2">
+						{/* Polite: the result answers the button the admin just pressed, and must not cut across
+						    what is being read. */}
+						<AlertRegion className="not-empty:mt-2">
 							<ProbeFound probeResult={probeResult} />
-						</div>
-						{hasText(failure) && (
-							<div className="mt-2">
+							{hasText(failure) && (
 								<Alert variant="warning">
 									<AlertDescription>
 										We could not fetch the model list. {failure} You can still save the connection
 										and enter a model ID.
 									</AlertDescription>
 								</Alert>
-							</div>
-						)}
+							)}
+						</AlertRegion>
 					</div>
 				</DialogBody>
 
@@ -277,7 +275,6 @@ interface ProbeFoundProps {
 	probeResult: LlmProbeResult | null;
 }
 
-// The enclosing status region announces this result; another alert role would announce it twice.
 function ProbeFound({ probeResult }: ProbeFoundProps) {
 	if (probeResult?.reachable === true) {
 		return (
