@@ -267,18 +267,20 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldRejectTheRemovedBrowserField(boolean workspaceScoped) {
+    void shouldStoreNoBrowserStringThatAClientStillSends(boolean workspaceScoped) {
         Member member = member("feedback-browser-field-" + workspaceScoped);
         webTestClient
                 .post()
                 .uri(workspaceScoped ? member.path("") : "/product-feedback")
                 .headers(member.headers())
-                .bodyValue(Map.of("kind", "IDEA", "message", "A report with an old field", "userAgent", BROWSER))
+                .bodyValue(Map.of("kind", "IDEA", "message", "A report with a browser string", "userAgent", BROWSER))
                 .exchange()
                 .expectStatus()
-                .isBadRequest()
+                .isOk()
                 .expectBody(Void.class);
-        assertThat(feedback.findAllByAccountId(member.accountId())).isEmpty();
+        ProductFeedback stored = feedback.findAllByAccountId(member.accountId()).getFirst();
+        assertThat(jdbc.queryForMap("SELECT * FROM product_feedback WHERE id = ?", stored.getId()))
+                .doesNotContainValue(BROWSER);
     }
 
     @Test

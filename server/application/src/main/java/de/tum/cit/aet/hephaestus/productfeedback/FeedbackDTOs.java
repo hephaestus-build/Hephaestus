@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.productfeedback;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.NotBlank;
@@ -11,7 +10,6 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
 
 final class FeedbackDTOs {
     private FeedbackDTOs() {}
@@ -26,7 +24,6 @@ final class FeedbackDTOs {
     record FeedbackWorkspaceRefDTO(
             @NonNull Long id, @NonNull String slug, @NonNull String displayName) {}
 
-    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     record FeedbackRequestDTO(
             @NotNull ProductFeedback.@NonNull Kind kind,
             @NotBlank @Size(max = 5000) @NonNull String message,
@@ -37,12 +34,7 @@ final class FeedbackDTOs {
 
             /* The composer's box: may this report become a public issue? Null keeps the remembered choice, and
             without one the report stays private. */
-            @Nullable Boolean share) {
-        @JsonAnySetter
-        void rejectUnknownField(String field, @Nullable JsonNode value) {
-            throw new IllegalArgumentException("The product feedback request contains an unknown field.");
-        }
-    }
+            @Nullable Boolean share) {}
 
     record FeedbackTriageDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean resolved) {}
