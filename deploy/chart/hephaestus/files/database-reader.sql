@@ -8,10 +8,11 @@
 --
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
--- measure and the model connections that serve them. Four functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits, a script run's calls and a connection's host. It reads no free text, no
--- feedback, no evidence and no credential, it writes nothing, and its access ends on the given day. PostgreSQL logs each of its statements. Each
--- statement is idempotent: a new run sets a new verifier and a new last day, and grants the allowlist again.
+-- measure and the model connections that serve them. Five functions of the schema diagnosis add narrow projections
+-- of the runner's timings, a job's limits and model calls, a script run's calls and a connection's host. It reads no
+-- free text, no feedback, no evidence and no credential, it writes nothing, and its access ends on the given day.
+-- PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets a new verifier and a new last
+-- day, and grants the allowlist again.
 \set ON_ERROR_STOP on
 \if :{?hephaestus_quiet}
 \else
@@ -76,17 +77,17 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hephaestus_reader;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hephaestus_reader;
 GRANT USAGE ON SCHEMA public TO hephaestus_reader;
 
--- Four projections of a JSON or URL column, which a column grant cannot narrow. Each function reads as
--- hephaestus_owner, and returns only identifiers, numbers, booleans, closed codes that match diagnosis.code, and a
--- host. A view would do the same, but PostgreSQL would then refuse a migration that drops or changes a column it
--- reads; a function body records no such dependency, and fails only when it is called.
+-- Five projections that a column grant cannot narrow: of a JSON or URL column, or of some rows of a table. Each
+-- function reads as hephaestus_owner, and returns only identifiers, numbers, booleans, times, closed codes that match
+-- diagnosis.code, and a host. A view would do the same, but PostgreSQL would then refuse a migration that drops or
+-- changes a column it reads; a function body records no such dependency, and fails only when it is called.
 CREATE SCHEMA IF NOT EXISTS diagnosis AUTHORIZATION hephaestus_owner;
 ALTER SCHEMA diagnosis OWNER TO hephaestus_owner;
 REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
 
 -- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
--- caller creates cannot stand in for one. Only hephaestus_reader may execute the four that read rows.
+-- caller creates cannot stand in for one. Only hephaestus_reader may execute the five that read rows.
 -- A JSON string that is a closed code, or NULL: free text never matches.
 CREATE OR REPLACE FUNCTION diagnosis.code(value jsonb) RETURNS text
     LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
@@ -172,6 +173,26 @@ AS $function$
     WHERE r.finished_at >= since
 $function$;
 
+-- The model calls of review jobs that started since the given time (llm_usage_event). The table also holds the calls
+-- of a person's private conversations, which a diagnosis of reviews has no purpose for, so only the calls of review
+-- jobs pass. The model, the costs, the payer and the pricing stay closed.
+CREATE OR REPLACE FUNCTION diagnosis.review_job_llm_calls(since timestamptz DEFAULT now() - interval '1 day')
+    RETURNS TABLE (call_id uuid, workspace_id bigint, job_id uuid, job_attempt integer, review_id uuid,
+                   practice_id bigint, run_id uuid, lease_epoch integer, job_type text, call_state text,
+                   failure_kind text, failure_status integer, input_tokens bigint, output_tokens bigint,
+                   cache_read_tokens bigint, cache_write_tokens bigint, total_calls integer, started_at timestamptz,
+                   occurred_at timestamptz, failed_at timestamptz)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT e.id, e.workspace_id, e.source_id, e.source_attempt, e.review_id, e.practice_id, e.run_id, e.lease_epoch,
+           e.job_type::text, e.call_state::text, diagnosis.code(e.call_failure -> 'kind'),
+           (diagnosis.typed(e.call_failure -> 'status', 'number') #>> '{}')::integer,
+           e.input_tokens, e.output_tokens, e.cache_read_tokens, e.cache_write_tokens, e.total_calls, e.started_at,
+           e.occurred_at, e.failed_at
+    FROM public.llm_usage_event e
+    WHERE e.source_type = 'REVIEW_JOB' AND e.started_at >= since
+$function$;
+
 -- The host of each model connection's base URL, which names who serves the model. The user information of a URL can
 -- hold a credential, so the host starts after its last @, and a URL without a host gives NULL.
 CREATE OR REPLACE FUNCTION diagnosis.model_connection_hosts()
@@ -191,18 +212,19 @@ ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_script_run_calls(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
-    diagnosis.review_job_script_run_calls(timestamptz), diagnosis.model_connection_hosts() TO hephaestus_reader;
+    diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
+    diagnosis.model_connection_hosts() TO hephaestus_reader;
 
 DO $$
 DECLARE
     -- The one home of the allowlist. Left out on purpose: every JSON column (inputs, captures, outputs, reports,
-    -- checks, details, staged payloads, authorization stamps) except llm_usage_event.call_failure, which a check
-    -- constraint holds to a closed kind and an HTTP status; every message or error text; every name, description
-    -- and note; every model ID, cost and payer; every person and actor reference except who asked for a review;
-    -- every URL and base URL; and every credential.
+    -- checks, details, staged payloads, authorization stamps, call failures), every message or error text, every
+    -- name, description and note, every model ID, cost and payer, every person and actor reference except who asked
+    -- for a review, every URL and base URL, every credential, and every row of a person's private conversation.
     allowed CONSTANT jsonb := $allowed$ {
         "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
             "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
@@ -261,11 +283,7 @@ DECLARE
             "window_first_token_ms", "window_samples", "created_at", "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
             "session_rank", "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
-            "granted_at", "renewed_at", "closed_at"],
-        "llm_usage_event": ["id", "workspace_id", "job_type", "source_type", "source_id", "source_attempt",
-            "review_id", "practice_id", "run_id", "lease_epoch", "call_state", "call_failure", "input_tokens",
-            "output_tokens", "cache_read_tokens", "cache_write_tokens", "total_calls", "started_at", "occurred_at",
-            "failed_at"]
+            "granted_at", "renewed_at", "closed_at"]
     } $allowed$;
     reader CONSTANT oid := 'hephaestus_reader'::regrole;
     allowed_table record;
@@ -317,6 +335,7 @@ BEGIN
           AND p.oid NOT IN ('diagnosis.review_job_runner_timing(timestamptz)'::regprocedure,
                             'diagnosis.review_job_limits(timestamptz)'::regprocedure,
                             'diagnosis.review_job_script_run_calls(timestamptz)'::regprocedure,
+                            'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')

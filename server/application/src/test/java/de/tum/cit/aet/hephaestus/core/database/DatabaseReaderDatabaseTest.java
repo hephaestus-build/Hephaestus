@@ -33,6 +33,7 @@ class DatabaseReaderDatabaseTest {
     private static final String READER = "hephaestus_reader";
     private static final long ITEM_ID = 917_001L;
     private static final UUID JOB_ID = UUID.randomUUID();
+    private static final UUID PERSONAL_TURN_ID = UUID.randomUUID();
 
     /**
      * A finished job's output: the runner's timings beside learner text, a free-text end error, and per-turn texts and
@@ -84,6 +85,17 @@ class DatabaseReaderDatabaseTest {
                           "reviewSessions": {"modelCalls": 2, "evidenceRefusals": 1, "why": "LEARNER why"}}',
                         now(), 'LEARNER error', 10)
                     """.formatted(JOB_ID, ITEM_ID, ITEM_ID, ITEM_ID));
+            // One model call of the review job, and one of a person's private conversation, which never passes.
+            statement.execute("""
+                    INSERT INTO public.llm_usage_event (id, workspace_id, job_type, source_type, source_id,
+                        source_attempt, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+                        model_kind, call_state, started_at, occurred_at, call_failure, failed_at)
+                    VALUES (gen_random_uuid(), %d, 'REVIEW', 'REVIEW_JOB', '%s', 1, 'LEARNER-model', 61000, 900,
+                            40000, 5000, 'CHAT', 'ENDED', now() - interval '1 second', now(),
+                            '{"kind": "upstream_status", "status": 529}', now()),
+                           (gen_random_uuid(), NULL, 'PERSONAL', 'PERSONAL_CONVERSATION', '%s', 0, 'LEARNER-model',
+                            7000, 300, 0, 0, 'CHAT', 'ENDED', now() - interval '1 second', now(), NULL, NULL)
+                    """.formatted(ITEM_ID, JOB_ID, PERSONAL_TURN_ID));
             // The user information of a URL can hold a credential: the host projection drops it.
             statement.execute("""
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
@@ -194,36 +206,35 @@ class DatabaseReaderDatabaseTest {
     }
 
     /**
-     * The model calls: the reader sums tokens by job, run and practice, and of the text and JSON columns it reads only
-     * the closed codes. The model ID, the costs and the payer stay closed.
+     * The model calls of review jobs: the reader gets their token counts and closed failure codes. The calls of a
+     * person's private conversation never pass, and the table itself stays closed.
      */
     @Test
-    void shouldReadTheTokenCountsOfAModelCallButNoTextOrCost() throws SQLException {
+    void shouldReturnOnlyTheModelCallsOfReviewJobs() throws SQLException {
         try (Connection connection = connect(asReader())) {
             var asReader = jdbc(connection);
-            assertThat(asReader.queryForObject("""
-                            SELECT count(*) FROM (
-                                SELECT source_id, run_id, practice_id, sum(input_tokens), sum(cache_write_tokens),
-                                       sum(cache_read_tokens), sum(output_tokens), sum(total_calls),
-                                       max(occurred_at - started_at), count(call_failure ->> 'kind')
-                                FROM public.llm_usage_event
-                                WHERE call_state IS NOT NULL
-                                GROUP BY source_id, run_id, practice_id) AS calls
-                            """, Long.class)).isNotNull();
-            for (String column : List.of("model", "cost_usd", "cost_bound_usd", "payer_account_id", "pricing_state")) {
+            var call = asReader.queryForMap("""
+                    SELECT job_attempt, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens,
+                           failure_kind, failure_status
+                    FROM diagnosis.review_job_llm_calls() WHERE job_id = ?
+                    """, JOB_ID);
+            assertThat(call)
+                    .containsEntry("job_attempt", 1)
+                    .containsEntry("input_tokens", 61000L)
+                    .containsEntry("cache_write_tokens", 5000L)
+                    .containsEntry("cache_read_tokens", 40000L)
+                    .containsEntry("output_tokens", 900L)
+                    .containsEntry("failure_kind", "upstream_status")
+                    .containsEntry("failure_status", 529);
+            assertThat(asReader.queryForObject(
+                            "SELECT count(*) FROM diagnosis.review_job_llm_calls(now() - interval '1 year')"
+                                    + " WHERE job_id = ? OR job_type <> 'REVIEW'",
+                            Long.class,
+                            PERSONAL_TURN_ID))
+                    .isZero();
+            for (String column : List.of("input_tokens", "source_type", "model", "cost_usd", "payer_account_id")) {
                 assertRefused(asReader, "SELECT " + column + " FROM public.llm_usage_event", "42501");
             }
-        }
-        try (Connection connection = connect(INSTALLED)) {
-            assertThat(jdbc(connection).queryForList("""
-                            SELECT a.attname FROM pg_attribute a
-                            WHERE a.attrelid = 'public.llm_usage_event'::regclass AND a.attnum > 0 AND NOT a.attisdropped
-                              AND a.atttypid IN ('text'::regtype, 'varchar'::regtype, 'bpchar'::regtype,
-                                                 'json'::regtype, 'jsonb'::regtype)
-                              AND has_column_privilege('hephaestus_reader', a.attrelid, a.attnum, 'SELECT')
-                            ORDER BY a.attname
-                            """, String.class))
-                    .containsExactly("call_failure", "call_state", "job_type", "source_type");
         }
     }
 
@@ -234,6 +245,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_job_runner_timing()",
                 "SELECT * FROM diagnosis.review_job_limits()",
                 "SELECT * FROM diagnosis.review_job_script_run_calls()",
+                "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
             })
     void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
@@ -260,6 +272,7 @@ class DatabaseReaderDatabaseTest {
                     .containsExactly(
                             "model_connection_hosts",
                             "review_job_limits",
+                            "review_job_llm_calls",
                             "review_job_runner_timing",
                             "review_job_script_run_calls");
             assertThat(asSuperuser.queryForList("""
