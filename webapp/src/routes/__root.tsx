@@ -56,6 +56,7 @@ import { useWaitingProductFeedback } from "@/hooks/use-waiting-product-feedback"
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceCreation } from "@/hooks/use-workspace-creation";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
+import { prefillConversationDraft } from "@/lib/composer-drafts";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
@@ -72,7 +73,7 @@ import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
 import { useProviderColors } from "@/runtime/theme/provider-colors";
-import { isConversationPanelExcludedRoute } from "./-conversation-panel-route";
+import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
 
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
@@ -459,7 +460,14 @@ function showUnavailable(what: string) {
  * someone points at or focuses the button, or on the first open. The shortcuts without a modifier and
  * their sheet load after the page.
  */
-function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void }) {
+function CommandPaletteControls({
+	onSendFeedback,
+	onAskHephaestus,
+}: {
+	onSendFeedback: () => void;
+	/** Puts a question in the conversation's draft and opens it; absent where the palette offers no question. */
+	onAskHephaestus?: (draft: string) => void;
+}) {
 	const [open, setOpen] = useState(false);
 	// Mounted from the first open on, so a second open does not wait for the code again.
 	const [loaded, setLoaded] = useState(false);
@@ -531,6 +539,7 @@ function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void
 							onOpenChange={setOpen}
 							onSendFeedback={onSendFeedback}
 							onShowKeyboardShortcuts={showKeyboardShortcuts}
+							onAskHephaestus={onAskHephaestus}
 						/>
 					</Suspense>
 				</CatchBoundary>
@@ -570,6 +579,8 @@ function HeaderContainer() {
 		getUserId,
 	} = useAuth();
 	const { chromeWorkspaceSlug, selfLogin, userName: workspaceUserName } = useWorkspaceAccess();
+	const { workspaceSlug: pageWorkspaceSlug } = useActiveWorkspaceSlug();
+	const navigate = useNavigate();
 	const { pathname } = useLocation();
 	const getStartedCorner = use(GetStartedCornerContext);
 	const showConversationPanel =
@@ -577,7 +588,24 @@ function HeaderContainer() {
 	const effectiveName =
 		workspaceUserName ?? (userProfile && `${userProfile.firstName} ${userProfile.lastName}`);
 	const [feedbackRequest, setFeedbackRequest] = useState(0);
+	const [conversationRequest, setConversationRequest] = useState(0);
 	const signedIn = !isLoading && isAuthenticated;
+	// Opens the conversation with a question in its draft; the developer reads it and sends it. The panel
+	// opens over this page where it shows, and the conversation page opens elsewhere.
+	const askHephaestus = (draft: string) => {
+		if (chromeWorkspaceSlug === undefined) {
+			return;
+		}
+		prefillConversationDraft(chromeWorkspaceSlug, draft);
+		if (showConversationPanel && pageWorkspaceSlug === chromeWorkspaceSlug) {
+			setConversationRequest((previous) => previous + 1);
+		} else {
+			void navigate({
+				to: "/w/$workspaceSlug/conversation",
+				params: { workspaceSlug: chromeWorkspaceSlug },
+			});
+		}
+	};
 
 	return (
 		<Header
@@ -595,6 +623,8 @@ function HeaderContainer() {
 					<CommandPaletteControls
 						key={getUserId() ?? ""}
 						onSendFeedback={() => setFeedbackRequest((previous) => previous + 1)}
+						// The conversation page has its composer on screen, and its draft would not reach it.
+						onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
 					/>
 				) : null
 			}
@@ -615,7 +645,7 @@ function HeaderContainer() {
 						errorComponent={ConversationPanelUnavailable}
 					>
 						<Suspense fallback={<HeaderButtonSlot />}>
-							<GlobalConversationPanel />
+							<GlobalConversationPanel openRequest={conversationRequest} />
 						</Suspense>
 					</CatchBoundary>
 				)

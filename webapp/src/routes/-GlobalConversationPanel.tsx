@@ -32,7 +32,15 @@ import { MainConversation, ThreadConversation } from "./-ConversationView";
  */
 const NO_HOSTS: readonly string[] = [];
 
-export default function GlobalConversationPanel() {
+interface GlobalConversationPanelProps {
+	/**
+	 * Changes with each request to open the main conversation from elsewhere, such as Ask Hephaestus in
+	 * the search. The caller puts its question in the draft first (`prefillConversationDraft`).
+	 */
+	openRequest: number;
+}
+
+export default function GlobalConversationPanel({ openRequest }: GlobalConversationPanelProps) {
 	const { workspaceSlug, workspaces } = useActiveWorkspaceSlug();
 	const { isAuthenticated, isLoading } = useAuth();
 	const linkHosts = workspaces.find(
@@ -72,7 +80,11 @@ export default function GlobalConversationPanel() {
 		>
 			{/* The panel sits outside the workspace layout, so it names the workspace's link hosts itself. */}
 			<ModelLinkHostsContext value={linkHosts ?? NO_HOSTS}>
-				<WorkspaceConversationPanel key={workspaceSlug} workspaceSlug={workspaceSlug} />
+				<WorkspaceConversationPanel
+					key={workspaceSlug}
+					workspaceSlug={workspaceSlug}
+					openRequest={openRequest}
+				/>
 			</ModelLinkHostsContext>
 		</CatchBoundary>
 	);
@@ -110,7 +122,13 @@ interface PanelThread {
 	focus?: ThreadFocus;
 }
 
-function WorkspaceConversationPanel({ workspaceSlug }: { workspaceSlug: string }) {
+function WorkspaceConversationPanel({
+	workspaceSlug,
+	openRequest,
+}: {
+	workspaceSlug: string;
+	openRequest: number;
+}) {
 	// Rendered again, as after a Retry: Hephaestus is back, so the message about it goes.
 	useEffect(() => {
 		dismissConversationUnavailable();
@@ -132,6 +150,18 @@ function WorkspaceConversationPanel({ workspaceSlug }: { workspaceSlug: string }
 		setOpenedOn(pathname);
 		setOpen(false);
 	}
+	// A request opens the main conversation, over an open thread too, because the draft is there.
+	// Adjusted during render, not in an effect: a remount starts from the current request and opens nothing.
+	const [seenOpenRequest, setSeenOpenRequest] = useState(openRequest);
+	// The composer that a request filled takes focus, on a touch screen too: the developer just typed
+	// the words, and a panel that was open loses the focused field when its body mounts again.
+	const [draftRequested, setDraftRequested] = useState(false);
+	if (openRequest !== seenOpenRequest) {
+		setSeenOpenRequest(openRequest);
+		setOpen(true);
+		setThread(undefined);
+		setDraftRequested(true);
+	}
 	return (
 		<ConversationPanel
 			open={open}
@@ -141,6 +171,7 @@ function WorkspaceConversationPanel({ workspaceSlug }: { workspaceSlug: string }
 				// again is an ordinary open, which raises no keyboard on a touch screen.
 				if (next) {
 					setThread((kept) => kept && { parentEntryId: kept.parentEntryId });
+					setDraftRequested(false);
 				}
 			}}
 			unread={unread}
@@ -161,8 +192,11 @@ function WorkspaceConversationPanel({ workspaceSlug }: { workspaceSlug: string }
 				}
 			}
 		>
+			{/* A new request mounts the composer again, so a panel that was open shows the new draft. */}
 			<ConversationPanelBody
+				key={seenOpenRequest}
 				workspaceSlug={workspaceSlug}
+				focusComposer={draftRequested}
 				livePaused={livePaused}
 				thread={thread}
 				onOpenThread={(parentEntryId, focus) => {
@@ -178,11 +212,14 @@ function WorkspaceConversationPanel({ workspaceSlug }: { workspaceSlug: string }
 /** Mounted only while the panel is open. */
 function ConversationPanelBody({
 	workspaceSlug,
+	focusComposer,
 	livePaused,
 	thread,
 	onOpenThread,
 }: {
 	workspaceSlug: string;
+	/** Focus the composer on a touch screen too. */
+	focusComposer: boolean;
 	livePaused: boolean;
 	thread: PanelThread | undefined;
 	onOpenThread: (parentEntryId: string, focus: ThreadFocus) => void;
@@ -219,7 +256,7 @@ function ConversationPanelBody({
 					livePaused={livePaused}
 					// Not on a touch screen, where focusing the field raises the keyboard over the answer the
 					// developer opened the panel to read. Reply in thread still focuses its composer there.
-					focusComposer={window.matchMedia("(pointer: fine)").matches}
+					focusComposer={focusComposer || window.matchMedia("(pointer: fine)").matches}
 					threads={{ panelId, onOpen: onOpenThread }}
 					pageContext={pageContext}
 				/>

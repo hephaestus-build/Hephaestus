@@ -13,6 +13,8 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 
+import { type DataPage, dataPages, memberSearchPage } from "./palette-pages";
+
 const workspace = {
 	id: 1,
 	workspaceSlug: "acme",
@@ -45,6 +47,7 @@ async function sidebarPages(
 	context: SidebarContext,
 	role: Role,
 	practicesEnabled: boolean,
+	integrationKinds: readonly ("GITHUB" | "SLACK")[] = [],
 ): Promise<string[]> {
 	const active = { ...workspace, practicesEnabled };
 	const root = createRootRoute({
@@ -52,7 +55,7 @@ async function sidebarPages(
 			<SidebarProvider>
 				<AppSidebar
 					{...role}
-					integrationKinds={[]}
+					integrationKinds={integrationKinds}
 					context={context}
 					workspaces={[active]}
 					activeWorkspace={active}
@@ -83,12 +86,18 @@ async function sidebarPages(
 	return pages;
 }
 
+const pathRouter = createRouter({ ...ROUTER_SEARCH, routeTree: createRootRoute() });
+
 /** Each page that the palette offers, as "name path". */
 function palettePages(commands: Command[]): string[] {
-	const router = createRouter({ ...ROUTER_SEARCH, routeTree: createRootRoute() });
 	return commands
 		.filter((command) => command.kind === "page")
-		.map((command) => `${command.label} ${router.buildLocation(command.link).pathname}`);
+		.map((command) => `${command.label} ${pathRouter.buildLocation(command.link).pathname}`);
+}
+
+/** The path of the page that a data page opens; its search names the record. */
+function pathOf(page: DataPage): string {
+	return pathRouter.buildLocation(page.link).pathname;
 }
 
 const ROLES: [string, Role, boolean, SidebarContext[]][] = [
@@ -144,4 +153,58 @@ describe("the palette and the sidebar", () => {
 			expect(palette.sort()).toStrictEqual([...sidebar].sort());
 		},
 	);
+});
+
+/** Every kind of record that the palette can name, as the reads return them. */
+const DATA = {
+	practices: [{ slug: "clear-descriptions", name: "Clear pull request descriptions" }],
+	practiceSettings: [
+		{
+			slug: "clear-descriptions",
+			editedIn: "HEPHAESTUS",
+			currentVersion: { name: "Clear descriptions" },
+		},
+	],
+	repositories: ["acme/api"],
+} as const;
+
+/**
+ * The pages that workspace data names open only pages that the sidebar offers for the same role. A
+ * member gets none of the administration's, whatever data reaches the palette.
+ */
+describe("the palette's pages from data and the sidebar", () => {
+	it.each(ROLES)(
+		"open only the sidebar's pages for %s",
+		async (_, role, practicesEnabled, contexts) => {
+			const sidebar = new Set<string>();
+			for (const context of contexts) {
+				for (const page of await sidebarPages(context, role, practicesEnabled, ["GITHUB"])) {
+					sidebar.add(page.slice(page.lastIndexOf(" ") + 1));
+				}
+			}
+			const named = dataPages({
+				...DATA,
+				workspaceSlug: "acme",
+				isAdmin: role.isAdmin,
+				practicesEnabled,
+			});
+			for (const page of named) {
+				expect(sidebar, page.id).toContain(pathOf(page));
+			}
+			expect(named.some((page) => page.group === "Practices")).toBe(practicesEnabled);
+			expect(named.some((page) => page.group !== "Practices")).toBe(role.isAdmin);
+			// The container offers the members search to an admin only; the sidebar decides it the same way.
+			expect(sidebar.has(pathOf(memberSearchPage("acme", "ada")))).toBe(role.isAdmin);
+		},
+	);
+
+	it("give a member no administration page even with an admin's data", () => {
+		const named = dataPages({
+			...DATA,
+			workspaceSlug: "acme",
+			isAdmin: false,
+			practicesEnabled: true,
+		});
+		expect(named.map((page) => page.group)).toStrictEqual(["Practices"]);
+	});
 });

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { KeyboardShortcutsSheet } from "@/components/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -11,11 +12,13 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { commandList } from "@/lib/commands/command-list";
+import { type Command, commandList } from "@/lib/commands/command-list";
+import { shortcutSheet } from "@/lib/commands/shortcut-sheet";
 import { APPLE, COMMAND_PALETTE_SHORTCUT, isShortcut } from "@/lib/keyboard-shortcuts";
 import { Stateful } from "@/stories/stateful";
 
 import { CommandPalette } from "./CommandPalette";
+import { dataPages, memberSearchPage } from "./palette-pages";
 
 const acme = { displayName: "Acme", workspaceSlug: "acme" };
 const globex = { displayName: "Globex", workspaceSlug: "globex" };
@@ -29,13 +32,48 @@ const memberCommands = commandList({
 	showConversation: true,
 });
 
+const adminCommands = commandList({
+	workspaces: [acme, globex],
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	isAdmin: true,
+	isOwner: false,
+	isAppAdmin: false,
+	showConversation: true,
+});
+
+/** An admin's practices, each with its settings, and the workspace's repositories. */
+const adminDataPages = dataPages({
+	workspaceSlug: "acme",
+	isAdmin: true,
+	practicesEnabled: true,
+	practices: [
+		{ slug: "clear-descriptions", name: "Clear pull request descriptions" },
+		{ slug: "small-changes", name: "Small, focused changes" },
+	],
+	practiceSettings: [
+		{
+			slug: "clear-descriptions",
+			editedIn: "HEPHAESTUS",
+			currentVersion: { name: "Clear pull request descriptions" },
+		},
+		{
+			slug: "small-changes",
+			editedIn: "REPOSITORY",
+			currentVersion: { name: "Small, focused changes" },
+		},
+	],
+	repositories: ["acme/api", "acme/webapp"],
+});
+
 /**
  * Opens on Cmd+K on a Mac or Ctrl+K elsewhere, or from the search button in the header. Typing filters by name and by
  * other words, such as "people" for Members, and bolds the letters that matched. Arrow keys move the
  * highlight, Enter goes to the page or runs the action, and Escape closes the palette.
  *
  * It lists what the sidebar lists for the same role, and no more: a page that the role cannot open is
- * absent, not disabled.
+ * absent, not disabled. While the person types, it also names their practices, and for an admin each
+ * practice's settings, the repositories and a search of the members. The last row asks Hephaestus the
+ * typed words, unless the person's AI choice keeps Hephaestus from answering.
  */
 const meta = {
 	component: CommandPalette,
@@ -297,5 +335,197 @@ export const OverAnOpenDialog: Story = {
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onRun).not.toHaveBeenCalled();
+	},
+};
+
+/** Typing a practice's name finds its practice page, and for an admin its settings, under their headings. */
+export const PracticesByName: Story = {
+	args: {
+		commands: adminCommands,
+		dataPages: adminDataPages,
+		searchPages: (query) => [memberSearchPage("acme", query)],
+	},
+	play: async ({ args }) => {
+		const field = await search();
+		// Unsearched, it lists pages and actions only.
+		await expect(screen.queryByRole("group", { name: "Practices" })).toBeNull();
+		await userEvent.type(field, "clear desc");
+		const practices = await screen.findByRole("group", { name: "Practices" });
+		const settings = screen.getByRole("group", { name: "Practice settings" });
+		await expect(
+			within(practices).getByRole("option", { name: "Clear pull request descriptions" }),
+		).toBeVisible();
+		await expect(
+			within(settings).getByRole("option", { name: "Clear pull request descriptions" }),
+		).toBeVisible();
+		await expect(
+			within(screen.getByRole("group", { name: "Members" })).getByRole("option", {
+				name: "Search members for “clear desc”",
+			}),
+		).toBeVisible();
+		await userEvent.click(
+			within(settings).getByRole("option", { name: "Clear pull request descriptions" }),
+		);
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(args.onRun).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "practice-settings:acme:clear-descriptions" }),
+		);
+	},
+};
+
+/** The pages opened last from the palette list first while the search is empty. */
+export const RecentPages: Story = {
+	args: {
+		recent: [
+			...adminDataPages.filter((page) => page.id === "practice:acme:small-changes"),
+			...memberCommands.filter(
+				(command): command is Extract<Command, { kind: "page" }> =>
+					command.kind === "page" && command.id === "teams",
+			),
+		],
+	},
+	play: async () => {
+		await search();
+		const recent = screen.getByRole("group", { name: "Recent" });
+		await expect(
+			within(recent)
+				.getAllByRole("option")
+				.map((option) => option.querySelector("[data-slot=command-item-text]")?.textContent),
+		).toStrictEqual(["Small, focused changes", "Teams"]);
+		await expect(screen.getAllByRole("group")[0]).toBe(recent);
+		await expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+		// A search lists each page once, under its own heading.
+		await userEvent.type(await search(), "teams");
+		await expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
+	},
+};
+
+function rows() {
+	return screen.getAllByRole("option").map((option) => option.textContent);
+}
+
+/**
+ * The typed words become a question to Hephaestus: the last row when pages match, and the one row when
+ * nothing does. It only fills the draft; the person sends it.
+ */
+export const AskHephaestus: Story = {
+	args: { onAsk: fn() },
+	play: async ({ args }) => {
+		const field = await search();
+		await userEvent.type(field, "teams");
+		await waitFor(async () => expect(rows().at(-1)).toBe("Ask Hephaestus: “teams”"));
+		await userEvent.type(field, " that review my work?");
+		await waitFor(async () =>
+			expect(rows()).toStrictEqual(["Ask Hephaestus: “teams that review my work?”"]),
+		);
+		await expect(screen.queryByText("No commands match")).toBeNull();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(args.onAsk).toHaveBeenCalledOnce();
+		await expect(args.onAsk).toHaveBeenCalledWith("teams that review my work?");
+		await expect(args.onRun).not.toHaveBeenCalled();
+	},
+};
+
+/** While the names load, a search that finds nothing yet says nothing, and the list is busy. */
+export const NamesLoading: Story = {
+	args: { dataPagesLoading: true },
+	play: async () => {
+		await userEvent.type(await search(), "quarterly bonus");
+		await expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
+		await expect(screen.queryByText(/No commands match/u)).toBeNull();
+	},
+};
+
+/** A search that finds nothing names the names that did not load, so a missing match is not a claim. */
+export const NamesDidNotLoad: Story = {
+	args: { dataPagesFailed: ["Practices", "Repositories"] },
+	play: async () => {
+		await userEvent.type(await search(), "quarterly bonus");
+		await expect(
+			await screen.findByText("No commands match. Practices and repositories could not load."),
+		).toBeVisible();
+	},
+};
+
+/** The palette and the keyboard shortcuts sheet, each with the shortcut that opens it, as the app shell wires them. */
+function PaletteAndShortcutsSheet(args: ComponentProps<typeof CommandPalette>) {
+	const [open, setOpen] = useState(false);
+	const [sheetOpen, setSheetOpen] = useState(false);
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT)) {
+				event.preventDefault();
+				setOpen((current) => !current);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+	return (
+		<>
+			<CommandPalette
+				{...args}
+				open={open}
+				onOpenChange={(next) => {
+					args.onOpenChange(next);
+					setOpen(next);
+				}}
+				onRun={(command) => {
+					args.onRun(command);
+					if (command.id === "keyboard-shortcuts") {
+						setSheetOpen(true);
+					}
+				}}
+			/>
+			<KeyboardShortcutsSheet
+				open={sheetOpen}
+				onOpenChange={setSheetOpen}
+				groups={shortcutSheet(memberCommands)}
+				apple={APPLE}
+			/>
+		</>
+	);
+}
+
+/**
+ * In the palette's search, "?" is a letter to search for, so the sheet opens from the palette's own
+ * row. The palette then opens over the sheet, which stays open and inert under it, and each Escape
+ * closes one layer.
+ */
+export const WithTheShortcutsSheet: Story = {
+	args: { open: false },
+	render: (args) => <PaletteAndShortcutsSheet {...args} />,
+	play: async () => {
+		const press = APPLE ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";
+		await userEvent.keyboard(press);
+		const field = await search();
+		await waitFor(async () => expect(field).toHaveFocus());
+		await userEvent.keyboard("?");
+		await expect(field).toHaveValue("?");
+		await expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+
+		await userEvent.clear(field);
+		await userEvent.type(field, "keyboard shortcuts");
+		await userEvent.keyboard("{Enter}");
+		const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+		await waitFor(async () =>
+			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),
+		);
+		await waitFor(async () => expect(sheet.contains(document.activeElement)).toBe(true));
+
+		await userEvent.keyboard(press);
+		await waitFor(async () =>
+			expect(screen.getByRole("combobox", { name: "Search pages and actions" })).toHaveFocus(),
+		);
+		await waitFor(async () => expect(sheet.closest("[inert]")).not.toBeNull());
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () =>
+			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),
+		);
+		await expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBe(sheet);
+		await waitFor(async () => expect(sheet.contains(document.activeElement)).toBe(true));
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 	},
 };

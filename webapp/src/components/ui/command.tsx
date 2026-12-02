@@ -115,7 +115,10 @@ function CommandList({ className, ...props }: Styled<ComponentProps<typeof Comma
 	);
 }
 
-/** Its own `data-empty` decides whether it shows: UI SDK keeps it mounted while commands match. */
+/**
+ * UI SDK keeps it mounted while commands match and renders its message only while none does. Its own
+ * `data-empty` decides only the padding.
+ */
 function CommandEmpty({
 	className,
 	...props
