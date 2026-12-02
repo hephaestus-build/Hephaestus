@@ -76,7 +76,6 @@ export const session = new SessionStore({
 	revoke: async (issuer, refreshToken) => publicApi.revoke(issuer.apiBase, refreshToken),
 	now: () => Date.now(),
 	onChange(generation) {
-		directory.clear();
 		broadcast({ type: "state-changed", generation });
 	},
 });

@@ -76,9 +76,10 @@ function originOf(serverUrl: string | undefined, providerType: "GITHUB" | "GITLA
 }
 
 /**
- * Which provider site each of the account's workspaces is connected to. Kept per generation, so a new
- * sign-in, instance or revoked site starts from nothing; within one it saves a round trip per
- * workspace on every page.
+ * Which provider site each of the account's workspaces is connected to. Only a read in flight is shared, within
+ * one generation, as for the account and consent. A workspace that resumes or joins is found by the next read,
+ * because no cached answer outlives the read that made it; the cost is one list and one detail read per
+ * workspace on each page read.
  */
 export class WorkspaceDirectory {
 	#generation = -1;
@@ -92,17 +93,11 @@ export class WorkspaceDirectory {
 		const pending = this.#sites;
 		try {
 			return await pending;
-		} catch (error) {
-			// A failed load is not remembered; the next caller asks again.
+		} finally {
 			if (this.#sites === pending) {
 				this.#sites = undefined;
 			}
-			throw error;
 		}
-	}
-
-	clear(): void {
-		this.#sites = undefined;
 	}
 
 	static async #load(api: ContextApi): Promise<WorkspaceSite[]> {
