@@ -404,6 +404,39 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertCopy(fixture.control(), fixture.control().answer(), false);
     }
 
+    /**
+     * The workspace of the person's documents is selected before any turn there read one. A turn that binds a document
+     * between the preview and the request's start is erased, and the erasure does not stop for it.
+     */
+    @Test
+    void shouldEraseATurnThatBindsThePersonsDocumentAfterThePreview() {
+        var fixture = fixture(Copies.NONE);
+        var identity = new PersonIdentity(fixture.provider(), fixture.subject(), TEAM_ONE);
+        UUID request = service.preview(fixture.admin(), null, List.of(identity))
+                .request()
+                .getId();
+        var first = fixture.first();
+        var connection =
+                connections.findById(first.document().getConnectionId()).orElseThrow();
+        var late = copyInConversation(first.document(), connection, accountOf(first), first.itemId(), Copies.EDGE);
+
+        service.requestErasure(request, fixture.admin(), true, false);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(first, late.toolResult(), true);
+        assertCopy(first, late.answer(), true);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    private long accountOf(Example example) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT account_id FROM conversation_turn WHERE id=? AND workspace_id=?",
+                Long.class,
+                example.turnId(),
+                example.document().getWorkspaceId()));
+    }
+
     private void tombstone(OutlineDocument document) {
         retention.tombstone(
                 document.getWorkspaceId(), document.getConnectionId(), document.getDocumentId(), Instant.now(), null);

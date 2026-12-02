@@ -131,7 +131,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         Map<Long, List<OutlinePersonCopyScope.Source>> sources = legacySources(person);
         var found = new TreeSet<>(broad);
         found.addAll(sources.keySet());
-        found.addAll(readerWorkspaces(person));
+        found.addAll(documentWorkspaces(person));
         // The person's personal space too: no other person's conversation runs there, but its sandboxes hold the
         // person's own copies, and the space's erasure step relies on this store to delete them.
         if (person.accountId() != null) {
@@ -175,7 +175,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                     throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy sources");
             }
             if (!copies.keySet().containsAll(required.keySet())
-                    || !copies.keySet().containsAll(readerWorkspaces(frozenScope)))
+                    || !copies.keySet().containsAll(documentWorkspaces(frozenScope)))
                 throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy workspaces");
         });
         if (frozenScope.accountId() != null)
@@ -250,10 +250,17 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return workspaces.stream().collect(Collectors.toMap(workspace -> workspace, workspace -> identities));
     }
 
-    /** The workspaces where an attempt bound one of the person's Outline documents to its basis. */
-    private Set<Long> readerWorkspaces(PersonScope person) {
-        if (person.outlineDocumentIds().isEmpty()) return Set.of();
-        return Set.copyOf(jdbc.query(
+    /**
+     * The workspaces of the person's Outline documents, and those where an attempt bound one to its basis. A workspace
+     * whose turns have not read a document yet is selected too: a turn there can bind it before the step holds the fence.
+     * A tombstoned document is no longer the person's, and its tombstone already erased the attempts that read it.
+     */
+    private Set<Long> documentWorkspaces(PersonScope person) {
+        Set<Long> found = new TreeSet<>(
+                outline.map(source -> source.selectSources(person).sources().keySet())
+                        .orElseGet(Set::of));
+        if (person.outlineDocumentIds().isEmpty()) return found;
+        found.addAll(jdbc.query(
                 """
                 SELECT DISTINCT workspace_id FROM basis_source_edge
                 WHERE source_kind = 'OUTLINE_DOCUMENT' AND source_id = ANY(:documents)
@@ -262,6 +269,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                         "documents",
                         new SqlArrayValue("bigint", person.outlineDocumentIds().toArray())),
                 (rs, row) -> rs.getLong(1)));
+        return found;
     }
 
     /**
