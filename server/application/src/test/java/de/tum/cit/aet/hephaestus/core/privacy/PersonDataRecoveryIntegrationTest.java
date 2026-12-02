@@ -533,8 +533,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A reply that the erasure froze for deletion needs no confirmation when recovery resumes, as in Resume (#5865).
-     * Recovery runs no outbox, so the reply gate waits for an administrator unless a replayed fact resolved the copies.
+     * A reply that recovery's rebuild finds and freezes for deletion needs no confirmation, as in Resume (#5865): the
+     * found check leaves it out, so the erasure resumes. Recovery runs no outbox, so the reply gate then waits for an
+     * administrator unless a replayed fact resolved the copies. The gate's reply row shows that the erasure resumed.
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -542,13 +543,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(workspace("recovery-replies").getId());
         String locator = "slack:T0RECOVERY/C0REPLIES/1700000000.000100?question=" + UUID.randomUUID();
         var store = new GrowingStore();
-        var replies = new FrozenReplies(workspace, locator);
+        var replies = new FrozenReplies();
         var service = advisedService(
                 new PersonDataRegistry(List.of(new ReplyStores(List.of(store, replies)))),
                 List.of(),
                 (kind, refs) -> {});
         store.add("before admission", null);
         var stopped = stoppedErasure(service, "FAILED", "STORE_ERASURE_FAILED");
+        replies.add(workspace, locator);
         Path manifest;
         if (resolved) {
             // The request is newer than the recovery point, so the account's admission resumes it.
@@ -574,7 +576,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(waitingForAdministrator(events)).isEqualTo(0);
         } else {
             assertThat(replies.erased()).isEmpty();
-            assertThat(recorded).singleElement().satisfies(reply -> {
+            assertThat(recorded).as("the reply gate ran, so the found check let the erasure resume").singleElement()
+                    .satisfies(reply -> {
                 assertThat(reply.get("outcome")).isNull();
                 assertThat(reply.get("resolved_at")).isNull();
             });
@@ -1441,13 +1444,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @PersonDataStores({"recovery_growing_store", SlackReplyDeletion.STORE})
     private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
-    /** The reply store as an erasure freezes it: one row for each of Hephaestus's replies that the erasure deletes. */
+    /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
     private static final class FrozenReplies implements PersonDataContributor {
-        private final List<PersonDataSelection.RowKey> rows;
+        private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
 
-        FrozenReplies(long workspaceId, String locator) {
-            rows = List.of(new PersonDataSelection.RowKey(
+        void add(long workspaceId, String locator) {
+            rows.add(new PersonDataSelection.RowKey(
                     Map.of("workspace_id", Long.toString(workspaceId), "locator", locator)));
         }
 
