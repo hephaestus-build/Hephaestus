@@ -52,7 +52,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	// this entry can stay until a story of their own says more.
 	"popup-motion",
 	"progress",
-	"questionnaire",
 	"radio-group",
 	"scroll-area",
 	"separator",

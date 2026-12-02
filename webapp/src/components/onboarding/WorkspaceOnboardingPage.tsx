@@ -1,3 +1,4 @@
+import { Field, FieldDescription, FieldError } from "@ui-sdk/react/field";
 import { CheckIcon, InfoIcon, Link2Icon, SparklesIcon } from "lucide-react";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { hasText } from "@/lib/text";
@@ -30,12 +31,6 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
-import {
-	Questionnaire,
-	QuestionnaireDescription,
-	QuestionnaireItem,
-	QuestionnaireTitle,
-} from "@/components/ui/questionnaire";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openRequiredLinks } from "@/lib/onboarding-links";
@@ -81,13 +76,19 @@ function joinNames(names: readonly string[]): string {
 }
 
 export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPageProps) {
-	const [draft, setDraft] = useState<MemberAiChoice>();
+	const [draft, setDraft] = useState<{
+		choice: MemberAiChoice;
+		initialChoice: MemberAiChoice | undefined;
+	}>();
 	const id = useId();
 	const accountsRef = useRef<HTMLElement>(null);
 	const alertRef = useRef<HTMLDivElement>(null);
 
 	const ready = state.status === "ready" ? state : undefined;
 	const data = ready?.data;
+	const saved = data?.aiChoice;
+	// A refetch can replace the group until the member starts a draft.
+	const initialChoice = draft ? draft.initialChoice : saved;
 	const {
 		firstVisit,
 		afterLink,
@@ -104,7 +105,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 		intro,
 		hint,
 		models,
-	} = memberSetupState(data, draft, focus);
+	} = memberSetupState(data, draft?.choice, focus);
 	const submission: OnboardingSubmission = ready?.submission ?? { status: "idle" };
 	const saving = submission.status === "saving";
 	const savingAction = submission.status === "saving" ? submission.action : undefined;
@@ -158,7 +159,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 
 	return (
 		<div className="bg-background">
-			<Questionnaire onSubmit={submit}>
+			<form onSubmit={submit}>
 				<PageLayout className="max-w-4xl px-6 py-10">
 					<header className="space-y-4">
 						<h1 className="text-2xl font-semibold tracking-tight break-words">{heading}</h1>
@@ -197,36 +198,39 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					)}
 					{state.status === "ready" && (
 						<>
-							{/* Not `disabled` on the item: the primitive hides a disabled item (`hidden` + `inert`)
-							    as "not the current question", so a nested fieldset is what holds the cards still. */}
-							<QuestionnaireItem name="ai-choice" required>
-								<QuestionnaireTitle>
-									<span className="flex items-center gap-3">
+							<Field disabled={saving} className="flex min-w-0 flex-col gap-4">
+								<div>
+									<p
+										id={`${id}-ai-choice`}
+										className="flex items-center gap-3 text-base leading-snug font-medium text-pretty"
+									>
 										<StepMarker icon={SparklesIcon} done={answered} />
-										Which AI may handle your work?
-									</span>
-								</QuestionnaireTitle>
-								<QuestionnaireDescription>
-									{conversationSetUp
-										? "Hephaestus reviews your work against your team’s practices and talks it through with you."
-										: "Hephaestus can review your work against your team’s practices where set up."}{" "}
-									Choose which AI may do that. Cloud also allows in-house models. What Hephaestus
-									syncs and stores does not change.
-								</QuestionnaireDescription>
-								<fieldset disabled={saving} className="min-w-0 disabled:opacity-50">
-									<AiChoiceCards
-										choice={choice}
-										saved={data?.aiChoice}
-										onChoice={setDraft}
-										workspace={{
-											name: state.data.workspaceName,
-											models: Object.fromEntries(
-												state.data.aiOptions.map((option) => [option.choice, option.models]),
-											),
-											conversationSetUp,
-										}}
-									/>
-								</fieldset>
+										<span>Which AI may handle your work?</span>
+									</p>
+									<FieldDescription className="text-sm text-pretty text-muted-foreground">
+										{conversationSetUp
+											? "Hephaestus reviews your work against your team’s practices and talks it through with you."
+											: "Hephaestus can review your work against your team’s practices where set up."}{" "}
+										Choose which AI may do that. Cloud also allows in-house models. What Hephaestus
+										syncs and stores does not change.
+									</FieldDescription>
+								</div>
+								<AiChoiceCards
+									key={initialChoice}
+									labelledBy={`${id}-ai-choice`}
+									saved={saved}
+									onChoice={(nextChoice) => setDraft({ choice: nextChoice, initialChoice })}
+									workspace={{
+										name: state.data.workspaceName,
+										models: Object.fromEntries(
+											state.data.aiOptions.map((option) => [option.choice, option.models]),
+										),
+										conversationSetUp,
+									}}
+								/>
+								<FieldError match="valueMissing" className="text-sm text-destructive">
+									Choose an AI option before saving.
+								</FieldError>
 								{choice !== undefined && models.length > 0 && (
 									<WorkspaceModels
 										workspaceName={state.data.workspaceName}
@@ -243,7 +247,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										{coverage.sentence}
 									</p>
 								)}
-							</QuestionnaireItem>
+							</Field>
 
 							{links.length > 0 && (
 								<>
@@ -303,7 +307,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 																	aria-label={`${changed ? "Save and connect" : "Connect"} ${link.displayName}`}
 																	onClick={() => {
 																		if (hasText(link.registrationId)) {
-																			state.onLink(link.registrationId, draft);
+																			state.onLink(link.registrationId, draft?.choice);
 																		}
 																	}}
 																>
@@ -356,7 +360,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										<Button
 											pending={savingAction === "save"}
 											type="submit"
-											disabled={!canSubmit || saving}
+											disabled={saving || !canSubmit}
 											aria-describedby={hasText(hint) ? `${id}-hint` : undefined}
 										>
 											{saveLabel}
@@ -385,7 +389,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 
 					<LegalLinks />
 				</PageLayout>
-			</Questionnaire>
+			</form>
 		</div>
 	);
 }
@@ -478,7 +482,8 @@ function memberSetupState(
 	const openRequired = openRequiredLinks(links);
 	const openRequiredNames = joinNames(openRequired.map((link) => link.displayName));
 	const requiredSatisfied = openRequired.length === 0;
-	const canSubmit = choice !== undefined && (changed || (firstVisit && requiredSatisfied));
+	const canSubmit =
+		choice === undefined ? firstVisit : changed || (firstVisit && requiredSatisfied);
 	const heading = "Your AI choice";
 	const models = data?.aiOptions.find((option) => option.choice === choice)?.models ?? [];
 	const workspaceName = data?.workspaceName ?? "this workspace";

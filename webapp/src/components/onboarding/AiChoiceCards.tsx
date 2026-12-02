@@ -1,3 +1,4 @@
+import { Radio, RadioIndicator } from "@ui-sdk/react/radio";
 import {
 	CircleCheckIcon,
 	CircleMinusIcon,
@@ -21,11 +22,7 @@ import {
 	type MemberAiChoiceFact,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { Badge } from "@/components/ui/badge";
-import {
-	QuestionnaireChoice,
-	QuestionnaireChoiceDescription,
-	QuestionnaireChoices,
-} from "@/components/ui/questionnaire";
+import { RadioGroup } from "@/components/ui/radio-group";
 
 export const AI_CHOICES = statusValues(MEMBER_AI_CHOICE_DEFS);
 
@@ -37,7 +34,7 @@ const TONES: Record<MemberAiChoiceFact["tone"], { icon: LucideIcon; className: s
 };
 
 export interface AiChoiceCardsProps {
-	choice: MemberAiChoice | undefined;
+	labelledBy: string;
 	saved?: MemberAiChoice;
 	onChoice: (choice: MemberAiChoice) => void;
 	/** The models each answer reaches in one workspace. Account-wide settings have none to show. */
@@ -50,35 +47,48 @@ export interface AiChoiceCardsProps {
 }
 
 /**
- * The three answers as equal cards whose rows line up across cards (a CSS subgrid from `md`), so a
- * reader compares one dimension by scanning across. The label is `display: contents` there, which
- * makes each row a grid item of the card; below `md` the cards stack and the label stays a column.
+ * The three answers as equal cards. From `md` each card is a CSS subgrid row span, so one dimension
+ * lines up across the cards and a reader compares it by scanning across.
  */
-export function AiChoiceCards({ choice, saved, onChoice, workspace }: AiChoiceCardsProps) {
+export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoiceCardsProps) {
 	return (
 		// The AI choice is the person's own (ADR 0170 decision 4): the page tools neither read nor change it.
-		<QuestionnaireChoices className="gap-3 md:grid-cols-3" data-agent-hidden>
+		<RadioGroup
+			name="ai-choice"
+			aria-labelledby={labelledBy}
+			required
+			defaultValue={saved}
+			onValueChange={onChoice}
+			data-agent-hidden
+			className="group/ai-choice-group min-w-0 gap-3 md:grid-cols-3 data-disabled:opacity-50"
+		>
 			{AI_CHOICES.map((value) => {
 				const { label, description, facts, icon: Icon, ceiling } = MEMBER_AI_CHOICE_DEFS[value];
 				return (
-					<QuestionnaireChoice
+					<Radio
 						key={value}
 						value={value}
-						checked={choice === value}
-						onChange={(event) => {
-							if (event.target.checked) {
-								onChoice(value);
-							}
-						}}
-						className={cn(
-							"*:data-[slot=questionnaire-choice-indicator]:absolute *:data-[slot=questionnaire-choice-indicator]:top-4 *:data-[slot=questionnaire-choice-indicator]:right-4",
-							"md:grid md:grid-rows-subgrid md:*:data-[slot=questionnaire-choice-label]:contents",
-							workspace ? "md:row-span-5" : "md:row-span-4",
-						)}
+						render={
+							<button
+								type="button"
+								className={cn(
+									"group/ai-choice relative grid min-h-11 min-w-0 cursor-pointer content-start gap-0.5 rounded-lg border border-input bg-transparent px-3 py-2.5 text-start text-sm leading-snug select-none dark:bg-input/20",
+									"not-data-disabled:hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden motion-safe:transition-colors data-disabled:cursor-not-allowed",
+									"group-aria-invalid/ai-choice-group:border-destructive data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted",
+									"md:grid-rows-subgrid md:gap-2.5",
+									workspace ? "md:row-span-5" : "md:row-span-4",
+								)}
+							/>
+						}
 					>
+						<RadioIndicator
+							keepMounted
+							aria-hidden="true"
+							className="absolute end-4 top-4 flex size-4 items-center justify-center rounded-full border border-input dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
+						/>
 						<span
 							aria-hidden="true"
-							className="pointer-events-none absolute -inset-px rounded-lg opacity-0 ring-2 ring-primary group-data-checked/questionnaire-choice:opacity-100 motion-safe:transition-opacity"
+							className="pointer-events-none absolute -inset-px rounded-lg opacity-0 ring-2 ring-primary group-data-checked/ai-choice:opacity-100 motion-safe:transition-opacity"
 						/>
 						<span data-slot="ai-choice-header" className="flex items-start gap-3 p-1 pe-7">
 							<span
@@ -95,7 +105,7 @@ export function AiChoiceCards({ choice, saved, onChoice, workspace }: AiChoiceCa
 								<span className="flex flex-wrap items-center gap-x-2 text-base font-semibold text-foreground">
 									{label} {saved === value && <Badge variant="secondary">Current</Badge>}
 								</span>{" "}
-								<QuestionnaireChoiceDescription>{description}</QuestionnaireChoiceDescription>
+								<span className="text-muted-foreground">{description}</span>
 							</span>
 						</span>{" "}
 						{workspace && (
@@ -134,10 +144,10 @@ export function AiChoiceCards({ choice, saved, onChoice, workspace }: AiChoiceCa
 								</span>
 							);
 						})}
-					</QuestionnaireChoice>
+					</Radio>
 				);
 			})}
-		</QuestionnaireChoices>
+		</RadioGroup>
 	);
 }
 

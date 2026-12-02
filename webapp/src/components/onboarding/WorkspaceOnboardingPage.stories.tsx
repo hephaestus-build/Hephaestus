@@ -1,3 +1,4 @@
+import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -147,15 +148,6 @@ function readyArgs(args: WorkspaceOnboardingPageProps) {
 	return args.state;
 }
 
-/** The card a radio sits in, which is what the grid lays out. */
-function cardOf(radio: HTMLElement) {
-	const card = radio.closest("label");
-	if (!card) {
-		throw new Error("Expected the radio inside its card");
-	}
-	return card.getBoundingClientRect();
-}
-
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
@@ -164,10 +156,10 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBe(radios[1]);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toBe(radios[2]);
 		const submit = canvas.getByRole("button", { name: "Save AI choice" });
-		await expectGenuinelyDisabled(submit);
+		await expect(submit).toBeEnabled();
 		await expect(submit).toHaveAccessibleDescription("Choose an answer to continue.");
 		await expect(canvas.queryByRole("button", { name: "From your team" })).toBeNull();
-		const [first, second, third] = radios.map(cardOf);
+		const [first, second, third] = radios.map((radio) => radio.getBoundingClientRect());
 		if (!first || !second || !third) {
 			throw new Error("Expected three cards");
 		}
@@ -184,6 +176,32 @@ export const Default = meta.story({
 		for (const radio of radios) {
 			await expect(radio).not.toHaveAccessibleName(/smaller|strongest|faster|slower|capacity/iu);
 		}
+	},
+});
+
+export const RequiredChoice = meta.story({
+	args: { state: { ...ready, data: { ...welcome, links: [] }, onSubmit: fn() } },
+	play: async ({ args, canvas, userEvent }) => {
+		const group = canvas.getByRole("radiogroup", { name: "Which AI may handle your work?" });
+		const save = canvas.getByRole("button", { name: "Save AI choice" });
+		const message = "Choose an AI option before saving.";
+		await expect(canvas.queryByText(message)).toBeNull();
+		await userEvent.click(save);
+		await expect(canvas.getByText(message)).toBeVisible();
+		await expect(group).toHaveAccessibleDescription(expect.stringContaining(message));
+		await expect(group).toHaveAttribute("aria-invalid", "true");
+		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();
+
+		const first = canvas.getByRole("radio", { name: IN_HOUSE });
+		await expect(first).toHaveFocus();
+		await userEvent.keyboard(" ");
+		await expect(first).toBeChecked();
+		await waitFor(async () => expect(canvas.queryByText(message)).toBeNull());
+		await expect(group).not.toHaveAttribute("aria-invalid");
+		await userEvent.tab();
+		await expect(save).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("IN_HOUSE_ONLY");
 	},
 });
 
@@ -289,7 +307,7 @@ export const WorkspaceModels = meta.story({
 		const cloud = canvas.getByRole("radio", { name: CLOUD });
 		// The card leads with the model a cloud request reaches first, not the first one listed.
 		await expect(cloud).toHaveAccessibleName(/gpt-6-luna through Microsoft Azure \+2 more models/u);
-		const model = cloud.closest("label")?.querySelector('[data-slot="ai-choice-model"]');
+		const model = cloud.querySelector('[data-slot="ai-choice-model"]');
 		await expect(model?.querySelectorAll("img")).toHaveLength(2);
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		await expect(inHouse).toHaveAccessibleName(/Qwen3 through Logos/u);
@@ -402,6 +420,34 @@ export const KeyboardOnly = meta.story({
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toBeChecked();
 		await userEvent.keyboard("{Enter}");
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("NO_AI");
+	},
+});
+
+export const RightToLeft = meta.story({
+	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	decorators: [
+		(Story) => (
+			<div dir="rtl">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas, userEvent }) => {
+		const group = canvas.getByRole("radiogroup", { name: "Which AI may handle your work?" });
+		await expect(group).toHaveAttribute("data-agent-hidden");
+		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
+		const cloud = canvas.getByRole("radio", { name: CLOUD });
+		await expect(inHouse.getBoundingClientRect().left).toBeGreaterThan(
+			cloud.getBoundingClientRect().left,
+		);
+		inHouse.focus();
+		await userEvent.keyboard("{ArrowLeft}");
+		await expect(cloud).toHaveFocus();
+		await expect(cloud).toBeChecked();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(inHouse).toHaveFocus();
+		await expect(inHouse).toBeChecked();
+		await checkPattern(group, "radio-group");
 	},
 });
 
@@ -787,8 +833,9 @@ export const Saving = meta.story({
 			"true",
 		);
 		for (const radio of canvas.getAllByRole("radio")) {
-			await expect(radio.closest("label")).toBeVisible();
-			await expect(radio).toBeDisabled();
+			await expect(radio).toBeVisible();
+			await expect(radio).toHaveAttribute("aria-disabled", "true");
+			await expect(radio).toHaveAttribute("tabindex", "-1");
 		}
 		await expect(noAi).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Skip for now" }));
@@ -906,7 +953,7 @@ export const Narrow = meta.story({
 		// 1440px the overflow assertion below would pass without proving anything.
 		await expect(window.innerWidth).toBe(320);
 		await expectNoPageOverflow();
-		const cards = canvas.getAllByRole("radio").map(cardOf);
+		const cards = canvas.getAllByRole("radio").map((radio) => radio.getBoundingClientRect());
 		for (let index = 1; index < cards.length; index += 1) {
 			const above = cards[index - 1];
 			const card = cards[index];

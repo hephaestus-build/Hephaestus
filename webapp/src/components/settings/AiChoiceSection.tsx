@@ -1,15 +1,10 @@
+import { Field, FieldDescription } from "@ui-sdk/react/field";
 import { type SubmitEvent, useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { AiChoiceCards } from "@/components/onboarding/AiChoiceCards";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
 import { Button } from "@/components/ui/button";
-import {
-	Questionnaire,
-	QuestionnaireDescription,
-	QuestionnaireItem,
-	QuestionnaireTitle,
-} from "@/components/ui/questionnaire";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface AiChoiceSectionProps {
@@ -66,6 +61,7 @@ function AiChoiceForm({
 	isLoading,
 }: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "isSaving" | "isLoading">>) {
 	const [draft, setDraft] = useState<MemberAiChoice>();
+	const labelId = useId();
 	const hintId = useId();
 	const selected = draft ?? choice;
 	const changed = selected !== undefined && selected !== choice;
@@ -80,15 +76,17 @@ function AiChoiceForm({
 	}
 
 	return (
-		<Questionnaire onSubmit={submit}>
-			{/* Not `disabled` on the item: the primitive hides a disabled item (`hidden` + `inert`) as
-			    "not the current question", so the nested fieldset is what holds the cards still. */}
-			<QuestionnaireItem name="ai-choice" required>
-				<QuestionnaireTitle>Which AI may handle your work?</QuestionnaireTitle>
-				<QuestionnaireDescription>
-					Choose which AI may review your work and answer you in Hephaestus. Cloud also allows
-					in-house models. Each workspace shows the models it runs for your answer.
-				</QuestionnaireDescription>
+		<form onSubmit={submit} className="flex w-full min-w-0 flex-col gap-4">
+			<Field disabled={busy} className="flex min-w-0 flex-col gap-4">
+				<div>
+					<p id={labelId} className="text-base leading-snug font-medium text-pretty">
+						Which AI may handle your work?
+					</p>
+					<FieldDescription className="text-sm text-pretty text-muted-foreground">
+						Choose which AI may review your work and answer you in Hephaestus. Cloud also allows
+						in-house models. Each workspace shows the models it runs for your answer.
+					</FieldDescription>
+				</div>
 				{isLoading ? (
 					<div className="grid gap-3 md:grid-cols-3" aria-busy="true">
 						<span className="sr-only">Loading…</span>
@@ -97,11 +95,9 @@ function AiChoiceForm({
 						<Skeleton className="h-64" />
 					</div>
 				) : (
-					<fieldset disabled={busy} className="min-w-0 disabled:opacity-50">
-						<AiChoiceCards choice={selected} saved={choice} onChoice={setDraft} />
-					</fieldset>
+					<AiChoiceCards labelledBy={labelId} saved={choice} onChoice={setDraft} />
 				)}
-			</QuestionnaireItem>
+			</Field>
 
 			<footer className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
 				<Button
@@ -116,6 +112,6 @@ function AiChoiceForm({
 					Applies in all your workspaces. You can change your answer at any time.
 				</p>
 			</footer>
-		</Questionnaire>
+		</form>
 	);
 }
