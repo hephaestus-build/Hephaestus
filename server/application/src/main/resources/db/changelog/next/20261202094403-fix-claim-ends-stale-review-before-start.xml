@@ -5,13 +5,13 @@
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE review_job DROP CONSTRAINT ck_review_job_cancellation;
-ALTER TABLE review_job ADD CONSTRAINT ck_review_job_cancellation CHECK(cancellation_reason IS NULL OR cancellation_reason IN ('DRAIN_GRACEFUL','DRAIN_IMMEDIATE','BUDGET_EXHAUSTED','MODEL_UNAVAILABLE','MEMBER_AI_DECLINED','PERSON_DATA_ERASED','CANCELLED_BY_ADMIN','CANCELLED_BY_REQUESTER','CONTRACT_CHANGED','NO_SANDBOX_ROOM','REPLACED','TEAM_AI_NOT_PERMITTED','SOURCES_MOVED','STALE_ROLLOUT_REVISION','REVIEW_ENDED')) NOT VALID;
+ALTER TABLE review_job ADD CONSTRAINT ck_review_job_cancellation CHECK(cancellation_reason IS NULL OR cancellation_reason IN ('DRAIN_GRACEFUL','DRAIN_IMMEDIATE','BUDGET_EXHAUSTED','MODEL_UNAVAILABLE','MEMBER_AI_DECLINED','PERSON_DATA_ERASED','CANCELLED_BY_ADMIN','CANCELLED_BY_REQUESTER','CONTRACT_CHANGED','NO_SANDBOX_ROOM','REPLACED','TEAM_AI_NOT_PERMITTED','STALE_ROLLOUT_REVISION','REVIEW_ENDED')) NOT VALID;
 ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE review_job DROP CONSTRAINT ck_review_job_cancellation;
-ALTER TABLE review_job ADD CONSTRAINT ck_review_job_cancellation CHECK(cancellation_reason IS NULL OR cancellation_reason IN ('DRAIN_GRACEFUL','DRAIN_IMMEDIATE','BUDGET_EXHAUSTED','MODEL_UNAVAILABLE','MEMBER_AI_DECLINED','PERSON_DATA_ERASED','CANCELLED_BY_ADMIN','CANCELLED_BY_REQUESTER','CONTRACT_CHANGED','NO_SANDBOX_ROOM','REPLACED','TEAM_AI_NOT_PERMITTED')) NOT VALID;
+ALTER TABLE review_job ADD CONSTRAINT ck_review_job_cancellation CHECK(cancellation_reason IS NULL OR cancellation_reason IN ('DRAIN_GRACEFUL','DRAIN_IMMEDIATE','BUDGET_EXHAUSTED','MODEL_UNAVAILABLE','MEMBER_AI_DECLINED','PERSON_DATA_ERASED','CANCELLED_BY_ADMIN','CANCELLED_BY_REQUESTER','CONTRACT_CHANGED','NO_SANDBOX_ROOM','REPLACED','TEAM_AI_NOT_PERMITTED'));
 ]]></sql>
         </rollback>
     </changeSet>
@@ -24,7 +24,7 @@ ALTER TABLE review_job VALIDATE CONSTRAINT ck_review_job_cancellation;
         <rollback>
             <sql splitStatements="false"><![CDATA[
 DO $$ BEGIN
- IF EXISTS (SELECT 1 FROM public.review_job WHERE cancellation_reason IN ('SOURCES_MOVED','STALE_ROLLOUT_REVISION','REVIEW_ENDED')) THEN
+ IF EXISTS (SELECT 1 FROM public.review_job WHERE cancellation_reason IN ('STALE_ROLLOUT_REVISION','REVIEW_ENDED')) THEN
   RAISE EXCEPTION 'Restore the verified pre-upgrade backup: review jobs record that their review ended before they started';
  END IF;
 END $$;

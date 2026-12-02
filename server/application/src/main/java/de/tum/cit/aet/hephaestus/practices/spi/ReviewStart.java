@@ -33,12 +33,13 @@ public interface ReviewStart {
     boolean replaceByNewerOccasion(long workspaceId, UUID reviewId);
 
     /**
-     * Ends a queued event review, before its claim spends a sandbox, when no practice of it could be admitted: the
-     * workspace's review settings changed while it waited, or the sources of every listed practice moved. Each practice ends withheld for the reason that admission or the practice's start would
-     * give it after the run: {@code STALE_ROLLOUT_REVISION}, {@code REPLACED} when a newer review measured it or can
-     * still measure it, or {@code SOURCES_MOVED}. A practice whose sources are current or cannot be verified keeps the
-     * review for its run. A person's request, a trial, a scheduled or backfill review and a started review are never
-     * ended here. The caller's transaction holds the parent's lock and must cancel the job in the same commit.
+     * Ends a queued event review, before its claim spends a sandbox, when it is provably obsolete. The workspace's review
+     * settings changed while it waited: each practice ends withheld {@code STALE_ROLLOUT_REVISION}, as admission would
+     * withhold it after the run. Or a newer review of the item measured each listed practice or can still measure it:
+     * each ends withheld {@code REPLACED}, and the next readiness edge selects one again if that newer review ends
+     * without measuring it. Moved sources alone end nothing: the run captures them again. A person's request, a trial,
+     * a scheduled or backfill review, a started review and a review in an inactive workspace are never ended here. The
+     * caller's transaction holds the parent's lock and must cancel the job in the same commit.
      *
      * @return the review's stop reason when it ended here, or null when it runs
      */

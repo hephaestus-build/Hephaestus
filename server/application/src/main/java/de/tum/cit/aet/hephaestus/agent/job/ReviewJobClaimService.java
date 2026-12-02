@@ -287,14 +287,14 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
-        // Before retries, budget, model and pool: a review that admission or each practice's start would withhold whole
-        // ends here, so its claim spends no sandbox, capture or model call.
+        // Before retries, budget, model and pool: a provably obsolete review ends here, so its claim spends no sandbox,
+        // capture or model call.
         ReviewStopReason ended = reviewStart.endBeforeStart(job.getWorkspaceId(), job.getReviewId());
         if (ended != null) {
             var reason = switch (ended) {
                 case REPLACED -> ReviewJobCancellationReason.REPLACED;
-                case SOURCES_MOVED -> ReviewJobCancellationReason.SOURCES_MOVED;
-                default -> ReviewJobCancellationReason.STALE_ROLLOUT_REVISION;
+                case STALE_ROLLOUT_REVISION -> ReviewJobCancellationReason.STALE_ROLLOUT_REVISION;
+                default -> throw new IllegalStateException("A review ends before its start only as obsolete: " + ended);
             };
             job.cancel(reason, "Its review ended before it started: " + ended.name() + ".", Instant.now());
             jobRepository.save(job);

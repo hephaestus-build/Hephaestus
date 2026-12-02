@@ -127,7 +127,53 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     @Test
-    void shouldEndAQueuedEventReviewBeforeItsSandboxWhenTheSourcesOfEveryPracticeMoved() {
+    void shouldEndAQueuedEventReviewBeforeItsSandboxWhenANewerReviewTakesOverEveryPractice() {
+        var scenario = data.scenario();
+        long account = Objects.requireNonNull(scenario.account().getId());
+        var older = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(120), null);
+        var newer = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), null);
+        long workspace = older.getWorkspaceId();
+        double before = ended("cancelled", "replaced");
+
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, older.getId()));
+
+        assertThat(stopped).isEqualTo(ReviewStopReason.REPLACED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        older.getId()))
+                .isEqualTo("CANCELLED/REPLACED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        older.getId()))
+                .containsExactly("WITHHELD/REPLACED");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        older.getId()))
+                .containsExactly("WITHHELD/REPLACED");
+        assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        var again = transactions.execute(ignored -> starts.endBeforeStart(workspace, older.getId()));
+        assertThat(again).as("an ended review is never ended twice").isNull();
+        assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        var newest = transactions.execute(ignored -> starts.endBeforeStart(workspace, newer.getId()));
+        assertThat(newest).as("the newest revision is never ended").isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        newer.getId()))
+                .isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldKeepAQueuedEventReviewWhoseSourcesMovedWhenNoNewerReviewTakesItOver() {
         var scenario = data.scenario();
         var review = data.activeReview(
                 scenario,
@@ -137,50 +183,10 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 null);
         long workspace = review.getWorkspaceId();
         fingerprinted(scenario, review, "b".repeat(64));
-        double before = ended("cancelled", "sources_moved");
 
         var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
 
-        assertThat(stopped).isEqualTo(ReviewStopReason.SOURCES_MOVED);
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .isEqualTo("CANCELLED/SOURCES_MOVED");
-        assertThat(jdbc.queryForList(
-                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("WITHHELD/SOURCES_MOVED");
-        assertThat(jdbc.queryForList(
-                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("WITHHELD/SOURCES_MOVED");
-        assertThat(ended("cancelled", "sources_moved")).isEqualTo(before + 1);
-        var again = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
-        assertThat(again).as("an ended review is never ended twice").isNull();
-        assertThat(ended("cancelled", "sources_moved")).isEqualTo(before + 1);
-    }
-
-    @Test
-    void shouldKeepAQueuedEventReviewForItsRunWhenItsSourcesAreCurrent() {
-        var scenario = data.scenario();
-        var review = data.activeReview(
-                scenario,
-                Objects.requireNonNull(scenario.account().getId()),
-                ReviewStatus.QUEUED,
-                Instant.now().minusSeconds(60),
-                null);
-        long workspace = review.getWorkspaceId();
-        fingerprinted(scenario, review, "a".repeat(64));
-
-        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
-
-        assertThat(stopped).isNull();
+        assertThat(stopped).as("the run captures the moved sources again").isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM review WHERE workspace_id=? AND id=?",
                         String.class,
@@ -196,22 +202,22 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     @Test
-    void shouldNeverEndAPersonsRequestBeforeItsStartThoughItsSourcesMoved() {
+    void shouldNeverEndAPersonsRequestBeforeItsStartThoughANewerReviewTakesItOver() {
         var scenario = data.scenario();
         long account = Objects.requireNonNull(scenario.account().getId());
-        var review = data.activeReview(
-                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), account);
-        long workspace = review.getWorkspaceId();
-        fingerprinted(scenario, review, "b".repeat(64));
+        var request = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(120), account);
+        data.activeReview(scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), null);
+        long workspace = request.getWorkspaceId();
 
-        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, request.getId()));
 
         assertThat(stopped).isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM review WHERE workspace_id=? AND id=?",
                         String.class,
                         workspace,
-                        review.getId()))
+                        request.getId()))
                 .isEqualTo("QUEUED");
     }
 

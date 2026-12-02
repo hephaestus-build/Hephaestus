@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -19,11 +18,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -110,52 +106,31 @@ public class ReviewStartService implements ReviewStart {
                 || review.isCancelRequested()) return null;
         var at = clock.instant();
         // Admission withholds every practice of this review for the same reason after the run (ResultAdmissionPolicy).
+        // An inactive workspace is left to admission, which names it.
         var workspace = workspaces.findById(workspaceId).orElseThrow();
+        if (!workspace.active()) return null;
         if (workspace.reviewSettings().rolloutRevision() != review.getRolloutRevision()) {
             closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.STALE_ROLLOUT_REVISION, at);
             return ReviewStopReason.STALE_ROLLOUT_REVISION;
         }
-        // One read of all sources first: a review whose sources are current, the usual case, reads nothing more.
-        if (membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;
+        // Superseded: a newer review of the item measured each listed practice or can still measure it. The sources are
+        // not compared here: the run captures them again, so a change since the review was queued alone does not make
+        // it obsolete.
         var listed =
                 memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
                         .filter(member -> member.getState() == ReviewItemState.LISTED)
                         .toList();
-        if (listed.isEmpty()) return null;
-        List<Map.Entry<ReviewItem, ReviewStopReason>> moved = new ArrayList<>();
-        for (var member : listed) {
-            var id = new ReviewAssignmentId(reviewId, member.getPracticeId(), member.getItemId());
-            if (membership.startCurrentness(workspaceId, id).currentness() != Currentness.STALE) return null;
-            moved.add(Map.entry(
-                    member,
-                    reviews.existsNewerReviewTakingOverPractice(workspaceId, reviewId, member.getPracticeId())
-                            ? ReviewStopReason.REPLACED
-                            : ReviewStopReason.SOURCES_MOVED));
-        }
-        // The same withholdings as each practice's start (ReviewFreshnessService.start), without the sandbox.
-        Map<Long, ReviewStopReason> byPractice = new HashMap<>();
-        for (var entry : moved) {
-            var member = entry.getKey();
-            var reason = entry.getValue();
-            member.withhold(
-                    reason.name(),
-                    reason == ReviewStopReason.REPLACED
-                            ? "A newer review of the work replaces this practice."
-                            : "A source that this practice reads changed before it started.",
-                    at);
-            byPractice.merge(
-                    member.getPracticeId(),
-                    reason,
-                    (first, second) -> first == ReviewStopReason.SOURCES_MOVED ? first : second);
-        }
-        for (var assignment : assignments.lockAssignments(workspaceId, reviewId)) {
-            var reason = byPractice.get(assignment.getPracticeId());
-            if (reason != null && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
-                assignment.withhold(reason.name());
-        }
-        var stop = byPractice.containsValue(ReviewStopReason.SOURCES_MOVED)
-                ? ReviewStopReason.SOURCES_MOVED
-                : ReviewStopReason.REPLACED;
+        if (listed.isEmpty()
+                || !listed.stream()
+                        .allMatch(member -> reviews.existsNewerReviewTakingOverPractice(
+                                workspaceId, reviewId, member.getPracticeId()))) return null;
+        var stop = ReviewStopReason.REPLACED;
+        for (var member : listed)
+            member.withhold(stop.name(), "A newer review of the work replaces this practice.", at);
+        var taken = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
+        for (var assignment : assignments.lockAssignments(workspaceId, reviewId))
+            if (taken.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
+                assignment.withhold(stop.name());
         closure.close(review, ReviewStatus.CANCELLED, stop, at);
         return stop;
     }
