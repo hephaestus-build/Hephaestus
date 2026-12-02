@@ -30,6 +30,9 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WebServerDrainProbe;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -69,8 +72,12 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final ConversationTimeline timeline = mock(ConversationTimeline.class);
     private final ConversationScopeFence scopeFence = mock(ConversationScopeFence.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
+    private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final AtomicBoolean member = new AtomicBoolean(true);
+    private final AtomicBoolean current = new AtomicBoolean(true);
+    private static final ScopeStamp STAMP = new ScopeStamp(
+            ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Workspace(WORKSPACE, 5));
     private final AtomicLong epoch = new AtomicLong();
     private final RecordingEmitter emitter = new RecordingEmitter();
     private final ConversationLiveHub hub = new ConversationLiveHub(
@@ -78,7 +85,9 @@ class ConversationLiveHubTest extends BaseUnitTest {
             timeline,
             scopeFence,
             memberships,
+            authorization,
             owners,
+            TransactionOperations.withoutTransaction(),
             TransactionOperations.withoutTransaction(),
             new ObjectMapper(),
             new SimpleMeterRegistry(),
@@ -95,7 +104,10 @@ class ConversationLiveHubTest extends BaseUnitTest {
             handoff.run();
             return true;
         });
-        when(memberships.isActiveVisibleMember(WORKSPACE, ACCOUNT)).thenAnswer(call -> member.get());
+        when(memberships.holdActiveVisibleMember(WORKSPACE, ACCOUNT)).thenAnswer(call -> member.get());
+        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE)))
+                .thenAnswer(call -> current.get() ? Optional.of(STAMP) : Optional.empty());
+        when(authorization.isCurrent(eq(STAMP), any())).thenAnswer(call -> current.get());
         when(timeline.conversation(anyLong(), anyLong()))
                 .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
         when(timeline.liveEntry(anyLong(), anyLong(), any()))
@@ -295,6 +307,58 @@ class ConversationLiveHubTest extends BaseUnitTest {
         await().atMost(WAIT).untilTrue(emitter.completed);
         assertThat(emitter.names()).containsExactly("snapshot");
         assertThat(emitter.frames()).doesNotContain(":ping");
+    }
+
+    /** B12: a frame read and queued while the account could read the place is not sent after a revocation. */
+    @Test
+    void shouldSendNoQueuedFrameAfterARevocationAndCloseTheStream() throws InterruptedException {
+        emitter.holdSends();
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        assertThat(emitter.awaitHeld()).isTrue();
+
+        UUID queued = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(queued)));
+        verify(timeline, timeout(WAIT.toMillis())).liveEntry(WORKSPACE, ACCOUNT, queued);
+        current.set(false);
+        emitter.release();
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.names()).containsExactly("snapshot");
+        assertThat(emitter.frames()).noneMatch(frame -> frame.contains(queued.toString()));
+    }
+
+    @Test
+    void shouldCloseAQuietStreamOnItsNextHeartbeatAfterARevocation() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        current.set(false);
+        hub.heartbeat();
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.frames()).doesNotContain(":ping");
+    }
+
+    @Test
+    void shouldRefuseAStreamWithTheUniformNotFoundWhenTheAccountCannotReadThePlace() {
+        current.set(false);
+
+        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(emitter.frames()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAStreamWhenTheMemberIsHidden() {
+        member.set(false);
+
+        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test

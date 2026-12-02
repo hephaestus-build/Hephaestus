@@ -11,6 +11,10 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
+import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -56,6 +60,12 @@ import tools.jackson.databind.ObjectMapper;
  * the order it read them, so a stream never receives an older state after a newer one. A stream that falls too far
  * behind, or missed notifications, gets a new snapshot instead. Each read is of one developer's own rows, with the
  * stream's account bound as the owner of its transaction, and only for a developer who has a stream open here.
+ *
+ * <p>Every frame is admitted on its own (SCREEN-CONTRACTS-1.0 § 4). A stream stamps the account's authority when it opens
+ * ({@link MentorAuthorization#captureApp}). The writer rechecks the stamp and the visible membership in the transaction
+ * that sends each frame, before the history lock, and holds both guards through the send: a revocation commits only
+ * after a frame that was already admitted. A frame after a revocation is never sent, and the stream closes. A hide does
+ * not raise the workspace's generation, so the visible membership is checked too.
  */
 @Component
 @ConditionalOnServerRole
@@ -80,8 +90,13 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     private final ConversationTimeline timeline;
     private final ConversationScopeFence scopeFence;
     private final AccountMembershipQuery memberships;
+    private final MentorAuthorization authorization;
     private final OwnerScope owners;
     private final TransactionOperations transactions;
+
+    /** Read-write: the authority guards are row locks, which a read-only transaction cannot take. */
+    private final TransactionOperations admissions;
+
     private final ObjectMapper mapper;
     private final int queueCapacity;
 
@@ -104,6 +119,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationTimeline timeline,
             ConversationScopeFence scopeFence,
             AccountMembershipQuery memberships,
+            MentorAuthorization authorization,
             OwnerScope owners,
             PlatformTransactionManager transactionManager,
             ObjectMapper mapper,
@@ -113,8 +129,10 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 timeline,
                 scopeFence,
                 memberships,
+                authorization,
                 owners,
                 readOnly(transactionManager),
+                new TransactionTemplate(transactionManager),
                 mapper,
                 meters,
                 QUEUE_CAPACITY);
@@ -125,8 +143,10 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationTimeline timeline,
             ConversationScopeFence scopeFence,
             AccountMembershipQuery memberships,
+            MentorAuthorization authorization,
             OwnerScope owners,
             TransactionOperations transactions,
+            TransactionOperations admissions,
             ObjectMapper mapper,
             MeterRegistry meters,
             int queueCapacity) {
@@ -134,8 +154,10 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.timeline = timeline;
         this.scopeFence = scopeFence;
         this.memberships = memberships;
+        this.authorization = authorization;
         this.owners = owners;
         this.transactions = transactions;
+        this.admissions = admissions;
         this.mapper = mapper;
         this.queueCapacity = queueCapacity;
         Gauge.builder(
@@ -157,6 +179,15 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private record Developer(long workspaceId, long accountId) {}
 
+    /** What the writer did with one frame. */
+    private enum Delivery {
+        SENT,
+        /** The history's scope moved on: the stream starts over with a snapshot. */
+        STALE,
+        /** The account's authority changed: the stream closes. */
+        REVOKED
+    }
+
     /**
      * One server-sent event, already written.
      *
@@ -170,14 +201,21 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     /**
      * Opens a stream of the account's conversation in a workspace.
      *
-     * @param accountId the account that opens the stream: the owner of every read for it, and whose membership every
-     *     delivery checks again
+     * @param accountId the account that opens the stream: the owner of every read for it, and whose authority every
+     *     frame checks again
+     * @throws ResponseStatusException 404 when the account cannot read the workspace's conversation now
      */
     SseEmitter subscribe(long workspaceId, long accountId, SseEmitter emitter) {
+        // The app audience: no connection, and the account's history in the workspace as the container.
+        Audience audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);
+        ScopeStamp stamp = Objects.requireNonNull(admissions.execute(status -> authorization
+                        .captureApp(accountId, audience, workspaceId)
+                        .filter(captured -> memberships.holdActiveVisibleMember(workspaceId, accountId))))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (listening.compareAndSet(false, true)) {
             notifications.subscribe(this);
         }
-        Stream stream = new Stream(workspaceId, accountId, emitter);
+        Stream stream = new Stream(workspaceId, accountId, emitter, audience, stamp);
         emitter.onCompletion(() -> remove(stream));
         emitter.onTimeout(() -> close(stream));
         emitter.onError(failure -> remove(stream));
@@ -276,17 +314,15 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         allStreams().forEach(stream -> read(() -> snapshot(stream)));
     }
 
-    /** Keeps quiet streams open through proxies' idle timeouts, and closes those whose account left the workspace. */
+    /**
+     * Keeps quiet streams open through proxies' idle timeouts. The ping is a frame too: a stream whose authority changed
+     * closes on it.
+     */
     @Scheduled(fixedRate = HEARTBEAT_INTERVAL_MS, initialDelay = HEARTBEAT_INTERVAL_MS)
     @WorkspaceAgnostic("Writes transport heartbeats to streams whose account is still a member")
     void heartbeat() {
         Event ping = new Event(SseEmitter.event().comment("ping").build(), null, null);
-        allStreams()
-                .forEach(stream -> read(() -> {
-                    if (admitted(stream)) {
-                        send(stream, ping);
-                    }
-                }));
+        allStreams().forEach(stream -> send(stream, ping));
     }
 
     /** Whether the developer has a stream open on this replica: only then is their change read. */
@@ -321,7 +357,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     }
 
     private void snapshot(Stream stream) {
-        if (!stream.closed.get() && admitted(stream)) {
+        if (!stream.closed.get()) {
             var conversation =
                     owned(stream.accountId, () -> timeline.conversation(stream.workspaceId, stream.accountId));
             send(stream, event(SNAPSHOT, conversation, conversation.scopeEpoch()));
@@ -333,29 +369,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         if (watching == null || watching.isEmpty()) {
             return;
         }
-        // One membership read for this delivery, never reused for a later one.
-        boolean member = memberships.isActiveVisibleMember(workspaceId, accountId);
-        List.copyOf(watching).forEach(stream -> {
-            if (admitted(stream, member)) {
-                send(stream, event);
-            }
-        });
-    }
-
-    /**
-     * Whether the stream's account is still an active member of its workspace, read now. Closes the stream when it is
-     * not. Every delivery reads it again: a removed member receives nothing after the removal commits. Runs on the
-     * reader thread.
-     */
-    private boolean admitted(Stream stream) {
-        return admitted(stream, memberships.isActiveVisibleMember(stream.workspaceId, stream.accountId));
-    }
-
-    private boolean admitted(Stream stream, boolean member) {
-        if (!member) {
-            close(stream);
-        }
-        return member;
+        // The writer admits each frame for each stream when it sends it.
+        List.copyOf(watching).forEach(stream -> send(stream, event));
     }
 
     /** Built once, sent to many streams: a built event is immutable, a builder is not. */
@@ -409,28 +424,25 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                     close(stream);
                     return;
                 }
-                Long epoch = event.scopeEpoch();
                 BooleanSupplier current = event.current();
                 if (current != null && !current.getAsBoolean()) {
                     // Read before a context change, which dropped its partial answer; the stream's snapshot follows.
                     continue;
                 }
-                if (epoch == null) {
-                    stream.emitter.send(event.data());
-                } else if (!scopeFence.admit(
-                        new Scope(stream.workspaceId, stream.accountId, epoch), () -> !stream.closed.get(), () -> {
-                            try {
-                                stream.emitter.send(event.data());
-                            } catch (IOException failure) {
-                                throw new UncheckedIOException(failure);
-                            }
-                        })) {
-                    synchronized (stream.queue) {
-                        stream.queue.clear();
+                switch (deliver(stream, event)) {
+                    case SENT -> {}
+                    case STALE -> {
+                        synchronized (stream.queue) {
+                            stream.queue.clear();
+                        }
+                        read(() -> snapshot(stream));
                     }
-                    read(() -> snapshot(stream));
+                    case REVOKED -> {
+                        close(stream);
+                        return;
+                    }
                 }
-            } catch (IOException | RuntimeException gone) {
+            } catch (RuntimeException gone) {
                 Throwable cause = gone instanceof UncheckedIOException failure
                         ? Objects.requireNonNullElse(failure.getCause(), gone)
                         : gone;
@@ -440,6 +452,39 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 close(stream);
                 return;
             }
+        }
+    }
+
+    /**
+     * Sends one frame if the stream's authority is still current, in one transaction. The authority guards come before
+     * the history lock, as for every revocation writer ({@link MentorAuthorization#isCurrent}). A guard that a writer
+     * holds fails the transaction, and the stream closes: the client opens a new one, which starts with a snapshot.
+     */
+    private Delivery deliver(Stream stream, Event event) {
+        return Objects.requireNonNull(admissions.execute(status -> {
+            if (!authorization.isCurrent(stream.stamp, stream.audience)
+                    || !memberships.holdActiveVisibleMember(stream.workspaceId, stream.accountId)) {
+                return Delivery.REVOKED;
+            }
+            Long epoch = event.scopeEpoch();
+            if (epoch == null) {
+                handOff(stream, event);
+                return Delivery.SENT;
+            }
+            return scopeFence.admit(
+                            new Scope(stream.workspaceId, stream.accountId, epoch),
+                            () -> !stream.closed.get(),
+                            () -> handOff(stream, event))
+                    ? Delivery.SENT
+                    : Delivery.STALE;
+        }));
+    }
+
+    private static void handOff(Stream stream, Event event) {
+        try {
+            stream.emitter.send(event.data());
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
     }
 
@@ -527,16 +572,20 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         final long workspaceId;
         final long accountId;
         final SseEmitter emitter;
+        final Audience audience;
+        final ScopeStamp stamp;
         final Deque<Event> queue = new ArrayDeque<>();
         final AtomicBoolean closed = new AtomicBoolean();
 
         /** Guarded by {@link #queue}: a writer is sending this stream's queue. */
         boolean draining;
 
-        Stream(long workspaceId, long accountId, SseEmitter emitter) {
+        Stream(long workspaceId, long accountId, SseEmitter emitter, Audience audience, ScopeStamp stamp) {
             this.workspaceId = workspaceId;
             this.accountId = accountId;
             this.emitter = emitter;
+            this.audience = audience;
+            this.stamp = stamp;
         }
     }
 }

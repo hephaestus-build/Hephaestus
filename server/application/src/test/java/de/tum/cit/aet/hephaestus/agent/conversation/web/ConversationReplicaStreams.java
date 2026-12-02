@@ -6,8 +6,10 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReplica;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Objects;
@@ -30,7 +32,7 @@ public final class ConversationReplicaStreams {
     public static String reconnect(ApplicationContext beans, ConversationReplica replica, long workspace, long owner)
             throws InterruptedException {
         var sent = new ArrayBlockingQueue<String>(1);
-        var hub = hub(beans, replica);
+        var hub = hub(beans, replica.timeline());
         try {
             hub.subscribe(workspace, owner, emitter(sent::add));
             return Objects.requireNonNull(sent.poll(5, TimeUnit.SECONDS), "The replica did not send its snapshot");
@@ -44,10 +46,25 @@ public final class ConversationReplicaStreams {
     public static void removeWhileSending(
             ApplicationContext beans, ConversationReplica replica, long workspace, long owner, Runnable remove)
             throws Exception {
+        waitsForTheSend(beans, replica.timeline(), workspace, owner, remove);
+    }
+
+    /**
+     * Pauses the write after its authority check (B12). A revocation on a second connection must wait for the send's
+     * transaction, so it commits only after the frame that was admitted before it.
+     */
+    public static void revokeWhileSending(ApplicationContext beans, long workspace, long owner, Runnable revoke)
+            throws Exception {
+        waitsForTheSend(beans, beans.getBean(ConversationTimeline.class), workspace, owner, revoke);
+    }
+
+    private static void waitsForTheSend(
+            ApplicationContext beans, ConversationTimeline timeline, long workspace, long owner, Runnable remove)
+            throws Exception {
         var entered = new CompletableFuture<Integer>();
         var release = new CompletableFuture<Void>();
         var jdbc = beans.getBean(JdbcTemplate.class);
-        var hub = hub(beans, replica);
+        var hub = hub(beans, timeline);
         var emitter = emitter(frame -> {
             entered.complete(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
             release.orTimeout(15, TimeUnit.SECONDS).join();
@@ -85,13 +102,15 @@ public final class ConversationReplicaStreams {
         };
     }
 
-    private static ConversationLiveHub hub(ApplicationContext beans, ConversationReplica replica) {
+    private static ConversationLiveHub hub(ApplicationContext beans, ConversationTimeline timeline) {
         return new ConversationLiveHub(
                 mock(ConversationLedgerNotifications.class),
-                replica.timeline(),
+                timeline,
                 beans.getBean(ConversationScopeFence.class),
                 beans.getBean(AccountMembershipQuery.class),
+                beans.getBean(MentorAuthorization.class),
                 beans.getBean(OwnerScope.class),
+                beans.getBean(TransactionTemplate.class),
                 beans.getBean(TransactionTemplate.class),
                 beans.getBean(ObjectMapper.class),
                 new SimpleMeterRegistry(),

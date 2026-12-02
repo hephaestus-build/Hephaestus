@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStreams;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -98,6 +100,9 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ConversationRedaction redaction;
+
+    @Autowired
+    private ApplicationContext beans;
 
     private User developer;
     private Workspace workspace;
@@ -968,6 +973,44 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(true)
                 .jsonPath("$.content[0].text")
                 .isEqualTo("");
+    }
+
+    /** B12: a revocation mid-stream stops later frames and closes the stream; a reconnect gives the uniform 404. */
+    @Test
+    void shouldSendNoLaterFrameAndCloseTheStreamWhenTheDeveloperLeavesTheWorkspace() throws IOException {
+        var main = main();
+        try (var socket = new Socket()) {
+            var reader = openLiveStream(socket);
+            assertThat(reader.readLine()).startsWith("data:");
+            assertThat(reader.readLine()).isEmpty();
+
+            workspaceMembershipService.leave(workspace.getId(), accountId(developer));
+            entryService.append(
+                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Words after the leave"));
+
+            var tail = new StringWriter();
+            reader.transferTo(tail);
+            assertThat(tail.toString()).doesNotContain("Words after the leave", "event:");
+        }
+        client.get()
+                .uri("/workspaces/ask-api/conversation/events")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .returnResult(Void.class);
+    }
+
+    /** B12: a revocation that commits while a frame is on its way waits for that frame's transaction. */
+    @Test
+    void shouldMakeALeaveWaitForTheFrameThatItsStreamIsSending() throws Exception {
+        main();
+        ConversationReplicaStreams.revokeWhileSending(
+                beans,
+                workspace.getId(),
+                accountId(developer),
+                () -> workspaceMembershipService.leave(workspace.getId(), accountId(developer)));
     }
 
     private BufferedReader openLiveStream(Socket socket) throws IOException {

@@ -686,9 +686,15 @@ The browser authenticates the stream with its cookie, and a native client with `
   The app does not show tool results and summaries, so their erasure sends no notification.
 - A comment `ping` keeps a quiet stream open through the proxy ([Server runtime](/admin/runtime-roles#live-answers)).
 - A stream belongs to the account that opened it.
-  Before each snapshot, each event, and each `ping`, the server checks the membership of the account (`AccountMembershipQuery.isActiveVisibleMember`).
-  The account must still be an active, visible member of the workspace.
-  If it is not, the server closes the stream without the content.
+  When the stream opens, the server stamps the authority of the account (`MentorAuthorization.captureApp`).
+  If the account cannot read the conversation, the stream request gets 404.
+- The server admits each frame on its own: each snapshot, each event, and each `ping`.
+  In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.isCurrent`) and holds the visible membership of the account.
+  A hide does not change the authority generation of the workspace, so the membership check is necessary too.
+  The server takes these guards before the history lock, and keeps them until the frame is sent.
+  Thus a revocation commits only after a frame that the server already admitted.
+- After a revocation, the server sends no frame and closes the stream.
+  A queued frame that the server read before the revocation is not sent.
   Each server checks its own streams, so a removed member gets no more content on any server.
 - Each notification names the account whose conversation changed.
   A server reads the change only when that account has a stream open on it.
