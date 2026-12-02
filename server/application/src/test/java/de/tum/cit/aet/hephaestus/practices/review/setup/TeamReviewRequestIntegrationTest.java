@@ -6,11 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
@@ -26,6 +22,8 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -35,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -106,13 +105,10 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService practiceVersions;
 
     @Autowired
-    private ReviewJobRepository jobs;
+    private ReviewPracticeRepository reviewPractices;
 
     @Autowired
-    private ReviewMemberAiPolicy aiPolicy;
-
-    @Autowired
-    private MemberAiRoutingAdapter routing;
+    private ReviewModelBindings reviewModels;
 
     @Autowired
     private TeamReviewRequests teamReviewRequests;
@@ -408,13 +404,14 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
         UUID review = requested(alice, version);
 
-        var job = jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(review, workspace())
-                .getFirst();
-        assertThat(aiPolicy.binding(job))
-                .isPresent()
-                .get()
-                .isEqualTo(routing.binding(workspace(), ModelPurpose.PRACTICE_REVIEW, null)
-                        .orElseThrow());
+        // The review's frozen method is what its job later runs with: the model for no person, not a member's.
+        var frozen = Objects.requireNonNull(reviewPractices
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspace(), review)
+                .getFirst()
+                .getMethod());
+        List<@Nullable Long> nobody = Collections.singletonList(null);
+        assertThat(frozen.models()).isEqualTo(reviewModels.models(workspace(), nobody));
+        assertThat(frozen.models().getFirst().model()).isNotNull();
     }
 
     private UUID requested(long account, Submitted version) {
