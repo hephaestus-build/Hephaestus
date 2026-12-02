@@ -52,6 +52,7 @@ class OnWorkFeedbackService implements OnWorkFeedback {
             case RECIPIENT_UNAVAILABLE -> Reason.RECIPIENT_UNAVAILABLE;
             case OTHER_CONTENT -> Reason.OTHER_CONTENT;
             case SUPERSEDED -> Reason.SUPERSEDED;
+            case NOT_PUBLISHABLE -> Reason.NOT_PUBLISHABLE;
         };
     }
 }

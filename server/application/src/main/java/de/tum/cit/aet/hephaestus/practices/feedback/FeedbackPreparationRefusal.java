@@ -22,6 +22,7 @@ class FeedbackPreparationRefusal extends ResponseStatusException {
         NOT_SEALED,
         RECIPIENT_UNAVAILABLE,
         OTHER_CONTENT,
-        SUPERSEDED
+        SUPERSEDED,
+        NOT_PUBLISHABLE
     }
 }

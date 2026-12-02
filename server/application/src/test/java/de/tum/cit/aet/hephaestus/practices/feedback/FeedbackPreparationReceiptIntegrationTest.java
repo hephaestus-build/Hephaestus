@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
@@ -52,6 +54,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -76,6 +79,10 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    private static final String SUMMARY = "Add a focused regression test.";
+    private static final String NOTE = "Cover the failure case.";
+    private static final String GRADING_TEXT = "The rule uses a major severity tier.";
+
     @Autowired
     FeedbackContentDigest digests;
 
@@ -314,6 +321,143 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(current().getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
         assertThat(children()).hasSize(1);
         assertThat(sends.findById(feedbackId)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseTheWholeProposalWhenOnlyTheNoteIsEmptyAfterSanitizing() {
+        var draft = composedSummaryAndNote(SUMMARY, GRADING_TEXT, Optional.empty());
+        var note = draft.copies().getLast();
+        var before = reviews.findById(reviewId).orElseThrow().getChecks().deepCopy();
+
+        assertEmptyCopyRefusal(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft)), note);
+        assertEmptyCopyRefusal(() -> store.prepareAll(workspace.getId(), reviewId, List.of(draft)), note);
+
+        assertThat(feedback.findById(draft.id())).isEmpty();
+        assertThat(children()).isEmpty();
+        assertThat(sends.findById(draft.id())).isEmpty();
+        assertThat(reviews.findById(reviewId).orElseThrow().getChecks()).isEqualTo(before);
+    }
+
+    @Test
+    void shouldPersistBothCopiesWhenTheirTextSurvivesSanitizing() {
+        var draft = composedSummaryAndNote(SUMMARY, NOTE, Optional.empty());
+        store.checkPackage(workspace.getId(), reviewId, List.of(draft));
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+
+        assertThat(current().getBody()).isEqualTo(SUMMARY);
+        assertThat(children())
+                .extracting(FeedbackCopy::getId, FeedbackCopy::getBody, FeedbackCopy::getState)
+                .containsExactly(
+                        tuple(draft.copies().getFirst().id(), null, FeedbackCopyState.PLANNED),
+                        tuple(draft.copies().getLast().id(), NOTE, FeedbackCopyState.PLANNED));
+    }
+
+    @Test
+    void shouldKeepExactSupportAndTheQuietDecisionWhenTheMixedDraftAwaitsApproval() {
+        when(gate.requiresApproval(any())).thenReturn(true);
+        var draft = composedSummaryAndNote(SUMMARY, NOTE, Optional.of(negativeResult()));
+        store.checkPackage(workspace.getId(), reviewId, List.of(draft));
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
+        var saved = reviews.findById(reviewId)
+                .orElseThrow()
+                .getChecks()
+                .path("feedbackComposition")
+                .required(draft.id().toString());
+        var trace = mapper.treeToValue(saved, FeedbackCompositionTrace.class);
+        assertThat(trace).isEqualTo(draft.composition());
+        assertThat(trace.withheld()).singleElement().satisfies(decision -> {
+            assertThat(decision.reason()).isEqualTo("ALREADY_SAID");
+            assertThat(decision.witnessIds()).containsExactly("github:review-comment:7");
+        });
+        assertThat(children())
+                .extracting(FeedbackCopy::getKind, FeedbackCopy::getPosition, FeedbackCopy::getState)
+                .containsExactlyElementsOf(trace.copies().stream()
+                        .map(copy -> tuple(copy.kind(), copy.position(), FeedbackCopyState.PLANNED))
+                        .toList());
+        assertThat(sends.findById(draft.id())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheWholePieceReasonWhenEveryCopyIsEmptyAfterSanitizing() {
+        var draft = composedSummaryAndNote(GRADING_TEXT, GRADING_TEXT, Optional.empty());
+
+        assertThatThrownBy(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(refused.getReason())
+                            .isEqualTo("This package is no longer publishable: EMPTY_AFTER_SANITIZE");
+                });
+        assertThat(feedback.findById(draft.id())).isEmpty();
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.EMPTY_AFTER_SANITIZE);
+        assertThat(children()).isEmpty();
+        assertThat(sends.findById(draft.id())).isEmpty();
+    }
+
+    private static void assertEmptyCopyRefusal(ThrowingCallable call, FeedbackCopyInput copy) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(FeedbackPreparationRefusal.class, refused -> {
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(refused.reason()).isEqualTo(FeedbackPreparationRefusal.Reason.NOT_PUBLISHABLE);
+            assertThat(refused.getReason())
+                    .contains(
+                            "EMPTY_AFTER_SANITIZE",
+                            "LINE_NOTE at position 1",
+                            copy.id().toString());
+        });
+    }
+
+    private FeedbackDraft composedSummaryAndNote(String summary, String note, Optional<Result> quiet) {
+        jdbc.update("UPDATE review SET feedback_producer = 'LEGACY' WHERE id = ?", reviewId);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+
+        var resultId = supportingResult.getId();
+        var problemId = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                        workspace.getId(), List.of(resultId))
+                .getFirst()
+                .getId();
+        var admitted = new AdmittedResultSnapshot(
+                resultId,
+                snapshot(supportingResult).candidate(),
+                List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class))));
+        var trace = new FeedbackCompositionTrace(
+                List.of(
+                        new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.SUMMARY, 0, support(supportingResult)),
+                        new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.LINE_NOTE,
+                                1,
+                                List.of(new FeedbackCompositionTrace.Support(resultId, problemId)))),
+                quiet.map(result -> List.of(new FeedbackCompositionTrace.QuietDecision(
+                                support(result), "ALREADY_SAID", List.of("github:review-comment:7"))))
+                        .orElseGet(List::of),
+                null,
+                null);
+        var resultIds = quiet.map(row -> List.of(resultId, row.getId())).orElseGet(() -> List.of(resultId));
+        var piece = new ComposedFeedback(
+                FeedbackDestination.ON_WORK,
+                resultIds,
+                summary,
+                List.of(new ComposedFeedback.Note(problemId, 0, note)),
+                null,
+                trace,
+                null);
+        return FeedbackDraftBuilder.build(
+                        job,
+                        new FeedbackPackage(resultIds, List.of(piece), true, null),
+                        quiet.map(row -> List.of(admitted, snapshot(row))).orElseGet(() -> List.of(admitted)),
+                        List.of(),
+                        Map.of(
+                                new ComposedFeedback.Anchor(problemId, 0),
+                                new FeedbackAnchor("src/A.java", 10, 12, CitationSide.OLD)))
+                .getFirst();
     }
 
     @Test

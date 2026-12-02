@@ -1236,6 +1236,10 @@ Each destination has `check_package` and `publish_package`.
 `check_package` checks the complete proposed package and returns its draft ID.
 It creates no feedback, copies or send request.
 
+If the server removes all text from a copy on the work but other text remains, it refuses the draft.
+The refusal gives the copy's identity and the reason `EMPTY_AFTER_SANITIZE`.
+The composer can revise the copy and its support together, or record a decision to withhold it.
+
 For the review on the work, the receipt also lists repeats.
 A repeat is a line note that cites a problem that an earlier line note of the draft cites.
 A repeat is found by the problem, not by the words, and it does not refuse the draft.

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
@@ -99,13 +100,40 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 throw conflict("This review is no longer running.");
             // Builds and discards the rows that publication would write, so a check refuses what publication refuses.
             draft.copies().forEach(input -> planned(draft, input));
-            var checked = preparation.prepare(draft, existing, repair);
+            var checked = prepareDraft(review, draft, existing, repair);
             if (!checked.withheldCopies().isEmpty())
                 throw conflict("Some entries are no longer publishable: " + checked.withheldCopies());
             if (draft.state() != FeedbackState.WITHHELD && checked.draft().state() == FeedbackState.WITHHELD)
                 throw conflict("This package is no longer publishable: "
                         + checked.draft().stopReason());
         }
+    }
+
+    private FeedbackPreparationService.Preparation prepareDraft(
+            Review review, FeedbackDraft proposal, Optional<Feedback> existing, boolean repair) {
+        var prepared = preparation.prepare(proposal, existing, repair);
+        var planned = prepared.draft().copies();
+        // An entirely empty piece already has a stop reason. Accepted pieces keep their original receipt on replay.
+        if (review.getFeedbackProducer() == FeedbackProducer.LEGACY
+                && proposal.destination() == FeedbackDestination.ON_WORK
+                && proposal.composition() != null
+                && existing.isEmpty()
+                && !planned.isEmpty()
+                && planned.size() < proposal.copies().size()) {
+            for (var copy : proposal.copies()) {
+                if (planned.stream().noneMatch(entry -> entry.id().equals(copy.id()))) {
+                    throw new FeedbackPreparationRefusal(
+                            FeedbackPreparationRefusal.Reason.NOT_PUBLISHABLE,
+                            "%s for %s at position %d (%s)."
+                                    .formatted(
+                                            FeedbackStopReason.EMPTY_AFTER_SANITIZE,
+                                            copy.kind(),
+                                            copy.position(),
+                                            copy.id()));
+                }
+            }
+        }
+        return prepared;
     }
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
@@ -287,7 +315,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(proposal, existing, repair);
+        var prepared = prepareDraft(review, proposal, existing, repair);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))
