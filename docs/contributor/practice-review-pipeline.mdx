@@ -220,7 +220,7 @@ A run that withheld every practice at its start ends with an empty result, not a
 
 A version of an issue or a pull request can still owe practices when its last review ends.
 A practice is owed when its newest review withheld it with `SOURCES_MOVED` or `NOT_RUN`, or with `REPLACED` after the newer review ended without measuring it.
-That includes a newer review that failed, or that withheld the practice with `STALE_ROLLOUT_REVISION`. Neither reason is carried on its own.
+That includes a newer review that withheld the practice for a failure, or with `STALE_ROLLOUT_REVISION`. A failure is any reason that is not a deliberate withholding, such as a failed run or no sandbox room. These reasons are not carried on their own.
 
 A cancellation decides nothing about a practice, so the review before it decides.
 The last review of the version to end then records one follow-up occasion of the item (`<item kind>.carried`) at that version.

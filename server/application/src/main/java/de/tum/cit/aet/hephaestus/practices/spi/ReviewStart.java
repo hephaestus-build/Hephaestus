@@ -34,8 +34,9 @@ public interface ReviewStart {
     ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId);
 
     /**
-     * The stop reason that the review recorded when it ended, read under the parent's lock, or null while it has none.
-     * A job that finds its review ended takes the job reason of that stop.
+     * Why the review was cancelled, read under the parent's lock: the stop reason of a cancelled review, {@code CANCELLED}
+     * when a person asked to cancel it and it has not closed yet, or null otherwise. A job that finds its review ended
+     * takes the job reason of that stop.
      */
     @Nullable
     ReviewStopReason stopReason(long workspaceId, UUID reviewId);

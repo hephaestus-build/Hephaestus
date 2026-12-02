@@ -98,7 +98,9 @@ public class ReviewStartService implements ReviewStart {
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable ReviewStopReason stopReason(long workspaceId, UUID reviewId) {
         return reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
-                .map(Review::getStopReason)
+                .map(review -> review.getStatus() == ReviewStatus.CANCELLED
+                        ? review.getStopReason()
+                        : review.isCancelRequested() ? ReviewStopReason.CANCELLED : null)
                 .orElse(null);
     }
 

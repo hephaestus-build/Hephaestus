@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -231,12 +232,12 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      * Practices whose newest review of the item withheld them for one of {@code reasons}. A cancellation, for whatever
      * reason, decides nothing about a practice, so the review before it does. A practice that an older review handed
      * over as {@code REPLACED} stays owed when {@code reasons} carry {@code REPLACED} and the review that took it over
-     * failed, or withheld it because the review settings changed: neither measured it, and neither reason is carried on
-     * its own.
+     * withheld it for a failure, or because the review settings changed: that review never measured it, and those
+     * reasons are not carried on their own. A failure is any reason outside {@code deliberate}.
      */
     @Query(value = """
         SELECT ranked.practice_id FROM (
-          SELECT m.practice_id, m.state, m.reason, r.status AS review_status,
+          SELECT m.practice_id, m.state, m.reason,
                  row_number() OVER newest AS newest_rank,
                  lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
           FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
@@ -245,21 +246,27 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
         ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD'
           AND (ranked.reason IN (:reasons)
-            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.review_status='FAILED')
+            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.reason NOT IN (:deliberate))
               AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
               AND ranked.before_reason IN (:reasons)))
         """, nativeQuery = true)
-    List<Long> lastWithheldPracticeIds(long workspaceId, long itemId, Collection<String> reasons);
+    List<Long> lastWithheldPracticeIds(
+            long workspaceId, long itemId, Collection<String> reasons, Collection<String> deliberate);
+
+    /** {@link #lastWithheldPracticeIds(long, long, Collection, Collection)} with the deliberate withholding reasons. */
+    default List<Long> lastWithheldPracticeIds(long workspaceId, long itemId, Collection<String> reasons) {
+        return lastWithheldPracticeIds(workspaceId, itemId, reasons, ReviewWithholdings.DELIBERATE);
+    }
 
     /**
      * Practices whose newest review of the item, cancellations and trials aside, is at {@code version} and withheld them for one
      * of {@code reasons}: what that version still owes. A practice handed over as {@code REPLACED} to a review at
-     * {@code version} that failed or withheld it because the review settings changed is owed as well, as in
-     * {@link #lastWithheldPracticeIds}.
+     * {@code version} that withheld it for a failure, or because the review settings changed, is owed as well, as in
+     * {@link #lastWithheldPracticeIds(long, long, Collection, Collection)}.
      */
     @Query(value = """
         SELECT ranked.practice_id FROM (
-          SELECT m.practice_id, m.state, m.reason, r.item_version, r.status AS review_status,
+          SELECT m.practice_id, m.state, m.reason, r.item_version,
                  row_number() OVER newest AS newest_rank,
                  lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
           FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
@@ -268,11 +275,17 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
         ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD' AND ranked.item_version=:version
           AND (ranked.reason IN (:reasons)
-            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.review_status='FAILED')
+            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.reason NOT IN (:deliberate))
               AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
               AND ranked.before_reason IN (:reasons)))
         """, nativeQuery = true)
-    List<Long> owedAtVersion(long workspaceId, long itemId, String version, Collection<String> reasons);
+    List<Long> owedAtVersion(
+            long workspaceId, long itemId, String version, Collection<String> reasons, Collection<String> deliberate);
+
+    /** {@link #owedAtVersion(long, long, String, Collection, Collection)} with the deliberate withholding reasons. */
+    default List<Long> owedAtVersion(long workspaceId, long itemId, String version, Collection<String> reasons) {
+        return owedAtVersion(workspaceId, itemId, version, reasons, ReviewWithholdings.DELIBERATE);
+    }
 
     boolean existsByWorkspaceIdAndReviewIdAndStateIn(
             long workspaceId, UUID reviewId, Collection<ReviewItemState> states);

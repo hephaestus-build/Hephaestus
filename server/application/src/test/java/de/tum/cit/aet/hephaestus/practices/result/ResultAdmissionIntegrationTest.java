@@ -2324,10 +2324,20 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     /**
      * An event review left its practice to a newer requested review as {@code REPLACED}. When the requested review ends
      * without measuring it, the practice is owed the follow-up that the event review would have asked for: also when the
-     * requested review failed, or withheld it because the review settings changed.
+     * requested review withheld it for a failure (before or after its run started, or for lack of sandbox room), or
+     * because the review settings changed. A deliberate withholding, such as a scope refusal, owes nothing.
      */
     @ParameterizedTest
-    @CsvSource({"WITHHELD, 1", "CANCELLED, 1", "STALE_ROLLOUT_REVISION, 1", "FAILED, 1", "JUDGED, 0"})
+    @CsvSource({
+        "WITHHELD, 1",
+        "CANCELLED, 1",
+        "STALE_ROLLOUT_REVISION, 1",
+        "FAILED, 1",
+        "EXECUTION_FAILED, 1",
+        "NO_SANDBOX_ROOM, 1",
+        "OUTSIDE_REVIEW_SCOPE, 0",
+        "JUDGED, 0"
+    })
     void shouldOweAReplacedPracticeItsFollowUpWhenTheRequestedReviewThatTookItOverDoesNotMeasureIt(
             String ending, int expectedFollowUps) {
         String version = "item-version-" + UUID.randomUUID();
@@ -2358,6 +2368,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.STALE_ROLLOUT_REVISION);
             }
             case "FAILED" -> endWith(requested, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
+            case "EXECUTION_FAILED" -> endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
+            case "NO_SANDBOX_ROOM" -> endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.NO_SANDBOX_ROOM);
+            case "OUTSIDE_REVIEW_SCOPE" -> {
+                withholdEveryPractice(requested, "OUTSIDE_REVIEW_SCOPE");
+                endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
+            }
             default -> close(requested);
         }
 
