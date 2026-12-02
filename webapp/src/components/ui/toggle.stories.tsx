@@ -5,6 +5,7 @@ import preview from "#.storybook/preview";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { expectSolidFocusLine } from "@/stories/focus";
+import { themeColor } from "@/stories/theme-color";
 
 /**
  * A toggle carries four states at once, and each one owns a different channel so that no two of them
@@ -30,12 +31,33 @@ const meta = preview.meta({
 });
 
 /** One toggle, driven by the controls panel. */
-export const Default = meta.story();
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		const toggle = canvas.getByRole("button", { name: "Set by hand" });
+		await expect(toggle).not.toHaveAttribute("data-pressed");
+		await expect(toggle).toHaveAttribute("aria-pressed", "false");
+		await expect(getComputedStyle(toggle).borderTopColor).toBe(
+			themeColor(toggle, "input", "border-top-color"),
+		);
+	},
+});
+
+export const DefaultDark = meta.story({ ...Default.input, globals: { theme: "dark" } });
 
 /** The same toggle holding the chosen value. */
 export const Pressed = meta.story({
 	args: { defaultPressed: true },
+	play: async ({ canvas }) => {
+		const toggle = canvas.getByRole("button", { name: "Set by hand" });
+		await expect(toggle).toHaveAttribute("data-pressed");
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		await expect(getComputedStyle(toggle).borderTopColor).toBe(
+			themeColor(toggle, "primary", "border-top-color"),
+		);
+	},
 });
+
+export const PressedDark = meta.story({ ...Pressed.input, globals: { theme: "dark" } });
 
 /**
  * Focus draws a solid line in the ring colour as the outline, outside the border, so a selected

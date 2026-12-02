@@ -7,6 +7,7 @@ import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-
 import { conversation, issue, pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { inStoryYear } from "@/stories/story-clock";
+import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
 import { text, work } from "./feedback-text";
@@ -191,6 +192,8 @@ export const New = meta.story({
 		if (!band) {
 			throw new Error("Expected the next step's band.");
 		}
+		await expect(band).toHaveAttribute("data-next-step", "open");
+		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
 		await expect(getComputedStyle(band).borderTopWidth).toBe("1px");
 		await expect(getComputedStyle(band).borderBottomWidth).toBe("1px");
 		// The call to action: a narrow accent strip on the left edge, as tall as the band, rather than a
@@ -283,6 +286,16 @@ export const MarkdownBody = meta.story({
 			"_blank",
 		);
 		await expect(retries.querySelector("em")).toHaveTextContent("three");
+	},
+});
+
+export const NewInDarkMode = meta.story({
+	globals: { theme: "dark" },
+	play: async ({ canvas }) => {
+		const heading = canvas.getByRole("heading", { name: "Next step" });
+		const band = heading.closest("[data-next-step]") ?? heading;
+		await expect(band).toHaveAttribute("data-next-step", "open");
+		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
 	},
 });
 
@@ -512,6 +525,10 @@ export const Resolved = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Resolved")).toBeVisible();
+		const heading = canvas.getByRole("heading", { name: "Next step" });
+		const band = heading.closest("[data-next-step]") ?? heading;
+		await expect(band).toHaveAttribute("data-next-step", "resolved");
+		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "success-wash"));
 		await expect(canvas.queryByText("Open")).toBeNull();
 		await expect(canvas.getByText("3 clean in a row")).toBeVisible();
 		await expect(canvas.getByText("Resolved 9 September")).toBeVisible();
@@ -530,6 +547,8 @@ export const Resolved = meta.story({
 		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
 	},
 });
+
+export const ResolvedInDarkMode = meta.story({ ...Resolved.input, globals: { theme: "dark" } });
 
 /**
  * The reader's answer is a claim the next work confirms, not a resolution, so the card closes

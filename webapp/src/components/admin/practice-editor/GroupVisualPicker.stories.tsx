@@ -5,6 +5,7 @@ import preview from "#.storybook/preview";
 import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
+import { themeColor } from "@/stories/theme-color";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { GroupVisualPicker, type GroupVisualPickerProps } from "./GroupVisualPicker";
@@ -41,13 +42,19 @@ export const Default = meta.story({
 			canvas.getByRole("button", { name: "Edit the icon and color for Code quality" }),
 		);
 
-		await userEvent.click(await screen.findByRole("button", { name: "amber" }));
+		const amber = await screen.findByRole("button", { name: "amber" });
+		await expect(amber).not.toHaveAttribute("data-pressed");
+		await expect(getComputedStyle(amber).backgroundColor).toBe(themeColor(amber, "group-amber"));
+		await userEvent.click(amber);
 		await expect(args.onChange).toHaveBeenCalledWith({ color: "amber" });
+		await expect(amber).toHaveAttribute("data-pressed");
 
 		await userEvent.click(await screen.findByLabelText("Git branch"));
 		await expect(args.onChange).toHaveBeenCalledWith({ icon: "GitBranch" });
 	},
 });
+
+export const ColorsInDarkMode = meta.story({ ...Default.input, globals: { theme: "dark" } });
 
 function DisableWhileOpen(props: GroupVisualPickerProps) {
 	const [disabled, setDisabled] = useState(false);

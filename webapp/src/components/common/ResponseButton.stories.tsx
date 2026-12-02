@@ -1,6 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { themeColor } from "@/stories/theme-color";
+
 import { ResponseButton, type ResponseTone } from "./ResponseButton";
 
 const meta = preview.meta({
@@ -10,13 +12,12 @@ const meta = preview.meta({
 	args: { tone: "positive", pressed: false, children: "Helpful" },
 });
 
-/** One response at rest: an outline button that says what it is not pressed. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Helpful" })).toHaveAttribute(
-			"aria-pressed",
-			"false",
-		);
+		const button = canvas.getByRole("button", { name: "Helpful" });
+		await expect(button).toHaveAttribute("aria-pressed", "false");
+		await expect(button).not.toHaveAttribute("data-pressed");
+		await expect(groundOf(button)).toBe(themeColor(button, "button-outline"));
 	},
 });
 
@@ -28,6 +29,11 @@ const TONE_LABELS: Record<ResponseTone, string> = {
 };
 
 const TONES = ["positive", "negative", "neutral"] as const;
+const TONE_BACKGROUNDS = {
+	positive: "success-pressed",
+	negative: "destructive-pressed",
+	neutral: "muted",
+} as const;
 
 const groundOf = (button: HTMLElement) => getComputedStyle(button).backgroundColor;
 
@@ -42,9 +48,7 @@ function restAndPressed(buttons: HTMLElement[]): [HTMLElement, HTMLElement] {
 
 /**
  * The responses themselves, at rest and pressed. Each tone owns a tint and wears no other, so the
- * agreeing and the disputing choice read as opposites and neither is mistaken for an untouched
- * outline. The grounds are read off the rendered buttons: the outline variant paints its own
- * `aria-pressed:bg-muted`, and only the computed colour says whose ground won.
+ * agreeing and disputing choices read as opposites.
  */
 export const Responses = meta.story({
 	render: () => (
@@ -61,28 +65,20 @@ export const Responses = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		const pressedGrounds = new Set<string>();
 		for (const tone of TONES) {
 			const [rest, pressed] = restAndPressed(
 				canvas.getAllByRole("button", { name: TONE_LABELS[tone] }),
 			);
 			await expect(rest).toHaveAttribute("aria-pressed", "false");
 			await expect(pressed).toHaveAttribute("aria-pressed", "true");
-			// Pressed says so on the ground itself.
-			await expect(groundOf(pressed)).not.toBe(groundOf(rest));
-			pressedGrounds.add(groundOf(pressed));
+			await expect(rest).not.toHaveAttribute("data-pressed");
+			await expect(pressed).toHaveAttribute("data-pressed");
+			await expect(groundOf(rest)).toBe(themeColor(rest, "button-outline"));
+			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
 		}
-		// No tone borrows another's, the outline's muted one included: a pressed "Not helpful" never
-		// reads as agreement.
-		await expect(pressedGrounds.size).toBe(TONES.length);
 	},
 });
 
-/**
- * The same responses in the dark theme, where the outline paints a ground and a border of its own:
- * each tint restates both there, so a pressed response still reads in its tone and never as the
- * outline's own pressed muted ground.
- */
 export const ResponsesDark = meta.story({
 	...Responses.input,
 	globals: { theme: "dark" },
@@ -111,9 +107,12 @@ export const Quiet = meta.story({
 			const [rest, pressed] = restAndPressed(
 				canvas.getAllByRole("button", { name: TONE_LABELS[tone] }),
 			);
-			// At rest it paints no ground of its own; pressed, it wears its tone.
+			await expect(rest).not.toHaveAttribute("data-pressed");
+			await expect(pressed).toHaveAttribute("data-pressed");
 			await expect(groundOf(rest)).toBe("rgba(0, 0, 0, 0)");
-			await expect(groundOf(pressed)).not.toBe(groundOf(rest));
+			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
 		}
 	},
 });
+
+export const QuietDark = meta.story({ ...Quiet.input, globals: { theme: "dark" } });

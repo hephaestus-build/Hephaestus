@@ -1,6 +1,5 @@
 import type { ComponentProps } from "react";
 
-import { cn } from "cn";
 import type { BadgeVariant } from "@/components/common/status-def";
 import { Button } from "@/components/ui/button";
 
@@ -23,28 +22,16 @@ export function toneOf(variant: BadgeVariant): ResponseTone {
 	}
 }
 
-/**
- * A pressed response is tinted in its own colour — light green for the agreeing one, light red for
- * the disputing one, the muted ground for the one that says neither — on the ground, the text, the
- * icon and the border, so the choices read as opposites and none is mistaken for an unpressed
- * outline in either theme. The tints are the badge primitive's: the colour at a tenth over the
- * ground, a fifth in the dark theme. The dark-mode outline paints its own ground and border, so
- * both are restated here.
- *
- * Every utility carries the `aria-pressed:` prefix, as `toggle.tsx` does: the outline variant's own
- * `aria-pressed:bg-muted` is an attribute selector, which outranks a bare utility whatever the
- * order, and only a utility in the same variant group is the one tailwind-merge replaces.
- */
-const PRESSED_TINT: Record<ResponseTone, string> = {
-	positive:
-		"aria-pressed:border-success/40 aria-pressed:bg-success/10 aria-pressed:text-success aria-pressed:hover:bg-success/15 aria-pressed:hover:text-success dark:aria-pressed:border-success/40 dark:aria-pressed:bg-success/20 dark:aria-pressed:hover:bg-success/25",
-	negative:
-		"aria-pressed:border-destructive/40 aria-pressed:bg-destructive/10 aria-pressed:text-destructive aria-pressed:hover:bg-destructive/15 aria-pressed:hover:text-destructive dark:aria-pressed:border-destructive/40 dark:aria-pressed:bg-destructive/20 dark:aria-pressed:hover:bg-destructive/25",
-	neutral:
-		"aria-pressed:border-foreground/25 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:hover:bg-muted aria-pressed:hover:text-foreground dark:aria-pressed:border-foreground/25 dark:aria-pressed:bg-muted dark:aria-pressed:hover:bg-muted",
-};
+const PRESSED_TONE = {
+	positive: "success",
+	negative: "destructive",
+	neutral: "neutral",
+} as const satisfies Record<ResponseTone, ComponentProps<typeof Button>["pressedTone"]>;
 
-export interface ResponseButtonProps extends Omit<ComponentProps<typeof Button>, "variant"> {
+export interface ResponseButtonProps extends Omit<
+	ComponentProps<typeof Button>,
+	"variant" | "pressedTone" | "aria-pressed"
+> {
 	tone: ResponseTone;
 	/** Whether this is the response the reader chose; a pressed button wears its tone. */
 	pressed: boolean;
@@ -55,19 +42,13 @@ export interface ResponseButtonProps extends Omit<ComponentProps<typeof Button>,
 	quiet?: boolean;
 }
 
-export function ResponseButton({
-	tone,
-	pressed,
-	quiet = false,
-	className,
-	...props
-}: ResponseButtonProps) {
+export function ResponseButton({ tone, pressed, quiet = false, ...props }: ResponseButtonProps) {
 	return (
 		<Button
 			type="button"
 			variant={quiet ? "quiet" : "outline"}
 			aria-pressed={pressed}
-			className={cn(PRESSED_TINT[tone], className)}
+			pressedTone={PRESSED_TONE[tone]}
 			{...props}
 		/>
 	);

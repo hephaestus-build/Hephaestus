@@ -16,6 +16,7 @@ import {
 } from "@/stories/profile-reviews-story-mock-data";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
+import { themeColor } from "@/stories/theme-color";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import {
@@ -94,6 +95,9 @@ export const Default = meta.story({
 		}
 		await expect(latestRow).toHaveAttribute("data-latest", "true");
 		await expect(getComputedStyle(latestRow).outlineStyle).toBe("solid");
+		await expect(getComputedStyle(latestRow).backgroundColor).toBe(
+			themeColor(latestRow, "highlight-wash"),
+		);
 		const corner = screen.getByText("Latest review").getBoundingClientRect();
 		const rowBox = latestRow.getBoundingClientRect();
 		await expect(corner.top - rowBox.top).toBeLessThan(12);
@@ -211,6 +215,10 @@ export const TrackAWorksReviews = meta.story({
 		// what both do.
 		await expect(firstAsk).not.toHaveTextContent(/\S/u);
 		await expect(firstTrack).not.toHaveTextContent(/\S/u);
+		await expect(firstTrack).not.toHaveAttribute("data-pressed");
+		await expect(getComputedStyle(firstTrack).backgroundColor).toBe(
+			themeColor(firstTrack, "button-outline"),
+		);
 		await userEvent.hover(firstTrack);
 		const tip = await screen.findByText("Track this work", {
 			selector: "[data-slot=tooltip-content]",
@@ -253,6 +261,27 @@ export const TrackAWorksReviews = meta.story({
 	},
 });
 
+export const TrackAndLatestReviewInDarkMode = meta.story({
+	globals: { theme: "dark" },
+	play: async () => {
+		await settledDrawerPanel();
+		const row = screen.getByText("Latest review").closest("tr");
+		if (!row) {
+			throw new Error("Expected the latest review's row.");
+		}
+		await expect(row).toHaveAttribute("data-latest", "true");
+		await expect(getComputedStyle(row).backgroundColor).toBe(themeColor(row, "highlight-wash"));
+		const toggle = screen.getAllByRole("button", { name: /^Track this work: /u })[0];
+		if (!toggle) {
+			throw new Error("Expected a Track toggle.");
+		}
+		await expect(toggle).not.toHaveAttribute("data-pressed");
+		await expect(getComputedStyle(toggle).backgroundColor).toBe(
+			themeColor(toggle, "button-outline"),
+		);
+	},
+});
+
 /** Tracking one work: its reviews in sequence, the bar says what is tracked, one press stops it. */
 export const TrackingAWork = meta.story({
 	args: {
@@ -268,36 +297,17 @@ export const TrackingAWork = meta.story({
 			name: new RegExp(`^Track this work: ${openItem.label}, `, "u"),
 		})) {
 			await expect(toggle).toHaveAttribute("aria-pressed", "true");
+			await expect(toggle).toHaveAttribute("data-pressed");
+			await expect(getComputedStyle(toggle).backgroundColor).toBe(themeColor(toggle, "primary"));
 		}
 		await userEvent.click(within(bar).getByRole("button", { name: /^Stop tracking/u }));
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},
 });
 
-/**
- * A pressed Track keeps the primary fill in dark mode too, where the outline button's own pressed
- * ground would leave the icon nearly invisible.
- */
 export const TrackingAWorkDark = meta.story({
 	...TrackingAWork.input,
 	globals: { theme: "dark" },
-	play: async ({ canvasElement }) => {
-		await settledDrawerPanel();
-		const [toggle] = screen.getAllByRole("button", {
-			name: new RegExp(`^Track this work: ${openItem.label}, `, "u"),
-		});
-		if (toggle === undefined) {
-			throw new Error("Expected a pressed Track toggle.");
-		}
-		await expect(toggle).toHaveAttribute("aria-pressed", "true");
-		const primary = document.createElement("span");
-		primary.className = "bg-primary";
-		canvasElement.append(primary);
-		await expect(getComputedStyle(toggle).backgroundColor).toBe(
-			getComputedStyle(primary).backgroundColor,
-		);
-		primary.remove();
-	},
 });
 
 /**

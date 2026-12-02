@@ -18,7 +18,7 @@ export interface GroupVisual {
 	pill: string;
 }
 
-const SLATE_PILL = "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200";
+const SLATE_PILL = "bg-group-slate text-group-slate-foreground";
 
 /** Not in `PILL`: it marks the absence of a group, not a colour a group can pick. */
 export const UNASSIGNED_GROUP_VISUAL: GroupVisual = {
@@ -28,27 +28,27 @@ export const UNASSIGNED_GROUP_VISUAL: GroupVisual = {
 
 // Tailwind requires complete class names in source to include them in the generated CSS.
 export const PILL: Record<string, string> = {
-	red: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200",
-	orange: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200",
-	amber: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
-	yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-200",
-	lime: "bg-lime-100 text-lime-800 dark:bg-lime-950 dark:text-lime-200",
-	green: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-200",
-	emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200",
-	teal: "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-200",
-	cyan: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200",
-	sky: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-200",
-	blue: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-200",
-	indigo: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200",
-	violet: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200",
-	purple: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-200",
-	fuchsia: "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950 dark:text-fuchsia-200",
-	pink: "bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-200",
-	rose: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-200",
+	red: "bg-group-red text-group-red-foreground",
+	orange: "bg-group-orange text-group-orange-foreground",
+	amber: "bg-group-amber text-group-amber-foreground",
+	yellow: "bg-group-yellow text-group-yellow-foreground",
+	lime: "bg-group-lime text-group-lime-foreground",
+	green: "bg-group-green text-group-green-foreground",
+	emerald: "bg-group-emerald text-group-emerald-foreground",
+	teal: "bg-group-teal text-group-teal-foreground",
+	cyan: "bg-group-cyan text-group-cyan-foreground",
+	sky: "bg-group-sky text-group-sky-foreground",
+	blue: "bg-group-blue text-group-blue-foreground",
+	indigo: "bg-group-indigo text-group-indigo-foreground",
+	violet: "bg-group-violet text-group-violet-foreground",
+	purple: "bg-group-purple text-group-purple-foreground",
+	fuchsia: "bg-group-fuchsia text-group-fuchsia-foreground",
+	pink: "bg-group-pink text-group-pink-foreground",
+	rose: "bg-group-rose text-group-rose-foreground",
 	slate: SLATE_PILL,
-	gray: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200",
-	zinc: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
-	stone: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200",
+	gray: "bg-group-gray text-group-gray-foreground",
+	zinc: "bg-group-zinc text-group-zinc-foreground",
+	stone: "bg-group-stone text-group-stone-foreground",
 };
 
 export const COLOR_KEYS = Object.keys(PILL);

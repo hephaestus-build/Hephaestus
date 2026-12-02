@@ -5,7 +5,12 @@ import { test } from "node:test";
 
 import { contrast, measure } from "./check-theme-tokens.ts";
 
-const css = (light: string, dark = "") => `:root,\n.light {\n${light}\n}\n\n.dark {\n${dark}\n}\n`;
+const WASHES = `
+	--highlight-wash: color-mix(in oklab, var(--highlight) 5%, transparent);
+	--success-wash: color-mix(in oklab, var(--success) 10%, transparent);
+`;
+const css = (light: string, dark = "", darkWashes = WASHES) =>
+	`:root,\n.light {\n${light}${WASHES}\n}\n\n.dark {\n${dark}${darkWashes}\n}\n`;
 const GROUNDS = `
 	--background: oklch(1 0 0);
 	--card: oklch(1 0 0);
@@ -60,6 +65,22 @@ void test("an edge needs 3:1, not 4.5:1", () => {
 	const edges = measure(tokens, new Set()).failing.filter((pair) => pair.foreground === "input");
 	assert.ok(edges.length > 0);
 	assert.ok(edges.every((pair) => pair.minimum === 3));
+});
+
+void test("a wash is measured over its ground and needs a value in both themes", () => {
+	const tint = WASHES.replace("5%", "100%");
+	const { failing } = measure(css(GROUNDS, "", tint), new Set());
+	assert.ok(
+		failing.some(
+			(pair) =>
+				pair.theme === "dark" &&
+				pair.foreground === "highlight" &&
+				pair.ground === "highlight-wash over card" &&
+				pair.ratio < 1.01,
+		),
+	);
+	const { unmeasured } = measure(css(GROUNDS, "", ""), new Set());
+	assert.ok(unmeasured.includes("dark foreground on success-wash over card"));
 });
 
 void test("a value it cannot read fails, and a value with alpha is skipped", () => {

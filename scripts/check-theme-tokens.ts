@@ -5,9 +5,9 @@
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
  * on the grounds it sits on. The ring and the edge of a control need 3:1 against those grounds
  * (SC 1.4.11). The ratio is WCAG's relative luminance, from the OKLCH values through linear sRGB,
- * clipped to the sRGB gamut as a browser draws it. A value with alpha is skipped, because its contrast
- * depends on what is under it. Any other value that the check cannot read, such as a hex color or a
- * missing token, fails it: a pair that is not measured must not pass.
+ * clipped to the sRGB gamut as a browser draws it. Washes are measured over their grounds.
+ * Other values with alpha are skipped, because their contrast depends on what is under them.
+ * Any other value that the check cannot read, such as a hex color or a missing token, fails it.
  *
  * `KNOWN_FAILURES` is shrink-only. An entry that passes, or no longer names a checked pair, fails.
  */
@@ -30,6 +30,10 @@ const TEXT_TONES = [
 	"warning",
 	"highlight",
 ] as const;
+const WASH_TEXT = {
+	"highlight-wash": ["foreground", "muted-foreground", "highlight"],
+	"success-wash": ["foreground"],
+} as const;
 /** Lines that identify a control or show focus. */
 const EDGES = ["ring", "input"] as const;
 
@@ -108,15 +112,47 @@ export function linearSrgb(value: string): readonly [number, number, number] | u
 const luminance = ([r, g, b]: readonly [number, number, number]): number =>
 	0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+function ratio(first: number, second: number): number {
+	return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
 export function contrast(first: string, second: string): number | undefined {
 	const one = linearSrgb(first);
 	const two = linearSrgb(second);
 	if (one === undefined || two === undefined) {
 		return undefined;
 	}
-	const high = Math.max(luminance(one), luminance(two));
-	const low = Math.min(luminance(one), luminance(two));
-	return (high + 0.05) / (low + 0.05);
+	return ratio(luminance(one), luminance(two));
+}
+
+const TINT =
+	/^color-mix\(in oklab, var\(--(?<tone>[a-z0-9-]+)\) (?<percent>[\d.]+)%, transparent\)$/u;
+
+const encodeSrgb = (channel: number): number =>
+	channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055;
+
+const decodeSrgb = (channel: number): number =>
+	channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+
+function washLuminance(
+	tokens: ReadonlyMap<string, string>,
+	tint: string,
+	ground: string,
+): number | undefined {
+	const match = TINT.exec(tint)?.groups;
+	const opacity = Number(match?.percent) / 100;
+	const layer = linearSrgb(resolve(tokens, match?.tone ?? "") ?? "");
+	const base = linearSrgb(resolve(tokens, ground) ?? "");
+	if (layer === undefined || base === undefined || !(opacity > 0 && opacity <= 1)) {
+		return undefined;
+	}
+	const composite = (tintChannel: number, baseChannel: number) =>
+		decodeSrgb(encodeSrgb(tintChannel) * opacity + encodeSrgb(baseChannel) * (1 - opacity));
+	return luminance([
+		composite(layer[0], base[0]),
+		composite(layer[1], base[1]),
+		composite(layer[2], base[2]),
+	]);
 }
 
 const label = (pair: Pick<Pair, "theme" | "foreground" | "ground">): string =>
@@ -140,13 +176,14 @@ export function measure(
 	knownFailures: ReadonlySet<string> = KNOWN_FAILURES,
 ): Measurement {
 	const light = declarations(blockOf(css, ":root"));
-	const dark = new Map([...light, ...declarations(blockOf(css, ".dark {"))]);
+	const dark = declarations(blockOf(css, ".dark {"));
 	const pairs: Pair[] = [];
 	const unmeasured: string[] = [];
-	for (const [theme, tokens] of [
+	for (const [theme, themeTokens] of [
 		["light", light],
 		["dark", dark],
 	] as const) {
+		const tokens = new Map([...light, ...themeTokens]);
 		const wanted: [string, string, number][] = [];
 		for (const name of tokens.keys()) {
 			if (tokens.has(`${name}-foreground`)) {
@@ -170,6 +207,20 @@ export function measure(
 				unmeasured.push(label({ theme, foreground, ground }));
 			} else {
 				pairs.push({ theme, foreground, ground, minimum, ratio });
+			}
+		}
+		for (const [wash, tones] of Object.entries(WASH_TEXT)) {
+			for (const ground of GROUNDS) {
+				const surface = washLuminance(tokens, themeTokens.get(wash) ?? "", ground);
+				for (const foreground of tones) {
+					const pair = { theme, foreground, ground: `${wash} over ${ground}`, minimum: TEXT };
+					const text = linearSrgb(resolve(tokens, foreground) ?? "");
+					if (surface === undefined || text === undefined) {
+						unmeasured.push(label(pair));
+					} else {
+						pairs.push({ ...pair, ratio: ratio(luminance(text), surface) });
+					}
+				}
 			}
 		}
 	}
@@ -203,7 +254,7 @@ if (import.meta.main) {
 	}
 	for (const entry of unmeasured) {
 		console.error(
-			`${TOKEN_FILE}: ${entry} cannot be measured. Write both values as opaque oklch(L C H).`,
+			`${TOKEN_FILE}: ${entry} cannot be measured. Use opaque oklch(L C H) colors and a color-mix tint for a wash.`,
 		);
 	}
 	if (failing.length > 0 || stale.length > 0 || unmeasured.length > 0) {
