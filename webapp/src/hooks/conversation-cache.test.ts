@@ -23,6 +23,7 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { scopeEpochHeader } from "@/test/conversation-server";
 
+import { workspacePlace } from "@/lib/conversation-place";
 import {
 	applyEntry,
 	applySnapshot,
@@ -40,6 +41,7 @@ import {
 } from "./conversation-cache";
 
 const SLUG = "acme";
+const PLACE = workspacePlace(SLUG);
 const MAIN = "c0000000-0000-4000-8000-000000000000";
 const PARENT = "e0000000-0000-4000-8000-000000000001";
 
@@ -140,7 +142,7 @@ describe("applyEntry", () => {
 			pages<CursorPageDtoConversationEntry>({ content: [entry(1), entry(3)] }),
 		);
 
-		applyEntry(queryClient, SLUG, entry(2));
+		applyEntry(queryClient, PLACE, entry(2));
 
 		expect(mainSeqs()).toStrictEqual([1, 2, 3]);
 	});
@@ -151,7 +153,7 @@ describe("applyEntry", () => {
 			pages<CursorPageDtoConversationEntry>({ content: [entry(1), entry(2)] }),
 		);
 
-		applyEntry(queryClient, SLUG, entry(2, { text: "Edited in Slack" }));
+		applyEntry(queryClient, PLACE, entry(2, { text: "Edited in Slack" }));
 
 		expect(mainEntries().map(({ text }) => text)).toStrictEqual(["Message 1", "Edited in Slack"]);
 	});
@@ -162,7 +164,7 @@ describe("applyEntry", () => {
 			pages<CursorPageDtoConversationEntry>({ content: [entry(5), entry(6)], nextCursor: "5" }),
 		);
 
-		applyEntry(queryClient, SLUG, entry(2));
+		applyEntry(queryClient, PLACE, entry(2));
 
 		expect(mainSeqs()).toStrictEqual([5, 6]);
 	});
@@ -176,8 +178,8 @@ describe("applyEntry", () => {
 			),
 		);
 
-		applyEntry(queryClient, SLUG, entry(5));
-		applyEntry(queryClient, SLUG, entry(2, { text: "Edited in Slack" }));
+		applyEntry(queryClient, PLACE, entry(5));
+		applyEntry(queryClient, PLACE, entry(2, { text: "Edited in Slack" }));
 
 		const loaded =
 			queryClient.getQueryData<InfiniteData<CursorPageDtoConversationEntry>>(entriesKey)?.pages;
@@ -203,7 +205,7 @@ describe("applyEntry", () => {
 			),
 		);
 
-		applyEntry(queryClient, SLUG, entry(4));
+		applyEntry(queryClient, PLACE, entry(4));
 
 		const loaded =
 			queryClient.getQueryData<InfiniteData<CursorPageDtoConversationEntry>>(entriesKey)?.pages;
@@ -219,8 +221,8 @@ describe("applyEntry", () => {
 			pages<CursorPageDtoConversationEntry>({ content: [entry(1, { kind: "USER" }), entry(2)] }),
 		);
 
-		applyEntry(queryClient, SLUG, entry(2, { deleted: true, text: "" }));
-		applyEntry(queryClient, SLUG, entry(1, { kind: "USER", deleted: true, text: "" }));
+		applyEntry(queryClient, PLACE, entry(2, { deleted: true, text: "" }));
+		applyEntry(queryClient, PLACE, entry(1, { kind: "USER", deleted: true, text: "" }));
 
 		const shown =
 			queryClient.getQueryData<InfiniteData<CursorPageDtoConversationEntry>>(entriesKey)?.pages[0];
@@ -237,8 +239,8 @@ describe("applyEntry", () => {
 		);
 		queryClient.setQueryData(threadKey, pages<ConversationThreadPage>({ parent, content: [] }));
 
-		applyEntry(queryClient, SLUG, reply(1));
-		applyEntry(queryClient, SLUG, reply(1));
+		applyEntry(queryClient, PLACE, reply(1));
+		applyEntry(queryClient, PLACE, reply(1));
 
 		const summary =
 			queryClient.getQueryData<InfiniteData<CursorPageDtoConversationEntry>>(entriesKey)?.pages[0]
@@ -262,7 +264,7 @@ describe("patchShownEntry", () => {
 			pages<ConversationThreadPage>({ parent, content: [reply(1)] }),
 		);
 
-		patchShownEntry(queryClient, SLUG, parent, (shown) => ({ ...shown, vote: "HELPFUL" }));
+		patchShownEntry(queryClient, PLACE, parent, (shown) => ({ ...shown, vote: "HELPFUL" }));
 
 		expect(mainEntries()[0]?.vote).toBe("HELPFUL");
 		expect(
@@ -285,7 +287,7 @@ describe("applySnapshot", () => {
 		);
 		conversation({ latestSeq: 2 });
 
-		await applySnapshot(queryClient, SLUG, {
+		await applySnapshot(queryClient, PLACE, {
 			id: MAIN,
 			latestSeq: 2,
 			scopeEpoch: 0,
@@ -316,7 +318,7 @@ describe("applySnapshot", () => {
 			latestSeq: 2,
 		};
 
-		await applySnapshot(queryClient, SLUG, {
+		await applySnapshot(queryClient, PLACE, {
 			id: MAIN,
 			latestSeq: 1,
 			scopeEpoch: 0,
@@ -351,7 +353,7 @@ describe("applyTurn", () => {
 	it("marks a failed turn's question failed and takes the turn off the running ones", () => {
 		conversation({ activeTurns: [turn("RUNNING")] });
 
-		applyTurn(queryClient, SLUG, turn("FAILED", { error: "Hephaestus took too long to answer." }));
+		applyTurn(queryClient, PLACE, turn("FAILED", { error: "Hephaestus took too long to answer." }));
 
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
 		const question =
@@ -366,7 +368,7 @@ describe("applyTurn", () => {
 	it("takes a turn whose status this build does not know off the running ones", () => {
 		conversation({ activeTurns: [turn("RUNNING")] });
 
-		applyTurn(queryClient, SLUG, turn("PAUSED"));
+		applyTurn(queryClient, PLACE, turn("PAUSED"));
 
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
 	});
@@ -374,7 +376,7 @@ describe("applyTurn", () => {
 	it("moves a queued turn to running", () => {
 		conversation({ activeTurns: [turn("QUEUED")] });
 
-		applyTurn(queryClient, SLUG, turn("RUNNING"));
+		applyTurn(queryClient, PLACE, turn("RUNNING"));
 
 		expect(
 			queryClient
@@ -387,8 +389,8 @@ describe("applyTurn", () => {
 		const question = entry(1, { kind: "USER", turnId: turn("QUEUED").id, turnStatus: "QUEUED" });
 		conversation({ activeTurns: [] });
 
-		applyTurn(queryClient, SLUG, turn("FAILED", { error: "Hephaestus took too long to answer." }));
-		applySubmission(queryClient, SLUG, { question, turn: turn("QUEUED") });
+		applyTurn(queryClient, PLACE, turn("FAILED", { error: "Hephaestus took too long to answer." }));
+		applySubmission(queryClient, PLACE, { question, turn: turn("QUEUED") });
 
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
 		expect(mainEntries()[0]).toMatchObject({
@@ -404,20 +406,20 @@ describe("applyTurn", () => {
 				.getQueryData<Conversation>(conversationKey)
 				?.activeTurns.map(({ status, attempt }) => `${status} ${attempt}`);
 
-		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 1 }));
-		applyTurn(queryClient, SLUG, turn("QUEUED", { attempt: 1 }));
+		applyTurn(queryClient, PLACE, turn("RUNNING", { attempt: 1 }));
+		applyTurn(queryClient, PLACE, turn("QUEUED", { attempt: 1 }));
 		expect(statuses()).toStrictEqual(["QUEUED 1"]);
 		expect(mainEntries()[0]?.turnStatus).toBe("QUEUED");
 
-		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 2 }));
+		applyTurn(queryClient, PLACE, turn("RUNNING", { attempt: 2 }));
 		expect(statuses()).toStrictEqual(["RUNNING 2"]);
 	});
 
 	it("drops a send's answer that arrives after the turn already started", () => {
 		conversation({ activeTurns: [] });
 
-		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 1 }));
-		applyTurn(queryClient, SLUG, turn("QUEUED", { attempt: 0 }));
+		applyTurn(queryClient, PLACE, turn("RUNNING", { attempt: 1 }));
+		applyTurn(queryClient, PLACE, turn("QUEUED", { attempt: 0 }));
 
 		expect(
 			queryClient
@@ -431,7 +433,7 @@ describe("applyTurn", () => {
 		const turnId = turn("QUEUED").id;
 		queryClient.setQueryData(entriesKey, pages<CursorPageDtoConversationEntry>({ content: [] }));
 		conversation({ activeTurns: [] });
-		await applySnapshot(queryClient, SLUG, {
+		await applySnapshot(queryClient, PLACE, {
 			id: MAIN,
 			latestSeq: 1,
 			scopeEpoch: 0,
@@ -441,7 +443,7 @@ describe("applyTurn", () => {
 			threads: [],
 		});
 
-		applySubmission(queryClient, SLUG, {
+		applySubmission(queryClient, PLACE, {
 			question: entry(1, { kind: "USER", turnId, turnStatus: "QUEUED" }),
 			turn: turn("QUEUED", { attempt: 0 }),
 		});
@@ -461,7 +463,7 @@ describe("applyTurn", () => {
 		queryClient.setQueryData(entriesKey, pages<CursorPageDtoConversationEntry>({ content: [] }));
 		conversation({ activeTurns: [] });
 
-		applySubmission(queryClient, SLUG, {
+		applySubmission(queryClient, PLACE, {
 			question: entry(1, { kind: "USER", turnId, turnStatus: "QUEUED" }),
 			turn: turn("QUEUED", { attempt: 0 }),
 		});
@@ -484,8 +486,8 @@ describe("applyTurn", () => {
 		);
 		conversation({ activeTurns: [] });
 
-		applyEntry(queryClient, SLUG, entry(1, { kind: "USER", turnId, turnStatus: "QUEUED" }));
-		applyTurn(queryClient, SLUG, turn("QUEUED"));
+		applyEntry(queryClient, PLACE, entry(1, { kind: "USER", turnId, turnStatus: "QUEUED" }));
+		applyTurn(queryClient, PLACE, turn("QUEUED"));
 
 		expect(mainEntries()[0]?.turnStatus).toBe("STOPPED");
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
@@ -529,7 +531,7 @@ describe("a late answer to the developer's own write", () => {
 		);
 		conversation({ activeTurns: [] });
 
-		applySubmission(queryClient, SLUG, { question: sent, turn: turn("QUEUED") });
+		applySubmission(queryClient, PLACE, { question: sent, turn: turn("QUEUED") });
 
 		expect(mainEntries()).toMatchObject([{ deleted: true, text: "" }]);
 	});
@@ -541,7 +543,7 @@ describe("a late answer to the developer's own write", () => {
 			pages<ConversationThreadPage>({ parent, content: [reply(1)] }),
 		);
 
-		applyEntry(queryClient, SLUG, { ...sent, id: PARENT });
+		applyEntry(queryClient, PLACE, { ...sent, id: PARENT });
 
 		const thread = queryClient.getQueryData<InfiniteData<ConversationThreadPage>>(threadKey);
 		expect(thread?.pages[0]?.parent).toMatchObject({ deleted: true, text: "" });
@@ -555,7 +557,7 @@ describe("a late answer to the developer's own write", () => {
 			}),
 		);
 
-		applyVote(queryClient, SLUG, entry(1, { text: "Written before the edit", vote: "HELPFUL" }));
+		applyVote(queryClient, PLACE, entry(1, { text: "Written before the edit", vote: "HELPFUL" }));
 
 		expect(mainEntries()).toMatchObject([{ text: "Edited in Slack since", vote: "HELPFUL" }]);
 	});
@@ -566,7 +568,7 @@ describe("a late answer to the developer's own write", () => {
 			pages<CursorPageDtoConversationEntry>({ content: [entry(1)] }),
 		);
 
-		applyVote(queryClient, SLUG, entry(2, { vote: "NOT_HELPFUL" }));
+		applyVote(queryClient, PLACE, entry(2, { vote: "NOT_HELPFUL" }));
 
 		expect(mainSeqs()).toStrictEqual([1]);
 	});
@@ -595,11 +597,11 @@ describe("a read in flight", () => {
 		server.use(http.get("*/workspaces/acme/conversation/entries", read, { once: true }));
 		const refetch = await refetchOnFocus(
 			(client) =>
-				new InfiniteQueryObserver(client, { ...conversationEntriesOptions(SLUG), staleTime: 0 }),
+				new InfiniteQueryObserver(client, { ...conversationEntriesOptions(PLACE), staleTime: 0 }),
 		);
 
-		inOrder(queryClient, SLUG, () =>
-			applyEntry(queryClient, SLUG, entry(2, { kind: "ANSWER", turnId })),
+		inOrder(queryClient, PLACE, () =>
+			applyEntry(queryClient, PLACE, entry(2, { kind: "ANSWER", turnId })),
 		);
 		response.resolve();
 		await refetch.landed();
@@ -629,7 +631,7 @@ describe("a read in flight", () => {
 				}),
 		);
 
-		inOrder(queryClient, SLUG, () => applyEntry(queryClient, SLUG, reply(2)));
+		inOrder(queryClient, PLACE, () => applyEntry(queryClient, PLACE, reply(2)));
 		response.resolve();
 		await refetch.landed();
 
@@ -653,16 +655,16 @@ describe("conversation removal", () => {
 			activeTurns: [stale],
 			threads: [],
 		};
-		await applySnapshot(queryClient, SLUG, snapshot);
+		await applySnapshot(queryClient, PLACE, snapshot);
 
-		observeScopeEpoch(queryClient, SLUG, 1);
+		observeScopeEpoch(queryClient, PLACE, 1);
 		expect(
 			queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns[0]?.partial,
 		).toBeUndefined();
 
-		await applySnapshot(queryClient, SLUG, { ...snapshot, scopeEpoch: 1, activeTurns: [] });
-		applyTurn(queryClient, SLUG, stale);
-		await applySnapshot(queryClient, SLUG, snapshot);
+		await applySnapshot(queryClient, PLACE, { ...snapshot, scopeEpoch: 1, activeTurns: [] });
+		applyTurn(queryClient, PLACE, stale);
+		await applySnapshot(queryClient, PLACE, snapshot);
 
 		expect(queryClient.getQueryData<Conversation>(conversationKey)).toMatchObject({
 			scopeEpoch: 1,
@@ -672,9 +674,9 @@ describe("conversation removal", () => {
 		// The epoch also fences an older response when a stream started before the first read landed,
 		// without inventing a state for it.
 		queryClient.removeQueries({ queryKey: conversationKey });
-		observeScopeEpoch(queryClient, SLUG, 1);
+		observeScopeEpoch(queryClient, PLACE, 1);
 		expect(queryClient.getQueryData(conversationKey)).toBeUndefined();
-		await applySnapshot(queryClient, SLUG, snapshot);
+		await applySnapshot(queryClient, PLACE, snapshot);
 		expect(queryClient.getQueryData(conversationKey)).toBeUndefined();
 	});
 });
@@ -724,7 +726,7 @@ function pagedEntries() {
 }
 
 function observeEntries() {
-	const observer = new InfiniteQueryObserver(queryClient, conversationEntriesOptions(SLUG));
+	const observer = new InfiniteQueryObserver(queryClient, conversationEntriesOptions(PLACE));
 	onTestFinished(observer.subscribe(() => undefined));
 	return observer;
 }
@@ -741,7 +743,7 @@ describe("a read from an older scope", () => {
 		const observer = observeEntries();
 		await vi.waitFor(() => expect(reads).toStrictEqual([0]));
 
-		expect(observeScopeEpoch(queryClient, SLUG, 1)).toBe(true);
+		expect(observeScopeEpoch(queryClient, PLACE, 1)).toBe(true);
 		late.resolve();
 
 		await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
@@ -753,7 +755,7 @@ describe("a read from an older scope", () => {
 		const reads = serveEntries({ epoch: 0, content: [entry(1), withdrawn] });
 		conversation({ scopeEpoch: 1 });
 		const observer = new InfiniteQueryObserver(queryClient, {
-			...conversationEntriesOptions(SLUG),
+			...conversationEntriesOptions(PLACE),
 			retry: false,
 		});
 		onTestFinished(observer.subscribe(() => undefined));
@@ -779,7 +781,7 @@ describe("a read from an older scope", () => {
 			),
 		);
 
-		await queryClient.query(conversationOptions(SLUG));
+		await queryClient.query(conversationOptions(PLACE));
 
 		await vi.waitFor(() => expect(mainSeqs()).toStrictEqual([1]));
 		expect(reads).toStrictEqual([0, 1]);
@@ -818,17 +820,17 @@ describe("a read from an older scope", () => {
 				HttpResponse.json({ status: 503 }, { status: 503 }),
 			),
 		);
-		const state = new QueryObserver(queryClient, { ...conversationOptions(SLUG), retry: false });
+		const state = new QueryObserver(queryClient, { ...conversationOptions(PLACE), retry: false });
 		onTestFinished(state.subscribe(() => undefined));
 		await vi.waitFor(() => expect(state.getCurrentResult().isError).toBe(true));
 		serveEntries({ epoch: 2, content: [entry(1)] });
 
-		await queryClient.infiniteQuery(conversationEntriesOptions(SLUG));
+		await queryClient.infiniteQuery(conversationEntriesOptions(PLACE));
 
 		expect(state.getCurrentResult().isError).toBe(true);
 		expect(queryClient.getQueryData(conversationKey)).toBeUndefined();
 		// The newer scope still fences what is older than it.
-		expect(observeScopeEpoch(queryClient, SLUG, 2)).toBe(false);
+		expect(observeScopeEpoch(queryClient, PLACE, 2)).toBe(false);
 	});
 
 	it("reads the conversation's state again when a page shows a newer scope", async () => {
@@ -844,12 +846,12 @@ describe("a read from an older scope", () => {
 				);
 			}),
 		);
-		const state = new QueryObserver(queryClient, conversationOptions(SLUG));
+		const state = new QueryObserver(queryClient, conversationOptions(PLACE));
 		onTestFinished(state.subscribe(() => undefined));
 		await vi.waitFor(() => expect(state.getCurrentResult().isSuccess).toBe(true));
 		serveEntries({ epoch: 1, content: [entry(1)] });
 
-		await queryClient.infiniteQuery(conversationEntriesOptions(SLUG));
+		await queryClient.infiniteQuery(conversationEntriesOptions(PLACE));
 
 		await vi.waitFor(() => expect(stateEpochs).toStrictEqual([0, 1]));
 	});
@@ -860,10 +862,10 @@ describe("a read from an older scope", () => {
 			pages<ConversationThreadPage>({ parent: entry(1, { id: PARENT }), content: [reply(1)] }),
 		);
 
-		expect(observeScopeEpoch(queryClient, SLUG, 1)).toBe(true);
+		expect(observeScopeEpoch(queryClient, PLACE, 1)).toBe(true);
 		expect(queryClient.getQueryData(threadKey)).toBeUndefined();
 		// The same scope again changes nothing.
-		expect(observeScopeEpoch(queryClient, SLUG, 1)).toBe(false);
+		expect(observeScopeEpoch(queryClient, PLACE, 1)).toBe(false);
 	});
 
 	it("fails a read that names no scope", async () => {
@@ -874,7 +876,7 @@ describe("a read from an older scope", () => {
 		);
 
 		await expect(
-			queryClient.infiniteQuery({ ...conversationEntriesOptions(SLUG), retry: false }),
+			queryClient.infiniteQuery({ ...conversationEntriesOptions(PLACE), retry: false }),
 		).rejects.toThrow(/X-Conversation-Scope-Epoch/u);
 	});
 });

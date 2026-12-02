@@ -4,18 +4,25 @@ import {
 	infiniteQueryOptions,
 	type QueryClient,
 	type QueryKey,
+	queryOptions,
 } from "@tanstack/react-query";
 
 import {
 	createInfiniteParams,
-	getConversationOptions,
 	getConversationQueryKey,
 	getConversationThreadInfiniteOptions,
 	getConversationThreadInfiniteQueryKey,
-	listConversationEntriesInfiniteOptions,
+	getPersonalConversationQueryKey,
 	listConversationEntriesInfiniteQueryKey,
+	listPersonalConversationEntriesInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { getConversation, getConversationThread, listConversationEntries } from "@/api/sdk.gen";
+import {
+	getConversation,
+	getConversationThread,
+	getPersonalConversation,
+	listConversationEntries,
+	listPersonalConversationEntries,
+} from "@/api/sdk.gen";
 import type {
 	Conversation,
 	CursorPageDtoConversationEntry,
@@ -26,12 +33,14 @@ import type {
 	ProblemDetail,
 } from "@/api/types.gen";
 import { isRemovedEntry } from "@/lib/conversation-entry";
+import {
+	type ConversationPlace,
+	isPlaceRead,
+	placeId,
+	workspacePlace,
+} from "@/lib/conversation-place";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
-import {
-	invalidateWorkspaceReads,
-	resetWorkspaceReads,
-} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 /**
  * the conversation's cache. The REST reads fill it; the live stream, the app's own writes and
@@ -43,40 +52,36 @@ import {
  * no cursor and gets the newest page, and each older page is the next one, read with its `nextCursor`.
  * A refetch starts at the newest page and walks back through as many pages as were loaded.
  */
-export function conversationEntriesOptions(workspaceSlug: string) {
-	const options = { path: { workspaceSlug } };
-	const read = listConversationEntriesInfiniteOptions(options);
-	return {
-		...read,
-		queryFn: orderedRead(
-			workspaceSlug,
-			async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) =>
-				scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
-					listConversationEntries({
-						...queryKey[0],
-						...createInfiniteParams(queryKey, pageOf(pageParam)),
-						signal,
-						throwOnError: true,
-					}),
-				),
-		),
-		initialPageParam: options,
-		getNextPageParam: (older: CursorPageDtoConversationEntry) => older.nextCursor,
-	};
+export function conversationEntriesOptions(place: ConversationPlace) {
+	return infiniteQueryOptions<
+		CursorPageDtoConversationEntry,
+		ProblemDetail,
+		InfiniteData<CursorPageDtoConversationEntry>,
+		QueryKey,
+		string | undefined
+	>({
+		queryKey: entriesKey(place),
+		queryFn: orderedRead(place, async ({ client, queryKey, pageParam, signal }) => {
+			const query = pageParam === undefined ? undefined : { cursor: pageParam };
+			return scopedRead(client, place, hashKey(queryKey), async () =>
+				place.kind === "workspace"
+					? listConversationEntries({
+							path: { workspaceSlug: place.workspaceSlug },
+							query,
+							signal,
+							throwOnError: true,
+						})
+					: listPersonalConversationEntries({ query, signal, throwOnError: true }),
+			);
+		}),
+		initialPageParam: undefined,
+		getNextPageParam: (older) => older.nextCursor,
+	});
 }
 
-type ReadOf<Options> = Options extends { queryFn?: infer Read }
-	? Exclude<Read, undefined | symbol>
-	: never;
-
-/** A page to read: the first one's options, or the cursor of an older one. */
-function pageOf<Page extends object>(
-	pageParam: string | Page,
-): Page | { query: { cursor: string } } {
-	return typeof pageParam === "object" ? pageParam : { query: { cursor: pageParam } };
-}
-
+/** A thread of a workspace's conversation; the person's own place has no threads. */
 export function conversationThreadOptions(workspaceSlug: string, parentEntryId: string) {
+	const place = workspacePlace(workspaceSlug);
 	const options = { path: { workspaceSlug, entryId: parentEntryId } };
 	const read = getConversationThreadInfiniteOptions(options);
 	return infiniteQueryOptions<
@@ -88,11 +93,11 @@ export function conversationThreadOptions(workspaceSlug: string, parentEntryId: 
 	>({
 		queryKey: read.queryKey,
 		queryFn: orderedRead(
-			workspaceSlug,
+			place,
 			async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) => {
 				const { replies, ...thread } = await scopedRead(
 					client,
-					workspaceSlug,
+					place,
 					hashKey(queryKey),
 					async () =>
 						getConversationThread({
@@ -117,19 +122,33 @@ export function conversationThreadOptions(workspaceSlug: string, parentEntryId: 
 export type ConversationThreadPage = Omit<ConversationThread, "replies"> &
 	CursorPageDtoConversationEntry;
 
+type ReadOf<Options> = Options extends { queryFn?: infer Read }
+	? Exclude<Read, undefined | symbol>
+	: never;
+
+/** A page to read: the first one's options, or the cursor of an older one. */
+function pageOf<Page extends object>(
+	pageParam: string | Page,
+): Page | { query: { cursor: string } } {
+	return typeof pageParam === "object" ? pageParam : { query: { cursor: pageParam } };
+}
+
 /** The conversation's state: its active turns, threads and read marker. */
-export function conversationOptions(workspaceSlug: string) {
-	const read = getConversationOptions({ path: { workspaceSlug } });
-	return {
-		...read,
-		queryFn: orderedRead(
-			workspaceSlug,
-			async ({ client, queryKey, signal }: Parameters<ReadOf<typeof read>>[0]) =>
-				scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
-					getConversation({ ...queryKey[0], signal, throwOnError: true }),
-				),
+export function conversationOptions(place: ConversationPlace) {
+	return queryOptions<Conversation, ProblemDetail>({
+		queryKey: conversationKey(place),
+		queryFn: orderedRead(place, async ({ client, queryKey, signal }) =>
+			scopedRead(client, place, hashKey(queryKey), async () =>
+				place.kind === "workspace"
+					? getConversation({
+							path: { workspaceSlug: place.workspaceSlug },
+							signal,
+							throwOnError: true,
+						})
+					: getPersonalConversation({ signal, throwOnError: true }),
+			),
 		),
-	};
+	});
 }
 
 const SCOPE_EPOCH_HEADER = "X-Conversation-Scope-Epoch";
@@ -153,21 +172,21 @@ const SCOPED_READ_ATTEMPTS = 3;
  */
 async function scopedRead<Data>(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	queryHash: string,
 	read: () => Promise<{ data: Data; response: Response }>,
 	attempt = 1,
 ): Promise<Data> {
 	const { data, response } = await read();
 	const epoch = scopeEpochOf(response);
-	if (epoch < currentEpoch(queryClient, workspaceSlug)) {
+	if (epoch < currentEpoch(queryClient, place)) {
 		if (attempt >= SCOPED_READ_ATTEMPTS) {
 			throw new Error("The conversation changed while it was read.");
 		}
-		return scopedRead(queryClient, workspaceSlug, queryHash, read, attempt + 1);
+		return scopedRead(queryClient, place, queryHash, read, attempt + 1);
 	}
-	if (observeScopeEpoch(queryClient, workspaceSlug, epoch)) {
-		void rereadScope(queryClient, workspaceSlug, queryHash);
+	if (observeScopeEpoch(queryClient, place, epoch)) {
+		void rereadScope(queryClient, place, queryHash);
 	}
 	return data;
 }
@@ -177,37 +196,39 @@ export function entriesOf(pages: { content: ConversationEntry[] }[]): Conversati
 	return [...pages].reverse().flatMap((page) => page.content);
 }
 
-const entriesKey = (workspaceSlug: string) =>
-	listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug } });
+const entriesKey = (place: ConversationPlace): QueryKey =>
+	place.kind === "workspace"
+		? listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug: place.workspaceSlug } })
+		: listPersonalConversationEntriesInfiniteQueryKey();
 
-const threadKey = (workspaceSlug: string, parentEntryId: string) =>
-	getConversationThreadInfiniteQueryKey({ path: { workspaceSlug, entryId: parentEntryId } });
+/** A thread's pages; none in the person's own place, which has no threads. */
+const threadKey = (place: ConversationPlace, parentEntryId: string): QueryKey | undefined =>
+	place.kind === "workspace"
+		? getConversationThreadInfiniteQueryKey({
+				path: { workspaceSlug: place.workspaceSlug, entryId: parentEntryId },
+			})
+		: undefined;
 
-const conversationKey = (workspaceSlug: string) =>
-	getConversationQueryKey({ path: { workspaceSlug } });
+const conversationKey = (place: ConversationPlace): QueryKey =>
+	place.kind === "workspace"
+		? getConversationQueryKey({ path: { workspaceSlug: place.workspaceSlug } })
+		: getPersonalConversationQueryKey();
 
 const CONVERSATION_PAGES: ReadonlySet<string> = new Set(
-	[entriesKey(""), threadKey("", "")].map(([key]) => key._id),
+	[
+		listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug: "" } }),
+		listPersonalConversationEntriesInfiniteQueryKey(),
+		getConversationThreadInfiniteQueryKey({ path: { workspaceSlug: "", entryId: "" } }),
+	].map((key) => queryOperationId(key) ?? ""),
 );
 
 const CONVERSATION_READS: ReadonlySet<string> = new Set([
-	conversationKey("")[0]._id,
+	...[
+		getConversationQueryKey({ path: { workspaceSlug: "" } }),
+		getPersonalConversationQueryKey(),
+	].map((key) => queryOperationId(key) ?? ""),
 	...CONVERSATION_PAGES,
 ]);
-
-function isPageOf(workspaceSlug: string, reads = CONVERSATION_PAGES) {
-	return ({ queryKey }: { queryKey: QueryKey }) => {
-		const id = queryOperationId(queryKey);
-		const [key] = queryKey;
-		return (
-			id !== undefined &&
-			reads.has(id) &&
-			isRecord(key) &&
-			isRecord(key.path) &&
-			key.path.workspaceSlug === workspaceSlug
-		);
-	};
-}
 
 /**
  * Reads the conversation's state and every loaded page of it and its threads again. The query that is landing now
@@ -215,8 +236,8 @@ function isPageOf(workspaceSlug: string, reads = CONVERSATION_PAGES) {
  * be from the older scope. A page still on its first read holds nothing yet, and its own answer is
  * checked when it lands.
  */
-async function rereadScope(queryClient: QueryClient, workspaceSlug: string, landing: string) {
-	const isPage = isPageOf(workspaceSlug);
+async function rereadScope(queryClient: QueryClient, place: ConversationPlace, landing: string) {
+	const isPage = isPlaceRead(place, CONVERSATION_PAGES);
 	const cache = queryClient.getQueryCache();
 	const landingQuery = cache.get(landing);
 	if (landingQuery !== undefined && isPage(landingQuery) && landingQuery.state.data !== undefined) {
@@ -232,7 +253,7 @@ async function rereadScope(queryClient: QueryClient, workspaceSlug: string, land
 			}
 		});
 	}
-	const isRead = isPageOf(workspaceSlug, CONVERSATION_READS);
+	const isRead = isPlaceRead(place, CONVERSATION_READS);
 	await queryClient.invalidateQueries({
 		predicate: (query) =>
 			isRead(query) && query.queryHash !== landing && query.state.data !== undefined,
@@ -240,41 +261,37 @@ async function rereadScope(queryClient: QueryClient, workspaceSlug: string, land
 }
 
 /** Reads the whole conversation again: its state, its pages and every loaded thread. */
-export async function rereadConversation(queryClient: QueryClient, workspaceSlug: string) {
-	await invalidateWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_READS);
+export async function rereadConversation(queryClient: QueryClient, place: ConversationPlace) {
+	await queryClient.invalidateQueries({ predicate: isPlaceRead(place, CONVERSATION_READS) });
 }
 
 /**
  * The reader can no longer read the conversation: everything it showed leaves the cache, and its
  * reads run again, so the page shows why instead of the withdrawn words.
  */
-export async function forgetConversation(queryClient: QueryClient, workspaceSlug: string) {
-	await resetWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_READS);
+export async function forgetConversation(queryClient: QueryClient, place: ConversationPlace) {
+	await queryClient.resetQueries({ predicate: isPlaceRead(place, CONVERSATION_READS) });
 }
 
 /** Per workspace, the last write still in flight: a reread, or a write queued behind one. */
 const pendingWrites = new WeakMap<QueryClient, Map<string, Promise<void>>>();
 
 function queueOf(queryClient: QueryClient): Map<string, Promise<void>> {
-	let byWorkspace = pendingWrites.get(queryClient);
-	if (byWorkspace === undefined) {
-		byWorkspace = new Map();
-		pendingWrites.set(queryClient, byWorkspace);
+	let byPlace = pendingWrites.get(queryClient);
+	if (byPlace === undefined) {
+		byPlace = new Map();
+		pendingWrites.set(queryClient, byPlace);
 	}
-	return byWorkspace;
+	return byPlace;
 }
 
-function hold(
-	byWorkspace: Map<string, Promise<void>>,
-	workspaceSlug: string,
-	write: Promise<void>,
-) {
+function hold(byPlace: Map<string, Promise<void>>, place: ConversationPlace, write: Promise<void>) {
 	const current: Promise<void> = write.finally(() => {
-		if (byWorkspace.get(workspaceSlug) === current) {
-			byWorkspace.delete(workspaceSlug);
+		if (byPlace.get(placeId(place)) === current) {
+			byPlace.delete(placeId(place));
 		}
 	});
-	byWorkspace.set(workspaceSlug, current);
+	byPlace.set(placeId(place), current);
 }
 
 /** Per query, the read in flight that holds its workspace's writes, released once its response is in the cache. */
@@ -306,7 +323,7 @@ function readsOf(queryClient: QueryClient): Map<string, () => void> {
  * overwritten by a response older than it.
  */
 function orderedRead<Context extends { client: QueryClient; queryKey: QueryKey }, Data>(
-	workspaceSlug: string,
+	place: ConversationPlace,
 	read: ((context: Context) => Data | Promise<Data>) | undefined | symbol,
 ): (context: Context) => Promise<Data> {
 	return async (context) => {
@@ -321,11 +338,11 @@ function orderedRead<Context extends { client: QueryClient; queryKey: QueryKey }
 			const landed = new Promise<void>((resolve) => {
 				byQuery.set(hash, resolve);
 			});
-			const byWorkspace = queueOf(context.client);
-			const previous = byWorkspace.get(workspaceSlug);
+			const byPlace = queueOf(context.client);
+			const previous = byPlace.get(placeId(place));
 			hold(
-				byWorkspace,
-				workspaceSlug,
+				byPlace,
+				place,
 				previous === undefined
 					? landed
 					: previous.then(
@@ -345,32 +362,43 @@ function orderedRead<Context extends { client: QueryClient; queryKey: QueryKey }
  * that reread wrote. With nothing in flight, it runs at once. A failed step does not hold the ones
  * after it.
  */
-export function inOrder(queryClient: QueryClient, workspaceSlug: string, write: () => void) {
-	const byWorkspace = queueOf(queryClient);
-	const previous = byWorkspace.get(workspaceSlug);
+export function inOrder(queryClient: QueryClient, place: ConversationPlace, write: () => void) {
+	const byPlace = queueOf(queryClient);
+	const previous = byPlace.get(placeId(place));
 	if (previous === undefined) {
 		write();
 		return;
 	}
-	hold(byWorkspace, workspaceSlug, previous.then(write, write));
+	hold(byPlace, place, previous.then(write, write));
 }
 
 /** As {@link inOrder}, for a write that starts a reread: the writes after it wait until it lands. */
 export function rereadInOrder(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	reread: () => Promise<void>,
 ) {
-	const byWorkspace = queueOf(queryClient);
-	const previous = byWorkspace.get(workspaceSlug);
-	hold(
-		byWorkspace,
-		workspaceSlug,
-		previous === undefined ? reread() : previous.then(reread, reread),
-	);
+	const byPlace = queueOf(queryClient);
+	const previous = byPlace.get(placeId(place));
+	hold(byPlace, place, previous === undefined ? reread() : previous.then(reread, reread));
 }
 
 type Pages<P extends { content: ConversationEntry[] }> = InfiniteData<P>;
+
+/** Patches a thread's pages; the person's own place has none to patch. */
+function setThreadPages(
+	queryClient: QueryClient,
+	place: ConversationPlace,
+	parentEntryId: string,
+	update: (
+		data: Pages<ConversationThreadPage> | undefined,
+	) => Pages<ConversationThreadPage> | undefined,
+) {
+	const key = threadKey(place, parentEntryId);
+	if (key !== undefined) {
+		queryClient.setQueryData<Pages<ConversationThreadPage>>(key, update);
+	}
+}
 
 function newestSeq(pages: { content: ConversationEntry[] }[]): number | undefined {
 	return pages[0]?.content.at(-1)?.seq;
@@ -499,7 +527,7 @@ function summaryAfter(
  */
 function patchThreadSummary(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	parentEntryId: string,
 	update: (summary: ConversationThreadSummary | undefined) => ConversationThreadSummary | undefined,
 ) {
@@ -508,11 +536,13 @@ function patchThreadSummary(
 		thread: update(parent.thread),
 	});
 	queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-		entriesKey(workspaceSlug),
+		entriesKey(place),
 		(data) => data && patchEntry(data, parentEntryId, patch),
 	);
-	queryClient.setQueryData<Pages<ConversationThreadPage>>(
-		threadKey(workspaceSlug, parentEntryId),
+	setThreadPages(
+		queryClient,
+		place,
+		parentEntryId,
 		(data) =>
 			data && {
 				...data,
@@ -539,9 +569,9 @@ export function hasUnreadAnswer(
 }
 
 /** The server's read marker, from a snapshot, a `read` event or a read request's answer: it only moves forward. */
-export function applyRead(queryClient: QueryClient, workspaceSlug: string, at: Date) {
+export function applyRead(queryClient: QueryClient, place: ConversationPlace, at: Date) {
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(place),
 		(conversation) =>
 			conversation && {
 				...conversation,
@@ -554,12 +584,12 @@ export function applyRead(queryClient: QueryClient, workspaceSlug: string, at: D
 }
 
 /** A shown Hephaestus answer, in the conversation or any thread, moves the conversation's newest answer. */
-function applyAnswer(queryClient: QueryClient, workspaceSlug: string, entry: ConversationEntry) {
+function applyAnswer(queryClient: QueryClient, place: ConversationPlace, entry: ConversationEntry) {
 	if (entry.kind !== "ANSWER" || entry.deleted) {
 		return;
 	}
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(place),
 		(conversation) =>
 			conversation && {
 				...conversation,
@@ -573,19 +603,21 @@ function applyAnswer(queryClient: QueryClient, workspaceSlug: string, entry: Con
 
 export function applyEntry(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	entry: ConversationEntry,
 ) {
-	applyAnswer(queryClient, workspaceSlug, entry);
+	applyAnswer(queryClient, place, entry);
 	const { parentEntryId } = entry;
 	if (parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-			entriesKey(workspaceSlug),
+			entriesKey(place),
 			(data) => data && upsertEntry(data, entry),
 		);
 		// The message may head an open thread, which shows it too.
-		queryClient.setQueryData<Pages<ConversationThreadPage>>(
-			threadKey(workspaceSlug, entry.id),
+		setThreadPages(
+			queryClient,
+			place,
+			entry.id,
 			(data) =>
 				data && {
 					...data,
@@ -595,30 +627,27 @@ export function applyEntry(
 		return;
 	}
 	const reply = { ...entry, parentEntryId };
-	queryClient.setQueryData<Pages<ConversationThreadPage>>(
-		threadKey(workspaceSlug, parentEntryId),
-		(data) => data && upsertEntry(data, entry),
-	);
-	patchThreadSummary(queryClient, workspaceSlug, parentEntryId, (summary) =>
-		summaryAfter(summary, reply),
-	);
+	setThreadPages(queryClient, place, parentEntryId, (data) => data && upsertEntry(data, entry));
+	patchThreadSummary(queryClient, place, parentEntryId, (summary) => summaryAfter(summary, reply));
 }
 
 /** Patches one message wherever it is shown, before the server has answered the write. */
 export function patchShownEntry(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	entry: Pick<ConversationEntry, "id" | "parentEntryId">,
 	patch: (entry: ConversationEntry) => ConversationEntry,
 ) {
 	if (entry.parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-			entriesKey(workspaceSlug),
+			entriesKey(place),
 			(data) => data && patchEntry(data, entry.id, patch),
 		);
 		// The message may head an open thread, which shows it too.
-		queryClient.setQueryData<Pages<ConversationThreadPage>>(
-			threadKey(workspaceSlug, entry.id),
+		setThreadPages(
+			queryClient,
+			place,
+			entry.id,
 			(data) =>
 				data && {
 					...data,
@@ -627,8 +656,10 @@ export function patchShownEntry(
 		);
 		return;
 	}
-	queryClient.setQueryData<Pages<ConversationThreadPage>>(
-		threadKey(workspaceSlug, entry.parentEntryId),
+	setThreadPages(
+		queryClient,
+		place,
+		entry.parentEntryId,
 		(data) => data && patchEntry(data, entry.id, patch),
 	);
 }
@@ -639,23 +670,26 @@ export function patchShownEntry(
  */
 export function applyVote(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	voted: ConversationEntry,
 ) {
-	patchShownEntry(queryClient, workspaceSlug, voted, (shown) => ({ ...shown, vote: voted.vote }));
+	patchShownEntry(queryClient, place, voted, (shown) => ({ ...shown, vote: voted.vote }));
 }
 
 /** The pages of one scope: the main conversation, or one thread. */
-const scopeKey = (workspaceSlug: string, parentEntryId: string | undefined) =>
-	parentEntryId === undefined ? entriesKey(workspaceSlug) : threadKey(workspaceSlug, parentEntryId);
+const scopeKey = (place: ConversationPlace, parentEntryId: string | undefined) =>
+	parentEntryId === undefined ? entriesKey(place) : threadKey(place, parentEntryId);
 
 /** Stops a read of a scope's pages in flight, so it cannot overwrite a patch made before the server answers. */
 export async function cancelScope(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	parentEntryId: string | undefined,
 ) {
-	await queryClient.cancelQueries({ queryKey: scopeKey(workspaceSlug, parentEntryId) });
+	const queryKey = scopeKey(place, parentEntryId);
+	if (queryKey !== undefined) {
+		await queryClient.cancelQueries({ queryKey });
+	}
 }
 
 const isEnded = (status: ConversationTurn["status"] | undefined) =>
@@ -710,20 +744,21 @@ function patchQuestion<P extends { content: ConversationEntry[] }>(
 /** The turn as the cache shows it: among the active turns, or ended on its question. */
 function cachedTurn(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	turn: ConversationTurn,
 ): { active?: ConversationTurn; order?: number } {
 	const active = queryClient
-		.getQueryData<Conversation>(conversationKey(workspaceSlug))
+		.getQueryData<Conversation>(conversationKey(place))
 		?.activeTurns.find(({ id }) => id === turn.id);
 	if (active !== undefined) {
 		return { active, order: turnOrder(active) };
 	}
-	const question = queryClient
-		.getQueryData<Pages<CursorPageDtoConversationEntry | ConversationThreadPage>>(
-			scopeKey(workspaceSlug, turn.parentEntryId),
-		)
-		?.pages.flatMap(({ content }) => content)
+	const scope = scopeKey(place, turn.parentEntryId);
+	const question = (
+		scope &&
+		queryClient.getQueryData<Pages<CursorPageDtoConversationEntry | ConversationThreadPage>>(scope)
+	)?.pages
+		.flatMap(({ content }) => content)
 		.find((entry) => entry.kind === "USER" && entry.turnId === turn.id);
 	return isEnded(question?.turnStatus) ? { order: Infinity } : {};
 }
@@ -733,16 +768,16 @@ function readEpoch(value: unknown): number {
 }
 
 /**
- * The newest scope each workspace's conversation was seen in. A page or an event can show it before
+ * The newest scope each place's conversation was seen in. A page or an event can show it before
  * the conversation's state is read, or while that read failed; inventing a state to hold it would hide
  * that failure.
  */
 const seenEpochs = new WeakMap<QueryClient, Map<string, number>>();
 
-function currentEpoch(queryClient: QueryClient, workspaceSlug: string): number {
+function currentEpoch(queryClient: QueryClient, place: ConversationPlace): number {
 	return Math.max(
-		readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug))),
-		seenEpochs.get(queryClient)?.get(workspaceSlug) ?? 0,
+		readEpoch(queryClient.getQueryData(conversationKey(place))),
+		seenEpochs.get(queryClient)?.get(placeId(place)) ?? 0,
 	);
 }
 
@@ -754,22 +789,22 @@ function currentEpoch(queryClient: QueryClient, workspaceSlug: string): number {
  */
 export function observeScopeEpoch(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	epoch: number,
 ): boolean {
-	if (epoch <= currentEpoch(queryClient, workspaceSlug)) {
+	if (epoch <= currentEpoch(queryClient, place)) {
 		return false;
 	}
 	const seen = seenEpochs.get(queryClient) ?? new Map<string, number>();
-	seenEpochs.set(queryClient, seen.set(workspaceSlug, epoch));
-	const isPage = isPageOf(workspaceSlug);
+	seenEpochs.set(queryClient, seen.set(placeId(place), epoch));
+	const isPage = isPlaceRead(place, CONVERSATION_PAGES);
 	// A read in flight, such as a loader's before its screen mounts, is checked when it lands.
 	queryClient.removeQueries({
 		type: "inactive",
 		predicate: (query) => isPage(query) && query.state.fetchStatus !== "fetching",
 	});
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(place),
 		(current) =>
 			current && {
 				...current,
@@ -787,32 +822,42 @@ export function observeScopeEpoch(
  * A state older than the one the cache shows, from a snapshot, a read or the live stream, such as a
  * send's answer that arrives after the turn started or ended.
  */
-function isStale(queryClient: QueryClient, workspaceSlug: string, turn: ConversationTurn): boolean {
-	if (readEpoch(turn) < currentEpoch(queryClient, workspaceSlug)) {
+function isStale(
+	queryClient: QueryClient,
+	place: ConversationPlace,
+	turn: ConversationTurn,
+): boolean {
+	if (readEpoch(turn) < currentEpoch(queryClient, place)) {
 		return true;
 	}
-	const { order } = cachedTurn(queryClient, workspaceSlug, turn);
+	const { order } = cachedTurn(queryClient, place, turn);
 	return order !== undefined && turnOrder(turn) < order;
 }
 
-export function applyTurn(queryClient: QueryClient, workspaceSlug: string, turn: ConversationTurn) {
-	if (isStale(queryClient, workspaceSlug, turn)) {
+export function applyTurn(
+	queryClient: QueryClient,
+	place: ConversationPlace,
+	turn: ConversationTurn,
+) {
+	if (isStale(queryClient, place, turn)) {
 		return;
 	}
-	observeScopeEpoch(queryClient, workspaceSlug, readEpoch(turn));
+	observeScopeEpoch(queryClient, place, readEpoch(turn));
 	if (turn.parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-			entriesKey(workspaceSlug),
+			entriesKey(place),
 			(data) => data && patchQuestion(data, turn),
 		);
 	} else {
-		queryClient.setQueryData<Pages<ConversationThreadPage>>(
-			threadKey(workspaceSlug, turn.parentEntryId),
+		setThreadPages(
+			queryClient,
+			place,
+			turn.parentEntryId,
 			(data) => data && patchQuestion(data, turn),
 		);
 	}
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(place),
 		(conversation) =>
 			conversation && {
 				...conversation,
@@ -827,19 +872,19 @@ export function applyTurn(queryClient: QueryClient, workspaceSlug: string, turn:
  */
 export function applySubmission(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	{ question, turn }: { question: ConversationEntry; turn: ConversationTurn },
 ) {
-	if (readEpoch(turn) < currentEpoch(queryClient, workspaceSlug)) {
+	if (readEpoch(turn) < currentEpoch(queryClient, place)) {
 		return;
 	}
-	if (isStale(queryClient, workspaceSlug, turn)) {
-		const { active } = cachedTurn(queryClient, workspaceSlug, turn);
-		applyEntry(queryClient, workspaceSlug, active ? withTurnOutcome(question, active) : question);
+	if (isStale(queryClient, place, turn)) {
+		const { active } = cachedTurn(queryClient, place, turn);
+		applyEntry(queryClient, place, active ? withTurnOutcome(question, active) : question);
 		return;
 	}
-	applyEntry(queryClient, workspaceSlug, question);
-	applyTurn(queryClient, workspaceSlug, turn);
+	applyEntry(queryClient, place, question);
+	applyTurn(queryClient, place, turn);
 }
 
 /**
@@ -849,16 +894,16 @@ export function applySubmission(
  */
 export async function applySnapshot(
 	queryClient: QueryClient,
-	workspaceSlug: string,
+	place: ConversationPlace,
 	snapshot: Conversation,
 ): Promise<void> {
-	if (readEpoch(snapshot) < currentEpoch(queryClient, workspaceSlug)) {
+	if (readEpoch(snapshot) < currentEpoch(queryClient, place)) {
 		return;
 	}
-	queryClient.setQueryData<Conversation>(conversationKey(workspaceSlug), snapshot);
+	queryClient.setQueryData<Conversation>(conversationKey(place), snapshot);
 	// Patch before invalidating: a later `setQueryData` would mark the invalidated pages fresh again.
 	for (const summary of snapshot.threads) {
-		patchThreadSummary(queryClient, workspaceSlug, summary.parentEntryId, () => summary);
+		patchThreadSummary(queryClient, place, summary.parentEntryId, () => summary);
 	}
-	await invalidateWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_PAGES);
+	await queryClient.invalidateQueries({ predicate: isPlaceRead(place, CONVERSATION_PAGES) });
 }

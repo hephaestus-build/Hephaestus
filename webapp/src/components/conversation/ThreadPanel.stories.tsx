@@ -28,7 +28,7 @@ function thread(focusOnMount = false) {
 	return (
 		<ConversationTimeline
 			label="Thread"
-			workspaceSlug={WORKSPACE_SLUG}
+			workspace={{ slug: WORKSPACE_SLUG }}
 			state={ready({ entries: [REPLY] })}
 			developer={DEVELOPER}
 			onCopy={fn()}
@@ -355,7 +355,7 @@ export const DeletedParent = meta.story({
 		children: (
 			<ConversationTimeline
 				label="Thread"
-				workspaceSlug={WORKSPACE_SLUG}
+				workspace={{ slug: WORKSPACE_SLUG }}
 				state={ready({ entries: [REPLY, OWN_REPLY] })}
 				developer={DEVELOPER}
 				onCopy={fn()}

@@ -105,13 +105,12 @@ export interface TimelineThreads {
 export interface ConversationTimelineProps {
 	/** Names the scroll region: the conversation, or one thread. */
 	label: string;
-	/** The workspace the links in messages and weekly digests open in. */
-	workspaceSlug: string;
 	/**
-	 * The name of that workspace, which the AI disclosure under the messages names as the one that
-	 * uses Hephaestus. Absent while it is not read yet.
+	 * The workspace whose conversation this is: links in messages and weekly digests open in it, and
+	 * the AI disclosure under the messages names it once its name is read. Absent in the person's own
+	 * place, which belongs to no workspace.
 	 */
-	workspaceName?: string;
+	workspace?: { slug: string; name?: string };
 	state: ConversationTimelineState;
 	developer: MessageAuthor;
 	onCopy: (text: string) => void;
@@ -469,7 +468,7 @@ function useSettledRows(keys: string[], tail: number): ReadonlySet<string> {
  * The same region announces the final paragraph when the stored answer replaces the stream.
  */
 export function ConversationTimeline(props: ConversationTimelineProps) {
-	const { label, state, developer, lead, empty, livePaused = false, jumpTo, workspaceName } = props;
+	const { label, state, developer, lead, empty, livePaused = false, jumpTo, workspace } = props;
 	const disclosureId = useId();
 	const composer = state.status === "ready" ? props.composer : undefined;
 	const [deleting, setDeleting] = useState<ConversationEntry | null>(null);
@@ -599,7 +598,10 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 					</div>
 					<ComposerDescription value={disclosureId}>{composer}</ComposerDescription>
 					{/* In every state, with or without a composer: a reader who cannot ask still reads answers. */}
-					<AskHephaestusDisclosure id={disclosureId} workspaceName={workspaceName} />
+					<AskHephaestusDisclosure
+						id={disclosureId}
+						workspace={workspace && { name: workspace.name }}
+					/>
 				</KeepsEndInView>
 			</div>
 			<ConfirmDialog

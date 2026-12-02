@@ -18,7 +18,7 @@ import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
 type RowProps = Pick<
 	ConversationTimelineProps,
-	"developer" | "actions" | "threads" | "workspaceSlug" | "onCopy" | "carriedPages"
+	"developer" | "actions" | "threads" | "workspace" | "onCopy" | "carriedPages"
 >;
 
 /** Says that a question carried the page it was asked on, so the person sees what went with it. */
@@ -189,7 +189,8 @@ export function ConversationTimelineRow({
 	props: RowProps;
 	onDelete: (entry: ConversationEntry) => void;
 }) {
-	const { developer, actions, threads, workspaceSlug, onCopy } = props;
+	const { developer, actions, threads, workspace, onCopy } = props;
+	const workspaceSlug = workspace?.slug;
 	switch (row.kind) {
 		case "entry": {
 			const { entry, queued, outcome, notFullyInSlack } = row;
@@ -206,7 +207,7 @@ export function ConversationTimelineRow({
 						workspaceSlug={workspaceSlug}
 					>
 						{entry.kind === "USER" && <CarriedPage requestId={entry.requestId} {...props} />}
-						{entry.kind === "DIGEST" && !entry.deleted && (
+						{entry.kind === "DIGEST" && !entry.deleted && workspaceSlug !== undefined && (
 							<WeeklyDigestCard
 								digest={entry.digest}
 								workspaceSlug={workspaceSlug}

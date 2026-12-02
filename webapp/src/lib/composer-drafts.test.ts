@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-
+import { workspacePlace } from "@/lib/conversation-place";
 import {
 	mainConversationDraftKey,
 	prefillConversationDraft,
@@ -7,16 +7,18 @@ import {
 	writeDraft,
 } from "./composer-drafts";
 
+const ACME = workspacePlace("acme");
+
 it("puts a question in an empty draft", () => {
-	prefillConversationDraft("acme", "How do I split a pull request?");
-	expect(readDraft(mainConversationDraftKey("acme"))).toBe("How do I split a pull request?");
+	prefillConversationDraft(ACME, "How do I split a pull request?");
+	expect(readDraft(mainConversationDraftKey(ACME))).toBe("How do I split a pull request?");
 });
 
 it("keeps the words already in the draft, and puts the question after them", () => {
-	writeDraft(mainConversationDraftKey("acme"), "About my last review: ");
-	prefillConversationDraft("acme", "why was it Not met?");
-	expect(readDraft(mainConversationDraftKey("acme"))).toBe(
+	writeDraft(mainConversationDraftKey(ACME), "About my last review: ");
+	prefillConversationDraft(ACME, "why was it Not met?");
+	expect(readDraft(mainConversationDraftKey(ACME))).toBe(
 		"About my last review:\n\nwhy was it Not met?",
 	);
-	expect(readDraft(mainConversationDraftKey("globex"))).toBe("");
+	expect(readDraft(mainConversationDraftKey(workspacePlace("globex")))).toBe("");
 });

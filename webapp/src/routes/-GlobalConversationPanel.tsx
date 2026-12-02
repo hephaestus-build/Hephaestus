@@ -15,6 +15,7 @@ import { useConversationUnread } from "@/hooks/use-conversation";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useConversationLive } from "@/hooks/use-conversation-live";
 import { conversationNotice } from "@/lib/conversation-availability";
+import { workspacePlace } from "@/lib/conversation-place";
 import { isRecord } from "@/lib/is-record";
 import { withoutAppName } from "@/lib/page-title";
 import { isAttachablePage } from "@/lib/page-tools/attachable-pages";
@@ -151,7 +152,8 @@ function WorkspaceConversationPanel({
 	}, []);
 	const navigate = useNavigate();
 	// The stream runs while the header button shows, so an answer that lands with the panel closed marks it.
-	const livePaused = useConversationLive(workspaceSlug);
+	const place = workspacePlace(workspaceSlug);
+	const livePaused = useConversationLive(place);
 	const unread = useConversationUnread(workspaceSlug);
 	const [thread, setThread] = useState<PanelThread>();
 	// The control that opened the thread, which Back gives focus back to.
@@ -274,7 +276,7 @@ function ConversationPanelBody({
 				inert={thread !== undefined}
 			>
 				<MainConversation
-					workspaceSlug={workspaceSlug}
+					place={workspacePlace(workspaceSlug)}
 					canAsk
 					livePaused={livePaused}
 					// Not on a touch screen, where focusing the field raises the keyboard over the answer the

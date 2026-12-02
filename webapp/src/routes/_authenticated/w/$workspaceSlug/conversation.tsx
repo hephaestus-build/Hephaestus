@@ -10,6 +10,7 @@ import { pixelsPerRem, ThreadPanel } from "@/components/conversation/ThreadPanel
 import { WorkspaceConversationNotice } from "@/components/onboarding/WorkspaceConversationNotice";
 import { useConversationLive } from "@/hooks/use-conversation-live";
 import { conversationNotice } from "@/lib/conversation-availability";
+import { workspacePlace } from "@/lib/conversation-place";
 import { pageHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
@@ -66,7 +67,8 @@ function ConversationPage() {
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
-	const livePaused = useConversationLive(workspaceSlug);
+	const place = workspacePlace(workspaceSlug);
+	const livePaused = useConversationLive(place);
 	const canAsk = notice === undefined;
 
 	return (
@@ -83,7 +85,7 @@ function ConversationPage() {
 				)}
 				<h2 className="sr-only">Your conversation</h2>
 				<MainConversation
-					workspaceSlug={workspaceSlug}
+					place={place}
 					canAsk={canAsk}
 					livePaused={livePaused}
 					jumpTo={thread === undefined ? entry : undefined}

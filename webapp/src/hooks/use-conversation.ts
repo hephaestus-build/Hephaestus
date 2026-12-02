@@ -9,14 +9,19 @@ import {
 import { toast } from "@/lib/toast";
 
 import { useEffect } from "react";
+import { markConversationReadMutation } from "@/api/@tanstack/react-query.gen";
 import {
-	clearConversationVoteMutation,
-	markConversationReadMutation,
-	setConversationVoteMutation,
-	submitConversationTurnMutation,
-	updateConversationTurnStatusMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { deleteConversationEntry } from "@/api/sdk.gen";
+	clearConversationVote,
+	clearPersonalConversationVote,
+	deleteConversationEntry,
+	deletePersonalConversationEntry,
+	setConversationVote,
+	setPersonalConversationVote,
+	submitConversationTurn,
+	submitPersonalConversationTurn,
+	updateConversationTurnStatus,
+	updatePersonalConversationTurnStatus,
+} from "@/api/sdk.gen";
 import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
 import type {
 	EarlierMessages,
@@ -44,6 +49,12 @@ import {
 	scopeEpochOf,
 } from "@/hooks/conversation-cache";
 import { usePageVisible } from "@/hooks/use-page-visible";
+import {
+	type ConversationPlace,
+	placeId,
+	workspaceOf,
+	workspacePlace,
+} from "@/lib/conversation-place";
 
 import { type PendingMessage, readAtOf, turnRequestOf } from "@/lib/conversation-entry";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
@@ -53,7 +64,7 @@ const READ_RETRIES = 3;
 
 const NOT_SENT = "Hephaestus did not get this message.";
 
-const submitKey = (workspaceSlug: string) => ["submitConversationTurn", workspaceSlug] as const;
+const submitKey = (place: ConversationPlace) => ["submitConversationTurn", placeId(place)] as const;
 
 function earlierOf<TData, TError>(
 	query: Pick<
@@ -82,12 +93,12 @@ function earlierOf<TData, TError>(
  * copy is written in order and can wait behind a read, and the question must not vanish meanwhile.
  */
 function usePendingMessages(
-	workspaceSlug: string,
+	place: ConversationPlace,
 	parentEntryId: string | undefined,
 	stored: ConversationEntry[],
 ): PendingMessage[] {
 	const sends = useMutationState({
-		filters: { mutationKey: submitKey(workspaceSlug) },
+		filters: { mutationKey: submitKey(place) },
 		select: ({ state }) => ({
 			request: turnRequestOf(state.variables),
 			status: state.status,
@@ -118,14 +129,14 @@ function usePendingMessages(
 }
 
 /** The developer's top-level messages, newest page first read, older pages above it on demand. */
-export function useConversationTimeline(workspaceSlug: string): ConversationTimelineState {
-	const conversation = useQuery(conversationOptions(workspaceSlug));
-	const pages = useInfiniteQuery(conversationEntriesOptions(workspaceSlug));
+export function useConversationTimeline(place: ConversationPlace): ConversationTimelineState {
+	const conversation = useQuery(conversationOptions(place));
+	const pages = useInfiniteQuery(conversationEntriesOptions(place));
 	const entries = entriesOf(pages.data?.pages ?? []);
 	const turns = (conversation.data?.activeTurns ?? []).filter(
 		(turn) => turn.parentEntryId === undefined,
 	);
-	const pending = usePendingMessages(workspaceSlug, undefined, entries);
+	const pending = usePendingMessages(place, undefined, entries);
 
 	// Only a first read that failed replaces the timeline: a failed older page or a failed refetch
 	// keeps the messages already shown.
@@ -152,13 +163,14 @@ export function useConversationThread(
 	workspaceSlug: string,
 	parentEntryId: string,
 ): ConversationThreadState {
-	const conversation = useQuery(conversationOptions(workspaceSlug));
+	const place = workspacePlace(workspaceSlug);
+	const conversation = useQuery(conversationOptions(place));
 	const pages = useInfiniteQuery(conversationThreadOptions(workspaceSlug, parentEntryId));
 	const entries = entriesOf(pages.data?.pages ?? []);
 	const turns = (conversation.data?.activeTurns ?? []).filter(
 		(turn) => turn.parentEntryId === parentEntryId,
 	);
-	const pending = usePendingMessages(workspaceSlug, parentEntryId, entries);
+	const pending = usePendingMessages(place, parentEntryId, entries);
 
 	const parent = pages.data?.pages[0]?.parent;
 	// Retries only the reads that failed: the thread, the conversation's state, or both.
@@ -207,28 +219,53 @@ function reportFailure(fallback: string) {
 	};
 }
 
-function useVote(workspaceSlug: string) {
+function useVote(place: ConversationPlace) {
 	const queryClient = useQueryClient();
 	const callbacks = {
 		onSuccess: (entry: ConversationEntry) => {
-			inOrder(queryClient, workspaceSlug, () => applyVote(queryClient, workspaceSlug, entry));
+			inOrder(queryClient, place, () => applyVote(queryClient, place, entry));
 		},
 		onError: reportFailure("We could not save your vote. Try again."),
 	};
-	const set = useMutation({ ...setConversationVoteMutation(), ...callbacks });
-	const clear = useMutation({ ...clearConversationVoteMutation(), ...callbacks });
+	const set = useMutation({
+		mutationFn: async ({ entryId, vote }: { entryId: string; vote: MessageVote }) => {
+			const body = { vote };
+			const { data } =
+				place.kind === "workspace"
+					? await setConversationVote({
+							path: { workspaceSlug: place.workspaceSlug, entryId },
+							body,
+							throwOnError: true,
+						})
+					: await setPersonalConversationVote({ path: { entryId }, body, throwOnError: true });
+			return data;
+		},
+		...callbacks,
+	});
+	const clear = useMutation({
+		mutationFn: async (entryId: string) => {
+			const { data } =
+				place.kind === "workspace"
+					? await clearConversationVote({
+							path: { workspaceSlug: place.workspaceSlug, entryId },
+							throwOnError: true,
+						})
+					: await clearPersonalConversationVote({ path: { entryId }, throwOnError: true });
+			return data;
+		},
+		...callbacks,
+	});
 	const show = (entry: ConversationEntry, vote: MessageVote | undefined) =>
-		patchShownEntry(queryClient, workspaceSlug, entry, (shown) => ({ ...shown, vote }));
+		patchShownEntry(queryClient, place, entry, (shown) => ({ ...shown, vote }));
 	const submit = async (entry: ConversationEntry, vote: MessageVote | null) => {
 		const previous = entry.vote;
-		await cancelScope(queryClient, workspaceSlug, entry.parentEntryId);
+		await cancelScope(queryClient, place, entry.parentEntryId);
 		show(entry, vote ?? undefined);
 		const restore = { onError: () => show(entry, previous) };
-		const path = { workspaceSlug, entryId: entry.id };
 		if (vote === null) {
-			clear.mutate({ path }, restore);
+			clear.mutate(entry.id, restore);
 		} else {
-			set.mutate({ path, body: { vote } }, restore);
+			set.mutate({ entryId: entry.id, vote }, restore);
 		}
 	};
 	return (entry: ConversationEntry, vote: MessageVote | null) => {
@@ -237,27 +274,37 @@ function useVote(workspaceSlug: string) {
 }
 
 /** Every write the developer can make to their conversation. A user view renders none of them. */
-export function useConversationActions(workspaceSlug: string): ConversationActions {
+export function useConversationActions(place: ConversationPlace): ConversationActions {
 	const queryClient = useQueryClient();
 	/** Removes every attempt to send one message from the unsent ones. */
 	const forgetSend = (requestId: string) => {
 		const sends = queryClient.getMutationCache();
-		for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
+		for (const mutation of sends.findAll({ mutationKey: submitKey(place) })) {
 			if (turnRequestOf(mutation.state.variables)?.requestId === requestId) {
 				sends.remove(mutation);
 			}
 		}
 	};
 	const submit = useMutation({
-		...submitConversationTurnMutation(),
-		mutationKey: submitKey(workspaceSlug),
+		mutationFn: async ({ body }: { body: ConversationTurnRequest }) => {
+			const { data } =
+				place.kind === "workspace"
+					? await submitConversationTurn({
+							path: { workspaceSlug: place.workspaceSlug },
+							body,
+							throwOnError: true,
+						})
+					: await submitPersonalConversationTurn({ body, throwOnError: true });
+			return data;
+		},
+		mutationKey: submitKey(place),
 		// A message the server did not store, unreachable or refused, stays on screen with Retry until
 		// the developer deletes it or the page reloads.
 		gcTime: Infinity,
 		onSuccess: (submission, variables) => {
 			const requestId = turnRequestOf(variables)?.requestId;
-			inOrder(queryClient, workspaceSlug, () => {
-				applySubmission(queryClient, workspaceSlug, submission);
+			inOrder(queryClient, place, () => {
+				applySubmission(queryClient, place, submission);
 				// The stored copy is in the pages now, so the send is not kept for a later read to miss.
 				// A write that throws leaves it, so the accepted question stays on screen.
 				if (requestId !== undefined) {
@@ -267,37 +314,56 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 		},
 	});
 	const stop = useMutation({
-		...updateConversationTurnStatusMutation(),
+		mutationFn: async (turnId: string) => {
+			const body = { status: "STOPPED" } as const;
+			const { data } =
+				place.kind === "workspace"
+					? await updateConversationTurnStatus({
+							path: { workspaceSlug: place.workspaceSlug, turnId },
+							body,
+							throwOnError: true,
+						})
+					: await updatePersonalConversationTurnStatus({
+							path: { turnId },
+							body,
+							throwOnError: true,
+						});
+			return data;
+		},
 		onSuccess: (turn) => {
-			inOrder(queryClient, workspaceSlug, () => applyTurn(queryClient, workspaceSlug, turn));
+			inOrder(queryClient, place, () => applyTurn(queryClient, place, turn));
 		},
 		onError: reportFailure("We could not stop the answer. Try again."),
 	});
 	const remove = useMutation({
 		mutationFn: async (entry: ConversationEntry) => {
-			const { response } = await deleteConversationEntry({
-				path: { workspaceSlug, entryId: entry.id },
-				throwOnError: true,
-			});
+			const { response } =
+				place.kind === "workspace"
+					? await deleteConversationEntry({
+							path: { workspaceSlug: place.workspaceSlug, entryId: entry.id },
+							throwOnError: true,
+						})
+					: await deletePersonalConversationEntry({
+							path: { entryId: entry.id },
+							throwOnError: true,
+						});
 			return scopeEpochOf(response);
 		},
 		onSuccess: (epoch, entry) => {
-			observeScopeEpoch(queryClient, workspaceSlug, epoch);
-			patchShownEntry(queryClient, workspaceSlug, entry, (shown) => ({
+			observeScopeEpoch(queryClient, place, epoch);
+			patchShownEntry(queryClient, place, entry, (shown) => ({
 				...shown,
 				deleted: true,
 				text: "",
 			}));
-			rereadInOrder(queryClient, workspaceSlug, async () =>
-				rereadConversation(queryClient, workspaceSlug),
-			);
+			rereadInOrder(queryClient, place, async () => rereadConversation(queryClient, place));
 		},
 		onError: reportFailure("We could not delete your message. Try again."),
 	});
-	const vote = useVote(workspaceSlug);
+	const vote = useVote(place);
 
 	const submitRequest = (body: ConversationTurnRequest) => {
-		submit.mutate({ path: { workspaceSlug }, body });
+		submit.mutate({ body });
 	};
 
 	const send = (text: string, options: SendOptions = {}) => {
@@ -315,7 +381,7 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 			onRetrySend: (requestId) => {
 				const request = queryClient
 					.getMutationCache()
-					.findAll({ mutationKey: submitKey(workspaceSlug) })
+					.findAll({ mutationKey: submitKey(place) })
 					.map(({ state }) => turnRequestOf(state.variables))
 					.find((candidate) => candidate?.requestId === requestId);
 				if (request !== undefined) {
@@ -325,14 +391,14 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 		},
 		onDiscardSend: forgetSend,
 		onStop: (turnId) => {
-			stop.mutate({ path: { workspaceSlug, turnId }, body: { status: "STOPPED" } });
+			stop.mutate(turnId);
 		},
 		onVote: vote,
 		onDelete: (entry) => remove.mutate(entry),
 	};
 }
 
-const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlug] as const;
+const readKey = (id: string) => ["markConversationRead", id] as const;
 
 /**
  * The read this device is still sending: the time it asked the server to mark. It shows as read
@@ -340,9 +406,9 @@ const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlu
  * `lastReadAt`, comes only from the server (a snapshot, a `read` event or the request's answer), so
  * a failed request here never lowers what another device confirmed.
  */
-function usePendingRead(workspaceSlug: string): Date | undefined {
+function usePendingRead(id: string): Date | undefined {
 	const pending = useMutationState({
-		filters: { mutationKey: readKey(workspaceSlug), status: "pending" },
+		filters: { mutationKey: readKey(id), status: "pending" },
 		select: ({ state }) => readAtOf(state.variables),
 	});
 	let latest: Date | undefined;
@@ -359,8 +425,9 @@ function usePendingRead(workspaceSlug: string): Date | undefined {
  * device, or on this one while its read is still on the way.
  */
 export function useConversationUnread(workspaceSlug: string): boolean {
-	const conversation = useQuery(conversationOptions(workspaceSlug));
-	return hasUnreadAnswer(conversation.data, usePendingRead(workspaceSlug));
+	const place = workspacePlace(workspaceSlug);
+	const conversation = useQuery(conversationOptions(place));
+	return hasUnreadAnswer(conversation.data, usePendingRead(placeId(place)));
 }
 
 /**
@@ -369,20 +436,20 @@ export function useConversationUnread(workspaceSlug: string): boolean {
  * an answer that lands there stays unread on every device until the page shows. The server keeps the
  * later of two times, so a late request never lowers it, and every device reads the same marker.
  */
-export function useMarkConversationRead(workspaceSlug: string) {
+export function useMarkConversationRead(place: ConversationPlace) {
 	const queryClient = useQueryClient();
 	const visible = usePageVisible();
-	const conversation = useQuery(conversationOptions(workspaceSlug)).data;
-	const pendingRead = usePendingRead(workspaceSlug);
+	const conversation = useQuery(conversationOptions(place)).data;
+	const pendingRead = usePendingRead(placeId(place));
 	const mark = useMutation({
 		...markConversationReadMutation(),
-		mutationKey: readKey(workspaceSlug),
+		mutationKey: readKey(placeId(place)),
 		// The dot clears at once; a request that fails is sent again a few times, each wait longer
 		// (TanStack Query's default backoff).
 		retry: READ_RETRIES,
 		onSuccess: ({ lastReadAt }) => {
 			if (lastReadAt !== undefined) {
-				applyRead(queryClient, workspaceSlug, lastReadAt);
+				applyRead(queryClient, place, lastReadAt);
 			}
 		},
 	});
@@ -391,8 +458,10 @@ export function useMarkConversationRead(workspaceSlug: string) {
 	const { mutate, isError, variables } = mark;
 	// A read that failed every attempt is not sent again for the same answer; the next answer tries.
 	const failed = isError && variables.body.at.getTime() === answeredAt?.getTime();
+	// The person's own place has no read marker in 1.0.
+	const workspaceSlug = workspaceOf(place);
 	useEffect(() => {
-		if (visible && unread && answeredAt !== undefined && !failed) {
+		if (workspaceSlug !== undefined && visible && unread && answeredAt !== undefined && !failed) {
 			mutate({ path: { workspaceSlug }, body: { at: answeredAt } });
 		}
 	}, [visible, unread, answeredAt, failed, workspaceSlug, mutate]);

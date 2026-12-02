@@ -8,6 +8,7 @@ import { getConversationQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { Conversation } from "@/api/types.gen";
 import { server } from "@/mocks/server";
 
+import { workspacePlace } from "@/lib/conversation-place";
 import { applyRead } from "./conversation-cache";
 import { useConversationUnread, useMarkConversationRead } from "./use-conversation";
 
@@ -69,7 +70,7 @@ const confirmed = () =>
 function renderRead() {
 	return renderHook(
 		() => {
-			useMarkConversationRead(SLUG);
+			useMarkConversationRead(workspacePlace(SLUG));
 			return useConversationUnread(SLUG);
 		},
 		{ wrapper },
@@ -152,7 +153,7 @@ it("stays read when another device confirmed the read while this one's attempts 
 	await settle(1000);
 	// The other device's read reaches this one as the server's `read` event.
 	act(() => {
-		applyRead(queryClient, SLUG, new Date(ANSWERED));
+		applyRead(queryClient, workspacePlace(SLUG), new Date(ANSWERED));
 	});
 	await settle(60_000);
 	expect(puts).toHaveLength(4);

@@ -53,6 +53,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceCreation } from "@/hooks/use-workspace-creation";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import { prefillConversationDraft } from "@/lib/composer-drafts";
+import { workspacePlace } from "@/lib/conversation-place";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
@@ -578,7 +579,7 @@ function HeaderContainer() {
 		if (chromeWorkspaceSlug === undefined) {
 			return;
 		}
-		prefillConversationDraft(chromeWorkspaceSlug, draft);
+		prefillConversationDraft(workspacePlace(chromeWorkspaceSlug), draft);
 		if (showConversationPanel && pageWorkspaceSlug === chromeWorkspaceSlug) {
 			setConversationRequest((previous) => previous + 1);
 		} else {

@@ -35,7 +35,7 @@ function threadTimeline() {
 	return (
 		<ConversationTimeline
 			label="Thread"
-			workspaceSlug={WORKSPACE_SLUG}
+			workspace={{ slug: WORKSPACE_SLUG }}
 			state={ready({ entries: [{ ...SLACK_ANSWER, parentEntryId: SLACK_QUESTION.id }] })}
 			developer={DEVELOPER}
 			onCopy={fn()}
@@ -50,7 +50,7 @@ function threadTimeline() {
 const conversation = (
 	<ConversationTimeline
 		label="Your conversation"
-		workspaceSlug={WORKSPACE_SLUG}
+		workspace={{ slug: WORKSPACE_SLUG }}
 		state={ready({ entries: LONG_CONVERSATION })}
 		developer={DEVELOPER}
 		onCopy={fn()}

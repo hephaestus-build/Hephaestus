@@ -29,6 +29,7 @@ import { useSupportShare } from "@/hooks/use-support-share";
 import { rememberCarriedPage, useCarriedPages } from "@/lib/carried-pages";
 import { copyToClipboard } from "@/lib/clipboard";
 import { mainConversationDraftKey, useHasDraft, writeDraft } from "@/lib/composer-drafts";
+import { type ConversationPlace, workspaceOf, workspacePlace } from "@/lib/conversation-place";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -66,9 +67,17 @@ function LazySupportShareDialog(props: SupportShareDialogProps) {
  * The name of the workspace whose conversation this is, for the AI disclosure. The workspace list is
  * the reader's own, so a workspace it does not hold leaves the name unknown.
  */
-function useWorkspaceName(workspaceSlug: string): string | undefined {
+function useWorkspace(
+	workspaceSlug: string | undefined,
+): { slug: string; name?: string } | undefined {
 	const { workspaces } = useActiveWorkspaceSlug();
-	return workspaces.find((workspace) => workspace.workspaceSlug === workspaceSlug)?.displayName;
+	if (workspaceSlug === undefined) {
+		return undefined;
+	}
+	const name = workspaces.find(
+		(workspace) => workspace.workspaceSlug === workspaceSlug,
+	)?.displayName;
+	return { slug: workspaceSlug, name };
 }
 
 /** Signs the developer's messages with the signed-in account. */
@@ -87,7 +96,7 @@ function useDeveloper(): MessageAuthor {
 function offeredActions(
 	actions: ConversationActions,
 	canAsk: boolean,
-	onShareWithSupport: (turnId: string) => void,
+	onShareWithSupport: ((turnId: string) => void) | undefined,
 ) {
 	return canAsk
 		? { ...actions, onShareWithSupport }
@@ -115,7 +124,7 @@ interface ConversationAccess {
 }
 
 export interface MainConversationProps extends ConversationAccess {
-	workspaceSlug: string;
+	place: ConversationPlace;
 	livePaused: boolean;
 	threads: TimelineThreads;
 	/** The page the developer asks from, sent with each message while the chip stays. */
@@ -133,7 +142,7 @@ export interface MainConversationProps extends ConversationAccess {
 }
 
 export function MainConversation({
-	workspaceSlug,
+	place,
 	canAsk,
 	livePaused,
 	threads,
@@ -144,15 +153,17 @@ export function MainConversation({
 	focusRequest = 0,
 }: MainConversationProps) {
 	const developer = useDeveloper();
-	const workspaceName = useWorkspaceName(workspaceSlug);
-	const state = useConversationTimeline(workspaceSlug);
-	const actions = useConversationActions(workspaceSlug);
+	const workspaceSlug = workspaceOf(place);
+	const workspace = useWorkspace(workspaceSlug);
+	const state = useConversationTimeline(place);
+	const actions = useConversationActions(place);
+	// Share with support is a workspace's (ADR 0164): the person's own place offers none.
 	const support = useSupportShare(workspaceSlug);
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
-	// header button's dot, for answers in its threads too.
-	useMarkConversationRead(workspaceSlug);
+	// header button's dot, for answers in its threads too. The person's own place has no read marker.
+	useMarkConversationRead(place);
 	const stoppable = stoppableTurn(state);
-	const draftKey = mainConversationDraftKey(workspaceSlug);
+	const draftKey = mainConversationDraftKey(place);
 	const drafting = useHasDraft(draftKey);
 	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
 	// Each question chooses again: the page goes only with the question it was attached to.
@@ -166,8 +177,7 @@ export function MainConversation({
 		<>
 			<ConversationTimeline
 				label="Your conversation"
-				workspaceSlug={workspaceSlug}
-				workspaceName={workspaceName}
+				workspace={workspace}
 				state={state}
 				developer={developer}
 				onCopy={copy}
@@ -175,7 +185,7 @@ export function MainConversation({
 				livePaused={livePaused}
 				jumpTo={jumpTo}
 				carriedPages={carriedPages}
-				actions={offeredActions(actions, canAsk, support.open)}
+				actions={offeredActions(actions, canAsk, support?.open)}
 				empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
 				composer={
 					canAsk ? (
@@ -214,7 +224,7 @@ export function MainConversation({
 					) : undefined
 				}
 			/>
-			<LazySupportShareDialog {...support.dialog} />
+			{support && <LazySupportShareDialog {...support.dialog} />}
 		</>
 	);
 }
@@ -237,9 +247,9 @@ export function ThreadConversation({
 	jumpTo,
 }: ThreadConversationProps) {
 	const developer = useDeveloper();
-	const workspaceName = useWorkspaceName(workspaceSlug);
+	const workspace = useWorkspace(workspaceSlug);
 	const thread = useConversationThread(workspaceSlug, parentEntryId);
-	const actions = useConversationActions(workspaceSlug);
+	const actions = useConversationActions(workspacePlace(workspaceSlug));
 	const support = useSupportShare(workspaceSlug);
 	switch (thread.status) {
 		case "loading": {
@@ -252,8 +262,7 @@ export function ThreadConversation({
 			return (
 				<ConversationTimeline
 					label="Thread"
-					workspaceSlug={workspaceSlug}
-					workspaceName={workspaceName}
+					workspace={workspace}
 					state={thread}
 					developer={developer}
 					onCopy={copy}
@@ -272,8 +281,7 @@ export function ThreadConversation({
 				<>
 					<ConversationTimeline
 						label="Thread"
-						workspaceSlug={workspaceSlug}
-						workspaceName={workspaceName}
+						workspace={workspace}
 						state={timeline}
 						developer={developer}
 						onCopy={copy}
@@ -299,7 +307,7 @@ export function ThreadConversation({
 								)}
 							</div>
 						}
-						actions={offeredActions(actions, canAskHere, support.open)}
+						actions={offeredActions(actions, canAskHere, support?.open)}
 						composer={
 							canAskHere ? (
 								<ConversationComposer
@@ -322,7 +330,7 @@ export function ThreadConversation({
 							) : undefined
 						}
 					/>
-					<LazySupportShareDialog {...support.dialog} />
+					{support && <LazySupportShareDialog {...support.dialog} />}
 				</>
 			);
 		}

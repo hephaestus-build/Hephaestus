@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { type ConversationPlace, placeId } from "@/lib/conversation-place";
+
 /**
  * Unsent text per composer, for this tab: switching to another thread and back restores what the
  * developer was writing there. Memory only; a reload starts empty.
@@ -51,17 +53,17 @@ export function writeDraft(key: string, text: string) {
 	}
 }
 
-/** The draft of a workspace's main conversation, which its page and the Hephaestus panel share. */
-export function mainConversationDraftKey(workspaceSlug: string): string {
-	return `${workspaceSlug}:main`;
+/** The draft of a place's main conversation, which its page and the Hephaestus panel share. */
+export function mainConversationDraftKey(place: ConversationPlace): string {
+	return `${placeId(place)}:main`;
 }
 
 /**
  * Puts a question into the main conversation's draft, after any words already there, so nothing the
  * developer typed is lost. It sends nothing: the developer reads the draft and sends it.
  */
-export function prefillConversationDraft(workspaceSlug: string, text: string) {
-	const key = mainConversationDraftKey(workspaceSlug);
+export function prefillConversationDraft(place: ConversationPlace, text: string) {
+	const key = mainConversationDraftKey(place);
 	const kept = readDraft(key).trimEnd();
 	writeDraft(key, kept === "" ? text : `${kept}\n\n${text}`);
 }

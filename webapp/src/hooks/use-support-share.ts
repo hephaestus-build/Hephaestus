@@ -23,7 +23,8 @@ export interface SupportShareFlow {
  * is asked again whenever its choice changes, so what the person confirms is what the server would
  * show; a share whose messages changed since is refused, and the preview is read again.
  */
-export function useSupportShare(workspaceSlug: string): SupportShareFlow {
+/** None for the person's own place: a support share is a workspace's. */
+export function useSupportShare(workspaceSlug: string | undefined): SupportShareFlow | undefined {
 	const queryClient = useQueryClient();
 	const [turnId, setTurnId] = useState<string | undefined>();
 	const [includeText, setIncludeText] = useState(false);
@@ -36,6 +37,9 @@ export function useSupportShare(workspaceSlug: string): SupportShareFlow {
 			await queryClient.invalidateQueries({ queryKey: listOwnSupportSharesQueryKey() });
 		},
 	});
+	if (workspaceSlug === undefined) {
+		return undefined;
+	}
 
 	const askPreview = (turn: string, withText: boolean) => {
 		preview.mutate({ path: { workspaceSlug, turnId: turn }, body: { includeText: withText } });

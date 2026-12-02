@@ -12,6 +12,7 @@ import type {
 	SupportShareTurn,
 } from "@/api/types.gen";
 import { conversationEntriesOptions, conversationOptions } from "@/hooks/conversation-cache";
+import { workspacePlace } from "@/lib/conversation-place";
 import type { Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -331,7 +332,7 @@ it("gives a draft back once Retry reads a conversation that could not be read on
 
 	// Nothing shows acme's messages now. Only their pages leave the cache, as unused data does after
 	// a while, so the way back reads them first. The draft is not part of the cache.
-	const acmePages = conversationEntriesOptions("acme").queryKey;
+	const acmePages = conversationEntriesOptions(workspacePlace("acme")).queryKey;
 	queryClient.removeQueries({ queryKey: acmePages, exact: true, type: "inactive" });
 	expect(queryClient.getQueryState(acmePages)).toBeUndefined();
 	server.use(
@@ -803,7 +804,7 @@ it("clears a revoked partial on DELETE while an older read is still in flight", 
 			return fake.read(fake.conversation());
 		}),
 	);
-	const options = conversationOptions("acme");
+	const options = conversationOptions(workspacePlace("acme"));
 	const oldRead = queryClient.query({ ...options, staleTime: 0 });
 	await oldStarted.promise;
 	try {

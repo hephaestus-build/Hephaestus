@@ -161,8 +161,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		label: "Your conversation",
-		workspaceSlug: WORKSPACE_SLUG,
-		workspaceName: WORKSPACE_NAME,
+		workspace: { slug: WORKSPACE_SLUG, name: WORKSPACE_NAME },
 		state: ready(),
 		developer: DEVELOPER,
 		onCopy: fn(),
