@@ -109,6 +109,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
+    private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
+    /** A problem body repeats the requested path, which may hold an id the reader sent. */
+    private static final Pattern INSTANCE = Pattern.compile("\"instance\":\"[^\"]*\"");
 
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
@@ -160,7 +163,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
                     W + "/conversation/entries/{entryId}/thread",
-                    "Only the asker's own conversation (owner policy, TwoPeopleOneWorkspaceRouteTest)."),
+                    "The seed has no entry id to fill. A thread holds only the asker's own conversation (owner"
+                            + " policy, TwoPeopleOneWorkspaceRouteTest), and /conversation/entries proves that here."),
             Map.entry(
                     W + "/conversation/events",
                     "A stream of the asker's own conversation events, which never ends a response."),
@@ -269,11 +273,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
             Map.entry(
                     W + "/practices/feedback/{feedbackId}/response",
-                    "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."),
-            Map.entry(
-                    W + "/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
-                    "ReviewFileCoverageDTO: counts, file paths, practice names and result ids, never result text or"
-                            + " a title."));
+                    "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
 
     /** Routes that must serve the team's content to an admitted reader: the sweep's proof that it reaches it. */
     private static final Map<Reader, Set<String>> SHOWN = Map.of(
@@ -299,14 +299,16 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private record Route(String path, HandlerMethod handler) {
         /**
          * A route that only workspace staff or an instance admin may call. The guard admits staff, and the role refuses
-         * every other reader, so no admitted reader is needed to prove the refusals.
+         * the plain and the removed member, so no admitted reader is needed to prove their refusals. (An instance admin
+         * may call a workspace-admin route without a membership: that reader is not one of this sweep's four.) The
+         * method's own rule decides before its class's, as it does for Spring.
          */
         boolean staffOnly() {
             for (var element : List.<AnnotatedElement>of(handler.getMethod(), handler.getBeanType())) {
                 if (AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
                         || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) return true;
                 var rule = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
-                if (rule != null && rule.value().contains("app_admin")) return true;
+                if (rule != null) return INSTANCE_ADMIN.equals(rule.value().strip());
             }
             return false;
         }
@@ -478,43 +480,60 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Set<String> staffOnly = new TreeSet<>();
         Set<String> probedRoutes = new TreeSet<>();
         List<String> leaks = new ArrayList<>();
+        Set<String> leakRoutes = new TreeSet<>();
         int probed = 0;
         for (Route route : routes()) {
             if (NOT_PROBED.containsKey(route.path())) continue;
             probedRoutes.add(route.path());
             if (route.staffOnly()) staffOnly.add(route.path());
-            for (Reader reader : Reader.values()) {
-                var values = seeded.values(reader);
-                if (!resolvable(route, values)) continue;
-                var response = get(fill(route, values), seeded.account(reader));
+            var names = VARIABLE.matcher(route.path())
+                    .results()
+                    .map(match -> match.group(1))
+                    .toList();
+            List<Probe> probes = new ArrayList<>();
+            for (Reader reader : Reader.values()) probes.add(new Probe(reader.name(), reader, seeded.values(reader)));
+            // By-id routes: the plain member also reads their own review's ids, the twin, as the route's control, and
+            // the removed member the team feedback addressed to them. Neither may read the team's content with them.
+            if (names.stream().anyMatch(Seeded.TWIN_NAMES::contains))
+                probes.add(new Probe("PLAIN(twin)", Reader.PLAIN, seeded.twinValues()));
+            if (names.contains("feedbackId")) probes.add(new Probe("REMOVED(own)", Reader.REMOVED, seeded.ownValues()));
+            // An export id: the refused readers also ask for the member's export, which holds the team's content.
+            if (names.contains("id"))
+                for (Reader reader : List.of(Reader.PLAIN, Reader.REMOVED))
+                    probes.add(new Probe(reader + "(member's)", reader, seeded.memberExportValues(reader)));
+            for (Probe probe : probes) {
+                if (!resolvable(route, probe.values())) continue;
+                var response = get(fill(route, probe.values()), seeded.account(probe.reader()));
                 String body = response.body();
                 answers.computeIfAbsent(route.path(), path -> new ArrayList<>())
-                        .add(reader + " " + response.status() + " "
+                        .add(probe.label() + " " + response.status() + " "
                                 + body.substring(0, Math.min(200, body.length()))
                                         .replace('\n', ' '));
                 probed++;
-                if (body.contains(TEAM)) {
-                    teamSeen.computeIfAbsent(reader, r -> new TreeSet<>()).add(route.path());
-                    if (!reader.admitted()) leaks.add(reader + " " + route.path());
+                String content = INSTANCE.matcher(body).replaceAll("");
+                boolean team =
+                        content.contains(TEAM) || seeded.teamIds().stream().anyMatch(content::contains);
+                if (probe.reader().admitted()) {
+                    if (team)
+                        teamSeen.computeIfAbsent(probe.reader(), r -> new TreeSet<>())
+                                .add(route.path());
+                    continue;
                 }
-                // The twin is the plain member's own review: they are the reader it is served to.
-                if (reader == Reader.PLAIN && body.contains(TWIN)) twinSeen.add(route.path());
-                if (reader == Reader.REMOVED && body.contains(OWN)) ownSeen.add(route.path());
-            }
-            // A route that takes the id of one review, result, problem, feedback or item: the plain member also reads
-            // it with the ids of their own review, the twin, as its control. It still must not serve the team's marker.
-            var twin = seeded.twinValues();
-            if (VARIABLE.matcher(route.path()).results().anyMatch(match -> Seeded.TWIN_NAMES.contains(match.group(1)))
-                    && resolvable(route, twin)) {
-                var response = get(fill(route, twin), seeded.account(Reader.PLAIN));
-                String body = response.body();
-                answers.computeIfAbsent(route.path(), path -> new ArrayList<>())
-                        .add("PLAIN(twin) " + response.status() + " "
-                                + body.substring(0, Math.min(200, body.length()))
-                                        .replace('\n', ' '));
-                probed++;
-                if (body.contains(TEAM)) leaks.add("PLAIN(twin) " + route.path());
-                if (body.contains(TWIN)) twinSeen.add(route.path());
+                if (team) {
+                    leaks.add(probe.label() + " " + route.path());
+                    leakRoutes.add(route.path());
+                }
+                // The removed member's own export holds what the team's review addressed to them; nothing else may.
+                boolean ownExport =
+                        probe.label().equals("REMOVED") && route.path().equals(OWN_EXPORT);
+                if (content.contains(OWN)) {
+                    if (ownExport) ownSeen.add(route.path());
+                    else {
+                        leaks.add(probe.label() + " " + route.path() + " (OWN)");
+                        leakRoutes.add(route.path());
+                    }
+                }
+                if (probe.reader() == Reader.PLAIN && content.contains(TWIN)) twinSeen.add(route.path());
             }
         }
         // A route's control: an admitted reader gets the team's marker back, or the plain member their own review's.
@@ -534,7 +553,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         int probes = probed;
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(leaks)
-                    .as("routes that serve a team's content to a reader the guard refuses")
+                    .as(
+                            "routes that serve a team's content to a reader the guard refuses%n%s",
+                            answers(answers, leakRoutes))
                     .isEmpty();
             softly.assertThat(uncontrolled)
                     .as(
@@ -550,8 +571,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
             softly.assertThat(probes).as("probes").isGreaterThan(100);
             softly.assertThat(ownSeen)
-                    .as("the removed member's own export holds what the team's review addressed to them")
-                    .contains(OWN_EXPORT);
+                    .as("only the removed member's own export holds what the team's review addressed to them")
+                    .containsExactly(OWN_EXPORT);
             SHOWN.forEach((reader, routes) -> softly.assertThat(teamSeen.getOrDefault(reader, Set.of()))
                     .as("routes that serve the team's content to %s%n%s", reader, answers(answers, routes))
                     .containsAll(routes));
@@ -612,6 +633,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     private record Response(int status, String body) {}
 
+    /** One reader's read of every route, with the ids that fill it. */
+    private record Probe(String label, Reader reader, Map<String, String> values) {}
+
     private Response get(String path, long account) {
         var result = client.get()
                 .uri(path)
@@ -638,7 +662,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<Reader, Long> accounts,
             Map<String, String> shared,
             Map<Reader, String> exports,
-            Map<String, String> twin) {
+            Map<String, String> twin,
+            Map<String, String> own,
+            Set<String> teamIds) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
 
@@ -672,6 +698,18 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Map<String, String> twinValues() {
             var values = values(Reader.PLAIN);
             values.putAll(twin);
+            return values;
+        }
+
+        Map<String, String> ownValues() {
+            var values = values(Reader.REMOVED);
+            values.putAll(own);
+            return values;
+        }
+
+        Map<String, String> memberExportValues(Reader reader) {
+            var values = values(reader);
+            values.put("id", Objects.requireNonNull(exports.get(Reader.MEMBER)));
             return values;
         }
     }
@@ -714,7 +752,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         replica("UPDATE team_item_version SET title = ? WHERE id = ?", OWN, baseVersion);
         UUID teamFeedback = teamFeedback(teamReview, teamResult, member, TEAM);
         // The removed member was a recipient while in the team: only their own export still holds it.
-        teamFeedback(teamReview, teamResult, removed, OWN);
+        UUID ownFeedback = teamFeedback(teamReview, teamResult, removed, OWN);
         UUID advice = teams.advice(
                 course, team, Objects.requireNonNull(scenario.practice().getId()));
         UUID revision = teams.revision(course, team, advice);
@@ -785,7 +823,14 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("practiceSlug", scenario.practice().getSlug());
         shared.put("groupSlug", group);
         shared.put("kind", "REVIEW");
-        return new Seeded(readers, shared, readyExports, twinIds);
+        // The team's result and problem ids carry no text, so a reader of its metadata, such as coverage, shows them.
+        Set<String> teamIds = new TreeSet<>();
+        for (UUID result : List.of(teamResult, baseResult)) {
+            teamIds.add(result.toString());
+            teamIds.add(teams.problemOf(result).toString());
+        }
+        return new Seeded(
+                readers, shared, readyExports, twinIds, Map.of("feedbackId", ownFeedback.toString()), teamIds);
     }
 
     /** Puts {@code marker} in every text column of the result and its problem. */
@@ -928,11 +973,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     private void identity(long account) {
-        jdbc.update(
+        int rows = jdbc.update(
                 "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
                         + " SELECT ?, id, ?, 'MANUAL' FROM identity_provider WHERE type = 'GITHUB' ORDER BY id LIMIT 1",
                 account,
                 "canary-" + account);
+        assertThat(rows).as("the identity of account %d", account).isOne();
     }
 
     /** An answer with {@code marker} in the account's main conversation, written as its owner. */
