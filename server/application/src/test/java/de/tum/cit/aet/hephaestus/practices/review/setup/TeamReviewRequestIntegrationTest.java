@@ -3,8 +3,12 @@ package de.tum.cit.aet.hephaestus.practices.review.setup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -24,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -45,6 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * A current member of a team asks for the review of a version that the team submitted, under the setup that staff
@@ -59,6 +65,21 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private WorkspaceModelAssignmentRepository bindings;
+
+    @Autowired
+    private LlmModelResolver resolver;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @Autowired
     private WebTestClient client;
@@ -107,6 +128,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         course = data.scenario();
+        // A review plans only with a model bound to practice reviews; no run calls it.
+        AdmittedReviewJobFixtures.snapshot(course.workspace(), connections, models, bindings, resolver, mapper);
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
         admin = ReviewIntegrationData.memberToken(course);
         team = UUID.randomUUID();
