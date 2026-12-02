@@ -241,7 +241,8 @@ function WorkspacePreferenceRow({
 					id={switchId}
 					checked={channelMessagesAllowed}
 					onCheckedChange={handleCheckedChange}
-					disabled={isUpdating}
+					// Pending, not disabled: a confirmed turn-off gives focus back to this switch.
+					pending={isUpdating}
 					aria-busy={isUpdating}
 					data-agent-hidden
 					data-agent-confirm={`Allows or stops the use of your new Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages collected so far.`}
@@ -272,7 +273,7 @@ function WorkspacePreferenceRow({
 						<AlertDialogCancel disabled={isUpdating}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
 							variant="destructive"
-							disabled={isUpdating}
+							pending={isUpdating}
 							onClick={() => {
 								onToggleChannelMessages(workspace.workspaceSlug, false);
 								setConfirmingOff(false);

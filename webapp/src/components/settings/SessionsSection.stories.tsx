@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
+import { Stateful } from "@/stories/stateful";
 
-import { SessionsSection } from "./SessionsSection";
+import { SessionsSection, type SessionsSectionProps } from "./SessionsSection";
 
 const meta = {
 	component: SessionsSection,
@@ -50,6 +51,115 @@ export const Revoking: Story = {
 		await expect(
 			within(other).getByRole("button", { name: "Sign out Safari on iOS" }),
 		).toBeEnabled();
+	},
+};
+
+type ReadySessions = Extract<SessionsSectionProps["state"], { status: "ready" }>;
+
+const readySessions: ReadySessions = {
+	status: "ready",
+	sessions: storySessions,
+	revokingJti: null,
+	revokingOthers: false,
+	onRevoke: fn(),
+	onRevokeOthers: fn(),
+};
+
+/** The route's part: a sign-out runs, then the sessions are read again without the ones that ended. */
+function SessionsThatEnd({ state }: { state: ReadySessions }) {
+	return (
+		<Stateful initial={state}>
+			{(current, set) => (
+				<SessionsSection
+					state={{
+						...current,
+						onRevoke: (jti) => {
+							state.onRevoke(jti);
+							set({ ...current, revokingJti: jti });
+							setTimeout(() => {
+								set({
+									...current,
+									revokingJti: null,
+									sessions: current.sessions.filter((session) => session.jti !== jti),
+								});
+							}, 50);
+						},
+						onRevokeOthers: () => {
+							state.onRevokeOthers();
+							set({ ...current, revokingOthers: true });
+							setTimeout(() => {
+								set({
+									...current,
+									revokingOthers: false,
+									sessions: current.sessions.filter((session) => session.current),
+								});
+							}, 50);
+						},
+					}}
+				/>
+			)}
+		</Stateful>
+	);
+}
+
+/**
+ * Signing out the other sessions from the keyboard. Escape closes only the confirmation. A confirmed
+ * sign-out keeps focus on the action while it runs. Then the action and its dialog leave with the
+ * sessions, and focus goes to the section's heading, not to the page.
+ */
+export const SignOutOthersByKeyboard: Story = {
+	args: { state: readySessions },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: () => <SessionsThatEnd state={readySessions} />,
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("button", { name: "Sign out 4 other sessions" });
+		trigger.focus();
+		await userEvent.keyboard("{Enter}");
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Sign out of 4 other sessions?",
+		});
+		const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+		await waitFor(async () => expect(cancel).toHaveFocus());
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () => expect(trigger).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = await screen.findByRole("alertdialog");
+		await waitFor(async () =>
+			expect(within(again).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		const confirm = within(again).getByRole("button", { name: "Sign out other sessions" });
+		await expect(confirm).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(readySessions.onRevokeOthers).toHaveBeenCalledOnce();
+		await expect(confirm).toHaveFocus();
+
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Active sessions" })).toHaveFocus(),
+		);
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
+	},
+};
+
+/** One session signed out from the keyboard: when its row leaves, focus goes to the heading. */
+export const SignOutOneByKeyboard: Story = {
+	args: { state: readySessions },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: () => <SessionsThatEnd state={readySessions} />,
+	play: async ({ canvas, userEvent }) => {
+		const signOut = canvas.getByRole("button", { name: "Sign out Firefox on Linux" });
+		signOut.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(readySessions.onRevoke).toHaveBeenCalledWith("sess-other-002");
+		await expect(signOut).toHaveAttribute("aria-disabled", "true");
+		await expect(signOut).toHaveFocus();
+		await waitFor(async () =>
+			expect(canvas.queryByRole("listitem", { name: "Firefox on Linux" })).toBeNull(),
+		);
+		await expect(canvas.getByRole("heading", { name: "Active sessions" })).toHaveFocus();
 	},
 };
 

@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
+import { nextFrame } from "@/test/async";
 
 import { DangerZoneSection, type DataExportState } from "./DangerZoneSection";
 
@@ -116,12 +118,62 @@ export const ConfirmDeletion: Story = {
 	},
 };
 
+/**
+ * Deleting from the keyboard. The confirmation keeps the reader's focus while the deletion runs: the
+ * action is pending, not disabled.
+ */
+export const DeleteByKeyboard: Story = {
+	render: (args) => (
+		<Stateful initial={false}>
+			{(deleting, setDeleting) => (
+				<DangerZoneSection
+					{...args}
+					deletion={{
+						...args.deletion,
+						deleting,
+						onDelete: () => {
+							args.deletion.onDelete();
+							setDeleting(true);
+						},
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas, userEvent }) => {
+		canvas.getByRole("button", { name: "Delete account" }).focus();
+		await userEvent.keyboard("{Enter}");
+		const dialog = await screen.findByRole("alertdialog", { name: "Delete your account?" });
+		// The dialog opens on its safe choice; the phrase comes before it.
+		await waitFor(async () =>
+			expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+		);
+		await userEvent.tab({ shift: true });
+		await expect(within(dialog).getByLabelText("Confirmation phrase")).toHaveFocus();
+		await userEvent.keyboard("delete my account");
+		await userEvent.tab();
+		await userEvent.tab();
+		const confirm = within(dialog).getByRole("button", { name: "Delete account" });
+		await expect(confirm).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
+		// Chrome moves focus off a button that turned disabled a frame later, so the check waits for it.
+		await nextFrame();
+		await nextFrame();
+		await expect(within(dialog).getByRole("button", { name: "Deleting…" })).toHaveFocus();
+	},
+};
+
+/** Pending, not disabled: the button stays focusable and starts nothing. */
 export const Deleting: Story = {
 	args: {
 		deletion: { available: true, deleting: true, onDelete: fn(), confirmation: noSignInAsked },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+		const deleting = canvas.getByRole("button", { name: "Deleting…" });
+		await expect(deleting).toHaveAttribute("aria-disabled", "true");
+		deleting.focus();
+		await expect(deleting).toHaveFocus();
 	},
 };
 

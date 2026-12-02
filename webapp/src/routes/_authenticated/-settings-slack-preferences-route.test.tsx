@@ -165,17 +165,20 @@ function channelMessagesSwitch(workspace: SlackUserWorkspacePreferences) {
 	return within(group).getByRole("switch", { name: "Use your new channel messages" });
 }
 
-/** The workspace's own write is out: its switch takes no new choice and says it is busy. */
+/**
+ * The workspace's own write is out: its switch takes no new choice and says it is busy. It is
+ * read-only, not disabled, so it keeps the focus of the reader who changed it.
+ */
 function expectWriting(workspace: SlackUserWorkspacePreferences) {
 	const control = channelMessagesSwitch(workspace);
-	expect(control.getAttribute("aria-disabled")).toBe("true");
+	expect(control.getAttribute("aria-readonly")).toBe("true");
 	expect(control.getAttribute("aria-busy")).toBe("true");
 }
 
 function expectSettled(workspace: SlackUserWorkspacePreferences, allowed: boolean) {
 	const control = channelMessagesSwitch(workspace);
 	expect(control.getAttribute("aria-checked")).toBe(String(allowed));
-	expect(control.getAttribute("aria-disabled")).not.toBe("true");
+	expect(control.getAttribute("aria-readonly")).not.toBe("true");
 	expect(control.getAttribute("aria-busy")).not.toBe("true");
 }
 

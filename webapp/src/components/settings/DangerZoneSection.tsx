@@ -151,7 +151,7 @@ function DeleteAccountRow({
 			>
 				<AlertDialogTrigger
 					render={
-						<Button variant="destructive" disabled={deleting} className="mt-1 shrink-0">
+						<Button variant="destructive" pending={deleting} className="mt-1 shrink-0">
 							{deleting ? "Deleting…" : "Delete account"}
 						</Button>
 					}
@@ -181,9 +181,11 @@ function DeleteAccountRow({
 					</div>
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						{/* Pending, not disabled, while the deletion runs: it keeps the reader's focus. */}
 						<AlertDialogAction
 							onClick={handleConfirm}
-							disabled={!confirmed || !available || deleting}
+							disabled={!confirmed || !available}
+							pending={deleting}
 							variant="destructive"
 						>
 							{deleting ? "Deleting…" : "Delete account"}

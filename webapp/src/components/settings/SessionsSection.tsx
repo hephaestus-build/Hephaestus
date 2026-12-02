@@ -1,5 +1,5 @@
 import { BotIcon, MonitorIcon, PuzzleIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import type { SessionView } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -98,11 +98,27 @@ export type SessionsState =
 			onRevokeOthers: () => void;
 	  };
 
+const HEADING_ID = "sessions-heading";
+
+/**
+ * Gives focus to the section's heading when a Sign out that has it leaves with its session, instead
+ * of to the page. React detaches a ref before it removes the element, so the button still has focus
+ * here. Declared outside the component, so the cleanup runs only when the button goes.
+ */
+function keepFocusInSessions(button: HTMLButtonElement | null) {
+	return () => {
+		if (button !== null && button === document.activeElement) {
+			document.getElementById(HEADING_ID)?.focus();
+		}
+	};
+}
+
 export interface SessionsSectionProps {
 	state: SessionsState;
 }
 
 export function SessionsSection({ state }: SessionsSectionProps) {
+	const othersTrigger = useRef<HTMLButtonElement>(null);
 	const today = new Date(useNow());
 	const sessions = state.status === "ready" ? state.sessions : [];
 	const otherSessionCount = sessions.filter((s) => !s.current).length;
@@ -185,10 +201,11 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 								</Button>
 							) : (
 								<Button
+									ref={keepFocusInSessions}
 									pending={isRevokingThis}
 									variant="outline"
 									size="sm"
-									disabled={isRevokingThis || !hasText(session.jti)}
+									disabled={!hasText(session.jti)}
 									onClick={() => {
 										if (hasText(session.jti)) {
 											state.onRevoke(session.jti);
@@ -207,10 +224,11 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 	}
 
 	return (
-		<section className="space-y-4" aria-labelledby="sessions-heading">
+		<section className="space-y-4" aria-labelledby={HEADING_ID}>
 			<div className="flex items-start justify-between gap-4">
 				<div className="space-y-1">
-					<h2 id="sessions-heading" className="text-xl font-semibold">
+					{/* Takes focus when the control that had it leaves with its session. */}
+					<h2 id={HEADING_ID} tabIndex={-1} className="text-xl font-semibold">
 						Active sessions
 					</h2>
 					<p className="text-sm text-muted-foreground">
@@ -222,6 +240,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 						<AlertDialogTrigger
 							render={
 								<Button
+									ref={othersTrigger}
 									pending={state.revokingOthers}
 									variant="outline"
 									size="sm"
@@ -232,7 +251,14 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 								</Button>
 							}
 						/>
-						<AlertDialogContent>
+						{/* Once the other sessions end, this dialog and its trigger leave together. */}
+						<AlertDialogContent
+							finalFocus={() =>
+								othersTrigger.current?.isConnected === true
+									? othersTrigger.current
+									: document.getElementById(HEADING_ID)
+							}
+						>
 							<AlertDialogHeader>
 								<AlertDialogTitle>
 									Sign out of {otherSessionCount} other{" "}
@@ -246,7 +272,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 							</AlertDialogHeader>
 							<AlertDialogFooter>
 								<AlertDialogCancel>Cancel</AlertDialogCancel>
-								<AlertDialogAction onClick={state.onRevokeOthers} disabled={state.revokingOthers}>
+								<AlertDialogAction onClick={state.onRevokeOthers} pending={state.revokingOthers}>
 									Sign out other sessions
 								</AlertDialogAction>
 							</AlertDialogFooter>
