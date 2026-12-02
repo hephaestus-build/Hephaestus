@@ -33,12 +33,12 @@ A feedback card appears when reviews find the same problem in two pieces of your
 
 1. Go to **What the review found** on #34, "Fix rounding of discounts in the cart total".
 2. Read the problem: no test covers a discounted total.
-3. Read the lines that it cites in the cart code, and where the review looked for a test.
+3. Read the lines that it cites: lines 41 to 42 of `src/cart/total.ts`, where the cart rounds the discounted total.
 4. Read its next step: add a test that takes 15% off 9.99 and expects 8.49.
 
 <Screenshot
   src="practice-feedback-example/evidence"
-  alt="What the review found on #34: the fix has no test for the case that failed, marked Not met with one problem, with the reason it was noted."
+  alt="The problem on #34: no test covers a discounted total. It cites lines 41 to 42 of src/cart/total.ts and names a test to add as the next step."
 />
 
 ## See the revised work
@@ -47,11 +47,11 @@ The author adds the test, and the next review of #34 runs.
 
 1. Go to **The revised work**.
 2. Read what the next review found: a test that checks the discounted total from the bug report.
-3. Read the new test file that it cites.
+3. Read the new test that it cites: lines 58 to 60 of `test/cart/total.test.ts`.
 
 <Screenshot
   src="practice-feedback-example/revision"
-  alt="The revised work: the next review of #34 finds a test that checks the discounted total from the bug report."
+  alt="The revised work on #34: practice met. The review cites lines 58 to 60 of test/cart/total.test.ts, a test that expects 8.49."
 />
 
 You followed one piece of feedback from the card to its evidence and to the changed work.
