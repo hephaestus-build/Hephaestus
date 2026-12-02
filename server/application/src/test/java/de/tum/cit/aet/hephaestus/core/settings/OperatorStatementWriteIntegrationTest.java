@@ -50,7 +50,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         long ownerId = Objects.requireNonNull(persistAccount("Workspace owner").getId());
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operator-owner"));
         jdbc.update(
-                "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'OWNER')",
+                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'OWNER', 'PERSON')",
                 workspace.getId(),
                 ownerId);
 
