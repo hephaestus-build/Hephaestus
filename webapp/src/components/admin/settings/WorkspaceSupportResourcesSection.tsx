@@ -19,7 +19,7 @@ export interface WorkspaceSupportResourcesSectionProps {
 	onSave: (text: string | null) => void;
 }
 
-/** The workspace's own support resources, which replace the instance's for its members. */
+/** The workspace's own support resources, which no screen shows to a member yet. */
 export function WorkspaceSupportResourcesSection({
 	state,
 	onSave,
@@ -32,7 +32,8 @@ export function WorkspaceSupportResourcesSection({
 			</h2>
 			<p className="text-sm text-muted-foreground">
 				Where members of this workspace find human help, such as a trusted contact or a counselling
-				service. Leave it empty to use the text of the instance.
+				service. No screen shows this text to members yet. Leave it empty to use the text of the
+				instance.
 			</p>
 			{state.status === "loading" && <Skeleton className="h-32 w-full" />}
 			{state.status === "error" && (

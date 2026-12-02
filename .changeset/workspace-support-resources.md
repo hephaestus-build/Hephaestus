@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Workspace admins can now give their workspace its own help text, under **Workspace settings → Support resources**. Hephaestus uses it instead of the instance text for the members of that workspace. No screen shows it to a member yet. Emptying the field uses the instance text again. The configuration audit records that the text changed, but not the text.
+Workspace admins can now give their workspace its own help text, under **Workspace settings → Support resources**. Hephaestus saves it, but no screen shows it to a member yet. Members still read the instance text under **User settings → Who runs this server**. Emptying the field clears the text. The configuration audit records that the text changed, but not the text.

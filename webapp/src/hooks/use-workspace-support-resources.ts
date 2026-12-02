@@ -24,8 +24,8 @@ export function useWorkspaceSupportResources({ workspaceSlug }: { workspaceSlug:
 			queryClient.setQueryData(getWorkspaceSupportResourcesQueryKey(options), data);
 			toast.success(
 				data.source === "WORKSPACE"
-					? "Members now read this workspace’s support resources"
-					: "Members now read the support resources of the instance",
+					? "Saved. Members do not read this text yet"
+					: "Saved. This workspace has no support resources of its own",
 			);
 		},
 		onError: (error) => {
