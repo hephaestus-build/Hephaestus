@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.settings.OperatorStatementAdminController.OperatorStatementSettingsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -248,13 +250,19 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private WebTestClient.ResponseSpec put(@Nullable String token, @Nullable String etag, ObjectNode body) {
+        // An anonymous write carries a CSRF token, so that authentication, not CSRF, is what refuses it.
+        Consumer<HttpHeaders> caller;
+        if (token == null) {
+            caller = TestAuthUtils.withCsrf(TestAuthUtils.fetchCsrfToken(webTestClient));
+        } else {
+            String bearer = token;
+            caller = headers -> headers.setBearerAuth(bearer);
+        }
         return webTestClient
                 .put()
                 .uri(URI)
                 .headers(headers -> {
-                    if (token != null) {
-                        headers.setBearerAuth(token);
-                    }
+                    caller.accept(headers);
                     if (etag != null) {
                         headers.set(HttpHeaders.IF_MATCH, etag);
                     }
