@@ -419,8 +419,9 @@ An instance admin among the recovery operators sends the requests, because an in
    Write the workspace, the `keepUntil` and the row count in the incident record.
 
    After a `404`, send no request.
-   The restored course end then stays. A later submission ends no later than its `keepUntil`, and that cannot be undone.
+   The restored course end then stays. A later submission follows it, and an end that is too early cannot move later.
    Tell the workspace admin the course end of the last record.
+   If the last two records are close together, as in sub-step 5, tell the admin both.
    Ask the admin to set or clear it as soon as team mentoring is on again or the workspace is active again.
 
    Without a `404`, apply the last record, with the rule of sub-step 5 for close records.
