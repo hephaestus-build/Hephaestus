@@ -139,6 +139,7 @@ That stop has the code `STORE_ERASURE_FAILED`.
    Resume finds the person's data again, and adds what matched since the confirmation.
    If Resume finds a new copy outside Hephaestus, it stops and the request lists that copy.
    Remove the copy, and then resume again.
+   This does not apply to a new Slack reply that Hephaestus deletes itself: Resume continues and deletes it.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.
