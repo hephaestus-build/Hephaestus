@@ -10,7 +10,12 @@ const GROUNDS = `
 	--background: oklch(1 0 0);
 	--card: oklch(1 0 0);
 	--popover: oklch(1 0 0);
+	--foreground: oklch(0.2 0 0);
 	--muted-foreground: oklch(0.4 0 0);
+	--destructive: oklch(0.3 0 0);
+	--success: oklch(0.3 0 0);
+	--warning: oklch(0.3 0 0);
+	--highlight: oklch(0.3 0 0);
 	--ring: oklch(0.5 0 0);
 	--input: oklch(0.5 0 0);
 `;
@@ -57,6 +62,17 @@ void test("an edge needs 3:1, not 4.5:1", () => {
 	assert.ok(edges.every((pair) => pair.minimum === 3));
 });
 
+void test("a value it cannot read fails, and a value with alpha is skipped", () => {
+	const hex = measure(css(GROUNDS, "\t--muted-foreground: #333;"), new Set());
+	assert.ok(hex.unmeasured.includes("dark muted-foreground on background"));
+	const alpha = measure(
+		css(`${GROUNDS}\n\t--scrim: oklch(0 0 0 / 25%);\n\t--scrim-foreground: oklch(1 0 0);`),
+		new Set(),
+	);
+	assert.deepEqual(alpha.unmeasured, []);
+	assert.ok(alpha.pairs.every((pair) => pair.ground !== "scrim"));
+});
+
 void test("a known failure that passes now is stale", () => {
 	assert.deepEqual(measure(css(GROUNDS), new Set(["light input on background"])).stale, [
 		"light input on background",
@@ -70,5 +86,6 @@ void test("the repository's tokens match the known failures", async () => {
 	);
 	const { pairs, failing, stale } = measure(tokens);
 	assert.ok(pairs.length > 0);
-	assert.deepEqual({ failing, stale }, { failing: [], stale: [] });
+	const { unmeasured } = measure(tokens);
+	assert.deepEqual({ failing, stale, unmeasured }, { failing: [], stale: [], unmeasured: [] });
 });

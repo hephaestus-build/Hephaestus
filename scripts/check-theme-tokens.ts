@@ -6,7 +6,8 @@
  * on the grounds it sits on. The ring and the edge of a control need 3:1 against those grounds
  * (SC 1.4.11). The ratio is WCAG's relative luminance, from the OKLCH values through linear sRGB,
  * clipped to the sRGB gamut as a browser draws it. A value with alpha is skipped, because its contrast
- * depends on what is under it.
+ * depends on what is under it. Any other value that the check cannot read, such as a hex color or a
+ * missing token, fails it: a pair that is not measured must not pass.
  *
  * `KNOWN_FAILURES` is shrink-only. An entry that passes, or no longer names a checked pair, fails.
  */
@@ -21,7 +22,14 @@ const TEXT = 4.5;
 const NON_TEXT = 3;
 
 /** Text tones that the app sets on a ground with `text-*`. */
-const TEXT_TONES = ["muted-foreground", "destructive", "success", "warning", "highlight"] as const;
+const TEXT_TONES = [
+	"foreground",
+	"muted-foreground",
+	"destructive",
+	"success",
+	"warning",
+	"highlight",
+] as const;
 /** Lines that identify a control or show focus. */
 const EDGES = ["ring", "input"] as const;
 
@@ -120,7 +128,12 @@ export interface Measurement {
 	failing: readonly Pair[];
 	/** `KNOWN_FAILURES` entries that pass, or name no checked pair. */
 	stale: readonly string[];
+	/** Pairs with a value that the check cannot read and that has no alpha. */
+	unmeasured: readonly string[];
 }
+
+/** `oklch(… / 25%)` and `transparent` depend on what is under them. */
+const HAS_ALPHA = /\/\s*[\d.]+%?\s*\)$|^transparent$/u;
 
 export function measure(
 	css: string,
@@ -129,6 +142,7 @@ export function measure(
 	const light = declarations(blockOf(css, ":root"));
 	const dark = new Map([...light, ...declarations(blockOf(css, ".dark {"))]);
 	const pairs: Pair[] = [];
+	const unmeasured: string[] = [];
 	for (const [theme, tokens] of [
 		["light", light],
 		["dark", dark],
@@ -148,8 +162,13 @@ export function measure(
 		for (const [foreground, ground, minimum] of wanted) {
 			const front = resolve(tokens, foreground);
 			const back = resolve(tokens, ground);
+			if ([front, back].some((value) => value !== undefined && HAS_ALPHA.test(value))) {
+				continue;
+			}
 			const ratio = front === undefined || back === undefined ? undefined : contrast(front, back);
-			if (ratio !== undefined) {
+			if (ratio === undefined) {
+				unmeasured.push(label({ theme, foreground, ground }));
+			} else {
 				pairs.push({ theme, foreground, ground, minimum, ratio });
 			}
 		}
@@ -161,11 +180,11 @@ export function measure(
 		pairs.filter((pair) => pair.ratio < pair.minimum).map((pair) => label(pair)),
 	);
 	const stale = [...knownFailures].filter((entry) => !failingLabels.has(entry)).toSorted();
-	return { pairs, failing, stale };
+	return { pairs, failing, stale, unmeasured };
 }
 
 if (import.meta.main) {
-	const { pairs, failing, stale } = measure(
+	const { pairs, failing, stale, unmeasured } = measure(
 		await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8"),
 	);
 	if (pairs.length === 0) {
@@ -182,7 +201,12 @@ if (import.meta.main) {
 			`scripts/check-theme-tokens.ts: remove "${entry}" from KNOWN_FAILURES. It passes now, or it is no longer checked.`,
 		);
 	}
-	if (failing.length > 0 || stale.length > 0) {
+	for (const entry of unmeasured) {
+		console.error(
+			`${TOKEN_FILE}: ${entry} cannot be measured. Write both values as opaque oklch(L C H).`,
+		);
+	}
+	if (failing.length > 0 || stale.length > 0 || unmeasured.length > 0) {
 		process.exit(1);
 	}
 	console.log(
