@@ -32,7 +32,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /host/v1/grant",
+		"operation": "DELETE /host/grant",
 		"access": "internal"
 	},
 	{

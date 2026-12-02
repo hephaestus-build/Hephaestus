@@ -3960,7 +3960,7 @@ export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/host/v1/grant",
+		url: "/host/grant",
 		...options,
 	});
 

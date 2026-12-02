@@ -32,7 +32,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  */
 class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
 
-    private static final String DISCONNECT = "/host/v1/grant";
+    private static final String DISCONNECT = "/host/grant";
 
     @Autowired
     private WebTestClient http;
@@ -354,7 +354,7 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
         String token = grant(student, "now() + interval '60 minutes'");
 
         http.get()
-                .uri("/host/v1/no-such-route")
+                .uri("/host/no-such-route")
                 .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus()

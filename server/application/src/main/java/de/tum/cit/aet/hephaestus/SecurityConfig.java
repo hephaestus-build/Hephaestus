@@ -248,7 +248,7 @@ public class SecurityConfig {
     SecurityFilterChain hostSecurityFilterChain(
             HttpSecurity http, ObjectProvider<HostGrantAuthenticator> authenticatorProvider) throws Exception {
         HostGrantAuthenticator authenticator = authenticatorProvider.getIfAvailable();
-        http.securityMatcher(ApiPath.of("/host/v1/**"))
+        http.securityMatcher(ApiPath.of("/host/**"))
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(hostCorsConfigurationSource()))
@@ -282,7 +282,7 @@ public class SecurityConfig {
         configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
         configuration.setMaxAge(Duration.ofHours(1));
         var source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration(ApiPath.of("/host/v1/**"), configuration);
+        source.registerCorsConfiguration(ApiPath.of("/host/**"), configuration);
         return source;
     }
 

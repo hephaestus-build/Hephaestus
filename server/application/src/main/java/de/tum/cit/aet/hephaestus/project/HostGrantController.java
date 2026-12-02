@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @ConditionalOnServerRole
-@RequestMapping("/host/v1")
+@RequestMapping("/host")
 @Tag(name = "Host")
 @SecurityRequirement(name = "hostGrant")
 @RequiredArgsConstructor

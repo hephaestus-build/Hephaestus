@@ -13700,7 +13700,7 @@ export type DisconnectHostGrantData = {
 	body?: never;
 	path?: never;
 	query?: never;
-	url: "/host/v1/grant";
+	url: "/host/grant";
 };
 
 export type DisconnectHostGrantErrors = {

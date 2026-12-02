@@ -131,3 +131,7 @@ The release that adds the store ships a `#### 🔴 Stop every role` fragment.
 Reason: 1.0 ships as soon as possible, with no backward compatibility.
 The rolling rule needed an erasure that waits for a newer replica, and [#5819](https://github.com/hephaestus-build/Hephaestus/pull/5819) removed that wait.
 [A new person-data store](../contributor/database-migration.mdx#a-new-person-data-store) owns the procedure.
+
+## Update — 2026-12-02: the host API prefix has no version segment
+
+Rule 7 named the prefix `/api/host/v1/`. It is `/api/host/`. [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) keeps one version axis and rejected a path version, so a `v1` segment would contradict it. The rename costs nothing before the first host route ships. The host routes stay `internal` in the operation registry until a 1.0 caller is named for them.
