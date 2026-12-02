@@ -600,6 +600,7 @@ jobs:
           CHROMATIC_BRANCH: ${{ github.head_ref || github.ref_name }}
           CHROMATIC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Report Chromatic visual coverage
+        id: coverage
         if: always()
         env:
           CHROMATIC_OUTCOME: ${{ steps.chromatic.outcome }}
@@ -636,15 +637,19 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CHROMATIC_BUILD_URL: ${{ steps.chromatic.outputs.buildUrl }}
+          # scripts/report-chromatic.ts sets both from the coverage verdict: green only with visual evidence.
+          STATUS_STATE: ${{ steps.coverage.outputs.status-state }}
+          STATUS_DESCRIPTION: ${{ steps.coverage.outputs.status-description }}
         with:
           script: |
+            const evidence = process.env.STATUS_STATE === 'success';
             await github.rest.repos.createCommitStatus({
               owner: context.repo.owner,
               repo: context.repo.repo,
               sha: context.payload.pull_request?.head?.sha || context.sha,
-              state: 'success',
+              state: evidence ? 'success' : 'error',
               target_url: process.env.CHROMATIC_BUILD_URL,
-              description: 'Click Details to open the Chromatic build of this commit',
+              description: process.env.STATUS_DESCRIPTION || 'Visual coverage unknown. Not visual approval',
               context: 'Preview / Storybook'
             });
       - name: Upload Storybook test results

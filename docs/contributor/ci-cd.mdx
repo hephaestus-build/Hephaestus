@@ -2121,6 +2121,13 @@ Chromatic's verdict appears in a step summary, with a warning for unverified cov
 | `unavailable`    | Chromatic failed or returned insufficient coverage evidence, for example an unfinished build after an account limit. The job still passes with a warning. Inspect the build, action logs and account limits. |
 | `policy-skipped` | Fork PRs and `dependabot/` or `renovate/` branches do not run credentialed visual tests. Interaction tests still run. This is not visual approval.                                                           |
 
+The **Preview / Storybook** status takes its state from this verdict.
+It is green only for `tested-build` and `inherited`, the verdicts with snapshots.
+Every other verdict with a build posts an error status that still links the build.
+Its description names the cause, for example "No visual snapshots: Chromatic account limit".
+A policy skip returns no build, so it posts no status.
+The status is not a required check, so it blocks no merge.
+
 `scripts/report-chromatic.ts` requires both the action's public outputs and its fresh JUnit report.
 The workflow removes the previous report before invoking Chromatic and uses one explicit report
 filename for validation and artifact upload. The report must identify the same returned build,
