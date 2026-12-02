@@ -877,6 +877,9 @@ Set `namespace` to the release namespace.
    Each Pod of the new revision is ready.
 4. Query `application_build_info` in Prometheus, as [Release metric](./metrics#release-metric) shows.
    Each server reports the new `version`.
+5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.
+   `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
+   A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
 
 ## If migration fails
 
