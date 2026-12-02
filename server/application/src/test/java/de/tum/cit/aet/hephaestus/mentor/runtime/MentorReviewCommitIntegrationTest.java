@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -57,6 +59,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttemptBasisRecorder basis;
+
+    @Autowired
+    private MentorCallSources callSources;
 
     @Autowired
     private OwnerScope owners;
@@ -364,6 +369,24 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                         "0 REVIEW r1 - false PERSONAL " + seeds.account(),
                         "1 RESULT x1 3 false PERSONAL " + seeds.account(),
                         "2 PROBLEM p1 - false PERSONAL " + seeds.account());
+    }
+
+    /**
+     * The proxy learns whose attempt a call bills only while that lease epoch holds the attempt: a lost or ended lease
+     * learns nothing.
+     */
+    @Test
+    void shouldNameTheAttemptsOwnerAndReviewOnlyForTheLeaseThatHoldsIt() {
+        AttemptLease lease = leased();
+        UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
+
+        assertThat(callSources.source(lease.attemptId(), lease.leaseEpoch()))
+                .contains(new MentorCallSources.Source.Personal(seeds.account(), seeds.workspace(), review));
+        assertThat(callSources.source(lease.attemptId(), lease.leaseEpoch() + 1))
+                .isEmpty();
+        prepare(lease);
+        commit(lease, SILENT);
+        assertThat(callSources.source(lease.attemptId(), lease.leaseEpoch())).isEmpty();
     }
 
     /** A review request opened by intake, and its one background attempt leased. */

@@ -240,6 +240,49 @@ class LlmProxyServiceTest extends BaseUnitTest {
         verifyNoInteractions(resolver, budgetGate, callLedger);
     }
 
+    /**
+     * A mentor attempt's call of team work that no team AI rule permits is refused before any credential, budget or
+     * ledger read, on its first try and on every retry (#5411 A7 stage 2: zero model calls).
+     */
+    @Test
+    void shouldRefuseAMentorCallOfTeamWorkBeforeCredentialsOrNetworkAccessOnEveryTry() {
+        var routing = new ProxyRouting(
+                "mentor:test",
+                "openai-completions",
+                "https://frozen.example.com/v1",
+                UsageFundingSource.WORKSPACE,
+                7L,
+                8L,
+                9L,
+                new ProxyRouting.BilledAttempt(
+                        UsageSourceType.MENTOR_ATTEMPT,
+                        UUID.fromString("00000000-0000-0000-0000-0000000000bb"),
+                        3,
+                        null,
+                        9L,
+                        null),
+                laterThanAnyTest(),
+                4096L);
+        when(requestPolicy.refusal(routing)).thenReturn(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        var protocol = LlmApiProtocol.parse("openai-completions").orElseThrow();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var result = Objects.requireNonNull(
+                    controller.serve(routing, protocol, null, new HttpHeaders(), jsonBody(), null));
+            assertThat(result.getStatusCode().value()).isEqualTo(409);
+            assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                    .isEqualTo("TEAM_AI_NOT_PERMITTED");
+        }
+
+        assertThat(meterRegistry
+                        .get(AgentMetrics.LLM_PROXY_REFUSED)
+                        .tag("refusal", "team_ai_not_permitted")
+                        .counter()
+                        .count())
+                .isEqualTo(2);
+        verifyNoInteractions(resolver, budgetGate, callLedger);
+    }
+
     @Test
     void shouldRefuseTheReplayOfARecordedAnswerToTeamWork() {
         var routing = routing("openai-completions");

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
@@ -68,6 +70,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
@@ -86,6 +89,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     FeedbackPreparationStore preparations;
+
+    @Autowired
+    OnWorkFeedback onWork;
 
     @MockitoBean
     CurrentDeveloperLookup currentDeveloper;
@@ -340,6 +346,72 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .containsExactly(
                         tuple("Independent note 0", FeedbackCopyState.PLANNED),
                         tuple("Independent note 1", FeedbackCopyState.PLANNED));
+    }
+
+    /**
+     * The mentor's package for a review that its seal closed prepares as a running review's does, with the copy
+     * deadline counted from the seal, and the same package replays its receipt (ADR 0160, RV3 V20 and V28).
+     */
+    @Test
+    void shouldPrepareTheMentorsPackageForASealedReviewAndReplayItsReceipt() {
+        sealForMentor("MENTOR");
+
+        var first = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+        var replay = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(first.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(replay).isEqualTo(first);
+        assertThat(feedback.findById(feedbackId)).isPresent();
+        assertThat(children()).hasSize(1);
+    }
+
+    /** A review still running, or one whose seal chose another producer, takes no mentor package. */
+    @Test
+    void shouldRefuseTheMentorsPackageForAReviewThatItsSealDidNotCloseForTheMentor() {
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
+        sealForMentor("LEGACY");
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** Another package for the same feedback is refused by its reason, and the first one stays (V28). */
+    @Test
+    void shouldRefuseAnotherPackageForTheSameFeedback() {
+        sealForMentor("MENTOR");
+        inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(true)))))
+                .isEqualTo(OnWorkFeedback.Reason.OTHER_CONTENT);
+        assertThat(children()).hasSize(1);
+    }
+
+    /** The commit holds the review as preparation does, before its own rows; a review that is gone holds nothing. */
+    @Test
+    void shouldHoldTheReviewForTheMentorsCommitOnlyWhileItExists() {
+        assertThat(inTransaction(() -> onWork.hold(workspace.getId(), reviewId)))
+                .isTrue();
+        assertThat(inTransaction(() -> onWork.hold(workspace.getId(), UUID.randomUUID())))
+                .isFalse();
+    }
+
+    /** The review as a mentor seal leaves it: pinned to {@code producer}, sealed and complete. */
+    private void sealForMentor(String producer) {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = ?, sealed_at = now(), status = 'COMPLETE', completed_at = now()"
+                        + " WHERE id = ?",
+                producer,
+                reviewId);
+    }
+
+    private <T> T inTransaction(Supplier<T> work) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> work.get()));
+    }
+
+    private OnWorkFeedback.Reason refusal(Supplier<?> work) {
+        var refused = catchThrowableOfType(OnWorkFeedback.Refused.class, () -> inTransaction(work));
+        return Objects.requireNonNull(refused, "the package was not refused").reason();
     }
 
     private static void assertConflict(ThrowingCallable call) {

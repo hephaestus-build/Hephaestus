@@ -1,0 +1,23 @@
+package de.tum.cit.aet.hephaestus.mentor.spi;
+
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Whose mentor attempt a model call bills, for the proxy's checks before it reads credentials. Database only. It
+ * answers only while the attempt is leased at {@code leaseEpoch}, so a holder that lost its lease learns nothing.
+ */
+public interface MentorCallSources {
+    Optional<Source> source(UUID attemptId, long leaseEpoch);
+
+    /** The owner of the attempt, and the review it answers when it is a review's. */
+    sealed interface Source {
+        record Personal(
+                long accountId,
+                @Nullable Long workspaceId,
+                @Nullable UUID reviewId) implements Source {}
+
+        record Team(long workspaceId, UUID teamId, UUID reviewId) implements Source {}
+    }
+}

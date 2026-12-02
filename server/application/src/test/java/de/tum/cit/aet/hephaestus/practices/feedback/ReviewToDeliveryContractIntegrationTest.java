@@ -121,6 +121,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -281,6 +283,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobRepository jobs;
+
+    @Autowired
+    private WorkPlaceCompositions workPlaces;
 
     @Autowired
     private ReviewCompositionContinuation continuation;
@@ -763,6 +768,87 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         assertThat(again.get("payload_digest")).isEqualTo(row.get("payload_digest"));
                     });
         }
+    }
+
+    /**
+     * The mentor's work call reads the sealed review's work place: the composer's session over the live handoff and the
+     * work's public history. The check refuses an answer that the session does not admit, and an answer to a session
+     * whose handoff changed (RV3 V20).
+     */
+    @Test
+    void shouldGiveTheMentorTheSealedWorkPlaceAndRefuseAnAnswerItDoesNotAdmit() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+
+            var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+            assertThat(prompt.toolName()).isEqualTo("check_package");
+            assertThat(prompt.input()).isNotBlank();
+            assertThat(prompt.handoffDigest())
+                    .isEqualTo(jdbc.queryForObject(
+                            "SELECT payload_digest FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
+                            String.class,
+                            review.workspaceId(),
+                            review.reviewId()));
+            assertThat(workPlaces.check(sealed, prompt, "{}")).isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+            var changed = new WorkPlaceCompositions.Prompt(
+                    prompt.system(),
+                    prompt.input(),
+                    prompt.toolName(),
+                    prompt.toolDescription(),
+                    prompt.toolParameters(),
+                    "0".repeat(64),
+                    prompt.publicHistory(),
+                    prompt.publicationContext());
+            assertThat(workPlaces.check(sealed, changed, "{}"))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The review's work place is gone")));
+        }
+    }
+
+    /**
+     * The work place's public history is read only while the sealed job's copy authority stands, as the legacy
+     * composer's late reads are, so the copies that reach the mentor's model are indexed for an erasure that follows.
+     * An erased authority, or an expired handoff, gives no session.
+     */
+    @Test
+    void shouldGiveTheMentorNoWorkPlaceWhenTheJobsCopyAuthorityOrTheHandoffIsGone() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+            jdbc.update(
+                    "UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb WHERE workspace_id=? AND job_id=?",
+                    review.workspaceId(),
+                    review.identity().jobId());
+
+            assertThat(workPlaces.prompt(sealed)).isEmpty();
+        }
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+            jdbc.update(
+                    "UPDATE work_place_handoff SET expires_at = now() - interval '1 second'"
+                            + " WHERE workspace_id=? AND review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+
+            assertThat(workPlaces.prompt(sealed)).isEmpty();
+        }
+    }
+
+    /** Seals the review for the mentor, which hands its work place to the composer. */
+    private SealedReviewRef composerHandoff(ClaimedReview review) {
+        unpinnedAndStaged(review);
+        withMentorSelected(review, () -> seal(review));
+        assertThat(jdbc.queryForObject(
+                        "SELECT producer FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        review.workspaceId(),
+                        review.reviewId()))
+                .isEqualTo("COMPOSER");
+        String digest = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT admission_digest FROM review_job WHERE id=?",
+                String.class,
+                review.identity().jobId()));
+        return new SealedReviewRef(
+                review.workspaceId(), review.reviewId(), review.identity().jobId(), digest);
     }
 
     @Test

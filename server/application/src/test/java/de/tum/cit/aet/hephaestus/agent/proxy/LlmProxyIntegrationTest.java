@@ -78,6 +78,7 @@ import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -130,6 +131,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -481,9 +483,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 turnAccess,
                 reviewAi,
                 memberAi,
-                // A probe has no review, so it never asks the team AI rule.
+                // A probe has no review, so it never asks the team AI rule, nor whose mentor attempt it is.
                 mock(TeamAiReviewCheck.class),
-                mock(ReviewJobLifecycleService.class));
+                mock(ReviewJobLifecycleService.class),
+                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorCallSources.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
@@ -118,19 +119,37 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     public PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepare(workspaceId, reviewId, drafts, false);
+        return prepare(workspaceId, reviewId, drafts, Mode.RUNNING);
     }
 
     public PreparedPackage prepareRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        return prepare(workspaceId, reviewId, List.of(draft), true);
+        return prepare(workspaceId, reviewId, List.of(draft), Mode.REPAIR);
     }
 
-    private PreparedPackage prepare(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean repair) {
+    /**
+     * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
+     * mentor, sealed, and complete or partial. Everything else is as for a running review, the copy deadline counted
+     * from the seal included. The same package replays its receipt.
+     */
+    public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        return prepare(workspaceId, reviewId, drafts, Mode.SEALED);
+    }
+
+    /** Holds the review as preparation holds it, so a caller can take it before rows that preparation must follow. */
+    public boolean hold(long workspaceId, UUID reviewId) {
+        return reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).isPresent();
+    }
+
+    private PreparedPackage prepare(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, Mode mode) {
+        boolean repair = mode == Mode.REPAIR;
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
-        if (!repair
+        if (mode == Mode.SEALED && !sealedForMentor(review))
+            throw new FeedbackPreparationRefusal(
+                    FeedbackPreparationRefusal.Reason.NOT_SEALED, "Only a sealed mentor review takes this package.");
+        if (mode == Mode.RUNNING
                 && review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
@@ -141,7 +160,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
-        Instant preparedAt = preparationReceipt(review, packageDigest, acceptedAt, repair);
+        Instant preparedAt = preparationReceipt(review, packageDigest, acceptedAt, mode);
         return new PreparedPackage(
                 packageDigest,
                 preparedAt,
@@ -210,7 +229,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 byDestination);
     }
 
-    private Instant preparationReceipt(Review review, String packageDigest, Instant acceptedAt, boolean repair) {
+    private Instant preparationReceipt(Review review, String packageDigest, Instant acceptedAt, Mode mode) {
         var checks = (ObjectNode) review.getChecks().deepCopy();
         var recorded = checks.path(PREPARATION_RECEIPTS);
         if (!recorded.isMissingNode() && !recorded.isObject())
@@ -222,7 +241,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             if (!existing.isString()) throw conflict("The preparation receipt has no recorded timestamp.");
             return Instant.parse(existing.asString());
         }
-        if (!repair && review.getStatus() != ReviewStatus.RUNNING)
+        if (mode == Mode.RUNNING && review.getStatus() != ReviewStatus.RUNNING)
             throw conflict("This preparation was not accepted before closure.");
         receipts.put(packageDigest, acceptedAt.toString());
         checks.set(PREPARATION_RECEIPTS, receipts);
@@ -326,7 +345,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .checks(Map.copyOf(draft.checks()))
                 .createdAt(preparedAt)
                 .build();
-        if (!privacy.holdForAccountWrite(draft.developerId())) throw conflict("Recipient processing is suppressed.");
+        if (!privacy.holdForAccountWrite(draft.developerId()))
+            throw new FeedbackPreparationRefusal(
+                    FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");
         if (existing.isPresent()) {
             if (!sameContent(
                     existing.get(),
@@ -335,7 +356,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                     planned,
                     basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(draft.workspaceId(), draft.id()),
                     copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(draft.workspaceId(), draft.id())))
-                throw conflict("This feedback id already has different content.");
+                throw new FeedbackPreparationRefusal(
+                        FeedbackPreparationRefusal.Reason.OTHER_CONTENT,
+                        "This feedback id already has different content.");
             return preparedReceipt(existing.get(), preparedAt);
         }
         // An answer that arrives after the check is refused as the check refuses it. A stored piece never holds back
@@ -349,6 +372,19 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
         return preparedReceipt(row, preparedAt);
+    }
+
+    private static boolean sealedForMentor(Review review) {
+        return review.getFeedbackProducer() == FeedbackProducer.MENTOR
+                && review.getSealedAt() != null
+                && (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL);
+    }
+
+    /** Whose package preparation accepts: a running review's, a repair's, or a sealed mentor review's. */
+    private enum Mode {
+        RUNNING,
+        REPAIR,
+        SEALED
     }
 
     /** Counted from the review's seal; a review prepares only after it sealed, so its preparation time bounds it. */

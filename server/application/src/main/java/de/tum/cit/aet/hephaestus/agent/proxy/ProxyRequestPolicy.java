@@ -14,11 +14,13 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,7 @@ class ProxyRequestPolicy {
     private final MemberAiRoutingAdapter routing;
     private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
+    private final ObjectProvider<MentorCallSources> mentorCalls;
 
     void validateTarget(String baseUrl) {
         egress.validate(baseUrl);
@@ -52,6 +55,7 @@ class ProxyRequestPolicy {
         Long workspaceId = request.workspaceId();
         if (request.attempt().sourceType() == UsageSourceType.REVIEW_JOB && workspaceId != null)
             return reviewRefusal(workspaceId, request);
+        if (request.attempt().sourceType() == UsageSourceType.MENTOR_ATTEMPT) return mentorRefusal(request);
         return allows(request) ? null : ProxyRefusal.AI_CHOICE;
     }
 
@@ -70,6 +74,22 @@ class ProxyRequestPolicy {
         } catch (ReviewJobStateConflictException | EntityNotFoundException ended) {
             // The attempt ended on its own first; its settlement keeps that ending.
         }
+    }
+
+    /**
+     * A mentor attempt's call. Team work that no team AI rule permits is refused as a review's is, whatever else holds.
+     * No mentor call is admitted yet: the attempt's dispatch fence and route admission come with its first caller.
+     */
+    private ProxyRefusal mentorRefusal(ProxyRouting request) {
+        @Nullable MentorCallSources sources = mentorCalls.getIfAvailable();
+        var attempt = request.attempt();
+        var source = sources == null
+                ? null
+                : sources.source(attempt.sourceId(), attempt.number()).orElse(null);
+        if (source instanceof MentorCallSources.Source.Team team
+                && Objects.equals(request.workspaceId(), team.workspaceId())
+                && !teamAi.permits(team.workspaceId(), team.reviewId())) return ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+        return ProxyRefusal.AI_CHOICE;
     }
 
     private @Nullable ProxyRefusal reviewRefusal(long workspaceId, ProxyRouting request) {
@@ -106,6 +126,8 @@ class ProxyRequestPolicy {
             case REVIEW_JOB, PRODUCT_FEEDBACK_DRAFT, PROBE -> false;
             // A personal call has no workspace and no admission path yet, so it is refused here.
             case PERSONAL_CONVERSATION -> false;
+            // mentorRefusal() decides a mentor call.
+            case MENTOR_ATTEMPT -> false;
             case CONVERSATION_TURN ->
                 turns.findAccountId(workspaceId, attempt.sourceId())
                         .filter(account -> !digests.refuses(workspaceId, attempt.sourceId())

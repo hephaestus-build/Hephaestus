@@ -1,0 +1,168 @@
+package de.tum.cit.aet.hephaestus.agent.composer;
+
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
+import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
+import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
+import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextRefusedException;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
+import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The work place of a sealed review, as the mentor's work call reads it: the work-place composer's session over the
+ * review's live handoff, and the check of the model's answer. Each read of public history or admitted results runs as
+ * the legacy composer's late reads run: under the sealed job's copy admission, and indexed on its admitted attempt's
+ * receipt before the result returns.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
+    private final WorkPlaceHandoffRepository handoffs;
+    private final ReviewJobRepository jobs;
+    private final ReviewJobAssignments assignments;
+    private final ReviewHistoryContentSource history;
+    private final AttemptCopyReceipts receipts;
+    private final AdmittedResultQuery admitted;
+    private final AdmittedResultProjectionService projection;
+    private final FeedbackCompositionService composition;
+    private final FeedbackHistoryQuery publication;
+    private final TransactionTemplate transactions;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+
+    @Override
+    public Optional<Prompt> prompt(SealedReviewRef review) {
+        var handoff = handoff(review);
+        var job = job(review);
+        if (handoff == null || job == null) return Optional.empty();
+        ReviewHistoryContentSource.PublicHistoryRead read;
+        try {
+            read = receipts.indexLateRead(
+                    identity(job),
+                    () -> Objects.requireNonNull(transactions.execute(status -> {
+                        receipts.holdCopyAdmission();
+                        return history.publicSameItemFeedback(job, assignments.load(job));
+                    })),
+                    result -> new AttemptCopyReceipts.LateCopies(result.copies()));
+        } catch (ResultAdmissionService.PublicHistoryRefusedException | EvidenceReceipts.CopyUnavailableException e) {
+            return Optional.empty();
+        }
+        var publicHistory = mapper.valueToTree(read.response());
+        var session = WorkPlaceComposer.session(
+                WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()), publicHistory);
+        var tool = session.tools().getFirst();
+        return Optional.of(new Prompt(
+                session.system(),
+                session.input(),
+                tool.name(),
+                tool.description(),
+                tool.parameters().toString(),
+                handoff.getPayloadDigest(),
+                publicHistory.toString(),
+                read.response().publicationContext()));
+    }
+
+    @Override
+    public Check check(SealedReviewRef review, Prompt prompt, String arguments) {
+        var handoff = handoff(review);
+        var job = job(review);
+        if (handoff == null || job == null || !handoff.getPayloadDigest().equals(prompt.handoffDigest()))
+            return new Check.Refused(List.of("The review's work place is gone"));
+        var session = WorkPlaceComposer.session(
+                WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()),
+                mapper.readTree(prompt.publicHistory()));
+        var checked = WorkPlaceComposer.check(session, mapper.readTree(arguments));
+        var composed = checked.draft();
+        if (composed == null) return new Check.Refused(checked.errors());
+        var request = CompositionPackages.review(composed, prompt.publicationContext());
+        try {
+            var drafts = receipts.indexLateRead(
+                    identity(job),
+                    () -> Objects.requireNonNull(transactions.execute(status -> {
+                        receipts.holdCopyAdmission();
+                        var rows = admitted.forAttempt(
+                                job.getWorkspaceId(),
+                                job.getReviewId(),
+                                job.getId(),
+                                ResultAdmissionService.citationAttempt(job));
+                        var read = composition.readForPreparation(job, rows);
+                        var built = FeedbackDraftBuilder.build(
+                                job, request, rows, read.support(), projection.anchors(job, rows));
+                        return new Built(built, read.copies());
+                    })),
+                    built -> new AttemptCopyReceipts.LateCopies(built.copies()));
+            var refused = refusals(job, drafts.drafts(), prompt.publicationContext());
+            return refused.isEmpty() ? new Check.Checked(drafts.drafts()) : new Check.Refused(refused);
+        } catch (FeedbackTextRefusedException
+                | AdmissionConflictException
+                | EvidenceReceipts.CopyUnavailableException e) {
+            return new Check.Refused(List.of(
+                    Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName())));
+        }
+    }
+
+    /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
+    private List<String> refusals(ReviewJob job, List<FeedbackDraft> drafts, @Nullable String publicationContext) {
+        var refused = new ArrayList<String>();
+        for (var draft : drafts) {
+            Long itemId = draft.itemId();
+            if (draft.destination() != FeedbackDestination.ON_WORK
+                    || draft.state() == FeedbackState.WITHHELD
+                    || draft.copies().isEmpty()
+                    || itemId == null) continue;
+            publication
+                    .publicationRefusal(
+                            job.getWorkspaceId(), itemId, job.getReviewId(), draft.developerId(), publicationContext)
+                    .ifPresent(reason -> refused.add(reason.name()));
+        }
+        return refused;
+    }
+
+    private @Nullable WorkPlaceHandoffRow handoff(SealedReviewRef review) {
+        return transactions.execute(status -> handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
+                        review.workspaceId(), review.reviewId(), WorkPlaceHandoffRow.Producer.COMPOSER, clock.instant())
+                .orElse(null));
+    }
+
+    /** The job that sealed the review, while it still holds the admission that the event names. */
+    private @Nullable ReviewJob job(SealedReviewRef review) {
+        return transactions.execute(status -> jobs.findByIdAndWorkspaceId(review.jobId(), review.workspaceId())
+                .filter(job -> job.getReviewId().equals(review.reviewId()))
+                .filter(job -> review.admissionDigest().equals(job.getAdmissionDigest()))
+                .orElse(null));
+    }
+
+    private static ResultAdmissionService.AdmissionIdentity identity(ReviewJob job) {
+        return new ResultAdmissionService.AdmissionIdentity(
+                job.getId(), job.getWorkspaceId(), ResultAdmissionService.citationAttempt(job), job.getRunId());
+    }
+
+    private record Built(List<FeedbackDraft> drafts, List<HistoryCopy> copies) {}
+}
