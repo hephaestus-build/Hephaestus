@@ -51,6 +51,8 @@ it("asks in the person's own place, with no workspace", async () => {
 		]),
 	);
 	expect(FakeEventSource.latest()?.url).toMatch(/\/user\/conversation\/events$/u);
+	screen.getByRole("heading", { level: 1, name: "Ask Hephaestus" });
+	screen.getByText("This conversation is yours alone and belongs to no workspace.");
 	screen.getByText(/^Hephaestus is an AI system\. Its answers can be wrong/u);
 });
 

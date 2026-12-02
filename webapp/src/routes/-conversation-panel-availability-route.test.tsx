@@ -219,6 +219,8 @@ it("shares the conversation with the conversation page and sends the page it was
 		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
 	);
 	await screen.findByText("Earlier in this conversation.");
+	// The panel names the workspace it belongs to, so it never reads as the person's own place.
+	screen.getByText(/^Hephaestus is an AI system that the acme workspace uses\./u);
 	screen.getByText("From Teams");
 	await user.type(
 		screen.getByRole("textbox", { name: "Message Hephaestus" }),

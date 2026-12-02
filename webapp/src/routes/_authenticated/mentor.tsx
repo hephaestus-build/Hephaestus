@@ -16,6 +16,9 @@ import { MainConversation } from "@/routes/-ConversationView";
 
 const turnId = z.uuid();
 
+/** Where the reader is, for a member who also has a workspace conversation in the header panel. */
+const PERSONAL_PLACE_LINE = "This conversation is yours alone and belongs to no workspace.";
+
 export const Route = createFileRoute("/_authenticated/mentor")({
 	head: pageHead("Ask Hephaestus"),
 	staticData: { surface: "fullscreen" },
@@ -46,7 +49,10 @@ function MentorPage() {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<h1 className="sr-only">Ask Hephaestus</h1>
+			<header className="px-4 pt-4 text-center">
+				<h1 className="text-sm font-medium tracking-tight">Ask Hephaestus</h1>
+				<p className="text-xs text-muted-foreground">{PERSONAL_PLACE_LINE}</p>
+			</header>
 			{unavailable ? (
 				<RequestUnavailable
 					action={
