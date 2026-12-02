@@ -302,8 +302,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         static final Erasures NONE = new Erasures(0, 0);
 
         Erasures plus(Erasures other) {
-            return new Erasures(
-                    waitingForAdministrator + other.waitingForAdministrator, unfinished + other.unfinished);
+            return new Erasures(waitingForAdministrator + other.waitingForAdministrator, unfinished + other.unfinished);
         }
     }
 

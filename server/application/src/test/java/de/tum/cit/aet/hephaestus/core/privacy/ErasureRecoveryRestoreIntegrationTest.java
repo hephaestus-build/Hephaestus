@@ -1058,9 +1058,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(PersonDataRequestRepository.class),
                                     jdbc,
                                     beans.getBean(IssuedJwtRepository.class),
-                                    new TransactionTemplate(transactions),
-                                    beans.getBean(PersonDataRegistry.class),
-                                    mapper),
+                                    new TransactionTemplate(transactions)),
                             new PersonDataRecoveryProperties(manifest.toString())));
             context.refresh();
             assertThat(context.getBean(PersonDataRecovery.class).isRunning()).isTrue();

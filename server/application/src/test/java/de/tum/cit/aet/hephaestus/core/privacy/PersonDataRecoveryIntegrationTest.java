@@ -576,11 +576,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(waitingForAdministrator(events)).isEqualTo(0);
         } else {
             assertThat(replies.erased()).isEmpty();
-            assertThat(recorded).as("the reply gate ran, so the found check let the erasure resume").singleElement()
+            assertThat(recorded)
+                    .as("the reply gate ran, so the found check let the erasure resume")
+                    .singleElement()
                     .satisfies(reply -> {
-                assertThat(reply.get("outcome")).isNull();
-                assertThat(reply.get("resolved_at")).isNull();
-            });
+                        assertThat(reply.get("outcome")).isNull();
+                        assertThat(reply.get("resolved_at")).isNull();
+                    });
             assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
             assertThat(waitingForAdministrator(events)).isEqualTo(1);
         }
