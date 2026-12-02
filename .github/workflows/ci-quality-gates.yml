@@ -638,7 +638,9 @@ jobs:
             await publishPreviewComments({ github, context, path: process.env.PREVIEW_COMMENT_PATH });
       - name: Create Storybook status check
         # A status belongs to one commit, so it links that commit's build, not the branch's latest Storybook.
-        if: success() && startsWith(steps.chromatic.outputs.buildUrl, 'http')
+        # Only a pull request's run posts it: a merge group's commit becomes a main commit, which shows
+        # only the statuses that gate a merge.
+        if: github.event_name == 'pull_request' && success() && startsWith(steps.chromatic.outputs.buildUrl, 'http')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CHROMATIC_BUILD_URL: ${{ steps.chromatic.outputs.buildUrl }}
