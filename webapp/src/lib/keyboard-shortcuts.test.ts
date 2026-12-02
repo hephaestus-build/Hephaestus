@@ -218,10 +218,10 @@ describe("isInModalDialog", () => {
 		expect(pressInDialog({ role: "dialog", "aria-modal": "true" })).toBe(true);
 	});
 
-	it("holds it in a modal dialog opened inside a detail level", () => {
+	it("holds it in a modal dialog opened inside a side panel", () => {
 		const level = document.createElement("div");
 		level.setAttribute("aria-modal", "true");
-		level.dataset.detailDepth = "0";
+		level.dataset.side = "right";
 		const dialog = document.createElement("div");
 		dialog.setAttribute("aria-modal", "true");
 		const button = document.createElement("button");
@@ -238,7 +238,7 @@ describe("isInModalDialog", () => {
 		dialog.setAttribute("aria-modal", "true");
 		document.body.replaceChildren(dialog);
 		expect(onBody()).toBe(true);
-		dialog.dataset.detailDepth = "0";
+		dialog.dataset.side = "right";
 		expect(onBody()).toBe(false);
 		document.body.replaceChildren();
 		expect(onBody()).toBe(false);
@@ -249,8 +249,8 @@ describe("isInModalDialog", () => {
 		expect(pressInDialog({ role: "dialog", "aria-modal": "false" })).toBe(false);
 	});
 
-	it("lets it through in a detail level, which is modal only to keep focus in it", () => {
-		expect(pressInDialog({ role: "dialog", "aria-modal": "true", "data-detail-depth": "0" })).toBe(
+	it("lets it through in a side panel, which is modal only to keep focus in it", () => {
+		expect(pressInDialog({ role: "dialog", "aria-modal": "true", "data-side": "right" })).toBe(
 			false,
 		);
 	});
