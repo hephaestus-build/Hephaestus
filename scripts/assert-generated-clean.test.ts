@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -46,6 +57,12 @@ function fixture() {
 			spawnSync(process.execPath, [checker, ...paths], {
 				cwd: path.join(repo, subdirectory),
 				env,
+				encoding: "utf8",
+			}),
+		shell: (script: string, runnerTemp: string) =>
+			spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+				cwd: repo,
+				env: { ...env, RUNNER_TEMP: runnerTemp },
 				encoding: "utf8",
 			}),
 		index: () => readFileSync(path.join(repo, ".git/index")),
@@ -156,6 +173,78 @@ void test("both workflow checks are path-scoped and keep independent outcomes an
 	assert.equal(verdict.getIn(["env", "OPENAPI"]), `\${{ steps.openapi.outcome }}`);
 	assert.equal(verdict.getIn(["env", "SCHEMA"]), `\${{ steps.schema.outcome }}`);
 });
+
+for (const state of ["matching base", "different generated base", "dirty generated file"]) {
+	void test(
+		`apply the generated API artifact with a ${state}`,
+		{ skip: process.platform === "win32" },
+		(t) => {
+			const { repo, git, index, shell } = fixture();
+			t.after(() => rmSync(repo, { recursive: true, force: true }));
+			const workflow = parseDocument(readFileSync(".github/workflows/ci-build.yml", "utf8"));
+			const steps = workflow.getIn(["jobs", "server-api", "steps"]);
+			assert.ok(isSeq(steps));
+			const step = steps.items.find((item) => isMap(item) && item.get("id") === "openapi-patch");
+			assert.ok(isMap(step));
+			assert.equal(step.get("if"), "steps.openapi.outputs.drift == 'true'");
+			const docs = readFileSync("docs/contributor/ci-cd.mdx", "utf8");
+			const section = docs.split("### Generated API drift\n")[1]?.split("\n### ")[0];
+			const repair = section?.match(/```sh\n(?<commands>[^`]*git apply --check[^`]*)```/u)?.groups
+				?.commands;
+			assert.ok(repair);
+
+			const artifact = path.join(repo, ".context/openapi-generated");
+			mkdirSync(artifact, { recursive: true });
+			symlinkSync(path.dirname(checker), path.join(repo, "scripts"), "dir");
+			const spec = "server/openapi.yaml";
+			const removed = "extension/src/api/client.ts";
+			const added = "webapp/src/api/new.bin";
+			const unchanged = "webapp/src/api/client.ts";
+			const handwritten = "unrelated.txt";
+			const binary = Buffer.from([0, 0xff, 0x7f]);
+			writeFileSync(path.join(repo, spec), "generated spec\n");
+			chmodSync(path.join(repo, spec), 0o755);
+			writeFileSync(path.join(repo, added), binary);
+			rmSync(path.join(repo, removed));
+			writeFileSync(path.join(repo, handwritten), "handwritten edit\n");
+			const generated = shell(String(step.get("run")), artifact);
+			assert.equal(generated.status, 0, generated.stderr);
+			assert.equal(git("diff", "--cached", "--name-only"), "");
+			git("restore", "--", spec, removed);
+			rmSync(path.join(repo, added));
+
+			if (state !== "matching base") {
+				writeFileSync(path.join(repo, unchanged), `${state}\n`);
+				if (state === "different generated base") {
+					git("add", unchanged);
+					git("commit", "--quiet", "-m", "different generated tree");
+				}
+			}
+			const before = index();
+			const applied = shell(repair, artifact);
+			assert.deepEqual(index(), before);
+			assert.deepEqual(
+				readFileSync(path.join(repo, handwritten)),
+				Buffer.from("handwritten edit\n"),
+			);
+
+			if (state === "matching base") {
+				assert.equal(applied.status, 0, applied.stderr);
+				assert.equal(readFileSync(path.join(repo, spec), "utf8"), "generated spec\n");
+				assert.equal(statSync(path.join(repo, spec)).mode & 0o111, 0o111);
+				assert.deepEqual(readFileSync(path.join(repo, added)), binary);
+				assert.equal(existsSync(path.join(repo, removed)), false);
+			} else {
+				assert.equal(applied.status, 1, applied.stderr);
+				assert.equal(readFileSync(path.join(repo, spec), "utf8"), "original\n");
+				assert.equal(statSync(path.join(repo, spec)).mode & 0o111, 0);
+				assert.equal(readFileSync(path.join(repo, removed), "utf8"), "original\n");
+				assert.equal(existsSync(path.join(repo, added)), false);
+				assert.equal(readFileSync(path.join(repo, unchanged), "utf8"), `${state}\n`);
+			}
+		},
+	);
+}
 
 void test("an unmatched generated path fails even when another path matches", (t) => {
 	const { repo, check, index } = fixture();

@@ -81,26 +81,32 @@ jobs:
           status=0
           if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api; then
             echo "drift=true" >> "$GITHUB_OUTPUT"
-            echo "::error::OpenAPI out of sync. Commit the regenerated files from this run's openapi-generated artifact (docs/contributor/ci-cd.mdx § Generated API drift), or run: vp run generate:api"
+            echo "::error::OpenAPI out of sync. Apply the patch from the openapi-generated artifact (docs/contributor/ci-cd.mdx § Generated API drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
             echo "| Check | Status | Fix |" >> $GITHUB_STEP_SUMMARY
             echo "|-------|--------|-----|" >> $GITHUB_STEP_SUMMARY
-            echo "| API specs sync | :x: Out of sync | Commit the \`openapi-generated\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| API specs sync | :x: Out of sync | Apply the patch from the \`openapi-generated\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
             status=1
           fi
           node scripts/check-api-operation-classification.ts || status=1
           exit "$status"
-      # The regenerated spec and both clients, so a lane commits them without a server build.
-      # docs/contributor/ci-cd.mdx § Generated API drift.
-      - name: Keep the regenerated API files
+      - name: Create the generated API patch
+        id: openapi-patch
+        if: steps.openapi.outputs.drift == 'true'
+        run: |
+          set -- server/openapi.yaml webapp/src/api extension/src/api
+          git add -A -- "$@"
+          git diff --cached --binary --full-index HEAD -- "$@" > "$RUNNER_TEMP/openapi.patch"
+          git restore --staged -- "$@"
+          git ls-tree HEAD -- "$@" > "$RUNNER_TEMP/openapi-base.txt"
+      - name: Keep the generated API patch
         if: steps.openapi.outputs.drift == 'true'
         uses: ./.github/actions/upload-artifact-retry
         with:
           name: openapi-generated
           path: |
-            server/openapi.yaml
-            webapp/src/api/
-            extension/src/api/
+            ${{ runner.temp }}/openapi.patch
+            ${{ runner.temp }}/openapi-base.txt
           required: "false"
           retention-days: "7"
       # Judges the spec generated above against the latest published release, which it fetches from

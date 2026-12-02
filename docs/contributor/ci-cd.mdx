@@ -107,7 +107,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Client generators | The [client generator round trip](#client-generator-round-trip) when the spec, the templates or the script change | `vp run gate:client-generators` |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
-| Build → Generated API                                 | `generate:api` diff against the packaged JAR, which keeps the regenerated files on a diff ([Generated API drift](#generated-api-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
+| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated API drift](#generated-api-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task against PostgreSQL                                                                                                                                                             | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
@@ -234,20 +234,33 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/` and `extension/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
-It then keeps the regenerated files as the `openapi-generated` artifact of the run for seven days, and its error names the artifact.
-Thus, a contributor can fix the commit without a server build:
+The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
-```sh
-rm -rf server/openapi.yaml webapp/src/api extension/src/api
-gh run download <run-id> --name openapi-generated --dir .
-```
+1. From the repository root, download the artifact from the failed run to a new scratch directory.
 
-`gh run download` does not replace a file that exists, so remove the spec first.
-`generate:api` empties both client directories before it writes them, and the artifact does not record a deleted file.
-Thus, remove the two directories too.
-A pull request's run builds the merge of the branch with `main`.
-If the branch is behind `main`, the artifact also holds the API changes of `main`, so rebase the branch first.
-Then review the diff, commit it and push.
+   ```sh
+   gh run download <run-id> --name openapi-generated --dir .context/openapi-generated
+   ```
+
+2. After the download succeeds, check the generated paths and apply the patch.
+   The first check finds local changes in the generated paths.
+   The second check compares those paths with the commit that CI used.
+   The third check verifies that Git can apply the patch.
+
+   ```sh
+   node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api &&
+     git ls-tree HEAD -- server/openapi.yaml webapp/src/api extension/src/api |
+       diff -u .context/openapi-generated/openapi-base.txt - &&
+     git apply --check .context/openapi-generated/openapi.patch &&
+     git apply .context/openapi-generated/openapi.patch
+   ```
+
+3. If the patch applies, review the diff. Commit the changes. Push the commit.
+
+If the checks find local changes in the generated paths, save them before you retry.
+For a pull request, CI builds the merge of the branch with `main`.
+If the generated paths differ from the CI commit, rebase onto `main` and use the artifact from the next run if drift remains.
+You can also run `vp run generate:api` where you can build the server.
 
 ### API compatibility
 
@@ -2089,7 +2102,7 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 | Formatting errors                                         | Run `vp run format`                            |
 | Lint errors (agent runtime, practice scripts, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
 | TypeScript errors                                         | Run `vp run typecheck` to see details          |
-| OpenAPI out of sync                                       | Run `vp run generate:api`                      |
+| OpenAPI out of sync                                       | See [Generated API drift](#generated-api-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |
 | Database schema drift                                     | Run `vp run db:draft-changelog`                |
 
