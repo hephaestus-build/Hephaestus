@@ -19,7 +19,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
  * Get started for the reader in one workspace, from the member onboarding read and, where practices
- * are on, the Practice profile's overview: the one model that the corner, the narrow entry and the
+ * are on, the Practice profile's overview: the one model that the sidebar button, the narrow entry and the
  * Get started page show. `here` is the address the reader is on, which the AI choice page and the
  * example lead back to. It never reads the feedback cards, because reading them delivers them.
  */

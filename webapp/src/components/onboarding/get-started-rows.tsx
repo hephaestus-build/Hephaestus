@@ -217,7 +217,7 @@ export interface GetStartedInputs {
 /**
  * Get started from two reads: the member onboarding read and the overview. It never reads the
  * feedback cards, because reading them delivers them. A failed read says so in the card, with a
- * retry; the corner decides whether the pill shows at all.
+ * retry; the app shell decides whether the button shows at all.
  */
 export function getStartedState({
 	onboarding,

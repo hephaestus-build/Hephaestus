@@ -170,7 +170,7 @@ export const AccountMenu: Story = {
 
 /**
  * Get started in the account menu: a link to the reader's Get started page in this workspace, which
- * also shows the corner again after the reader hid it.
+ * also shows the sidebar button again after the reader hid it.
  */
 export const GetStartedInMenu: Story = {
 	args: {

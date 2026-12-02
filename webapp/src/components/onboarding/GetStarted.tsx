@@ -90,7 +90,7 @@ export interface GetStartedProps {
 	state: GetStartedState;
 	/** The full Get started page, which also holds the AI choice and the accounts. */
 	pageLink: ReactElement;
-	/** Takes Get started out of the corner. The Get started page shows it again. */
+	/** Takes Get started out of the sidebar and the narrow line. The Get started page shows it again. */
 	onHide: () => void;
 }
 
@@ -207,7 +207,7 @@ export function GetStartedEntry({ state, pageLink, onHide }: GetStartedEntryProp
 		<div className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
 			<InlineLink render={pageLink} className="inline-flex min-w-0 items-center gap-2 font-medium">
 				<ListChecksIcon aria-hidden className="size-4 shrink-0" />
-				Get started
+				Get started{" "}
 				{progress !== undefined && (
 					<span className="font-normal text-muted-foreground">
 						{progress.done} of {progress.total} done
@@ -222,7 +222,7 @@ export function GetStartedEntry({ state, pageLink, onHide }: GetStartedEntryProp
 	);
 }
 
-/** The rows of Get started: what the corner's popover and the Get started page both show. */
+/** The rows of Get started: what the sidebar popover and the Get started page both show. */
 export function GetStartedList({ state }: { state: GetStartedState }) {
 	if (state.status === "loading") {
 		return (

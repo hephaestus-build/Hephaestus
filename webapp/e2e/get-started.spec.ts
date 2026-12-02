@@ -2,7 +2,7 @@
  * Get started and the example of feedback in the built app, against the synthetic workspace of the
  * user-guide screenshots: a member whose first review still waits for their own work. It proves the
  * routed path at 320 px (the line in the page flow, focus, Back to the opener, the boundary between
- * the example and the member's real state) and the corner's popover on a wide window. Every state it
+ * the example and the member's real state) and the sidebar popover on a wide window. Every state it
  * reaches is attached as a screenshot.
  */
 import type { BrowserContext, Page } from "@playwright/test";
@@ -126,7 +126,7 @@ test("at 320 px Get started is a line in the page, and the example keeps to its 
 	await page.goto(PROFILE);
 	const entry = page.getByRole("link", { name: /^Get started 0 of 1 done/u });
 	await expect(entry).toBeVisible();
-	// Nothing floats: no corner button on a narrow window.
+	// Nothing floats: no sidebar button on a narrow window.
 	await expect(page.getByRole("button", { name: /^Get started/u })).toHaveCount(0);
 	await shot(page, "320-profile-entry");
 
@@ -189,10 +189,10 @@ test("on a wide window the sidebar button opens the list, covers nothing, and Es
 	// The button sits in the sidebar's footer, its own column: in view at the page's top and end.
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await expect(button).toBeInViewport({ ratio: 1 });
-	await shot(page, "wide-corner-top");
+	await shot(page, "wide-sidebar-top");
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 	await expect(button).toBeInViewport({ ratio: 1 });
-	await shot(page, "wide-corner-end");
+	await shot(page, "wide-sidebar-end");
 	await expect(page.getByRole("dialog", { name: "Get started" })).toHaveCount(0);
 	await button.focus();
 	await page.keyboard.press("Enter");

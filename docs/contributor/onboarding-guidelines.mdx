@@ -148,8 +148,10 @@ They are a button in the sidebar on a wide window, a line on a narrow window, an
   The button opens a standard UI SDK non-modal popover with the compact list.
   UI SDK places and sizes the popover and moves focus into it ([UI SDK popups](https://ui-sdk.dev/docs/react/popups)).
   Escape gives focus back to the button.
+  The [APG dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) returns focus to the control that opened the dialog.
   Get started has no positioning code of its own.
-- **On a narrow window, it is in the page flow.** One line at the top of the page links to the Get started page. Nothing floats over the page or over a drawer ([Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)).
+- **On a narrow window, it is in the page flow.** One line at the top of the page links to the Get started page. Nothing floats over the page or over a drawer ([Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): content at 320 CSS pixels needs no second scroll direction).
+  The link moves focus to the Get started section, as a jump to a fragment does.
 - **It never opens by itself.** It is an offer. Guidance stays close to the job, the person can dismiss it, and it protects the current task ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/)).
   Apple asks for onboarding that is optional and teaches in context ([HIG Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)).
   Setup that is not essential waits.
@@ -203,11 +205,17 @@ It replaces the guided tour, which walked through the page with a spotlight over
 - **It reads and writes nothing.** The route has no loader and calls no query.
   The data is the onboarding module's own, not a test fixture.
   The member's own feedback feed is never read here, because a read of that feed delivers the feedback.
-  The card draws no rating, and no piece of work has an address.
+  The card draws no rating, no Disagree, and no comment box, and no piece of work has an address.
   Thus, nothing in it can write, send, or leave the page.
+- **It starts nothing live.** The example sends no question to the AI and no feedback.
+  A live request starts only from the person's own action on their own work, such as Send in Ask Hephaestus.
+  Feedback that the person did not ask for must not reach them (the first [non-negotiable](https://github.com/hephaestus-build/Hephaestus/blob/main/AGENTS.md#what-we-will-not-compromise-on)).
   A route test enters the example from a deep link and preloads it.
   It walks every step and goes back with the browser.
-  The test fails on any request to the feedback feed and on any request that is not a read.
+  The test fails on a request to the feedback feed or a question to Ask Hephaestus.
+  It also fails on any request that is not a read.
+- **It has no loading or error state.** It reads nothing, so nothing can load or fail.
+  Its stories show each step, the keyboard path at 320 pixels, and dark mode.
 - **It returns to the opener.** **Leave the example**, or Back, returns to the page that the member came from, with its search.
   The first-review step does not change, because only a real review changes it.
 
@@ -234,6 +242,16 @@ Before you add guidance, an empty state, or a first-run step, check these points
    A step in a list such as Get started is done only when the server says so.
 6. A fact that the person must keep also appears in a place that stays.
 7. The keyboard, screen-reader, and reduced-motion paths work.
+
+## Where each rule is tested
+
+| Rule | Test |
+|---|---|
+| Get started never opens by itself, and **Continue** leads to the first step that the member can take | `-practice-profile-route.test.tsx`, "waits in the sidebar while a step is open" |
+| On a narrow window, Get started is one line in the page, and its link moves focus to the Get started section | `-practice-profile-route.test.tsx`, "is one line in the page on a narrow window", and `e2e/get-started.spec.ts` at 320 px |
+| The sidebar button covers no focused control, and Escape gives focus back | `e2e/get-started.spec.ts` at 1280 px: a Tab walk through the whole Practice profile |
+| The example reads, writes, and sends nothing | `-practice-profile-route.test.tsx`, "walks a new member through the example" |
+| Each state has a story: loading, read failed, setup to do, hidden, narrow, and dark | `GetStarted.stories.tsx`, `GetStartedPageSection.stories.tsx`, `FeedbackExamplePage.stories.tsx` |
 
 ## Sources
 
