@@ -1,10 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
 import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import {
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
 import { withStandardPage } from "@/stories/decorators";
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { StatefulPatch } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
@@ -183,6 +189,67 @@ export const Canceling: Story = {
 			"aria-disabled",
 			"true",
 		);
+	},
+};
+
+/**
+ * The page's part: the cancel runs, then the scan is read again as cancelled. Cancel scan and its
+ * open dialog leave, and Export SARIF takes their place.
+ */
+function CancelThatStops(props: Story["args"] & { onCancel: () => void }) {
+	const { onCancel, ...args } = props;
+	const [state, setState] = useState({ cancelled: false, pending: false });
+	return (
+		<ScanReportPage
+			{...meta.args}
+			{...args}
+			state={
+				state.cancelled
+					? loaded(CANCELLED_SCAN, CANCELLED_REPORT)
+					: loaded(RUNNING_SCAN, RUNNING_REPORT)
+			}
+			problems={list([])}
+			files={list([])}
+			cancel={{
+				pending: state.pending,
+				onRun: () => {
+					onCancel();
+					setState({ cancelled: false, pending: true });
+					void standInRequest().then(() => {
+						setState({ cancelled: true, pending: false });
+					});
+				},
+			}}
+		/>
+	);
+}
+
+const onCancel = fn();
+
+/**
+ * Cancelling from the keyboard. Escape closes only the confirmation and returns focus to Cancel scan.
+ * A confirmed cancel keeps focus on the action while it runs. Then the scan stops, Cancel scan and
+ * its dialog leave, and focus goes to Export SARIF, which takes their place, not to the page.
+ */
+export const CancelByKeyboard: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <CancelThatStops {...args} onCancel={onCancel} />,
+	play: async ({ canvas, userEvent }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("button", { name: "Cancel scan" }),
+			"Cancel this scan?",
+			"Keep scan running",
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Cancel scan" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(onCancel).toHaveBeenCalledOnce();
+		await expectPendingKeepsFocus(dialog, "Cancel scan");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Export SARIF" })).toHaveFocus(),
+		);
+		await expectDismissed("alertdialog");
 	},
 };
 

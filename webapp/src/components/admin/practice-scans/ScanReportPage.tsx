@@ -11,6 +11,7 @@ import {
 } from "@/components/common/practice-tabs";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
 import {
@@ -143,6 +144,9 @@ function BackToScans({ workspaceSlug }: { workspaceSlug: string }) {
 	);
 }
 
+/** Takes focus when a stopped scan takes Cancel scan with it. */
+const EXPORT_SARIF_ID = "scan-report-export-sarif";
+
 function ScanHeading({ scan }: { scan: ScanDetail }) {
 	return (
 		<div className="min-w-0 space-y-1">
@@ -202,6 +206,8 @@ function LoadedReport({
 }: LoadedReportProps) {
 	const progress = scanProgress(scan.status);
 	const active = progress === "active";
+	// Once the scan stops, Cancel scan and its open dialog leave, and Export SARIF takes their place.
+	const keepFocusOnReport = useFocusOnLeave(EXPORT_SARIF_ID);
 	const { counts } = report;
 	const nothingCounted = countedNothing({ status: scan.status, counts });
 	return (
@@ -215,7 +221,12 @@ function LoadedReport({
 							<AlertDialog>
 								<AlertDialogTrigger
 									render={
-										<Button pending={cancel.pending} type="button" variant="outline">
+										<Button
+											ref={keepFocusOnReport}
+											pending={cancel.pending}
+											type="button"
+											variant="outline"
+										>
 											<OctagonXIcon aria-hidden />
 											{cancel.pending ? "Canceling scan…" : "Cancel scan"}
 										</Button>
@@ -232,8 +243,9 @@ function LoadedReport({
 									<AlertDialogFooter>
 										<AlertDialogCancel>Keep scan running</AlertDialogCancel>
 										<AlertDialogAction
+											ref={keepFocusOnReport}
 											variant="destructive"
-											disabled={cancel.pending}
+											pending={cancel.pending}
 											onClick={cancel.onRun}
 										>
 											Cancel scan
@@ -243,6 +255,7 @@ function LoadedReport({
 							</AlertDialog>
 						) : (
 							<Button
+								id={EXPORT_SARIF_ID}
 								pending={exportSarif.pending}
 								type="button"
 								variant="outline"

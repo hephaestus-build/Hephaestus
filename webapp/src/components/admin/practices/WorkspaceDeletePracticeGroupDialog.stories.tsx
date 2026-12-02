@@ -1,0 +1,122 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+
+import type { PracticeGroup } from "@/api/types.gen";
+import { Button } from "@/components/ui/button";
+import {
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
+import { expectDismissed } from "@/stories/overlay";
+
+import { practiceGroup } from "./fixtures";
+import { WorkspaceDeletePracticeGroupDialog } from "./WorkspaceDeletePracticeGroupDialog";
+
+const reviewReady = practiceGroup();
+const communication = practiceGroup({ id: "2", slug: "communication", name: "Communication" });
+
+/** Confirms deleting a practice group on the workspace's practices page. */
+const meta = {
+	component: WorkspaceDeletePracticeGroupDialog,
+	tags: ["autodocs"],
+	args: { group: reviewReady, pending: false, onOpenChange: fn(), onConfirm: fn() },
+} satisfies Meta<typeof WorkspaceDeletePracticeGroupDialog>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {
+	play: async ({ args }) => {
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Delete group “Submitting review-ready work”?",
+		});
+		await userEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith(reviewReady);
+	},
+};
+
+/** While the delete runs, the action says so. It stays focusable and starts nothing. */
+export const Deleting: Story = {
+	args: { pending: true },
+	play: async ({ args }) => {
+		const deleting = await screen.findByRole("button", { name: "Deleting…" });
+		await expect(deleting).toHaveAttribute("aria-disabled", "true");
+		deleting.focus();
+		await expect(deleting).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+	},
+};
+
+/** The page's part: each group's menu opens the dialog, and a deleted group leaves the list. */
+function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => void }) {
+	const [state, setState] = useState({
+		groups: [communication, reviewReady],
+		deleting: null as PracticeGroup | null,
+		pending: false,
+	});
+	return (
+		<>
+			<ul className="space-y-2">
+				{state.groups.map((group) => (
+					<li key={group.slug}>
+						<Button
+							variant="outline"
+							onClick={() => setState((current) => ({ ...current, deleting: group }))}
+						>
+							Delete {group.name}…
+						</Button>
+					</li>
+				))}
+			</ul>
+			<WorkspaceDeletePracticeGroupDialog
+				group={state.deleting}
+				pending={state.pending}
+				onOpenChange={(open) => {
+					if (!open) {
+						setState((current) => ({ ...current, deleting: null }));
+					}
+				}}
+				onConfirm={(group) => {
+					onConfirm(group);
+					setState((current) => ({ ...current, pending: true }));
+					void standInRequest().then(() => {
+						setState((current) => ({
+							groups: current.groups.filter((g) => g.slug !== group.slug),
+							deleting: null,
+							pending: false,
+						}));
+					});
+				}}
+			/>
+		</>
+	);
+}
+
+/**
+ * Deleting from the keyboard. Escape closes only the confirmation and returns focus to its opener.
+ * A confirmed delete keeps focus on the action while it runs. Then the group leaves, the dialog
+ * closes, and UI SDK returns focus to the neighbouring group, not to the page.
+ */
+export const DeleteByKeyboard: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <DeleteThatEnds onConfirm={args.onConfirm} />,
+	play: async ({ args, canvas }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("button", { name: "Delete Submitting review-ready work…" }),
+			"Delete group “Submitting review-ready work”?",
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Delete group" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onConfirm).toHaveBeenCalledWith(reviewReady);
+		await expectPendingKeepsFocus(dialog, "Deleting…");
+
+		await expectDismissed("alertdialog");
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Delete Communication…" })).toHaveFocus(),
+		);
+	},
+};
