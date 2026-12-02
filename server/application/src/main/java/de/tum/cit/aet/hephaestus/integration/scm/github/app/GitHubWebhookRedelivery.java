@@ -55,9 +55,9 @@ import org.springframework.web.util.UriComponentsBuilder;
  * <p>This follows GitHub's own procedure: group the recent deliveries by GUID, and redeliver one delivery of each
  * GUID that has no successful delivery. It skips a delivery of an event type that no handler reads: the receiver would
  * drop it. A run reads back to where the previous run left events open: the start of that run less {@link #WINDOW}, or
- * the oldest event that it was still redelivering. A run stores that point only after it handled everything that it
- * read. Thus, a run that cannot read the deliveries, that stops midway, or that never starts because the database
- * refused its lock leaves the point where it was, and the next run reads the whole gap. The point is stored in the
+ * the oldest event that it was still redelivering. A run stores that point only after it reads the full window and
+ * handles the deliveries. A run that cannot read the deliveries, that stops midway, or that never starts because the
+ * database refused its lock leaves the point where it was, and the next run reads the whole gap. The point is stored in the
  * database, so a server that starts reads from it. Only the first run of an installation reads back
  * {@link #RECOVERY_WINDOW}. An event's attempts all stay in view while it is open, so {@link #MAX_ATTEMPTS}
  * bounds them. Each redelivery waits for its
@@ -245,9 +245,9 @@ public class GitHubWebhookRedelivery {
         }
         Instant start = clock.instant();
         Instant deadline = start.plus(RUN_BUDGET);
-        Map<String, List<Delivery>> recent;
+        DeliveryScan scan;
         try {
-            recent = recentByGuid(since(start), deadline);
+            scan = recentByGuid(since(start), deadline);
         } catch (RestClientException e) {
             unavailable.increment();
             log.warn(
@@ -259,7 +259,8 @@ public class GitHubWebhookRedelivery {
         Instant now = clock.instant();
         List<List<Delivery>> due = new ArrayList<>();
         Instant nextReadFrom = start.minus(WINDOW);
-        for (List<Delivery> attempts : recent.values()) {
+        Collection<List<Delivery>> recent = scan.byGuid().values();
+        for (List<Delivery> attempts : recent) {
             Next next = next(attempts, now);
             switch (next) {
                 case EXHAUSTED -> {
@@ -280,7 +281,7 @@ public class GitHubWebhookRedelivery {
         due.sort(Comparator.comparing(
                 attempts -> Objects.requireNonNull(original(attempts)).deliveredAt()));
         int limit = due.size();
-        if (failingInARow(recent.values()) && due.size() > PROBES) {
+        if (failingInARow(recent) && due.size() > PROBES) {
             limit = PROBES;
             paused.increment();
             log.warn(
@@ -306,9 +307,11 @@ public class GitHubWebhookRedelivery {
                 break;
             }
         }
-        // Stored last: a run that stops before this line leaves the position, and the next run reads the same events.
-        positions.save(new GitHubWebhookRedeliveryPosition(GitHubWebhookRedeliveryPosition.SINGLETON_ID, nextReadFrom));
-        position.set(nextReadFrom);
+        // Save after processing only if the scan covered the window.
+        if (scan.complete()) {
+            positions.save(new GitHubWebhookRedeliveryPosition(GitHubWebhookRedeliveryPosition.SINGLETON_ID, nextReadFrom));
+            position.set(nextReadFrom);
+        }
         // A refused or rate-limited event keeps its attempts and is due again in the next run.
         int deferred = due.size() - redelivered;
         unrecovered.set(lost);
@@ -363,11 +366,13 @@ public class GitHubWebhookRedelivery {
         return earliest.isBefore(oldest) ? oldest : earliest;
     }
 
+    private record DeliveryScan(Map<String, List<Delivery>> byGuid, boolean complete) {}
+
     /**
      * The deliveries since {@code since}, newest first within each GUID. It reads no page after {@code deadline}; an
      * event whose original is on an unread page is then out of view, not miscounted.
      */
-    private Map<String, List<Delivery>> recentByGuid(Instant since, Instant deadline) {
+    private DeliveryScan recentByGuid(Instant since, Instant deadline) {
         Map<String, List<Delivery>> byGuid = new LinkedHashMap<>();
         String cursor = null;
         int page = 0;
@@ -383,20 +388,20 @@ public class GitHubWebhookRedelivery {
                     .toEntity(DELIVERIES);
             List<Delivery> deliveries = response.getBody() == null ? List.of() : response.getBody();
             for (Delivery delivery : deliveries) {
-                if (delivery.deliveredAt().isBefore(since)) return byGuid;
+                if (delivery.deliveredAt().isBefore(since)) return new DeliveryScan(byGuid, true);
                 if (!delivery.handled()) continue;
                 byGuid.computeIfAbsent(delivery.guid(), guid -> new ArrayList<>())
                         .add(delivery);
             }
             cursor = nextCursor(response.getHeaders().getFirst(HttpHeaders.LINK));
-            if (cursor == null) return byGuid;
+            if (cursor == null) return new DeliveryScan(byGuid, true);
         }
         truncated.increment();
         log.warn(
                 "Read only the first {} pages of GitHub App webhook deliveries before the run's page or time bound;"
                         + " older ones are not redelivered in this run",
                 page);
-        return byGuid;
+        return new DeliveryScan(byGuid, false);
     }
 
     /**
