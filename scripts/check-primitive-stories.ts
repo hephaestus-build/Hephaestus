@@ -22,7 +22,6 @@ const PRIMITIVE_TREE = "webapp/src/components/ui";
 export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"alert-dialog",
 	"breadcrumb",
-	"calendar",
 	"checkbox",
 	"collapsible",
 	"combobox",

@@ -1,14 +1,25 @@
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
-import type { DateRange } from "react-day-picker";
+import { useRef, useState } from "react";
 
 import { useNow } from "@/components/common/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import {
+	Calendar,
+	calendarDefaults,
+	CalendarMonth,
+	CalendarNavigation,
+} from "@/components/ui/calendar";
+import {
+	Popover,
+	PopoverClose,
+	PopoverContent,
+	PopoverTitle,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { hasText } from "@/lib/text";
+import { type DateRange, fromDayParam, toDayParam } from "@/lib/date-range-search";
 
 export interface DateRangeFacetProps {
 	/** Name the filtered date explicitly; Recorded and Composed select different facts. */
@@ -17,34 +28,53 @@ export interface DateRangeFacetProps {
 	onChange: (range: DateRange | undefined) => void;
 }
 
-/** The applied range as the facet shows it, for a pill that names the same range. */
-export function dateRangeLabel(range: DateRange): string | undefined {
-	if (!range.from) {
-		return undefined;
-	}
+export function dateRangeLabel(range: DateRange): string {
 	if (!range.to) {
 		return `From ${format(range.from, "d MMM yyyy")}`;
 	}
-	// Day before month, as every other date in the app.
 	return `${format(range.from, "d MMM")} – ${format(range.to, "d MMM yyyy")}`;
 }
 
 export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) {
-	const today = new Date(useNow());
-	const applied = value?.from ? dateRangeLabel(value) : undefined;
+	const today = toDayParam(new Date(useNow()));
+	const applied = value ? dateRangeLabel(value) : undefined;
+	const [resumeFrom, setResumeFrom] = useState<Date>();
+	const beforeAnchor = useRef<{ range: DateRange | undefined }>(undefined);
+	const completed: [string, string] | null = value?.to
+		? [toDayParam(value.from), toDayParam(value.to)]
+		: null;
+
+	function cancelRange() {
+		const previous = beforeAnchor.current;
+		beforeAnchor.current = undefined;
+		if (previous) {
+			onChange(previous.range);
+		}
+	}
+
 	return (
-		<Popover>
+		<Popover
+			onOpenChange={(open, details) => {
+				if (open) {
+					setResumeFrom(value?.to ? undefined : value?.from);
+				} else if (details.reason === "escape-key") {
+					cancelRange();
+				} else {
+					beforeAnchor.current = undefined;
+				}
+			}}
+		>
 			<PopoverTrigger
 				render={
 					<Button
 						variant="outline"
 						size="sm"
 						className="h-8 border-dashed font-normal"
-						aria-label={hasText(applied) ? `${title}: ${applied}` : title}
+						aria-label={applied === undefined ? title : `${title}: ${applied}`}
 					>
 						<CalendarIcon aria-hidden />
 						{title}
-						{hasText(applied) && (
+						{applied !== undefined && (
 							<>
 								{" "}
 								<Separator
@@ -59,34 +89,73 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 					</Button>
 				}
 			/>
-			<PopoverContent className="w-auto p-0" align="start">
+			<PopoverContent
+				className="w-auto gap-0 p-0"
+				align="start"
+				initialFocus="[data-slot='calendar-day'][tabindex='0']"
+			>
 				<PopoverTitle className="sr-only">Choose a {title.toLowerCase()} date range</PopoverTitle>
-				<Calendar
-					// oxlint-disable-next-line jsx-a11y/no-autofocus -- The popover holds nothing but this calendar, so opening it puts the arrow keys on the day grid.
-					autoFocus
-					mode="range"
-					defaultMonth={value?.from}
-					selected={value}
-					onSelect={onChange}
-					numberOfMonths={1}
-					// Every date this filters is something that already happened: a future day can only
-					// select nothing.
-					disabled={{ after: today }}
-					endMonth={today}
-				/>
-				{/* The way out every other facet in the toolbar has: without it a picked range can only be
-				    replaced by picking another, never removed. */}
-				{hasText(applied) && (
+				<div className="p-2">
+					<Calendar
+						{...calendarDefaults}
+						today={today}
+						max={today}
+						defaultMonth={value ? format(value.from, "yyyy-MM") : undefined}
+						// SDK anchors only exist while a grid is open. A start from the URL needs one more pick.
+						mode={resumeFrom ? "single" : "range"}
+						deselectable={resumeFrom !== undefined}
+						value={resumeFrom ? toDayParam(resumeFrom) : completed}
+						onAnchorChange={(day, details) => {
+							if (details.reason === "escape-key") {
+								cancelRange();
+								return;
+							}
+							const from = fromDayParam(day ?? undefined);
+							if (from) {
+								beforeAnchor.current = { range: value };
+								onChange({ from });
+							}
+						}}
+						onValueChange={(next) => {
+							if (resumeFrom && !Array.isArray(next)) {
+								const end = next === null ? resumeFrom : fromDayParam(next);
+								if (end) {
+									setResumeFrom(undefined);
+									onChange(
+										end < resumeFrom
+											? { from: end, to: resumeFrom }
+											: { from: resumeFrom, to: end },
+									);
+								}
+							} else if (Array.isArray(next)) {
+								const from = fromDayParam(next[0]);
+								const to = fromDayParam(next[1]);
+								if (from && to) {
+									beforeAnchor.current = undefined;
+									onChange({ from, to });
+								}
+							}
+						}}
+					>
+						<CalendarNavigation />
+						<CalendarMonth />
+					</Calendar>
+				</div>
+				{applied !== undefined && (
 					<>
 						<Separator />
-						<Button
-							variant="ghost"
-							size="sm"
-							className="h-8 w-full rounded-t-none font-normal"
+						<PopoverClose
+							render={
+								<Button
+									variant="ghost"
+									size="sm"
+									className="h-8 w-full rounded-t-none font-normal"
+								/>
+							}
 							onClick={() => onChange(undefined)}
 						>
 							Clear selection
-						</Button>
+						</PopoverClose>
 					</>
 				)}
 			</PopoverContent>

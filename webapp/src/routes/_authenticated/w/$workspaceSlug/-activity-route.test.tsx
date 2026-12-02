@@ -355,6 +355,49 @@ describe("Activity", () => {
 		expect(new Date(String(first.searchParams.get("to")))).toStrictEqual(new Date(2026, 3, 1));
 	});
 
+	it("cancels a draft on Escape and writes a calendar range only after Apply", async () => {
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(
+			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
+		);
+		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
+		const march = within(picker.getByRole("grid", { name: "March 2026" }));
+		const apply = picker.getByRole<HTMLButtonElement>("button", { name: "Apply" });
+		picker.getByText("1–31 March 2026");
+		const start = march.getByRole("gridcell", { name: /March 12,/u });
+		await user.click(start);
+		expect(apply.disabled).toBe(false);
+		expect(start.dataset.rangeStart).toBe("");
+		picker.getByText("12 March 2026");
+		await user.keyboard("{Escape}");
+		expect(start.dataset.rangeStart).toBeUndefined();
+		picker.getByText("1–31 March 2026");
+		expect(apply.disabled).toBe(false);
+		await user.click(start);
+		await user.click(march.getByRole("gridcell", { name: /March 14,/u }));
+		expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(apply);
+		await waitFor(() => {
+			expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-12&to=2026-03-14");
+		});
+	});
+
+	it("counts one day when Apply follows a single calendar pick", async () => {
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(
+			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
+		);
+		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
+		await user.click(picker.getByRole("gridcell", { name: "Thursday, March 12, 2026" }));
+		expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(picker.getByRole("button", { name: "Apply" }));
+		await waitFor(() => {
+			expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-12&to=2026-03-12");
+		});
+	});
+
 	it("lists only a category's kinds when its level is open", async () => {
 		renderRouteAtWithRouter("/w/acme/activity?detail=activity:reviews");
 

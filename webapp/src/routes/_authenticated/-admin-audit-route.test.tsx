@@ -90,6 +90,28 @@ beforeEach(() => {
 });
 
 describe("audit read lifecycle", () => {
+	it("resumes a start-only date filter from its URL and restores it after Escape", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01");
+		await user.click(
+			await screen.findByRole("button", { name: "Changed: From 1 Jul 2026" }, ROUTE_RENDER_WAIT),
+		);
+		const end = await screen.findByRole("gridcell", { name: /July 2,/u });
+		await user.click(end);
+		const completedUrl = "/w/acme/admin/audit?from=2026-07-01&to=2026-07-02";
+		await waitFor(() => expect(router.state.location.href).toBe(completedUrl));
+
+		await user.click(screen.getByRole("gridcell", { name: /July 3,/u }));
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-03"),
+		);
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(router.state.location.href).toBe(completedUrl));
+	});
+
 	it("closes workspace A's selected settings detail before workspace B answers", async () => {
 		const user = userEvent.setup();
 		const nextWorkspace = deferred<Response>();
