@@ -512,6 +512,12 @@ The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip,
 A modal overlay makes the rest of the page `inert`, out of reach of the pointer, the keyboard and assistive technology.
 Testing Library's role queries still find inert content, so a test scopes its queries to the open overlay.
 
+A confirmed request keeps the reader's focus on the page:
+
+- While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
+- When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
+- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/components/common/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next.
+
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:
 
 - **A root and its parts.** `Tabs`, `TabsList`, `TabsTab`, `TabsPanel`. One part per element, nested as the component page's Composition shows. Do not flatten parts into props.
