@@ -236,27 +236,34 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * #5668 with #5257: while an Outline erasure is stopped, a new account export also leaves out the answer of an
-     * attempt that opened a file holding one of the person's documents. Another team's attempt and the control stay.
+     * #5668 with #5257: while the erasure runs, a new account export leaves out exactly the answers that its attempt seed
+     * then redacts: an answer of an attempt that opened a file with the person's document, and the later answer that read
+     * it. Another team's attempt and the control stay in both. If the two sets differed, the export would show words the
+     * erasure removes, or hide words it keeps.
      */
     @Test
-    void shouldLeaveOutOfANewExportTheAnswerOfAnAttemptThatReadAFrozenDocument() {
+    void shouldLeaveOutOfANewExportExactlyTheAnswersThatTheErasureRedactsForTheAttemptsThatReadTheDocuments() {
         var fixture = fixture(Copies.EDGE);
-        UUID request = admit(fixture, Key.TEAM);
-        var transactions = new TransactionTemplate(transactionManager);
-        transactions.executeWithoutResult(
-                status -> Objects.requireNonNull(entities.find(PersonDataRequest.class, request))
-                        .fail("TEST"));
+        UUID laterAnswer = laterAnswer(fixture.first());
+        List<UUID> answers =
+                List.of(fixture.first().answer(), laterAnswer, fixture.second().answer(), fixture.control().answer());
         long colleague = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT c.account_id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id WHERE e.id=?",
                 Long.class,
                 fixture.first().answer()));
+        UUID request = admit(fixture, Key.TEAM);
 
-        var pending = Objects.requireNonNull(transactions.execute(status -> pendingAnswers.pendingAmong(
-                colleague,
-                List.of(fixture.first().answer(), fixture.second().answer(), fixture.control().answer()))));
+        var pending = Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> pendingAnswers.pendingAmong(colleague, answers)));
+        service.run(request);
 
-        assertThat(pending).containsExactly(fixture.first().answer());
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        var redacted = answers.stream()
+                .filter(answer -> Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id=?", Boolean.class, answer)))
+                .toList();
+        assertThat(redacted).containsExactlyInAnyOrder(fixture.first().answer(), laterAnswer);
+        assertThat(pending).containsExactlyInAnyOrderElementsOf(redacted);
     }
 
     @Test
