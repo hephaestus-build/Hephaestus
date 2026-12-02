@@ -347,7 +347,15 @@ Scheduled sync cannot recover every event in the gap.
 12. Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
 13. Resume each erasure that waits for an administrator because of a Slack reply.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.
-    [Reapply erasures after a restore](./erasure-recovery) tells which erasures wait.
+    Run this query as in step 5. It lists the erasures that wait.
+
+    ```sql
+    SELECT id FROM person_data_request
+    WHERE state = 'FAILED' AND failure_code = 'EXTERNAL_COPIES_REQUIRE_REMOVAL';
+    ```
+
+    Open each one at `/admin/person-data?requestId=<id>`, and select **Resume erasure…**.
+    A request that lists a copy outside Hephaestus needs [Remove feedback from a provider](./remove-feedback-from-a-provider) first.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.
 
 Restore with the signed release lock of the backup, then upgrade. Do not restore into an older release.

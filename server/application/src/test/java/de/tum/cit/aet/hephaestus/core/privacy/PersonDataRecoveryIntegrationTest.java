@@ -727,11 +727,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String identity = """
                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}""";
         String once = """
-                {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true}}"""
-                .formatted(identity.formatted(first));
+                {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true}}""".formatted(identity.formatted(first));
         String again = """
-                {"kind":"PERSON_ERASED","refs":{"identities":[%s,%s],"externalCopiesRemoved":true}}"""
-                .formatted(identity.formatted(first), identity.formatted(added));
+                {"kind":"PERSON_ERASED","refs":{"identities":[%s,%s],"externalCopiesRemoved":true}}""".formatted(identity.formatted(first), identity.formatted(added));
 
         var events = recover(factsManifest(administratorId, once, again), service);
 
@@ -753,7 +751,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(holders)
                 .extracting(holder -> holder.get("provider_user_key"), holder -> holder.get("active_request_id"))
                 .containsExactly(
-                        tuple(first, requests.get(0).get("id")), tuple(added, requests.get(1).get("id")));
+                        tuple(first, requests.get(0).get("id")),
+                        tuple(added, requests.get(1).get("id")));
         assertThat(waitingForAdministrator(events)).isEqualTo(2);
     }
 

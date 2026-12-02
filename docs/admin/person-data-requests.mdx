@@ -247,6 +247,8 @@ The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 For example, Slack revoked the app's token, or the app can no longer see the channel.
 A delete that Slack answered with "not now" for 24 hours after its first attempt also stops here.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and lists the reply as **Hephaestus could not delete this reply**.
+After a restore, erasure recovery also stops an erasure here for a reply whose delete had not run.
+For such a reply, skip step 1: Resume deletes it.
 
 **Fix:**
 
