@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.Period;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,10 +35,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * The course-end step of the erasure recovery runbook (docs/admin/erasure-recovery.mdx, § Check that it worked). A
- * restore brings back the course end and the version ends of the backup. The runbook replays the
- * {@code team_work.retention.changed} records since the backup through the public routes: every dated record, because
- * a course end only moves version ends earlier, and then the workspace's last record, which alone sets the course end.
+ * The course-end replay of the erasure recovery runbook (docs/admin/erasure-recovery.mdx, § Replay the course-end
+ * changes). A restore brings back the course end and the version ends of the recovery point. The runbook replays the
+ * {@code team_work.retention.changed} records after the recovery point through the public routes: every dated record,
+ * because a course end only moves version ends earlier, and then the workspace's last record, which alone sets the
+ * course end.
  */
 class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -97,12 +97,12 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
     }
 
     /**
-     * The backup holds a version that ends in 365 days and no course end. After it, the admin set an early course end,
-     * then a later one, then cleared it. Replaying only the last record would restore the cleared setting but leave the
-     * backup's end. Every record restores the earliest end, and the last record the cleared setting.
+     * The recovery point holds a version that ends in 365 days and no course end. After it, the admin set an early course
+     * end, then a later one, then cleared it. Replaying only the last record would restore the cleared setting but leave
+     * the restored end. Every record restores the earliest end, and the last record the cleared setting.
      */
     @Test
-    void shouldRestoreTheEarliestEndAndTheLastSettingFromEveryRecordSinceTheBackup() {
+    void shouldRestoreTheEarliestEndAndTheLastSettingFromEveryRecordAfterTheRecoveryPoint() {
         LocalDate early = today().plusDays(10);
         LocalDate later = today().plusDays(60);
         put(course, early);
@@ -117,7 +117,7 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         replayLastRecordOnly(records);
         assertThat(stored(course)).as("the last record restores the setting").isNull();
         assertThat(expiresAt(lastOnly))
-                .as("but replaying only the last record leaves the backup's end")
+                .as("but replaying only the last record leaves the restored end")
                 .isEqualTo(backupEnd);
 
         UUID restored = restoreBackup();
@@ -147,22 +147,47 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
     }
 
     /**
-     * A record's keep-until is absolute: it holds the keep period of its time. The runbook checks it against the keep
-     * period that GET reports before any replay, because a replayed PUT computes the keep-until with the current one.
+     * The restored database already holds the changes before the recovery point. There, the admin set an early course
+     * end, corrected it to a later one, and a team then submitted a version that ends at the later keep-until. After the
+     * recovery point, the admin cleared the course end. Replaying the records from the backup on would end that version
+     * at the early keep-until, which the live installation never did and which cannot be undone.
      */
     @Test
-    void shouldFindAChangedKeepPeriodFromTheRecordsBeforeAnyReplay() {
-        put(course, today().plusDays(10));
-        Change record = records(course).getFirst();
-        Period current = Period.parse(read(course).keepAfterCourseEnd());
+    void shouldReplayOnlyTheChangesAfterTheRecoveryPoint() {
+        LocalDate early = today().plusDays(10);
+        LocalDate later = today().plusDays(60);
+        put(course, early);
+        put(course, later);
+        Instant laterEnd = Objects.requireNonNull(records(course).getLast().keepUntil());
+        UUID submitted = version(course, item(course, team), student, laterEnd);
+        int atRecoveryPoint = records(course).size();
+        delete(course);
+        List<Change> records = records(course);
+        assertThat(expiresAt(submitted)).isEqualTo(laterEnd);
 
-        assertThat(record.keepUntil())
-                .as("an unchanged keep period recomputes the record's keep-until")
-                .isEqualTo(TeamWorkRetentionService.keepUntil(Objects.requireNonNull(record.courseEndsOn()), current));
-        assertThat(record.keepUntil())
-                .as("a changed keep period does not")
-                .isNotEqualTo(TeamWorkRetentionService.keepUntil(
-                        Objects.requireNonNull(record.courseEndsOn()), current.plusMonths(6)));
+        UUID restored = restoreRecoveryPoint(later, laterEnd);
+        replay(records.subList(atRecoveryPoint, records.size()));
+        assertThat(stored(course)).isNull();
+        assertThat(expiresAt(restored)).as("the live end of the version").isEqualTo(laterEnd);
+
+        UUID fromBackup = restoreRecoveryPoint(later, laterEnd);
+        replay(records);
+        assertThat(expiresAt(fromBackup))
+                .as("a replay from the backup on ends the version early")
+                .isEqualTo(records.getFirst().keepUntil());
+    }
+
+    /**
+     * The runbook checks each record's keep-until against the current keep period before any replay: add the period to
+     * the course end, then one day, at the start of that day in UTC. A month end tells this apart from adding the day
+     * first, which gives 2099-09-01.
+     */
+    @Test
+    void shouldComputeTheKeepUntilOfARecordAsTheRunbookSays() {
+        assertThat(read(course).keepAfterCourseEnd()).as("the default keep period").isEqualTo("P6M");
+        put(course, LocalDate.of(2099, 2, 28));
+
+        assertThat(records(course).getFirst().keepUntil()).isEqualTo(Instant.parse("2099-08-29T00:00:00Z"));
     }
 
     private void assertRestored(UUID restored, Instant earliest) {
@@ -178,7 +203,7 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         apply(records.getLast());
     }
 
-    /** Today's procedure, which this runbook replaces: only the workspace's last record. */
+    /** A replay of only the workspace's last record, which misses the earlier, shorter ends. */
     private void replayLastRecordOnly(List<Change> records) {
         apply(records.getLast());
         // The last record is a clear, and the restored workspace has no course end to clear: nothing changes.
@@ -196,12 +221,22 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
     }
 
     /**
-     * The team work as the backup holds it: no course end, and the version with its first end. A version's end only
-     * moves earlier, also in a test, so the restored version is a row of its own with the backup's end.
+     * The team work as the recovery point holds it: no course end, and the version with its first end. A version's end
+     * only moves earlier, also in a test, so the restored version is a row of its own with the restored end.
      */
     private UUID restoreBackup() {
         jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", id(course));
         return version(course, item(course, team), student, backupEnd);
+    }
+
+    /** The team work as a recovery point holds it: this course end, and a version with this end. */
+    private UUID restoreRecoveryPoint(LocalDate courseEndsOn, Instant versionEnd) {
+        jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", id(course));
+        jdbc.update(
+                "INSERT INTO team_work_retention(workspace_id, course_ends_on, updated_at) VALUES (?, ?, now())",
+                id(course),
+                courseEndsOn);
+        return version(course, item(course, team), student, versionEnd);
     }
 
     private List<Change> records(Workspace workspace) {
