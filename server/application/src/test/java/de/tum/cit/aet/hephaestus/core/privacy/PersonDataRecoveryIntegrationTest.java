@@ -731,7 +731,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String fact = """
                 {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true},"recordedAt":"%s"}""";
         String once = fact.formatted(identity.formatted(first), now.minusSeconds(120));
-        String again = fact.formatted(identity.formatted(first) + "," + identity.formatted(added), now.minusSeconds(60));
+        String again =
+                fact.formatted(identity.formatted(first) + "," + identity.formatted(added), now.minusSeconds(60));
 
         var events = recover(factsManifest(administratorId, once, again), service);
 

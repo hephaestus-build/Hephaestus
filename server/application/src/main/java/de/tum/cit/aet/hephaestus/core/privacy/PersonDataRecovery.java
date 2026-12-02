@@ -186,7 +186,9 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue(
                             "person_data.recovery.erasures.waiting_for_administrator",
                             people.waitingForAdministrator().size())
-                    .addKeyValue("person_data.recovery.erasures.unfinished", people.unfinished().size())
+                    .addKeyValue(
+                            "person_data.recovery.erasures.unfinished",
+                            people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
                     .log("Erasure recovery completed");
         } catch (IOException | RuntimeException failure) {
