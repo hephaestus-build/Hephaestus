@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -91,6 +92,17 @@ public class ConversationSandboxRevocations {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void contextChanged(ConversationLedgerEvents.ContextChanged change) {
-        transactions.executeWithoutResult(status -> sandboxes.revokeConversations(change.workspaceId()));
+        List<Long> accounts = change.accountIds();
+        if (accounts == null) {
+            transactions.executeWithoutResult(status -> sandboxes.revokeConversations(change.workspaceId()));
+            return;
+        }
+        String[] subjects = accounts.stream()
+                .flatMap(account -> conversations.treeIds(change.workspaceId(), account).stream())
+                .map(TurnRunsAdapter::subject)
+                .toArray(String[]::new);
+        if (subjects.length != 0)
+            transactions.executeWithoutResult(
+                    status -> sandboxes.revokeConversationTree(change.workspaceId(), subjects));
     }
 }

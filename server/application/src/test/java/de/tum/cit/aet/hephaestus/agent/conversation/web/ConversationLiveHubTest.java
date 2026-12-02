@@ -223,6 +223,23 @@ class ConversationLiveHubTest extends BaseUnitTest {
         assertThat(emitter.frames()).noneMatch(frame -> frame.contains("Alex reviews it."));
     }
 
+    /**
+     * #5795: a change of another account's conversations leaves this stream as it is. The hub's one reader thread reads
+     * the change before the entry, so a change that reached this account would send its snapshot before the entry. Only
+     * one frame is queued at a time: a second queued frame would overflow the queue of one and send a snapshot.
+     */
+    @Test
+    void shouldSendNoSnapshotWhenOnlyAnotherAccountsContextChanges() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
+        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
+                WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(UUID.randomUUID())));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
+    }
+
     @Test
     void shouldSendAnEntryCommittedWhileTheSnapshotIsReadAfterTheSnapshotWhenAStreamOpens() {
         UUID committed = UUID.randomUUID();

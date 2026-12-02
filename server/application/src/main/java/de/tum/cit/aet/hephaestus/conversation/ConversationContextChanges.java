@@ -4,6 +4,9 @@ import de.tum.cit.aet.hephaestus.core.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -15,6 +18,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ConversationContextChanges {
+
+    /** The most accounts that one notification names. */
+    static final int MAX_ACCOUNTS = 100;
 
     private final ApplicationEventPublisher events;
     private final ConversationRepository conversations;
@@ -52,5 +58,18 @@ public class ConversationContextChanges {
 
     public void changed(long workspaceId) {
         events.publishEvent(new ConversationLedgerEvents.ContextChanged(workspaceId));
+    }
+
+    /**
+     * What these accounts' conversations may read changed. Above {@link #MAX_ACCOUNTS} accounts it tells the whole
+     * workspace: the list travels in a notification, whose payload PostgreSQL limits.
+     */
+    public void changed(long workspaceId, Collection<Long> accountIds) {
+        if (accountIds.isEmpty()) return;
+        events.publishEvent(
+                accountIds.size() > MAX_ACCOUNTS
+                        ? new ConversationLedgerEvents.ContextChanged(workspaceId)
+                        : new ConversationLedgerEvents.ContextChanged(
+                                workspaceId, List.copyOf(Set.copyOf(accountIds))));
     }
 }

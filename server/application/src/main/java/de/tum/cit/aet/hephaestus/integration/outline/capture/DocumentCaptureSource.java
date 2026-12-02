@@ -142,7 +142,8 @@ public class DocumentCaptureSource implements ContentSource {
             throw new IllegalStateException("Failed to serialize Outline documents context", e);
         }
         for (ProjectedDocument doc : documents.subList(0, emitted)) {
-            request.sources().outlineDocument(doc.mirrorId(), OUTPUT_KEY);
+            // A tombstoned document carries no body here, so only a live one is a source. An evicted one still is.
+            if (!doc.deleted()) request.sources().outlineDocument(doc.mirrorId(), OUTPUT_KEY);
             var source = doc.outlineSource();
             if (source != null) request.sources().outlineInstance(source.origin(), source.team());
         }

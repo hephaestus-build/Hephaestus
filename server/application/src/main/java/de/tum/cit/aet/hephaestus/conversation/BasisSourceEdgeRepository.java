@@ -67,4 +67,27 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             """ + READ_FILE, nativeQuery = true)
     List<UUID> findEntriesThatRead(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+
+    /**
+     * The accounts of the turns not ended whose current attempt holds a row of one of these sources: the conversations
+     * that may still be writing from them.
+     */
+    @Query(value = """
+            SELECT DISTINCT c.account_id FROM basis_source_edge b
+            JOIN conversation_turn u ON u.basis_id = b.basis_id AND u.workspace_id = b.workspace_id
+            JOIN conversation c ON c.id = u.conversation_id AND c.workspace_id = u.workspace_id
+            WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
+              AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND u.status NOT IN ('DONE', 'FAILED')
+            """, nativeQuery = true)
+    List<Long> findAccountsOfOpenReaders(
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+
+    /** The sources of this kind that the basis read. */
+    @Query(value = """
+            SELECT DISTINCT source_id FROM basis_source_edge
+            WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = :kind
+            """, nativeQuery = true)
+    List<Long> findSourceIds(
+            @Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId, @Param("kind") String kind);
 }

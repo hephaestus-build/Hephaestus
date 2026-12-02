@@ -260,7 +260,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Override
     public void contextChanged(ConversationLedgerEvents.ContextChanged change) {
         streams.forEach((developer, watching) -> {
-            if (developer.workspaceId() != change.workspaceId()) return;
+            if (developer.workspaceId() != change.workspaceId() || !change.reaches(developer.accountId())) return;
             watching.forEach(stream -> {
                 synchronized (stream.queue) {
                     stream.queue.clear();

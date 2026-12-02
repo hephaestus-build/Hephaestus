@@ -268,10 +268,15 @@ public class ConversationTurnProgress {
     void contextChanged(ConversationLedgerEvents.ContextChanged change) {
         snapshots
                 .asMap()
-                .replaceAll((key, snapshot) -> key.workspaceId() != change.workspaceId() || snapshot.callsOnly()
+                .replaceAll((key, snapshot) -> key.workspaceId() != change.workspaceId()
+                                || !change.reaches(key.accountId())
+                                || snapshot.callsOnly()
                         ? snapshot
                         : new Snapshot(snapshot.scopeEpoch(), snapshot.sequence(), callsOnly(snapshot.text()), true));
-        assemblies.asMap().keySet().removeIf(key -> key.workspaceId() == change.workspaceId());
+        assemblies
+                .asMap()
+                .keySet()
+                .removeIf(key -> key.workspaceId() == change.workspaceId() && change.reaches(key.accountId()));
     }
 
     private String callsOnly(String text) {

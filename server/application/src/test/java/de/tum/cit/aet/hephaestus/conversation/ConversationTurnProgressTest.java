@@ -213,8 +213,12 @@ class ConversationTurnProgressTest {
 
         reader.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE + 1));
         assertThat(reader.snapshot(turn)).as("another workspace changed").isNotNull();
+        reader.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
+        assertThat(reader.snapshot(turn))
+                .as("only another account's conversations changed")
+                .isNotNull();
 
-        reader.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE));
+        reader.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT)));
 
         assertThat(reader.snapshot(turn)).isNull();
         assertThat(reader.keepsPartial(WORKSPACE, ACCOUNT, turnId, 1)).isFalse();

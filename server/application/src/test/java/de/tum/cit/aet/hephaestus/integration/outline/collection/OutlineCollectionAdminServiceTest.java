@@ -302,8 +302,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         verify(documentErasure).eraseCollection(WS, CONNECTION_ID, COLLECTION_ID);
         verify(collectionRepository).delete(row);
-        // Running Hephaestus turns drop the erased documents from their context folders.
-        verify(eventPublisher).publishEvent(new AgentContextChangedEvent(WS));
+        // The document erasure stops only the turns that read the documents; the workspace's other turns run on.
+        verify(eventPublisher, never()).publishEvent(new AgentContextChangedEvent(WS));
         assertThat(journal.facts())
                 .containsExactly(new RecordingPrivacyJournal.Fact(
                         PrivacyJournalKind.COLLECTION_ERASED,
