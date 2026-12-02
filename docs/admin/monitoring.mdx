@@ -431,7 +431,8 @@ Create it only for a diagnosis, and give it a short life.
 
 The role reads only the columns in the allowlist of `files/database-reader.sql`.
 These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, review jobs, runs and memberships.
-They also include the practices and review setups that a review measures, and the provider type and limits of the model connections.
+They also include the practices and review setups that a review measures, and the outcome of each result.
+For model connections, they include the provider type and the limits.
 For each model call, the role reads its token counts, times, failure kind and HTTP status.
 It also reads the job, run and practice that made the call.
 

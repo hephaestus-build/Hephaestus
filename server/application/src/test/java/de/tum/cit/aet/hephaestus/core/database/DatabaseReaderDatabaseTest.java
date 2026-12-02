@@ -114,6 +114,12 @@ class DatabaseReaderDatabaseTest {
             assertThat(asReader.queryForObject(
                             "SELECT count(*) FROM public.agent_run WHERE state = 'QUEUED'", Long.class))
                     .isNotNull();
+            // Judged outcomes by practice: the counts that show which practices rarely apply.
+            assertThat(asReader.queryForList(
+                            "SELECT practice_id FROM public.result WHERE outcome = 'DOES_NOT_APPLY'"
+                                    + " AND recorded_at > now() - interval '7 days' GROUP BY practice_id",
+                            Long.class))
+                    .isNotNull();
         }
     }
 
@@ -279,6 +285,9 @@ class DatabaseReaderDatabaseTest {
                 "SELECT api_key FROM public.workspace_llm_connection",
                 "SELECT base_url FROM public.llm_connection",
                 "SELECT title FROM public.issue",
+                "SELECT summary FROM public.result",
+                "SELECT evidence FROM public.result",
+                "SELECT person_account_id FROM public.result",
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.personal_goal",
                 "SELECT count(*) FROM public.account_export",
