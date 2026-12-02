@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
@@ -149,15 +149,31 @@ export const WithWorkspaceColumn: Story = {
 
 export const RowDetail: Story = {
 	play: async ({ canvas }) => {
-		const [firstDetails] = canvas.getAllByRole("button", { name: /^View details for/iu });
-		if (!firstDetails) {
-			throw new Error("The table rendered no rows to open");
-		}
-		await userEvent.click(firstDetails);
-		const dialog = within(await screen.findByRole("dialog"));
-		dialog.getByText("cooldownMinutes");
-		dialog.getByText("30");
-		dialog.getByText("10");
+		const opener = canvas.getByRole("button", {
+			name: "View details for Review settings #12, updated",
+		});
+		opener.focus();
+		await userEvent.keyboard("{Enter}");
+		const sheet = await screen.findByRole("dialog", { name: "Review settings #12" });
+		const detail = within(sheet);
+		await waitFor(async () => expect(sheet).toHaveFocus());
+		detail.getByText("cooldownMinutes");
+		detail.getByText("30");
+		detail.getByText("10");
+
+		await userEvent.tab();
+		const snapshots = detail.getByRole("button", { name: "Show raw snapshots" });
+		await expect(snapshots).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(snapshots).toHaveAttribute("aria-expanded", "true");
+		await detail.findByRole("button", { name: "Copy before snapshot" });
+		await detail.findByRole("button", { name: "Copy after snapshot" });
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => {
+			await expect(screen.queryByRole("dialog", { name: "Review settings #12" })).toBeNull();
+			await expect(opener).toHaveFocus();
+		});
 	},
 };
 
