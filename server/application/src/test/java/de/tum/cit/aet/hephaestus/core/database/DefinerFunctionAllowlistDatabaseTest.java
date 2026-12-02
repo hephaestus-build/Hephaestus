@@ -39,6 +39,7 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " skip_account_ids bigint[], max_rows integer)",
             "public.mentor_call_source(attempt uuid, epoch bigint)",
             "public.mentor_erase_member(account bigint, store text)",
+            "public.mentor_erase_places(workspace bigint, slack_only boolean)",
             "public.mentor_erase_slack(workspace bigint)",
             "public.mentor_erase_workspace(workspace bigint)",
             "public.mentor_member_rows(account bigint, store text)",
