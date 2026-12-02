@@ -3,9 +3,11 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { getPersonalConversationTurnResponseTransformer } from "../transformers.gen.js";
 import type {
 	GetPersonalConversationTurnData,
 	GetPersonalConversationTurnErrors,
+	GetPersonalConversationTurnResponses,
 } from "../types.gen.js";
 
 /**
@@ -13,8 +15,17 @@ import type {
  */
 export const getPersonalConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<GetPersonalConversationTurnData, ThrowOnError>,
-): RequestResult<unknown, GetPersonalConversationTurnErrors, ThrowOnError> =>
-	(options.client ?? client).get<unknown, GetPersonalConversationTurnErrors, ThrowOnError>({
+): RequestResult<
+	GetPersonalConversationTurnResponses,
+	GetPersonalConversationTurnErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetPersonalConversationTurnResponses,
+		GetPersonalConversationTurnErrors,
+		ThrowOnError
+	>({
+		responseTransformer: getPersonalConversationTurnResponseTransformer,
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/conversation/turns/{turnId}",
 		...options,

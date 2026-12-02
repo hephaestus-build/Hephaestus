@@ -64,6 +64,7 @@ import type {
 	GetConnectionSyncStatusResponse,
 	GetConversationResponse,
 	GetConversationThreadResponse,
+	GetConversationTurnResponse,
 	GetDataExportStatusResponse,
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
@@ -85,6 +86,7 @@ import type {
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
 	GetPersonalConversationResponse,
+	GetPersonalConversationTurnResponse,
 	GetPracticeGroupResponse,
 	GetPracticeRepositoryResponse,
 	GetPracticeResponse,
@@ -1136,6 +1138,13 @@ export const submitPersonalConversationTurnResponseTransformer = async (
 	return data;
 };
 
+export const getPersonalConversationTurnResponseTransformer = async (
+	data: any,
+): Promise<GetPersonalConversationTurnResponse> => {
+	data = conversationTurnSchemaResponseTransformer(data);
+	return data;
+};
+
 export const updatePersonalConversationTurnStatusResponseTransformer = async (
 	data: any,
 ): Promise<UpdatePersonalConversationTurnStatusResponse> => {
@@ -1715,6 +1724,13 @@ export const submitConversationTurnResponseTransformer = async (
 	data: any,
 ): Promise<SubmitConversationTurnResponse> => {
 	data = conversationSubmissionSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getConversationTurnResponseTransformer = async (
+	data: any,
+): Promise<GetConversationTurnResponse> => {
+	data = conversationTurnSchemaResponseTransformer(data);
 	return data;
 };
 

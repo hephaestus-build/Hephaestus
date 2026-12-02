@@ -14718,6 +14718,16 @@ export type GetPersonalConversationTurnErrors = {
 export type GetPersonalConversationTurnError =
 	GetPersonalConversationTurnErrors[keyof GetPersonalConversationTurnErrors];
 
+export type GetPersonalConversationTurnResponses = {
+	/**
+	 * The request and its status
+	 */
+	200: ConversationTurn;
+};
+
+export type GetPersonalConversationTurnResponse =
+	GetPersonalConversationTurnResponses[keyof GetPersonalConversationTurnResponses];
+
 export type UpdatePersonalConversationTurnStatusData = {
 	body: ConversationTurnStatusRequest;
 	path: {
@@ -18237,6 +18247,16 @@ export type GetConversationTurnErrors = {
 };
 
 export type GetConversationTurnError = GetConversationTurnErrors[keyof GetConversationTurnErrors];
+
+export type GetConversationTurnResponses = {
+	/**
+	 * The turn and its status
+	 */
+	200: ConversationTurn;
+};
+
+export type GetConversationTurnResponse =
+	GetConversationTurnResponses[keyof GetConversationTurnResponses];
 
 export type UpdateConversationTurnStatusData = {
 	body: ConversationTurnStatusRequest;

@@ -5,7 +5,11 @@ import { queryOptions } from "@tanstack/react-query";
 import { createQueryKey } from "../react-query.gen.js";
 import type { Options } from "../../sdk.gen.js";
 import { getConversationTurn } from "../../sdk/getConversationTurn.gen.js";
-import type { GetConversationTurnData, GetConversationTurnError } from "../../types.gen.js";
+import type {
+	GetConversationTurnData,
+	GetConversationTurnError,
+	GetConversationTurnResponse,
+} from "../../types.gen.js";
 
 export const getConversationTurnQueryKey = (options: Options<GetConversationTurnData>) =>
 	createQueryKey("getConversationTurn", options, false, ["Conversation"]);
@@ -15,9 +19,9 @@ export const getConversationTurnQueryKey = (options: Options<GetConversationTurn
  */
 export const getConversationTurnOptions = (options: Options<GetConversationTurnData>) =>
 	queryOptions<
-		unknown,
+		GetConversationTurnResponse,
 		GetConversationTurnError,
-		unknown,
+		GetConversationTurnResponse,
 		ReturnType<typeof getConversationTurnQueryKey>
 	>({
 		queryFn: async ({ queryKey, signal }) => {

@@ -5505,6 +5505,12 @@ paths:
           type: string
           format: uuid
       responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: The request and its status
         "404":
           content:
             application/problem+json:
@@ -9750,6 +9756,12 @@ paths:
           type: string
           format: uuid
       responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: The turn and its status
         "404":
           content:
             application/problem+json:

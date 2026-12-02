@@ -414,6 +414,7 @@ import type {
 	GetConversationThreadResponses,
 	GetConversationTurnData,
 	GetConversationTurnErrors,
+	GetConversationTurnResponses,
 	GetCurrentUserData,
 	GetCurrentUserErrors,
 	GetCurrentUserResponses,
@@ -530,6 +531,7 @@ import type {
 	GetPersonalConversationResponses,
 	GetPersonalConversationTurnData,
 	GetPersonalConversationTurnErrors,
+	GetPersonalConversationTurnResponses,
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
@@ -3861,8 +3863,16 @@ export const submitPersonalConversationTurn = <ThrowOnError extends boolean = fa
  */
 export const getPersonalConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<GetPersonalConversationTurnData, ThrowOnError>,
-): RequestResult<unknown, GetPersonalConversationTurnErrors, ThrowOnError> =>
-	(options.client ?? client).get<unknown, GetPersonalConversationTurnErrors, ThrowOnError>({
+): RequestResult<
+	GetPersonalConversationTurnResponses,
+	GetPersonalConversationTurnErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetPersonalConversationTurnResponses,
+		GetPersonalConversationTurnErrors,
+		ThrowOnError
+	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/conversation/turns/{turnId}",
 		...options,
@@ -5408,8 +5418,12 @@ export const submitConversationTurn = <ThrowOnError extends boolean = false>(
  */
 export const getConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<GetConversationTurnData, ThrowOnError>,
-): RequestResult<unknown, GetConversationTurnErrors, ThrowOnError> =>
-	(options.client ?? client).get<unknown, GetConversationTurnErrors, ThrowOnError>({
+): RequestResult<GetConversationTurnResponses, GetConversationTurnErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConversationTurnResponses,
+		GetConversationTurnErrors,
+		ThrowOnError
+	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}",
 		...options,

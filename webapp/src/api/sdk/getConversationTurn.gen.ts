@@ -3,15 +3,25 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import type { GetConversationTurnData, GetConversationTurnErrors } from "../types.gen.js";
+import { getConversationTurnResponseTransformer } from "../transformers.gen.js";
+import type {
+	GetConversationTurnData,
+	GetConversationTurnErrors,
+	GetConversationTurnResponses,
+} from "../types.gen.js";
 
 /**
  * One turn of the developer's conversation, with its status
  */
 export const getConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<GetConversationTurnData, ThrowOnError>,
-): RequestResult<unknown, GetConversationTurnErrors, ThrowOnError> =>
-	(options.client ?? client).get<unknown, GetConversationTurnErrors, ThrowOnError>({
+): RequestResult<GetConversationTurnResponses, GetConversationTurnErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConversationTurnResponses,
+		GetConversationTurnErrors,
+		ThrowOnError
+	>({
+		responseTransformer: getConversationTurnResponseTransformer,
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}",
 		...options,

@@ -8,6 +8,7 @@ import { getPersonalConversationTurn } from "../../sdk/getPersonalConversationTu
 import type {
 	GetPersonalConversationTurnData,
 	GetPersonalConversationTurnError,
+	GetPersonalConversationTurnResponse,
 } from "../../types.gen.js";
 
 export const getPersonalConversationTurnQueryKey = (
@@ -21,9 +22,9 @@ export const getPersonalConversationTurnOptions = (
 	options: Options<GetPersonalConversationTurnData>,
 ) =>
 	queryOptions<
-		unknown,
+		GetPersonalConversationTurnResponse,
 		GetPersonalConversationTurnError,
-		unknown,
+		GetPersonalConversationTurnResponse,
 		ReturnType<typeof getPersonalConversationTurnQueryKey>
 	>({
 		queryFn: async ({ queryKey, signal }) => {
