@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { FileEntry } from "@earendil-works/pi-coding-agent";
 
 import { present, recordProgramFailure } from "./gateway-capabilities.ts";
-import { redactCredentials } from "./pi-agent-sandbox.ts";
+import { redactCredentials, spawnWithCredential, takeCredential } from "./pi-agent-sandbox.ts";
 import { parseProxyClaim } from "./pi-provider.ts";
 
 // The server follows SIGTERM with SIGKILL after its stop timeout; the child gets this much of it and
@@ -731,10 +731,10 @@ async function main() {
 	const claim = parseProxyClaim(process.env.LLM_PROXY_CLAIM);
 	const [command, ...args] = process.argv.slice(2);
 	const endpoint = process.env.SANDBOX_RUNTIME_URL;
-	const token = process.env.LLM_PROXY_TOKEN;
-	if (!present(command) || !present(endpoint) || !present(token)) {
+	if (!present(command) || !present(endpoint)) {
 		throw new Error("Command and gateway routing are required");
 	}
+	const token = takeCredential();
 	const workDeadline = Number(process.env.SANDBOX_WORK_DEADLINE_MS);
 	const uploadDeadline = Number(process.env.SANDBOX_UPLOAD_DEADLINE_MS);
 	if (
@@ -747,7 +747,7 @@ async function main() {
 	const shutdown = new AbortController();
 	process.once("SIGTERM", () => shutdown.abort());
 	const { exitCode, timedOut } = await finishMeasurement(
-		spawn(command, args, { stdio: "inherit" }),
+		spawnWithCredential(command, args, {}, token),
 		workDeadline,
 		shutdown.signal,
 	);
