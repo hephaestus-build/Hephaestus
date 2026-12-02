@@ -1,6 +1,7 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -182,14 +183,11 @@ function CatalogTreeHarness({
 }
 
 /** No `autodocs`: these stories render a harness, whose props would be published as the API. */
-const meta = {
+const meta = preview.meta({
 	component: CatalogTreeHarness,
 	parameters: { layout: "padded" },
 	args: { onPlaceEntry: fn(), onReorderGroups: fn() },
-} satisfies Meta<typeof CatalogTreeHarness>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const openActions = async (canvas: StoryContext["canvas"], name: string) => {
 	// A menu left over from a previous step outlives the click that dismissed it by a frame, and
@@ -241,14 +239,14 @@ const dragTo = async (handle: HTMLElement, clientY: number) => {
 	await waitFor(async () => expect(announcement()).toMatch(/^(?:Moved|Move canceled)/u));
 };
 
-export const Default: Story = {};
+export const Default = meta.story();
 
 /**
  * A move unmounts the row from one bucket and mounts it in the other, so the menu's own focus
  * restoration has nothing to return to and focus falls to the document — dropping a keyboard reader
  * at the top of the page after every move (WCAG 2.2 SC 2.4.3 Focus Order).
  */
-export const MovingBetweenGroupsKeepsFocusOnTheRow: Story = {
+export const MovingBetweenGroupsKeepsFocusOnTheRow = meta.story({
 	play: async ({ args, canvas }) => {
 		const menu = await openActions(canvas, "Small, reviewable changes");
 
@@ -259,9 +257,9 @@ export const MovingBetweenGroupsKeepsFocusOnTheRow: Story = {
 			await canvas.findByRole("button", { name: "More actions for Small, reviewable changes" }),
 		).toHaveFocus();
 	},
-};
+});
 
-export const AGroupWithAMoveInFlightIsNotADestination: Story = {
+export const AGroupWithAMoveInFlightIsNotADestination = meta.story({
 	args: { blockedDestinations: ["quality"] },
 	play: async ({ args, canvas }) => {
 		const menu = await openActions(canvas, "Explain what changed and why");
@@ -282,9 +280,9 @@ export const AGroupWithAMoveInFlightIsNotADestination: Story = {
 		await userEvent.click(blocked);
 		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const AGroupWithAReorderInFlightStillAcceptsArrivals: Story = {
+export const AGroupWithAReorderInFlightStillAcceptsArrivals = meta.story({
 	args: { blockedOrderBuckets: ["delivery"] },
 	play: async ({ args, canvas }) => {
 		const menu = await openActions(canvas, "Explain what changed and why");
@@ -305,10 +303,10 @@ export const AGroupWithAReorderInFlightStillAcceptsArrivals: Story = {
 		await userEvent.click(menu.getByRole("menuitem", { name: "Move up" }));
 		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The move itself refuses too, because the caller renders the control and may leave it reachable. */
-export const TheEndsOfAGroupHaveNowhereToGo: Story = {
+export const TheEndsOfAGroupHaveNowhereToGo = meta.story({
 	play: async ({ args, canvas }) => {
 		const first = await openActions(canvas, "Small, reviewable changes");
 		const up = first.getByRole("menuitem", { name: "Move up" });
@@ -322,9 +320,9 @@ export const TheEndsOfAGroupHaveNowhereToGo: Story = {
 		await userEvent.click(down);
 		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const ReorderingInsideAGroup: Story = {
+export const ReorderingInsideAGroup = meta.story({
 	play: async ({ args, canvas }) => {
 		const menu = await openActions(canvas, "Explain what changed and why");
 
@@ -332,9 +330,9 @@ export const ReorderingInsideAGroup: Story = {
 
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("explain-why", "delivery", 2);
 	},
-};
+});
 
-export const AGroupWithItsOwnMoveInFlightHoldsItsPosition: Story = {
+export const AGroupWithItsOwnMoveInFlightHoldsItsPosition = meta.story({
 	args: { disabledGroups: ["delivery"] },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Group down: Delivery" })).toHaveAttribute(
@@ -350,9 +348,9 @@ export const AGroupWithItsOwnMoveInFlightHoldsItsPosition: Story = {
 		await userEvent.click(menu.getByRole("menuitem", { name: "Move down" }));
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("explain-why", "delivery", 2);
 	},
-};
+});
 
-export const ARowWithItsOwnMoveInFlightCannotLeaveEither: Story = {
+export const ARowWithItsOwnMoveInFlightCannotLeaveEither = meta.story({
 	args: { disabledEntries: ["explain-why"] },
 	play: async ({ args, canvas }) => {
 		const pinned = await openActions(canvas, "Explain what changed and why");
@@ -374,10 +372,10 @@ export const ARowWithItsOwnMoveInFlightCannotLeaveEither: Story = {
 			"false",
 		);
 	},
-};
+});
 
 /** A row whose group is fixed elsewhere, such as a practice edited in the practice repository. */
-export const ARowWithAFixedGroupStillReorders: Story = {
+export const ARowWithAFixedGroupStillReorders = meta.story({
 	args: { groupLockedEntries: ["explain-why"] },
 	play: async ({ args, canvas }) => {
 		const locked = await openActions(canvas, "Explain what changed and why");
@@ -397,9 +395,9 @@ export const ARowWithAFixedGroupStillReorders: Story = {
 		await expect(args.onPlaceEntry).toHaveBeenCalledTimes(1);
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("explain-why", "delivery", 2);
 	},
-};
+});
 
-export const FilteringHidesRowsWithoutShrinkingTheCounts: Story = {
+export const FilteringHidesRowsWithoutShrinkingTheCounts = meta.story({
 	args: { visible: ["explain-why", "tests-with-changes"] },
 	play: async ({ canvas }) => {
 		const delivery = canvas.getByRole("button", { name: /^Delivery/u });
@@ -411,10 +409,10 @@ export const FilteringHidesRowsWithoutShrinkingTheCounts: Story = {
 		await expect(canvas.getByText("Unassigned").parentElement).toHaveTextContent("1");
 		await expect(canvas.getByText("No matching practices.")).toBeVisible();
 	},
-};
+});
 
 /** Every drop that reaches the server costs a round trip and a re-render of the whole catalog. */
-export const DroppingARowWhereItAlreadyIsIsNotAMove: Story = {
+export const DroppingARowWhereItAlreadyIsIsNotAMove = meta.story({
 	play: async ({ args, canvas }) => {
 		const next = rowOf(canvas, "Explain what changed and why").getBoundingClientRect();
 
@@ -432,9 +430,9 @@ export const DroppingARowWhereItAlreadyIsIsNotAMove: Story = {
 		);
 		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const DraggingARowPastTheNextRowsMidpoint: Story = {
+export const DraggingARowPastTheNextRowsMidpoint = meta.story({
 	play: async ({ args, canvas }) => {
 		const next = rowOf(canvas, "Explain what changed and why").getBoundingClientRect();
 
@@ -445,14 +443,14 @@ export const DraggingARowPastTheNextRowsMidpoint: Story = {
 
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("small-changes", "delivery", 1);
 	},
-};
+});
 
 /**
  * A keyboard step down lands after the next row, whatever the two rows' heights. These rows are
  * the same height, and a step puts the dragged row's bottom on the next row's bottom, so comparing
  * their centres resolved the drop back to the row's own place and the move did nothing.
  */
-export const KeyboardStepDownPassesTheNextRow: Story = {
+export const KeyboardStepDownPassesTheNextRow = meta.story({
 	play: async ({ args, canvas }) => {
 		const name = "Explain what changed and why";
 		canvas.getByRole("button", { name: `Reorder ${name}` }).focus();
@@ -469,10 +467,10 @@ export const KeyboardStepDownPassesTheNextRow: Story = {
 		);
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("explain-why", "delivery", 2);
 	},
-};
+});
 
 /** The same in the other direction: a step up lands before the row above. */
-export const KeyboardStepUpPassesThePreviousRow: Story = {
+export const KeyboardStepUpPassesThePreviousRow = meta.story({
 	play: async ({ args, canvas }) => {
 		const name = "Explain what changed and why";
 		canvas.getByRole("button", { name: `Reorder ${name}` }).focus();
@@ -488,12 +486,12 @@ export const KeyboardStepUpPassesThePreviousRow: Story = {
 		);
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("explain-why", "delivery", 0);
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

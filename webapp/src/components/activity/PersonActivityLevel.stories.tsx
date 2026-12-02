@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { PersonActivityLevel } from "./PersonActivityLevel";
 import { memberRepositoryState } from "./PersonActivitySections";
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
-const meta = {
+const meta = preview.meta({
 	component: PersonActivityLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -64,12 +64,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PersonActivityLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
@@ -88,26 +85,26 @@ export const Default: Story = {
 			expect.stringContaining("detail=activity:reviews"),
 		);
 	},
-};
+});
 
-export const BeforeThePeopleArrive: Story = {
+export const BeforeThePeopleArrive = meta.story({
 	args: { user: undefined },
 	play: async () => {
 		// The login stands in for the name until the people list names them.
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "ada" })).toBeVisible();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		summary: <ActivityTiles state={{ status: "loading" }} providerType="GITHUB" />,
 		repositories: undefined,
@@ -118,9 +115,9 @@ export const Loading: Story = {
 		await expect(panel.queryByRole("link", { name: /^Reviews/u })).not.toBeInTheDocument();
 		await expect(panel.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const UpdatingRepositories: Story = {
+export const UpdatingRepositories = meta.story({
 	args: {
 		summary: (
 			<ActivityTiles
@@ -140,21 +137,21 @@ export const UpdatingRepositories: Story = {
 		await expect(cue.getBoundingClientRect().width).toBeGreaterThan(1);
 		await expect(cue.getBoundingClientRect().height).toBeGreaterThan(1);
 	},
-};
+});
 
 /** Nobody by this login contributed in the period, which the level says instead of zeros. */
-export const Absent: Story = {
+export const Absent = meta.story({
 	args: { user: undefined, absent: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("No activity in this range")).toBeVisible();
 		await expect(panel.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
 	},
-};
+});
 
 const retry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		summary: (
 			<ActivityTiles
@@ -170,10 +167,10 @@ export const Failed: Story = {
 		await expect(panel.getAllByRole("alert")).toHaveLength(2);
 		await expect(panel.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A workspace admin sees how the account counts, in the level's footer. */
-export const WithAutomationAction: Story = {
+export const WithAutomationAction = meta.story({
 	args: {
 		automationAction: (
 			<Button variant="outline" size="sm">
@@ -185,29 +182,29 @@ export const WithAutomationAction: Story = {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Treat as automation" })).toBeVisible();
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
 		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
 	},
-};
+});
 
-export const GitLabDark: Story = {
+export const GitLabDark = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
 		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
 	},
 	globals: { theme: "dark" },
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** An admin who may count the account and leave the person out sees both, in the level's footer. */
-export const WithAdminActions: Story = {
+export const WithAdminActions = meta.story({
 	args: {
 		automationAction: (
 			<Button variant="outline" size="sm">
@@ -221,10 +218,10 @@ export const WithAdminActions: Story = {
 		await expect(panel.getByRole("button", { name: "Treat as automation" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Hide from activity" })).toBeVisible();
 	},
-};
+});
 
 /** Provider data may have no display name or profile link; neither is fabricated. */
-export const LoginOnly: Story = {
+export const LoginOnly = meta.story({
 	args: { user: { login: ada.login, name: "", avatarUrl: "", htmlUrl: "" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -232,4 +229,4 @@ export const LoginOnly: Story = {
 		await expect(panel.getByText("ada on GitHub", { exact: true })).toBeVisible();
 		await expect(panel.queryByRole("link", { name: /ada on GitHub/u })).not.toBeInTheDocument();
 	},
-};
+});

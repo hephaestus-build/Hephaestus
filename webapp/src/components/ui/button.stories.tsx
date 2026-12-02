@@ -1,29 +1,26 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { SaveIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 
 /** `pending` and its timing are described on `Button`; `webapp/DESIGN.md` § Loading and errors owns the rule. */
-const meta = {
+const meta = preview.meta({
 	component: Button,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { children: "Save", onClick: fn() },
-} satisfies Meta<typeof Button>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The spinner is decoration, hidden from assistive technology, so no query by role finds it. */
 const SPINNER = '[data-slot="spinner"]';
 
 /** One button, driven by the controls panel. */
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** An action that has taken longer than a second: the spinner stands in for the leading icon. */
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: {
 		pending: true,
 		children: (
@@ -41,7 +38,7 @@ export const Pending: Story = {
 		});
 		await expect(button.querySelector("svg.lucide-save")).not.toBeVisible();
 	},
-};
+});
 
 function SaveOnPress({ onClick }: Pick<ComponentProps<typeof Button>, "onClick">) {
 	const [saving, setSaving] = useState(false);
@@ -63,7 +60,7 @@ function SaveOnPress({ onClick }: Pick<ComponentProps<typeof Button>, "onClick">
  * The press that starts the action. At once, the label says "Saving…", a second press does nothing
  * and the focus stays on the button. The spinner follows only after the delay.
  */
-export const PendingAfterPress: Story = {
+export const PendingAfterPress = meta.story({
 	render: ({ onClick }) => <SaveOnPress onClick={onClick} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
@@ -83,4 +80,4 @@ export const PendingAfterPress: Story = {
 			timeout: 3000,
 		});
 	},
-};
+});

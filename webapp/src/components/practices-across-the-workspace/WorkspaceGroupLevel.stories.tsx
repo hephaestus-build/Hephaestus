@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { withPageBehind } from "@/stories/decorators";
@@ -25,7 +25,7 @@ const EARLIER_PACKAGING = EARLIER_REVIEWS_WORKSPACE.groups.find(
  * A practice group's practices over Practices across the workspace. The level has no page of its
  * own, so every story mounts a real drawer over a page.
  */
-const meta = {
+const meta = preview.meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -61,12 +61,9 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceGroupLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const level = within(await settledDrawerPanel());
 		await expectSettledVisible(level.getByRole("heading", { name: "Packaging work for review" }));
@@ -96,13 +93,13 @@ export const Default: Story = {
 		// Every standing is current, so nothing here is marked as earlier reviews.
 		await expect(level.queryByText(/^Based on earlier reviews/u)).toBeNull();
 	},
-};
+});
 
 /**
  * The reader's group standing and two of their practices rest on earlier reviews. Each says so in
  * the words the Practice profile uses, whether or not the reviews recorded their criteria.
  */
-export const EarlierReviews: Story = {
+export const EarlierReviews = meta.story({
 	args: {
 		state:
 			EARLIER_PACKAGING === undefined
@@ -116,10 +113,10 @@ export const EarlierReviews: Story = {
 		).toHaveLength(3);
 		await expect(level.queryByRole("button", { name: /^Based on earlier reviews/u })).toBeNull();
 	},
-};
+});
 
 /** No developer has a standing in any practice yet: the reason shows once, not per row. */
-export const NobodyYet: Story = {
+export const NobodyYet = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -139,13 +136,13 @@ export const NobodyYet: Story = {
 		const level = within(await settledDrawerPanel());
 		await expect(level.getAllByText("No developer has a standing yet.")).toHaveLength(2);
 	},
-};
+});
 
 /**
  * More practices than the panel holds: the table keeps its full height and the level's body
  * scrolls, so the last rows stay in reach.
  */
-export const ManyPractices: Story = {
+export const ManyPractices = meta.story({
 	args: {
 		state: { status: "ready", group: { ...PACKAGING_GROUP, practices: MANY_PRACTICES } },
 	},
@@ -156,25 +153,25 @@ export const ManyPractices: Story = {
 			within(table).getAllByRole("button", { name: /^Open in your Practice profile /u }),
 		).toHaveLength(24);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const LoadingDark: Story = {
-	args: Loading.args,
+export const LoadingDark = meta.story({
+	args: Loading.input.args,
 	globals: { theme: "dark" },
-};
+});
 
 const onRetryOverview = fn();
 
 /** The overview failed: the level says so and retries, rather than closing over a stale address. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: onRetryOverview } },
 	play: async () => {
 		const level = within(await settledDrawerPanel());
@@ -182,48 +179,48 @@ export const LoadError: Story = {
 		await userEvent.click(level.getByRole("button", { name: "Retry" }));
 		await expect(onRetryOverview).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NoPractices: Story = {
+export const NoPractices = meta.story({
 	args: { state: { status: "ready", group: { ...PACKAGING_GROUP, practices: [] } } },
 	play: async () => {
 		const level = within(await settledDrawerPanel());
 		await expect(level.getByText("No practices yet")).toBeVisible();
 	},
-};
+});
 
 /** A slug the page does not list, such as a stale address. */
-export const UnknownGroup: Story = {
+export const UnknownGroup = meta.story({
 	args: { state: { status: "missing" } },
 	play: async () => {
 		const level = within(await settledDrawerPanel());
 		await expect(level.getByText("We could not find this practice group")).toBeVisible();
 	},
-};
+});
 
 /** The crumb back to the page closes the level through the path the host hands it. */
-export const ClosesToThePage: Story = {
+export const ClosesToThePage = meta.story({
 	play: async ({ args }) => {
 		const level = within(await settledDrawerPanel());
 		await userEvent.click(level.getByRole("button", { name: /Across the workspace/u }));
 		await expect(args.path.onClose).toHaveBeenCalledWith(0);
 	},
-};
+});
 
-export const Reflow: Story = {
-	args: EarlierReviews.args,
+export const Reflow = meta.story({
+	args: EarlierReviews.input.args,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
 /**
  * The practice the reader came from in their Practice profile keeps the bar on its leading edge,
  * and says so to a screen reader: `aria-current` on its row and a hidden sentence after its name.
  */
-export const MarkedPractice: Story = {
+export const MarkedPractice = meta.story({
 	args: { focusPracticeSlug: PACKAGING_GROUP.practices[0]?.practiceSlug },
 	play: async () => {
 		const marked = within(await settledDrawerPanel())
@@ -234,4 +231,4 @@ export const MarkedPractice: Story = {
 		await expect(row).toHaveTextContent(CAME_FROM_YOUR_PROFILE);
 		await expect(row).not.toHaveAttribute("data-state", "open");
 	},
-};
+});

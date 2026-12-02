@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -21,13 +21,11 @@ const ready = {
 	onSubmit: fn(),
 } satisfies ConsentPageProps["state"];
 
-const meta = {
+const meta = preview.meta({
 	component: ConsentPage,
 	args: { state: ready, onSignOut: fn(), onReload: fn() },
 	parameters: { layout: "fullscreen" },
-} satisfies Meta<typeof ConsentPage>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function acceptTerms() {
 	await userEvent.click(await screen.findByRole("checkbox", { name: /terms of use/iu }));
@@ -66,7 +64,7 @@ function AfterSubmit({ outcome, ...args }: ConsentPageProps & { outcome: Consent
 	);
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		await expectGenuinelyDisabled(await screen.findByRole("button", { name: "Save and continue" }));
 		await expect(screen.getByRole("radio", { name: /Yes, allow research use/u })).not.toBeChecked();
@@ -88,13 +86,13 @@ export const Default: Story = {
 			term.getBoundingClientRect().left,
 		);
 	},
-};
+});
 
 /**
  * The first layer already names the controller, the area of research, the data and what withdrawal
  * cannot undo. “What this means” opens the longer layer.
  */
-export const WhatThisMeansOpen: Story = {
+export const WhatThisMeansOpen = meta.story({
 	play: async () => {
 		const summary = await screen.findByText(/may use your data for research/u);
 		await expect(summary).toHaveTextContent(notice.researchOrganization);
@@ -105,17 +103,17 @@ export const WhatThisMeansOpen: Story = {
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
 		await expect(screen.getByText("Datasets and benchmarks")).toBeVisible();
 	},
-};
+});
 
-export const TermsAcceptedOnly: Story = {
+export const TermsAcceptedOnly = meta.story({
 	play: async () => {
 		await acceptTerms();
 		await expectGenuinelyDisabled(screen.getByRole("button", { name: "Save and continue" }));
 		await expect(screen.getByText("Answer the research question to continue.")).toBeVisible();
 	},
-};
+});
 
-export const BothAnswered: Story = {
+export const BothAnswered = meta.story({
 	play: async () => {
 		await acceptTerms();
 		await answer(/Yes, allow research use/u);
@@ -125,23 +123,23 @@ export const BothAnswered: Story = {
 		).toBeVisible();
 		await expect(screen.getByText("That is everything. You can get to work.")).toBeVisible();
 	},
-};
+});
 
 /**
  * A deployment can land while this page is open. The wording comes from this bundle, so a version the
  * server has moved past must not be answered — accepting it would record terms nobody was shown.
  */
-export const NoticeChangedUnderneath: Story = {
+export const NoticeChangedUnderneath = meta.story({
 	args: { state: { ...ready, notice: { ...notice, noticeVersion: "2027-01-01" } } },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Reload" })).toBeVisible();
 		await expect(screen.queryByRole("checkbox")).toBeNull();
 		await expect(screen.queryByRole("button", { name: "Save and continue" })).toBeNull();
 	},
-};
+});
 
 /** No research on this deployment, so the question is not asked and the terms alone complete setup. */
-export const NoResearchProgramme: Story = {
+export const NoResearchProgramme = meta.story({
 	args: {
 		state: { ...ready, notice: { ...notice, researchOrganization: undefined } },
 	},
@@ -151,9 +149,9 @@ export const NoResearchProgramme: Story = {
 		await acceptTerms();
 		await expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
 	},
-};
+});
 
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	render: (args) => <AfterSubmit {...args} outcome={{ status: "saving" }} />,
 	play: async () => {
 		await acceptTerms();
@@ -165,9 +163,9 @@ export const Submitting: Story = {
 		);
 		await expectGenuinelyDisabled(screen.getByRole("button", { name: "Sign out" }));
 	},
-};
+});
 
-export const SubmitFailed: Story = {
+export const SubmitFailed = meta.story({
 	render: (args) => <AfterSubmit {...args} outcome={{ status: "error" }} />,
 	play: async () => {
 		await acceptTerms();
@@ -176,19 +174,19 @@ export const SubmitFailed: Story = {
 		await expect(screen.getByRole("alert")).toHaveTextContent(/were not saved/iu);
 		await expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const FailedToLoad: Story = {
+export const FailedToLoad = meta.story({
 	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(screen.queryByRole("checkbox")).toBeNull();
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -196,13 +194,13 @@ export const Narrow: Story = {
 		await answer(/Yes, allow research use/u);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async () => {
 		await acceptTerms();
 		await answer(/Yes, allow research use/u);
 		await expect(screen.getByRole("radio", { name: /Yes, allow research use/u })).toBeChecked();
 	},
-};
+});

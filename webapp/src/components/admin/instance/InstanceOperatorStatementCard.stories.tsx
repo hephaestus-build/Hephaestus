@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InstanceOperatorStatementCard } from "./InstanceOperatorStatementCard";
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceOperatorStatementCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -21,15 +21,12 @@ const meta = {
 		},
 		onSave: fn(),
 	},
-} satisfies Meta<typeof InstanceOperatorStatementCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const SWITCH = "Not the employer of the people who use this server";
 
 /** Clearing a text sends null; the declaration is withdrawn with the switch. */
-export const Filled: Story = {
+export const Filled = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.clear(canvas.getByLabelText("Statement address"));
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
@@ -41,10 +38,10 @@ export const Filled: Story = {
 			supportResources: "Talk to the student counselling service: https://example.org/help",
 		});
 	},
-};
+});
 
 /** Nothing set yet: every field is empty and the declaration is off. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		state: { status: "ready", pending: false, statement: { notEmployer: false, etag: '"0"' } },
 	},
@@ -52,10 +49,10 @@ export const Empty: Story = {
 		await expect(canvas.getByLabelText("Name")).toHaveValue("");
 		await expect(canvas.getByRole("switch", { name: SWITCH })).not.toBeChecked();
 	},
-};
+});
 
 /** The declaration needs a name, so the form says so and sends nothing. */
-export const DeclarationWithoutName: Story = {
+export const DeclarationWithoutName = meta.story({
 	args: {
 		state: { status: "ready", pending: false, statement: { notEmployer: false, etag: '"0"' } },
 	},
@@ -69,9 +66,9 @@ export const DeclarationWithoutName: Story = {
 		await expect(canvas.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
 		await expect(args.onSave).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -83,25 +80,25 @@ export const Saving: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /Save/u }));
 		await expect(args.onSave).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
 	},
-};
+});
 
 /** A failed refresh keeps the last statement and says it may be out of date. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -114,8 +111,8 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByText("This statement may be out of date")).toBeVisible();
 		await expect(canvas.getByLabelText("Name")).toHaveValue("Example University");
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
-};
+});

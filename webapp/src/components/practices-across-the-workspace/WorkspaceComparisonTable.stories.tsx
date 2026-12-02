@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { split, totalOnly } from "@/stories/practices-across-the-workspace-story-data";
 
@@ -29,7 +29,7 @@ const ROWS: ComparisonRow[] = [
 ];
 
 /** Practice groups or practices, each beside its split, the reader marked where counted. */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceComparisonTable,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
@@ -40,12 +40,9 @@ const meta = {
 		rowLink: () => ({ text: "Open", onOpen: fn() }),
 		empty: { title: "No practices yet", description: "They appear once reviewed." },
 	},
-} satisfies Meta<typeof WorkspaceComparisonTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("img", {
@@ -57,10 +54,10 @@ export const Default: Story = {
 			canvas.getAllByText("Based on earlier reviews, the criteria might have changed"),
 		).toHaveLength(1);
 	},
-};
+});
 
 /** The mark on an earlier-reviews row is words only: no control of its own competes with the row. */
-export const EarlierReviewsMarkIsWordsOnly: Story = {
+export const EarlierReviewsMarkIsWordsOnly = meta.story({
 	args: { rowLink: () => ({ text: "Open", onOpen: fn() }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Based on earlier reviews/u })).toBeNull();
@@ -68,18 +65,18 @@ export const EarlierReviewsMarkIsWordsOnly: Story = {
 			canvas.getByText("Based on earlier reviews, the criteria might have changed"),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", rows: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practices yet")).toBeVisible();
 	},
-};
+});

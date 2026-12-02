@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { readyOverview, OVERVIEW, WORK_LOG } from "@/stories/activity-story-data";
@@ -22,7 +22,7 @@ const reviews = WORK_LOG.flatMap((item) => {
 });
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
-const meta = {
+const meta = preview.meta({
 	component: ActivityCategoryLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -63,12 +63,9 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ActivityCategoryLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2, name: "Reviews" })).toBeVisible();
@@ -77,9 +74,9 @@ export const Default: Story = {
 		await userEvent.click(panel.getByRole("button", { name: "Copy as Markdown" }));
 		await expect(onCopy).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		workLog: {
 			status: "ready",
@@ -96,21 +93,21 @@ export const Empty: Story = {
 		await expect(panel.getByText("No activity in this range")).toBeVisible();
 		await expect(panel.queryByRole("button", { name: "Copy as Markdown" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { chart: { status: "loading" }, workLog: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("figure")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Copy as Markdown" })).not.toBeInTheDocument();
 	},
-};
+});

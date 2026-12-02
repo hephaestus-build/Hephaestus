@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DEFAULT_PRACTICE_GROUP_SORT } from "@/components/practice-vocabulary/practice-group-list-order";
 import { withPageBehind, withProvider } from "@/stories/decorators";
@@ -20,7 +20,7 @@ import { ALL_PRACTICE_GROUPS_LEVEL } from "./practice-profile-search";
  * Every practice group as a level over the practice profile. The table's own states are drawn
  * under the level's header, which stays whatever the table shows.
  */
-const meta = {
+const meta = preview.meta({
 	component: AllPracticeGroupsLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
@@ -43,32 +43,29 @@ const meta = {
 			{(level) => <AllPracticeGroupsLevel {...args} {...level} />}
 		</InLevelStack>
 	),
-} satisfies Meta<typeof AllPracticeGroupsLevel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const TABLE = { name: "All practice groups" } as const;
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent("All practice groups");
 		await expect(panel.getByRole("table", TABLE)).not.toHaveAttribute("aria-busy");
 	},
-};
+});
 
 /** The header stands, and the table draws its own shape while the standings load. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent("All practice groups");
 		await expect(panel.getByRole("table", TABLE)).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		groups: [],
 		state: { status: "error", error: { status: 503 }, onRetry: fn() },
@@ -82,4 +79,4 @@ export const LoadFailed: Story = {
 		}
 		await expect(args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});

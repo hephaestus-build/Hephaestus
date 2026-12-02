@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ShieldCheck, ShieldOff } from "lucide-react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AdminAccountView } from "@/api/types.gen";
 
@@ -24,18 +24,15 @@ const adminUser: AdminAccountView = {
  * Confirms toggling a single account between User and Instance admin. Granting is an elevation, so it is
  * surfaced as a destructive-styled confirmation; revoking is neutral.
  */
-const meta = {
+const meta = preview.meta({
 	component: ChangeRoleDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { onOpenChange: fn(), onConfirm: fn(), isPending: false },
-} satisfies Meta<typeof ChangeRoleDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Granting Instance admin — destructive-styled "Grant instance admin" action; confirming reports the next role. */
-export const GrantAdmin: Story = {
+export const GrantAdmin = meta.story({
 	args: { user: regularUser, icon: ShieldCheck },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
@@ -46,20 +43,20 @@ export const GrantAdmin: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Grant instance admin" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(regularUser, "APP_ADMIN");
 	},
-};
+});
 
 /** Revoking Instance admin — neutral confirmation; confirming downgrades to USER. */
-export const RevokeAdmin: Story = {
+export const RevokeAdmin = meta.story({
 	args: { user: adminUser, icon: ShieldOff },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
 		await userEvent.click(screen.getByRole("button", { name: "Revoke instance admin" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(adminUser, "USER");
 	},
-};
+});
 
 /** In flight: the confirm action blocks a double-submit, and Cancel still lets the reader leave (ADR 0027). */
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { user: regularUser, icon: ShieldCheck, isPending: true },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
@@ -70,10 +67,10 @@ export const Pending: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false, expect.anything());
 	},
-};
+});
 
 /** The server refused: the reason stays in the open dialog. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: {
 		user: adminUser,
 		icon: ShieldOff,
@@ -85,4 +82,4 @@ export const Refused: Story = {
 			"At least one instance admin must remain.",
 		);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
@@ -22,7 +22,7 @@ const PRACTICES: FacetSource = {
 	isError: false,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: ProblemsListPage,
 	parameters: {
 		layout: "fullscreen",
@@ -51,12 +51,9 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof ProblemsListPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText(`${reviewProblems.length} problems.`);
 		for (const name of ["Group", "Practice", "Severity"]) {
@@ -64,19 +61,19 @@ export const Default: Story = {
 		}
 		canvas.getByRole("button", { name: "Recorded" });
 	},
-};
+});
 
 /** A staff list names no developer (ADR 0125): no Developer column, no filter by person. */
-export const NamesNoDeveloper: Story = {
+export const NamesNoDeveloper = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText(`${reviewProblems.length} problems.`);
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		await expect(canvas.queryByText("Unavailable developer")).toBeNull();
 	},
-};
+});
 
-export const FilterToOneSeverity: Story = {
+export const FilterToOneSeverity = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Severity" });
@@ -88,29 +85,29 @@ export const FilterToOneSeverity: Story = {
 			expect.objectContaining({ severity: ["MAJOR"] }),
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { problems: { status: "loading" } },
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { problems: loadedList(reviewProblems, { hasMore: true, isLoadingMore: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Problems" }));
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { problems: loadedList([]) },
 	play: async ({ canvas }) => {
 		await canvas.findByText("No problems yet");
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		problems: {
 			status: "error",
@@ -121,10 +118,10 @@ export const LoadFailed: Story = {
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("We could not load problems")).toBeVisible();
 	},
-};
+});
 
 const retryRefresh = fn();
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		problems: loadedList(reviewProblems, {
 			refreshFailure: { error: { status: 503 }, pending: false, onRetry: retryRefresh },
@@ -136,4 +133,4 @@ export const RefreshFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();
 	},
-};
+});

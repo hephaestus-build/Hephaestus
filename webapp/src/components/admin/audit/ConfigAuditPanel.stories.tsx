@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -63,7 +63,7 @@ function loaded(rows: ConfigAuditEntryView[]) {
 	} satisfies ConfigAuditPanelProps["list"];
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ConfigAuditPanel,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -76,49 +76,46 @@ const meta = {
 		read: "all",
 		showWorkspace: true,
 	},
-} satisfies Meta<typeof ConfigAuditPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const InstanceScope: Story = {
+export const InstanceScope = meta.story({
 	play: async ({ canvas }) => {
 		const [acme] = await canvas.findAllByText("Acme");
 		await expect(acme).toBeVisible();
 		await expect(await canvas.findByText("System")).toBeVisible();
 	},
-};
+});
 
 /** One workspace's log names no workspace. */
-export const WorkspaceScope: Story = {
+export const WorkspaceScope = meta.story({
 	args: { showWorkspace: false, resolveWorkspaceName: undefined },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { list: loaded([]), total: 0 },
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: {
 		search: { entityType: ["MODEL_ASSIGNMENT"], from: "2026-07-01" },
 		list: loaded([]),
 		total: 0,
 	},
-};
+});
 
-export const FiltersFromUrl: Story = {
+export const FiltersFromUrl = meta.story({
 	args: {
 		search: { action: ["CREATED"], entityType: ["WORKSPACE_LLM_CONNECTION"] },
 		list: loaded([llmConnectionCreated]),
 		total: 1,
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { list: { status: "loading" }, total: undefined },
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		list: {
 			status: "error",
@@ -132,4 +129,4 @@ export const LoadFailed: Story = {
 		},
 		total: undefined,
 	},
-};
+});

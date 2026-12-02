@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	Dialog,
@@ -16,17 +16,14 @@ import { expectSettledVisible } from "@/stories/overlay";
 // opens. A popup fades from its `data-starting-style` frame, which is transparent by design, so each
 // story waits for that frame to clear. A story that tests the fade itself takes its time with
 // `withAnimationTime`.
-const meta = {
+const meta = preview.meta({
 	tags: ["!dev"],
 	parameters: { chromatic: { disableSnapshot: true } },
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const message = "Turning off silent mode sends the held feedback.";
 
-export const DialogVisibleWhenItOpens: Story = {
+export const DialogVisibleWhenItOpens = meta.story({
 	render: () => (
 		<Dialog>
 			<DialogTrigger>Turn off silent mode</DialogTrigger>
@@ -42,9 +39,9 @@ export const DialogVisibleWhenItOpens: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Turn off silent mode" }));
 		await expectSettledVisible(screen.getByText(message));
 	},
-};
+});
 
-export const PopoverVisibleWhenItOpens: Story = {
+export const PopoverVisibleWhenItOpens = meta.story({
 	render: () => (
 		<Popover>
 			<PopoverTrigger>About silent mode</PopoverTrigger>
@@ -55,4 +52,4 @@ export const PopoverVisibleWhenItOpens: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "About silent mode" }));
 		await expectSettledVisible(screen.getByText(message));
 	},
-};
+});

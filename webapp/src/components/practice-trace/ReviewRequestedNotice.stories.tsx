@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { reviewLevel } from "@/components/admin/practice-reviews/review-levels";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -10,7 +10,7 @@ import { ReviewRequestedNotice } from "./ReviewRequestedNotice";
 const REQUESTED_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 
 // The way to an accepted request's review, which outlives the toast that announced it.
-const meta = {
+const meta = preview.meta({
 	component: ReviewRequestedNotice,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -18,12 +18,9 @@ const meta = {
 		review: <DetailStackLink entry={reviewLevel(REQUESTED_ID)} single />,
 	},
 	argTypes: { review: { control: false } },
-} satisfies Meta<typeof ReviewRequestedNotice>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const OpensTheRequestedReview: Story = {
+export const OpensTheRequestedReview = meta.story({
 	play: async ({ canvas }) => {
 		const note = within(canvas.getByRole("note"));
 		await expect(note.getByText("Review requested")).toBeVisible();
@@ -35,4 +32,4 @@ export const OpensTheRequestedReview: Story = {
 		// The toast announced it; a second live region would say it again.
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
-};
+});

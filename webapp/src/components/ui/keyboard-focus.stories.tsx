@@ -1,6 +1,7 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -20,12 +21,9 @@ import { paintedLayers } from "@/stories/focus";
  * focus, the card takes the ring on its edge and the small control drops its own, so the whole
  * choice reads as focused.
  */
-const meta = {
+const meta = preview.meta({
 	parameters: { layout: "padded", controls: { disable: true } },
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The specimens do not transition, so a play reads settled colours: a transition reports its start
@@ -58,7 +56,7 @@ async function expectCardTakesTheRing(
 	await expect(paintedLayers(getComputedStyle(control).boxShadow)).toEqual([]);
 }
 
-export const CheckboxCardTakesTheFocusRing: Story = {
+export const CheckboxCardTakesTheFocusRing = meta.story({
 	render: () => (
 		<Specimen>
 			<FieldGroup>
@@ -77,9 +75,9 @@ export const CheckboxCardTakesTheFocusRing: Story = {
 	play: async ({ canvas, userEvent }) => {
 		await expectCardTakesTheRing({ userEvent }, canvas.getByRole("checkbox"));
 	},
-};
+});
 
-export const SwitchCardTakesTheFocusRing: Story = {
+export const SwitchCardTakesTheFocusRing = meta.story({
 	render: () => (
 		<Specimen>
 			<FieldGroup>
@@ -98,9 +96,9 @@ export const SwitchCardTakesTheFocusRing: Story = {
 	play: async ({ canvas, userEvent }) => {
 		await expectCardTakesTheRing({ userEvent }, canvas.getByRole("switch"));
 	},
-};
+});
 
-export const RadioCardTakesTheFocusRing: Story = {
+export const RadioCardTakesTheFocusRing = meta.story({
 	render: () => (
 		<Specimen>
 			<RadioGroup aria-label="Review depth" defaultValue="quick">
@@ -128,10 +126,10 @@ export const RadioCardTakesTheFocusRing: Story = {
 	play: async ({ canvas, userEvent }) => {
 		await expectCardTakesTheRing({ userEvent }, canvas.getByRole("radio", { name: /Quick/u }));
 	},
-};
+});
 
 /** An invalid control keeps its error edge and ring on focus; the card adds the focus ring around it. */
-export const InvalidCardKeepsTheErrorRing: Story = {
+export const InvalidCardKeepsTheErrorRing = meta.story({
 	render: () => (
 		<Specimen>
 			<FieldGroup>
@@ -160,4 +158,4 @@ export const InvalidCardKeepsTheErrorRing: Story = {
 		await expect(getComputedStyle(control).borderTopColor).toBe(errorEdge);
 		await expect(getComputedStyle(control).boxShadow).toBe(errorRing);
 	},
-};
+});

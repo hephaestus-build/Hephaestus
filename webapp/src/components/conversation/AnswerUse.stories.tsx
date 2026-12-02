@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { minutesBefore } from "@/stories/story-clock";
 
 import { AnswerUse } from "./AnswerUse";
 
-const meta = {
+const meta = preview.meta({
 	component: AnswerUse,
 	parameters: { layout: "padded" },
 	args: {
@@ -26,16 +26,13 @@ const meta = {
 			couldNotCheck: [],
 		},
 	},
-} satisfies Meta<typeof AnswerUse>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Closed until opened. Opened, it counts what the answer read in the person's terms and names no repository, because a
  * name could outlive the person's access.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("button", {
 			name: /^What Hephaestus used \(Hephaestus, .+: Your last pull request states how to verify it, but the retry has no test\.\)$/u,
@@ -53,13 +50,13 @@ export const Default: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Sources" })).toBeNull();
 	},
-};
+});
 
 /**
  * The sources an answer used, in the order it first used them. The person's goal links to Our work, where they keep
  * it. No source shows a name: the wire carries none yet.
  */
-export const Sources: Story = {
+export const Sources = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -93,10 +90,10 @@ export const Sources: Story = {
 			"/our-work",
 		);
 	},
-};
+});
 
 /** A forgotten goal and a source the person can no longer see keep their fixed words, never the name they had. */
-export const SourcesNoLongerAvailable: Story = {
+export const SourcesNoLongerAvailable = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -124,10 +121,10 @@ export const SourcesNoLongerAvailable: Story = {
 		// The answer used sources, so the closing line does not claim that it opened nothing.
 		await expect(canvas.queryByText(/opened nothing beyond/u)).toBeNull();
 	},
-};
+});
 
 /** A kind of source that this build does not know is "A source", never a guess. */
-export const UnknownSourceKind: Story = {
+export const UnknownSourceKind = meta.story({
 	args: {
 		used: {
 			recorded: false,
@@ -145,10 +142,10 @@ export const UnknownSourceKind: Story = {
 			within(canvas.getByRole("region", { name: "Sources" })).getByText("A source"),
 		).toBeVisible();
 	},
-};
+});
 
 /** A source that did not open, and a document with no known name, are listed apart from what the answer read. */
-export const CouldNotCheck: Story = {
+export const CouldNotCheck = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -170,10 +167,10 @@ export const CouldNotCheck: Story = {
 		await expect(couldNot).toHaveTextContent("Another document about your work");
 		await expect(canvas.queryByRole("region", { name: "Cited" })).toBeNull();
 	},
-};
+});
 
 /** An answer that opened nothing says so, and does not pretend to list the conversation it read. */
-export const NothingOpened: Story = {
+export const NothingOpened = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -193,10 +190,10 @@ export const NothingOpened: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /** A question asked in Slack has no app page, so the line names only the conversation. */
-export const AskedInSlack: Story = {
+export const AskedInSlack = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -214,10 +211,10 @@ export const AskedInSlack: Story = {
 		await expect(canvas.getByText(/It also read this conversation\.$/u)).toBeVisible();
 		await expect(canvas.queryByText(/the page you asked from/u)).toBeNull();
 	},
-};
+});
 
 /** An answer whose turn stored no entries says that nothing was recorded, and still says what it links to. */
-export const NotRecorded: Story = {
+export const NotRecorded = meta.story({
 	args: {
 		used: {
 			recorded: false,
@@ -236,10 +233,10 @@ export const NotRecorded: Story = {
 		).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "Cited" })).toBeVisible();
 	},
-};
+});
 
 /** A kind or a document that this build does not know gets a neutral name, never a guess. */
-export const UnknownKinds: Story = {
+export const UnknownKinds = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -259,10 +256,10 @@ export const UnknownKinds: Story = {
 		await expect(canvas.getByText("Other sources")).toBeVisible();
 		await expect(canvas.getByText("2 other documents about your work")).toBeVisible();
 	},
-};
+});
 
 /** Every kind of source at once. */
-export const ManySources: Story = {
+export const ManySources = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -287,11 +284,11 @@ export const ManySources: Story = {
 		await expect(canvas.getByText("3 repositories")).toBeVisible();
 		await expect(canvas.getByText("One command")).toBeVisible();
 	},
-};
+});
 
 /** At 320 px the longest document name wraps inside the panel. */
-export const PhoneWidth: Story = {
-	args: ManySources.args,
+export const PhoneWidth = meta.story({
+	args: ManySources.input.args,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -300,4 +297,4 @@ export const PhoneWidth: Story = {
 			canvas.getByText("Practice feedback prepared for this conversation"),
 		).toBeVisible();
 	},
-};
+});

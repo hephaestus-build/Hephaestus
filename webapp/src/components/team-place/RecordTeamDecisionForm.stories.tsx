@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 
@@ -8,7 +8,7 @@ import { RecordTeamDecisionForm, type RecordTeamDecisionFormProps } from "./Reco
 
 const TEMPLATE = "Try:\nWhy:\nLook for in the next version:";
 
-const meta = {
+const meta = preview.meta({
 	component: RecordTeamDecisionForm,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -25,13 +25,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof RecordTeamDecisionForm>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** No prompt and no template: a state, an empty note, and who will see the record. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^Open/u })).toBeChecked();
 		await expect(canvas.getByRole("textbox", { name: "Note" })).not.toHaveAttribute("placeholder");
@@ -41,13 +38,13 @@ export const Default: Story = {
 		);
 		await expect(args.onRecord).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * The answer left a real choice: the note starts empty, with the prompt as its placeholder and the template one press
  * away. Hephaestus wrote no note text.
  */
-export const EmptyNoteWithPrompt: Story = {
+export const EmptyNoteWithPrompt = meta.story({
 	args: { prompt: true },
 	play: async ({ canvas }) => {
 		const note = canvas.getByRole("textbox", { name: "Note" });
@@ -58,10 +55,10 @@ export const EmptyNoteWithPrompt: Story = {
 		await expect(note).toHaveValue("");
 		await expect(canvas.getByRole("button", { name: "Use the template" })).toBeVisible();
 	},
-};
+});
 
 /** "Use the template" fills the empty note, the member writes in it, and only Record writes. */
-export const TemplateUsedThenFilled: Story = {
+export const TemplateUsedThenFilled = meta.story({
 	args: { prompt: true },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
@@ -76,7 +73,7 @@ export const TemplateUsedThenFilled: Story = {
 			note: `${TEMPLATE} the documented route.`,
 		});
 	},
-};
+});
 
 const OWN = "We disagree: the route is documented in our appendix.";
 
@@ -84,7 +81,7 @@ const OWN = "We disagree: the route is documented in our appendix.";
  * The order rule for the template (review of #5471): whatever the order of typing and pressing, the member's own words
  * stay. Only their typing removes a character.
  */
-export const OwnWordsThenTemplate: Story = {
+export const OwnWordsThenTemplate = meta.story({
 	args: { prompt: true },
 	play: async ({ args, canvas }) => {
 		const note = canvas.getByRole("textbox", { name: "Note" });
@@ -95,7 +92,7 @@ export const OwnWordsThenTemplate: Story = {
 		await expect(note).toHaveValue(`${OWN}\n\n${TEMPLATE}\n\n${TEMPLATE}`);
 		await expect(args.onRecord).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The form, with a control that changes the current record after it opened, as a refetch would. */
 function NewerRecordArrives(args: RecordTeamDecisionFormProps) {
@@ -115,7 +112,7 @@ function NewerRecordArrives(args: RecordTeamDecisionFormProps) {
 }
 
 /** The record the member saw is fixed when the form opens; a record that arrives later is not taken over silently. */
-export const SupersedesTheRecordSeenAtOpening: Story = {
+export const SupersedesTheRecordSeenAtOpening = meta.story({
 	args: { currentRecordId: "d1000000-0000-4000-8000-000000000001" },
 	render: (args) => <NewerRecordArrives {...args} />,
 	play: async ({ args, canvas }) => {
@@ -128,10 +125,10 @@ export const SupersedesTheRecordSeenAtOpening: Story = {
 			supersedesId: "d1000000-0000-4000-8000-000000000001",
 		});
 	},
-};
+});
 
 /** Recording names the record the member saw, so a newer one makes the server refuse instead of overwrite. */
-export const RecordsAgainstTheSeenRecord: Story = {
+export const RecordsAgainstTheSeenRecord = meta.story({
 	args: { currentState: "OPEN", currentRecordId: "d1000000-0000-4000-8000-000000000001" },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^Acted on/u }));
@@ -143,10 +140,10 @@ export const RecordsAgainstTheSeenRecord: Story = {
 			supersedesId: "d1000000-0000-4000-8000-000000000001",
 		});
 	},
-};
+});
 
 /** A team declines: Dismissed, with its reason in the note. */
-export const Declined: Story = {
+export const Declined = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^Dismissed/u }));
 		await userEvent.type(
@@ -159,10 +156,10 @@ export const Declined: Story = {
 			note: "Out of scope for this course.",
 		});
 	},
-};
+});
 
 /** Every state needs a note, Dismissed too: an empty or blank note records nothing and says what is missing. */
-export const NoteRequired: Story = {
+export const NoteRequired = meta.story({
 	play: async ({ args, canvas }) => {
 		const note = canvas.getByRole("textbox", { name: "Note" });
 		await userEvent.click(canvas.getByRole("radio", { name: /^Dismissed/u }));
@@ -172,10 +169,10 @@ export const NoteRequired: Story = {
 		await expect(note).toHaveAttribute("aria-invalid", "true");
 		await expect(note).toHaveAccessibleDescription("Write a note: what the team decided and why.");
 	},
-};
+});
 
 /** The template's headings alone are not a note: a decision note is in the member's own words. */
-export const TemplateOnlyRefused: Story = {
+export const TemplateOnlyRefused = meta.story({
 	args: { prompt: true },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
@@ -185,13 +182,13 @@ export const TemplateOnlyRefused: Story = {
 		await expect(note).toHaveAttribute("aria-invalid", "true");
 		await expect(note).toHaveAccessibleDescription("Write a note: what the team decided and why.");
 	},
-};
+});
 
 /**
  * The server's 2,000-character limit is checked on Record, after the template too. The field never cuts a paste short:
  * only the member's own typing removes a character.
  */
-export const NoteTooLong: Story = {
+export const NoteTooLong = meta.story({
 	args: { prompt: true },
 	play: async ({ args, canvas }) => {
 		const note = canvas.getByRole("textbox", { name: "Note" });
@@ -205,26 +202,26 @@ export const NoteTooLong: Story = {
 			"Shorten the note to 2,000 characters or fewer.",
 		);
 	},
-};
+});
 
 /** Recording: the button says so at once. */
-export const Recording: Story = {
+export const Recording = meta.story({
 	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Recording…" })).toBeVisible();
 	},
-};
+});
 
 /** Another member recorded first: nothing was overwritten, and the form says what to do. */
-export const SupersededError: Story = {
+export const SupersededError = meta.story({
 	args: { recordError: "SUPERSEDED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Another member recorded a newer decision/u)).toBeVisible();
 	},
-};
+});
 
 /** The problem went before the member recorded, with its version or its practice: nothing can be recorded on it. */
-export const UnavailableError: Story = {
+export const UnavailableError = meta.story({
 	args: { recordError: "UNAVAILABLE" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -233,11 +230,11 @@ export const UnavailableError: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const FailedError: Story = {
+export const FailedError = meta.story({
 	args: { recordError: "FAILED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Your decision was not recorded. Try again.")).toBeVisible();
 	},
-};
+});

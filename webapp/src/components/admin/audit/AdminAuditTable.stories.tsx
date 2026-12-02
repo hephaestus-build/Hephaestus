@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AuthEventView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
@@ -74,7 +74,7 @@ function loaded(rows: AuthEventView[]) {
 	} satisfies AdminAuditTableProps["state"];
 }
 
-const meta = {
+const meta = preview.meta({
 	component: AdminAuditTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -84,19 +84,16 @@ const meta = {
 		onFilterAccount: fn(),
 		onFilterActor: fn(),
 	},
-} satisfies Meta<typeof AdminAuditTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// The table's own rendering of `result`, not `args.events` read back.
 		canvas.getByText("Failure");
 	},
-};
+});
 
-export const DeletedAccountFallback: Story = {
+export const DeletedAccountFallback = meta.story({
 	args: {
 		state: loaded([
 			{
@@ -113,9 +110,9 @@ export const DeletedAccountFallback: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText("#1234");
 	},
-};
+});
 
-export const RowDetail: Story = {
+export const RowDetail = meta.story({
 	play: async ({ canvas }) => {
 		const opener = canvas.getByRole("button", {
 			name: "View details for Instance role changed, Ada Lovelace",
@@ -136,17 +133,17 @@ export const RowDetail: Story = {
 			await expect(opener).toHaveFocus();
 		});
 	},
-};
+});
 
-export const ElevatedWorkspaceAccess: Story = {
+export const ElevatedWorkspaceAccess = meta.story({
 	args: { state: loaded([elevatedAccess]) },
 	play: async ({ canvas }) => {
 		canvas.getByText("Workspace reached as instance admin");
 		await expect(canvas.getByText("Elevated")).toBeVisible();
 	},
-};
+});
 
-export const ElevatedRowDetail: Story = {
+export const ElevatedRowDetail = meta.story({
 	args: { state: loaded([elevatedAccess]) },
 	play: async ({ canvas }) => {
 		const [details] = canvas.getAllByRole("button", { name: /^View details for/iu });
@@ -157,52 +154,52 @@ export const ElevatedRowDetail: Story = {
 		await expectSettledVisible(await screen.findByText("Access"));
 		screen.getByText(/not a member of/iu);
 	},
-};
+});
 
-export const UnelevatedRowHasNoBadge: Story = {
+export const UnelevatedRowHasNoBadge = meta.story({
 	args: { state: loaded([{ ...elevatedAccess, elevatedViaInstanceAdmin: false }]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Elevated")).toBeNull();
 	},
-};
+});
 
-export const EmptyInitial: Story = {
+export const EmptyInitial = meta.story({
 	args: { state: loaded([]), hasFilter: false },
 	play: async ({ canvas }) => {
 		canvas.getByText("No events yet");
 		canvas.getByText(/Sign-ins, role changes/iu);
 	},
-};
+});
 
-export const EmptyWithFilter: Story = {
+export const EmptyWithFilter = meta.story({
 	args: { state: loaded([]), hasFilter: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("No events match your filters");
 	},
-};
+});
 
 /** The first read failed; nothing was read to show, so nothing claims the log is empty. */
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/We could not load the audit log/iu);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No events yet")).toBeNull();
 	},
-};
+});
 
 /** A refused read says why and offers no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the audit log");
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 		await expect(canvas.queryByRole("table")).toBeNull();
 	},
-};
+});
 
 /** A refresh failed: the events already read stay, marked as possibly out of date. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			...loaded(events),
@@ -216,10 +213,10 @@ export const RefreshFailed: Story = {
 			events.length,
 		);
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { state: { ...loaded(events), hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table"));
@@ -228,10 +225,10 @@ export const LoadingMore: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** The next page failed: the first stays readable, and Load more asks again. */
-export const LoadMoreFailed: Story = {
+export const LoadMoreFailed = meta.story({
 	args: { state: { ...loaded(events), hasMore: true, loadMoreError: { status: 503 } } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load more events.");
@@ -240,17 +237,17 @@ export const LoadMoreFailed: Story = {
 			events.length,
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("columnheader", { name: "Event" });
 		await expect(canvas.queryByText("No events yet")).toBeNull();
 	},
-};
+});
 
-export const ColumnCountMatchesHeader: Story = {
+export const ColumnCountMatchesHeader = meta.story({
 	args: {},
 	play: async ({ canvas }) => {
 		const headers = canvas.getAllByRole("columnheader");
@@ -261,10 +258,10 @@ export const ColumnCountMatchesHeader: Story = {
 		const cells = within(firstBodyRow).getAllByRole("cell");
 		await expect(headers).toHaveLength(cells.length);
 	},
-};
+});
 
 // A user view recorded before the feature was removed still names the account it read.
-export const UnclaimedAccountView: Story = {
+export const UnclaimedAccountView = meta.story({
 	args: {
 		state: loaded([
 			{
@@ -292,4 +289,4 @@ export const UnclaimedAccountView: Story = {
 		await expectSettledVisible(await screen.findByText("Viewed account"));
 		screen.getByText("#99");
 	},
-};
+});

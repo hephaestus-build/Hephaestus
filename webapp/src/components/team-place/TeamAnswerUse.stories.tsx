@@ -1,21 +1,18 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ANSWER } from "./fixtures";
 import { TeamAnswerUse } from "./TeamAnswerUse";
 
-const meta = {
+const meta = preview.meta({
 	component: TeamAnswerUse,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { used: ANSWER.answerUse, answeredAt: ANSWER.createdAt, text: ANSWER.body ?? "" },
-} satisfies Meta<typeof TeamAnswerUse>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Closed until opened; it counts what the message read and says it read no private conversation. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^What Hephaestus used/u }));
 		await expect(canvas.getByText("2 observations")).toBeVisible();
@@ -25,10 +22,10 @@ export const Default: Story = {
 			canvas.getByText("It read nothing from any member’s private conversation."),
 		).toBeVisible();
 	},
-};
+});
 
 /** Nothing read: the disclosure says so, and lists no empty group. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { used: { observations: 0, decisions: 0, messages: 0 } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^What Hephaestus used/u }));
@@ -37,4 +34,4 @@ export const Empty: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Read" })).toBeNull();
 	},
-};
+});

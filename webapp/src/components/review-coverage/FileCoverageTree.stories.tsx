@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type {
 	ReviewCoverageFile,
@@ -73,7 +73,7 @@ const COVERAGE: ReviewFileCoverage = {
 	excludedTruncated: false,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: FileCoverageTree,
 	parameters: { layout: "padded" },
 	args: {
@@ -87,13 +87,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof FileCoverageTree>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A closed review: each folder rolls up its files, and a withheld pair is counted apart from the mark. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const files = canvas.getByRole("tree", { name: "Per file" });
 		await expect(files).toBeVisible();
@@ -106,10 +103,10 @@ export const Default: Story = {
 		await expect(canvas.getByText("The repository states its license")).toBeVisible();
 		await expect(canvas.getByText(/1 file\. Binary files/u)).toBeVisible();
 	},
-};
+});
 
 /** A practice row opens its observation. */
-export const OpensTheObservation: Story = {
+export const OpensTheObservation = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -127,10 +124,10 @@ export const OpensTheObservation: Story = {
 			"#observation-r1",
 		);
 	},
-};
+});
 
 /** A team review whose observation this reader may not open: the row keeps its mark and has no link. */
-export const ObservationNotOpenable: Story = {
+export const ObservationNotOpenable = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -148,10 +145,10 @@ export const ObservationNotOpenable: Story = {
 		await expect(canvas.getByRole("treeitem", { name: "Tests cover the change" })).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
 /** Every observation in a file was withheld: the file shows only Withheld, never Not reviewed. */
-export const AllWithheld: Story = {
+export const AllWithheld = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -169,10 +166,10 @@ export const AllWithheld: Story = {
 		const readme = canvas.getByRole("treeitem", { name: "README.md" });
 		await expect(readme).toHaveAccessibleDescription("Withheld");
 	},
-};
+});
 
 /** A subject with no files, such as a submitted model version: only its whole-repository practices. */
-export const WholeRepositoryOnly: Story = {
+export const WholeRepositoryOnly = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -193,20 +190,20 @@ export const WholeRepositoryOnly: Story = {
 		).toHaveAttribute("href", "#observation-r-license");
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
-};
+});
 
 /** More files than the read carries: the page says how many it shows. */
-export const Truncated: Story = {
+export const Truncated = meta.story({
 	args: {
 		state: { status: "ready", coverage: { ...COVERAGE, truncated: true, fileCount: 12_480 } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Shows the first 4 of 12,480 files.")).toBeVisible();
 	},
-};
+});
 
 /** Without the inventory's list (none, or expired), the page says it does not list the left-out files, never "0". */
-export const ExcludedNoLongerKnown: Story = {
+export const ExcludedNoLongerKnown = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -219,10 +216,10 @@ export const ExcludedNoLongerKnown: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/0 files/u)).toBeNull();
 	},
-};
+});
 
 /** The reviewed version is gone: no paths, and the cause is not named. */
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -233,9 +230,9 @@ export const Unavailable: Story = {
 		await expect(canvas.getByText("Evidence no longer available")).toBeVisible();
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -252,17 +249,17 @@ export const Empty: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No files in this review")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvasElement.querySelector('[data-slot="tree-skeleton"]')).not.toBeNull();
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/Could not load the files this review covered/u)).toBeVisible();
@@ -271,4 +268,4 @@ export const Error: Story = {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
 	},
-};
+});

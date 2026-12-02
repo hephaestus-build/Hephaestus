@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -12,7 +12,7 @@ const eventTypes = [
 	{ value: "FEATURE_FLAG_CHANGED", label: "Feature flag changed" },
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: FacetMultiSelect,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -29,22 +29,19 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof FacetMultiSelect<string>>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Empty = meta.story();
 
-export const Empty: Story = {};
-
-export const TwoSelected: Story = {
+export const TwoSelected = meta.story({
 	args: { selected: ["LOGIN_SUCCESS", "ROLE_CHANGED"] },
-};
+});
 
-export const ManySelected: Story = {
+export const ManySelected = meta.story({
 	args: { selected: ["LOGIN_SUCCESS", "LOGIN_FAILURE", "ROLE_CHANGED"] },
-};
+});
 
-export const FieldVariant: Story = {
+export const FieldVariant = meta.story({
 	args: {
 		variant: "field",
 		title: "Workspaces",
@@ -54,13 +51,13 @@ export const FieldVariant: Story = {
 			{ value: "12", label: "Ärztliche Fortbildung", description: "aerzte" },
 		],
 	},
-};
+});
 
-export const NoOptions: Story = {
+export const NoOptions = meta.story({
 	args: { variant: "field", title: "Workspaces", options: [], emptyLabel: "No workspaces yet" },
-};
+});
 
-export const AccentInsensitiveSearch: Story = {
+export const AccentInsensitiveSearch = meta.story({
 	args: {
 		variant: "field",
 		title: "Workspaces",
@@ -76,21 +73,21 @@ export const AccentInsensitiveSearch: Story = {
 		await expectSettledVisible(await options.findByRole("option", { name: /Ärztliche/u }));
 		await expect(options.queryByRole("option", { name: /Teaching/u })).toBeNull();
 	},
-};
+});
 
-export const SelectsAnOption: Story = {
+export const SelectsAnOption = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Event" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Sign-in succeeded" }));
 		await expect(args.onChange).toHaveBeenCalledWith(["LOGIN_SUCCESS"]);
 	},
-};
+});
 
-export const ClearsTheSelection: Story = {
+export const ClearsTheSelection = meta.story({
 	args: { selected: ["LOGIN_SUCCESS"] },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Event Sign-in succeeded" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
 		await expect(args.onChange).toHaveBeenCalledWith([]);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -19,7 +19,7 @@ function ready<T>(items: T[], total = items.length): ReviewSectionState<T> {
  * reviews did, results not processed and failed deliveries under Delivery. With nothing owed one
  * line says so, so an empty section never reads as broken.
  */
-const meta = {
+const meta = preview.meta({
 	component: ReviewAttention,
 	parameters: { layout: "padded" },
 	decorators: [withStandardPage],
@@ -29,12 +29,9 @@ const meta = {
 		approvals: { state: ready(awaitingApprovalFeedback, 12) },
 	},
 	argTypes: { approvals: { control: false } },
-} satisfies Meta<typeof ReviewAttention>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByRole("heading", { name: "Needs you", level: 2 });
 		await expect(
@@ -55,45 +52,45 @@ export const Default: Story = {
 		await expect(canvas.queryByText(/failed or timed out/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /^Why last/u })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("link", { name: /^Review \d+ (?:piece|pieces) of feedback$/u });
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** Nothing is owed: one line says so. */
-export const AllClear: Story = {
+export const AllClear = meta.story({
 	args: { approvals: { state: ready([], 0) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No feedback awaits your approval.")).toBeVisible();
 		await expect(canvas.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A few waiting: still one way in, the queue. */
-export const FewApprovals: Story = {
+export const FewApprovals = meta.story({
 	args: { approvals: { state: ready(awaitingApprovalFeedback) } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("link", { name: "Review 3 pieces of feedback" });
 	},
-};
+});
 
 /** Still loading is not the same as nothing owed. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { approvals: { state: { status: "loading" } } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading what needs you…");
 		await expect(canvas.queryByText(/No feedback awaits your approval/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The approvals could not load: said with a retry, never read as "nothing owed". */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		approvals: {
 			state: { status: "error", error: { status: 503 }, onRetry: fn() },
@@ -103,4 +100,4 @@ export const LoadError: Story = {
 		canvas.getByText("We could not load the feedback awaiting your approval");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});

@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { withStandardPage } from "@/stories/decorators";
@@ -36,7 +37,7 @@ function figureValue(canvas: StoryContext["canvas"], key: string) {
 		.querySelector(`[data-figure="${key}"] [data-figure-value]`);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewQueueNow,
 	decorators: [
 		(Story) => (
@@ -54,13 +55,10 @@ const meta = {
 		state: { status: "ready", queue: busyReviewQueue },
 	},
 	argTypes: { state: { control: false } },
-} satisfies Meta<typeof ReviewQueueNow>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Nothing waits or runs: quiet zeroes, no oldest wait, one calm line. No row and no link. */
-export const Idle: Story = {
+export const Idle = meta.story({
 	args: { state: { status: "ready", queue: idleReviewQueue } },
 	play: async ({ canvas }) => {
 		const now = canvas.getByRole("region", { name: "The queue" });
@@ -70,13 +68,13 @@ export const Idle: Story = {
 		await expect(canvas.queryByRole("link", { name: /^See all/u })).toBeNull();
 		await expect(now.querySelector(".lucide-triangle-alert")).toBeNull();
 	},
-};
+});
 
 /**
  * Two running and five waiting, the oldest for four minutes: busy, not stuck, so nothing is
  * marked. The first three in line each open their review, and the rest are one link away.
  */
-export const Busy: Story = {
+export const Busy = meta.story({
 	args: { state: { status: "ready", queue: { ...busyReviewQueue, waiting: 5, heldForBudget: 0 } } },
 	play: async ({ canvas }) => {
 		const now = canvas.getByRole("region", { name: "The queue" });
@@ -131,14 +129,14 @@ export const Busy: Story = {
 		await expect(search.getAll("status")).toStrictEqual(["RUNNING", "QUEUED"]);
 		await expect(now.querySelector(".lucide-triangle-alert")).toBeNull();
 	},
-};
+});
 
 /**
  * Each counted figure opens the Reviews table at its own queue state and names its count, so the
  * list it opens holds as many reviews as it says (`-overview-queue-route.test.tsx` follows the links).
  * The oldest wait counts no rows and is not one of them.
  */
-export const FiguresOpenTheirQueueState: Story = {
+export const FiguresOpenTheirQueueState = meta.story({
 	args: { state: { status: "ready", queue: { ...busyReviewQueue, waiting: 4, heldForBudget: 1 } } },
 	play: async ({ canvas }) => {
 		const figures = canvas.getByLabelText("Queue now");
@@ -155,13 +153,13 @@ export const FiguresOpenTheirQueueState: Story = {
 			"Needs a look: 1 on hold for budget -> queueState=HELD",
 		]);
 	},
-};
+});
 
 /**
  * The oldest has waited three quarters of an hour, past the overview's mark at half an hour: the
  * wait is the one thing marked, in words and an icon, without colour, since slow is not broken.
  */
-export const LongWait: Story = {
+export const LongWait = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -190,13 +188,13 @@ export const LongWait: Story = {
 		).toHaveTextContent("Needs a look: 45 min oldest wait");
 		await expect(canvas.queryByRole("link", { name: /^See all/u })).toBeNull();
 	},
-};
+});
 
 /**
  * A quarter of an hour is an ordinary wait on a course day, about the median: below the half hour,
  * nothing is marked.
  */
-export const WaitBelowMark: Story = {
+export const WaitBelowMark = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -215,10 +213,10 @@ export const WaitBelowMark: Story = {
 		await expect(canvas.queryByRole("link", { name: /^Oldest wait/u })).toBeNull();
 		await expect(now.querySelector(".lucide-triangle-alert")).toBeNull();
 	},
-};
+});
 
 /** The budget is used up: the hold is marked, and its row waits last, after the work that can run. */
-export const OnHold: Story = {
+export const OnHold = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -251,10 +249,10 @@ export const OnHold: Story = {
 		// A row names its work, never a person (ADR 0164).
 		await expect(rowsOf(canvas)[0]).toHaveTextContent("#1431On hold42 min");
 	},
-};
+});
 
 /** A review between attempts waits like the others, but its row says that it moved on, and how far. */
-export const Continuing: Story = {
+export const Continuing = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -279,10 +277,10 @@ export const Continuing: Story = {
 		await expect(rowsOf(canvas)[0]).toHaveTextContent(/Continuing· 76 of 200/u);
 		await expect(canvas.getByTitle("Continuing: 76 of 200 practices finished")).toBeVisible();
 	},
-};
+});
 
 /** Many in line: still three rows, and "See all" opens the rest. */
-export const ManyItems: Story = {
+export const ManyItems = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -307,25 +305,25 @@ export const ManyItems: Story = {
 		await expect(about).toHaveTextContent("counts reviews that run now. The count opens them.");
 		await expect(about).not.toHaveTextContent(/Pace|an hour|4 workers/u);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading the queue…");
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the queue");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 /** At 320 px the rows truncate the developer before the time, and nothing scrolls sideways. */
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	args: { state: { status: "ready", queue: busyReviewQueue } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -333,10 +331,10 @@ export const Narrow: Story = {
 		await expect(rowsOf(canvas)[0]).toHaveTextContent(/Running3 min$/u);
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** The status icons and the hold's warning keep their contrast on the dark surface. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -347,4 +345,4 @@ export const Dark: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "See all" })).toBeVisible();
 	},
-};
+});

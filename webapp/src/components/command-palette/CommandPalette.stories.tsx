@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { KeyboardShortcutsSheet } from "@/components/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { Button } from "@/components/ui/button";
@@ -75,7 +75,7 @@ const adminDataPages = dataPages({
  * practice's settings, the repositories and a search of the members. The last row asks Hephaestus the
  * typed words, unless the person's AI choice keeps Hephaestus from answering.
  */
-const meta = {
+const meta = preview.meta({
 	component: CommandPalette,
 	args: { open: true, onOpenChange: fn(), onRun: fn(), commands: memberCommands },
 	render: (args) => (
@@ -98,16 +98,13 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof CommandPalette>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function search() {
 	return screen.findByRole("combobox", { name: "Search pages and actions" });
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const field = await search();
 		await waitFor(async () => expect(field).toHaveFocus());
@@ -136,10 +133,10 @@ export const Default: Story = {
 			"Control+B Meta+B",
 		);
 	},
-};
+});
 
 /** The search bolds what it matched, even letters that are apart. */
-export const HighlightsMatches: Story = {
+export const HighlightsMatches = meta.story({
 	play: async () => {
 		await userEvent.type(await search(), "wsact");
 		const option = await screen.findByRole("option", { name: "Workspace activity" });
@@ -150,9 +147,9 @@ export const HighlightsMatches: Story = {
 		await expect(marked).toStrictEqual(["W", "s", "ac", "t"]);
 		await expect(screen.queryByRole("option", { name: "Teams" })).toBeNull();
 	},
-};
+});
 
-export const NoResults: Story = {
+export const NoResults = meta.story({
 	play: async () => {
 		const input = await search();
 		// The status region exists before its message, so the message is announced when it appears.
@@ -161,10 +158,10 @@ export const NoResults: Story = {
 		await expect(await screen.findByText("No commands match")).toBeVisible();
 		await expect(screen.queryAllByRole("option")).toHaveLength(0);
 	},
-};
+});
 
 /** Without a workspace, only the settings and the actions remain. */
-export const NoWorkspace: Story = {
+export const NoWorkspace = meta.story({
 	args: {
 		commands: commandList({
 			workspaces: [],
@@ -193,10 +190,10 @@ export const NoWorkspace: Story = {
 			"System",
 		]);
 	},
-};
+});
 
 /** An owner who is also an instance admin, with several workspaces: the list scrolls. */
-export const LongList: Story = {
+export const LongList = meta.story({
 	args: {
 		commands: commandList({
 			workspaces: [
@@ -226,10 +223,10 @@ export const LongList: Story = {
 			),
 		);
 	},
-};
+});
 
 /** Typing narrows the list, arrow keys move the highlight, and Enter runs it once the palette closed. */
-export const RunsFromTheKeyboard: Story = {
+export const RunsFromTheKeyboard = meta.story({
 	play: async ({ args }) => {
 		await userEvent.type(await search(), "activity");
 		await expect(
@@ -253,10 +250,10 @@ export const RunsFromTheKeyboard: Story = {
 			expect.objectContaining({ id: "workspace-activity" }),
 		);
 	},
-};
+});
 
 /** Escape first clears a typed search, then closes the palette, and focus returns to its opener. */
-export const EscapeCloses: Story = {
+export const EscapeCloses = meta.story({
 	args: { open: false },
 	play: async ({ args, canvas }) => {
 		const opener = canvas.getByRole("button", { name: "Search" });
@@ -271,7 +268,7 @@ export const EscapeCloses: Story = {
 		await waitFor(async () => expect(opener).toHaveFocus());
 		await expect(args.onRun).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** An open dialog with the palette's shortcut listening, as the app's header listens for it. */
 function PaletteOverDialog(args: ComponentProps<typeof CommandPalette>) {
@@ -314,7 +311,7 @@ function PaletteOverDialog(args: ComponentProps<typeof CommandPalette>) {
  * The shortcut opens the palette over an open dialog, which stays open and inert under it. Each
  * Escape closes one layer, the palette first, and focus goes back to the field it left.
  */
-export const OverAnOpenDialog: Story = {
+export const OverAnOpenDialog = meta.story({
 	args: { open: false },
 	render: (args) => <PaletteOverDialog {...args} />,
 	play: async ({ args }) => {
@@ -336,10 +333,10 @@ export const OverAnOpenDialog: Story = {
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onRun).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Typing a practice's name finds its practice page, and for an admin its settings, under their headings. */
-export const PracticesByName: Story = {
+export const PracticesByName = meta.story({
 	args: {
 		commands: adminCommands,
 		dataPages: adminDataPages,
@@ -371,10 +368,10 @@ export const PracticesByName: Story = {
 			expect.objectContaining({ id: "practice-settings:acme:clear-descriptions" }),
 		);
 	},
-};
+});
 
 /** The pages opened last from the palette list first while the search is empty. */
-export const RecentPages: Story = {
+export const RecentPages = meta.story({
 	args: {
 		recent: [
 			...adminDataPages.filter((page) => page.id === "practice:acme:small-changes"),
@@ -398,7 +395,7 @@ export const RecentPages: Story = {
 		await userEvent.type(await search(), "teams");
 		await expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
 	},
-};
+});
 
 function rows() {
 	return screen.getAllByRole("option").map((option) => option.textContent);
@@ -408,7 +405,7 @@ function rows() {
  * The typed words become a question to Hephaestus: the last row when pages match, and the one row when
  * nothing does. It only fills the draft; the person sends it.
  */
-export const AskHephaestus: Story = {
+export const AskHephaestus = meta.story({
 	args: { onAsk: fn() },
 	play: async ({ args }) => {
 		const field = await search();
@@ -425,20 +422,20 @@ export const AskHephaestus: Story = {
 		await expect(args.onAsk).toHaveBeenCalledWith("teams that review my work?");
 		await expect(args.onRun).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** While the names load, a search that finds nothing yet says nothing, and the list is busy. */
-export const NamesLoading: Story = {
+export const NamesLoading = meta.story({
 	args: { dataPagesLoading: true },
 	play: async () => {
 		await userEvent.type(await search(), "quarterly bonus");
 		await expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
 		await expect(screen.queryByText(/No commands match/u)).toBeNull();
 	},
-};
+});
 
 /** A search that finds nothing names the names that did not load, so a missing match is not a claim. */
-export const NamesDidNotLoad: Story = {
+export const NamesDidNotLoad = meta.story({
 	args: { dataPagesFailed: ["Practices", "Repositories"] },
 	play: async () => {
 		await userEvent.type(await search(), "quarterly bonus");
@@ -446,7 +443,7 @@ export const NamesDidNotLoad: Story = {
 			await screen.findByText("No commands match. Practices and repositories could not load."),
 		).toBeVisible();
 	},
-};
+});
 
 /** The palette and the keyboard shortcuts sheet, each with the shortcut that opens it, as the app shell wires them. */
 function PaletteAndShortcutsSheet(args: ComponentProps<typeof CommandPalette>) {
@@ -496,7 +493,7 @@ function PaletteAndShortcutsSheet(args: ComponentProps<typeof CommandPalette>) {
  * row. The palette then opens over the sheet, which stays open and inert under it, and each Escape
  * closes one layer.
  */
-export const WithTheShortcutsSheet: Story = {
+export const WithTheShortcutsSheet = meta.story({
 	args: { open: false },
 	render: (args) => <PaletteAndShortcutsSheet {...args} />,
 	play: async () => {
@@ -531,4 +528,4 @@ export const WithTheShortcutsSheet: Story = {
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 	},
-};
+});

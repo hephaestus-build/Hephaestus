@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WorkspaceConversationNotice } from "./WorkspaceConversationNotice";
 
@@ -10,17 +10,14 @@ import { WorkspaceConversationNotice } from "./WorkspaceConversationNotice";
  * The link carries `returnTo` so changing the choice lands the reader back in the conversation they
  * left.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceConversationNotice,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", returnTo: "/w/acme/conversation", notice: { reason: "no-ai" } },
-} satisfies Meta<typeof WorkspaceConversationNotice>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
 			"Ask Hephaestus is off for you",
@@ -30,9 +27,9 @@ export const Default: Story = {
 			expect.stringContaining("returnTo=/w/acme/conversation"),
 		);
 	},
-};
+});
 
-export const ChoiceRequired: Story = {
+export const ChoiceRequired = meta.story({
 	args: { notice: { reason: "choice-required" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -43,10 +40,10 @@ export const ChoiceRequired: Story = {
 			expect.stringContaining("returnTo=/w/acme/conversation"),
 		);
 	},
-};
+});
 
 /** No conversation model serves a member who has made no AI choice; only a workspace owner can change that. */
-export const NotSetUp: Story = {
+export const NotSetUp = meta.story({
 	args: { notice: { reason: "not-set-up" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -54,10 +51,10 @@ export const NotSetUp: Story = {
 		);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The member's personal data was erased, so Hephaestus does not answer them and nothing they choose changes it. */
-export const Erased: Story = {
+export const Erased = meta.story({
 	args: { notice: { reason: "erased" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -65,9 +62,9 @@ export const Erased: Story = {
 		);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { notice: { reason: "unavailable", choice: "CLOUD" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -86,4 +83,4 @@ export const Unavailable: Story = {
 			expect.stringContaining("returnTo=/w/acme/conversation"),
 		);
 	},
-};
+});

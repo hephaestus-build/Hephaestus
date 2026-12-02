@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { expectSolidFocusLine } from "@/stories/focus";
@@ -19,7 +19,7 @@ const TABS = [
 	{ value: "all", label: "All", count: 9 },
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeTabsRail,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -45,16 +45,13 @@ const meta = {
 			))}
 		</Tabs>
 	),
-} satisfies Meta<typeof PracticeTabsRail>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The rail with counts: each tab's accessible name is its words and its count, with a space
  * between.
  */
-export const WithCounts: Story = {
+export const WithCounts = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent)).toStrictEqual([
 			"Newest 2",
@@ -67,10 +64,10 @@ export const WithCounts: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** A panel with nothing to focus inside is a tab stop itself, so it has to show that it has focus. */
-export const KeyboardReachesThePanel: Story = {
+export const KeyboardReachesThePanel = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.tab();
 		await expect(canvas.getByRole("tab", { name: "Newest 2" })).toHaveFocus();
@@ -80,21 +77,21 @@ export const KeyboardReachesThePanel: Story = {
 		await expect(getComputedStyle(panel).boxShadow).not.toBe("none");
 		await expectSolidFocusLine(panel);
 	},
-};
+});
 
 /** While the counts load the rail holds tab-shaped blanks, and no tab is a control yet. */
-export const Skeleton: Story = {
+export const Skeleton = meta.story({
 	render: () => <PracticeTabsSkeleton tabs={4} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("tab")).toBeNull();
 	},
-};
+});
 
 /** At 320px the tabs wrap under the note beside them rather than widening the page. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

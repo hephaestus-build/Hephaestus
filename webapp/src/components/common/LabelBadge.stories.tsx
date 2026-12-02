@@ -1,48 +1,44 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { LabelBadge } from "./LabelBadge";
 
-const meta = {
+const meta = preview.meta({
 	component: LabelBadge,
 	tags: ["autodocs"],
 	parameters: {
 		layout: "centered",
 	},
-} satisfies Meta<typeof LabelBadge>;
+});
 
-export default meta;
-
-type Story = StoryObj<typeof meta>;
-
-export const Bug: Story = {
+export const Bug = meta.story({
 	args: {
 		label: "bug",
 		color: "d73a4a",
 	},
-};
+});
 
-export const Enhancement: Story = {
+export const Enhancement = meta.story({
 	args: {
 		label: "enhancement",
 		color: "a2eeef",
 	},
-};
+});
 
-export const Documentation: Story = {
+export const Documentation = meta.story({
 	args: {
 		label: "documentation",
 		color: "0075ca",
 	},
-};
+});
 
-export const GoodFirstIssue: Story = {
+export const GoodFirstIssue = meta.story({
 	args: {
 		label: "good first issue",
 		color: "7057ff",
 	},
-};
+});
 
-export const MultipleBadges: Story = {
+export const MultipleBadges = meta.story({
 	args: {
 		label: "bug",
 		color: "d73a4a",
@@ -62,4 +58,4 @@ export const MultipleBadges: Story = {
 			<LabelBadge label="status: completed" color="0e8a16" />
 		</div>
 	),
-};
+});

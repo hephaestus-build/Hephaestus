@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Stateful } from "@/stories/stateful";
 
@@ -8,7 +8,7 @@ import {
 	type InstancePublicUsageCardProps,
 } from "./InstancePublicUsageCard";
 
-const meta = {
+const meta = preview.meta({
 	component: InstancePublicUsageCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -22,10 +22,7 @@ const meta = {
 		},
 		onAllowedChange: fn(),
 	},
-} satisfies Meta<typeof InstancePublicUsageCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const SWITCH = "Publish Hephaestus in numbers";
 
@@ -48,7 +45,7 @@ function StatefulCard(args: InstancePublicUsageCardProps) {
 }
 
 /** Turning the page on asks first, because anyone can then read the released half-years. */
-export const Off: Story = {
+export const Off = meta.story({
 	render: (args) => <StatefulCard {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
@@ -61,10 +58,10 @@ export const Off: Story = {
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(true);
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 	},
-};
+});
 
 /** Keeping the page off at the question changes nothing. */
-export const KeepItOff: Story = {
+export const KeepItOff = meta.story({
 	render: (args) => <StatefulCard {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
@@ -72,12 +69,12 @@ export const KeepItOff: Story = {
 		await expect(args.onAllowedChange).not.toHaveBeenCalled();
 		await expect(canvas.getByRole("switch", { name: SWITCH })).not.toBeChecked();
 	},
-};
+});
 
 /**
  * While a change is saved, the switch keeps its place and focus but takes no second change, by pointer or by keyboard.
  */
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -96,10 +93,10 @@ export const Saving: Story = {
 		await expect(control).toBeChecked();
 		await expect(args.onAllowedChange).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Turning the page off takes effect at once, with no question. */
-export const TurnOff: Story = {
+export const TurnOff = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -115,10 +112,10 @@ export const TurnOff: Story = {
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(false);
 		await expect(canvas.getByRole("switch", { name: SWITCH })).not.toBeChecked();
 	},
-};
+});
 
 /** On, with a withdrawn half-year and a withdrawn figure, which stay hidden for good. */
-export const OnWithWithdrawals: Story = {
+export const OnWithWithdrawals = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -133,24 +130,24 @@ export const OnWithWithdrawals: Story = {
 		await expect(canvas.getByText("2026-04: the whole half-year")).toBeVisible();
 		await expect(canvas.getByText("2025-10: Developers whose work was reviewed")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},
-};
+});
 
 /** A failed refresh keeps the last setting, says so, and offers Retry. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -165,10 +162,10 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByText("This setting may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 	},
-};
+});
 
 /** A stored withdrawal that cannot be read hides every figure, and the card says the list may be incomplete. */
-export const WithdrawalsUnreadable: Story = {
+export const WithdrawalsUnreadable = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -182,4 +179,4 @@ export const WithdrawalsUnreadable: Story = {
 		await expect(canvas.getByText("The page hides every figure")).toBeVisible();
 		await expect(canvas.getByText(/may be incomplete/u)).toBeVisible();
 	},
-};
+});

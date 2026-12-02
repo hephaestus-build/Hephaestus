@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DEFAULT_PRACTICE_GROUP_SORT } from "@/components/practice-vocabulary/practice-group-list-order";
 import { EMPTY_REVIEW_FEED } from "@/components/profile/reviews";
@@ -21,7 +21,7 @@ import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
  * The drawer the Practice profile opens from its `detail` stack. The page's load state reaches
  * every level it draws, so a level never shows a standing the page has not got.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeGroupDetailDrawer,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
@@ -71,32 +71,29 @@ const meta = {
 		allPracticeGroups: { control: false },
 		reviews: { control: false },
 	},
-} satisfies Meta<typeof PracticeGroupDetailDrawer>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const PRACTICES = { name: "Practices in this group" } as const;
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const table = await screen.findByRole("table", PRACTICES);
 		await expectSettledVisible(table);
 		await expect(table).not.toHaveAttribute("aria-busy");
 	},
-};
+});
 
 /** The page's standings are on their way, so the open level draws its shape and claims nothing. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		const table = await screen.findByRole("table", PRACTICES);
 		await expectSettledVisible(table);
 		await expect(table).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
@@ -108,4 +105,4 @@ export const LoadFailed: Story = {
 		}
 		await expect(args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AdminAccountView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -22,25 +22,22 @@ const ada: AdminAccountView = {
 };
 
 /** Confirms ending every session of an account in the instance users table. */
-const meta = {
+const meta = preview.meta({
 	component: ForceSignOutDialog,
 	tags: ["autodocs"],
 	args: { user: ada, open: true, pending: false, onOpenChange: fn(), onConfirm: fn() },
-} satisfies Meta<typeof ForceSignOutDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Force sign out Ada Lovelace?" });
 		await userEvent.click(within(dialog).getByRole("button", { name: "Force sign out" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** While the sign-out runs, the action says so. It stays focusable and starts nothing. */
-export const SigningOut: Story = {
+export const SigningOut = meta.story({
 	args: { pending: true },
 	play: async ({ args }) => {
 		const signingOut = await screen.findByRole("button", { name: "Signing out…" });
@@ -50,15 +47,15 @@ export const SigningOut: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** An account without a display name is named generically. */
-export const NoName: Story = {
+export const NoName = meta.story({
 	args: { user: { ...ada, displayName: undefined } },
 	play: async () => {
 		await screen.findByRole("alertdialog", { name: "Force sign out this user?" });
 	},
-};
+});
 
 /** The page's part: a row's action opens the dialog, and it closes once the sessions end. */
 function SignOutThatCloses({ onConfirm }: { onConfirm: () => void }) {
@@ -90,7 +87,7 @@ function SignOutThatCloses({ onConfirm }: { onConfirm: () => void }) {
  * that opened it. A confirmed sign-out keeps focus on the action while it runs, and focus returns to
  * that control when the dialog closes.
  */
-export const SignOutByKeyboard: Story = {
+export const SignOutByKeyboard = meta.story({
 	args: { open: false },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => <SignOutThatCloses onConfirm={args.onConfirm} />,
@@ -106,4 +103,4 @@ export const SignOutByKeyboard: Story = {
 		await expectDismissed("alertdialog");
 		await waitFor(async () => expect(opener).toHaveFocus());
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -14,7 +14,7 @@ const RESULT_ID = "66666666-6666-6666-6666-666666666666";
  * and "Show trace" opens the record's trace over the tab. Which tab narrows to what is the route's
  * business, proved by its tests.
  */
-const meta = {
+const meta = preview.meta({
 	component: ReviewSelectionBar,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	tags: ["autodocs"],
@@ -24,12 +24,9 @@ const meta = {
 		trace: { kind: "review", id: REVIEW_ID },
 		onClear: fn(),
 	},
-} satisfies Meta<typeof ReviewSelectionBar>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Review: Story = {
+export const Review = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("Review of #1423 · 5 October, 2:02 pm");
 		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "Show trace" }))).toEqual([
@@ -42,10 +39,10 @@ export const Review: Story = {
 		);
 		await expect(args.onClear).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A piece of work is named the way its provider writes it, with its title. No review read it yet. */
-export const Item: Story = {
+export const Item = meta.story({
 	args: {
 		kind: "item",
 		name: {
@@ -62,9 +59,9 @@ export const Item: Story = {
 			"trace:item:42",
 		]);
 	},
-};
+});
 
-export const Result: Story = {
+export const Result = meta.story({
 	args: {
 		kind: "result",
 		name: { status: "ready", name: "The description does not say how the change was tested" },
@@ -76,19 +73,19 @@ export const Result: Story = {
 			`trace:result:${RESULT_ID}`,
 		]);
 	},
-};
+});
 
 /** Until the record is read, the name is a placeholder. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { kind: "item", name: { status: "loading" }, trace: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link", { name: "Show trace" })).not.toBeInTheDocument();
 		canvas.getByRole("button", { name: "Stop tracking (a piece of work)" });
 	},
-};
+});
 
 /** A record that could not be read is still a selection the reader can see and clear. */
-export const NotRead: Story = {
+export const NotRead = meta.story({
 	args: {
 		kind: "result",
 		name: { status: "error", error: new Error("Not found"), onRetry: fn() },
@@ -97,18 +94,18 @@ export const NotRead: Story = {
 		canvas.getByText("an observation");
 		canvas.getByRole("button", { name: "Stop tracking (an observation)" });
 	},
-};
+});
 
 /** The overview counts every review, and says so beside the selection it keeps for the next tab. */
-export const OnTheOverview: Story = {
+export const OnTheOverview = meta.story({
 	args: { note: "Not applied on the overview" },
 	play: async ({ canvas }) => {
 		canvas.getByText("Not applied on the overview");
 	},
-};
+});
 
 /** A long name truncates inside the chip rather than pushing the page sideways at 320px. */
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: {
 		kind: "result",
 		name: {
@@ -122,4 +119,4 @@ export const Reflow: Story = {
 		canvas.getByRole("group", { name: "Selection" });
 		await expectNoPageOverflow();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Stateful } from "@/stories/stateful";
 
@@ -9,7 +9,7 @@ import { SelectFilter } from "./SelectFilter";
  * One labelled select in a filter toolbar. Its first choice filters nothing and reports `undefined`,
  * so no sentinel value ever reaches a URL.
  */
-const meta = {
+const meta = preview.meta({
 	component: SelectFilter,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -38,13 +38,10 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof SelectFilter<string>>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Choosing an option reports its value and shows its label. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		const select = canvas.getByRole("combobox", { name: "Timeframe" });
 		await expect(select).toHaveTextContent("All time");
@@ -55,10 +52,10 @@ export const Default: Story = {
 		await expect(args.onChange).toHaveBeenCalledWith("30d");
 		await expect(select).toHaveTextContent("Last 30 days");
 	},
-};
+});
 
 /** Choosing the first option clears the filter: the change reports `undefined`. */
-export const WithSelection: Story = {
+export const WithSelection = meta.story({
 	args: { value: "7d" },
 	play: async ({ args, canvas }) => {
 		const select = canvas.getByRole("combobox", { name: "Timeframe" });
@@ -70,4 +67,4 @@ export const WithSelection: Story = {
 		await expect(args.onChange).toHaveBeenCalledWith(undefined);
 		await expect(select).toHaveTextContent("All time");
 	},
-};
+});

@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { heldReport } from "./fixtures";
 import { ProductFeedbackDraftForm } from "./ProductFeedbackDraftForm";
 
-const meta = {
+const meta = preview.meta({
 	component: ProductFeedbackDraftForm,
 	args: {
 		draft: { title: heldReport.draftTitle, description: heldReport.draftDescription },
@@ -20,15 +20,12 @@ const meta = {
 		),
 	],
 	tags: ["autodocs"],
-} satisfies Meta<typeof ProductFeedbackDraftForm>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** Both fields are required: an issue with no title or no description cannot be saved. */
-export const EmptyTitle: Story = {
+export const EmptyTitle = meta.story({
 	play: async ({ canvas, args }) => {
 		await userEvent.clear(canvas.getByRole("textbox", { name: "Issue title" }));
 		await expect(canvas.getByRole("button", { name: "Save issue" })).toBeDisabled();
@@ -36,9 +33,9 @@ export const EmptyTitle: Story = {
 		await expect(args.onCancel).toHaveBeenCalledOnce();
 		await expect(args.onSave).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { saving: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
@@ -47,10 +44,10 @@ export const Saving: Story = {
 		);
 		await expect(canvas.getByRole("textbox", { name: "Issue title" })).toBeDisabled();
 	},
-};
+});
 
 /** A refused save keeps the form open with the person's words in it. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { onSave: fn(async () => false) },
 	play: async ({ canvas, args }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Issue title" }), " again");
@@ -61,4 +58,4 @@ export const Refused: Story = {
 			`${heldReport.draftTitle} again`,
 		);
 	},
-};
+});

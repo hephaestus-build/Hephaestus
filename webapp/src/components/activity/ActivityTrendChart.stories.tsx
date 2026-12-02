@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	MONTH_OVERVIEW,
@@ -22,7 +22,7 @@ import { ActivityTrendChart } from "./ActivityTrendChart";
  * a table. Small multiples rather than one stacked or grouped chart: each kind keeps its own shape,
  * no two state colours touch, and a year of three kinds is never a hundred and fifty slivers.
  */
-const meta = {
+const meta = preview.meta({
 	component: ActivityTrendChart,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -30,10 +30,7 @@ const meta = {
 		state: categoryChartStateOf(readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY), "reviews"),
 		providerType: "GITHUB",
 	},
-} satisfies Meta<typeof ActivityTrendChart>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The figure a term names, as the summary row writes it. */
 function figure(root: HTMLElement, term: string): string | null | undefined {
@@ -41,7 +38,7 @@ function figure(root: HTMLElement, term: string): string | null | undefined {
 	return terms.find((dt) => dt.textContent === term)?.nextElementSibling?.textContent;
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		// Each pull request reviewed counts once, however many verdicts it got.
 		await expect(figure(canvasElement, "Reviewed")).toBe("12");
@@ -60,10 +57,10 @@ export const Default: Story = {
 		]);
 		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(3);
 	},
-};
+});
 
 /** The table twin: every week's count per kind. */
-export const AsTable: Story = {
+export const AsTable = meta.story({
 	args: { state: categoryChartStateOf(readyOverview(SPARSE_OVERVIEW, "30d"), "pull-requests") },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(figure(canvasElement, "Busiest week")).toMatch(/^2/u);
@@ -102,10 +99,10 @@ export const AsTable: Story = {
 		const merged = rows.map((row) => within(row).getAllByRole("cell")[2]?.textContent);
 		await expect(merged.filter((count) => count !== "0")).toStrictEqual(["1", "2"]);
 	},
-};
+});
 
 /** Reviews count pull requests, not verdicts, so their table carries its own column for them. */
-export const ReviewsAsTable: Story = {
+export const ReviewsAsTable = meta.story({
 	decorators: [
 		(Story) => (
 			<div className="max-w-xs">
@@ -155,9 +152,9 @@ export const ReviewsAsTable: Story = {
 			String(MONTH_OVERVIEW.weeks[0]?.tally.pullRequestsReviewed),
 		);
 	},
-};
+});
 
-export const WideReviewsAsTable: Story = {
+export const WideReviewsAsTable = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
 		const table = canvas.getByRole("table", { name: "Reviews by week" });
@@ -177,16 +174,16 @@ export const WideReviewsAsTable: Story = {
 		);
 		await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
 	},
-};
+});
 
 /** Two kinds of one neutral tone: each in its own row, in the accent, never grey. */
-export const Comments: Story = {
+export const Comments = meta.story({
 	args: {
 		state: categoryChartStateOf(readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY), "comments"),
 	},
-};
+});
 
-export const TwelveMonths: Story = {
+export const TwelveMonths = meta.story({
 	args: {
 		state: categoryChartStateOf(readyOverview(YEAR_OVERVIEW, "1y"), "pull-requests"),
 	},
@@ -197,9 +194,9 @@ export const TwelveMonths: Story = {
 		await expect(firstTick?.textContent).toMatch(/^\d+ \p{L}+ \d{4}$/u);
 		await expect(canvas.getByRole("figure")).toHaveAccessibleName(/Busiest week /u);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: categoryChartStateOf(readyOverview(QUIET_OVERVIEW, "30d"), "reviews") },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		const chart = canvas.getByRole("figure");
@@ -229,9 +226,9 @@ export const Empty: Story = {
 			),
 		).toStrictEqual(Array.from({ length: QUIET_OVERVIEW.weeks.length * 4 }, () => "0"));
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
@@ -240,31 +237,31 @@ export const GitLab: Story = {
 			"pull-requests",
 		),
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("figure")).not.toBeInTheDocument();
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

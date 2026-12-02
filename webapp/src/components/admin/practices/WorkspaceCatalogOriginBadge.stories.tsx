@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { ItemGroup } from "@/components/ui/item";
@@ -7,61 +7,58 @@ import { ItemGroup } from "@/components/ui/item";
 import { catalogOrigin, OWN_ORIGIN } from "./fixtures";
 import { WorkspaceCatalogOriginBadge, CatalogOriginNote } from "./WorkspaceCatalogOriginBadge";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceCatalogOriginBadge,
 	tags: ["autodocs"],
 	args: { kind: "practice", origin: catalogOrigin("clear-pr-description") },
-} satisfies Meta<typeof WorkspaceCatalogOriginBadge>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const MatchesCatalog: Story = {
+export const MatchesCatalog = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Same as the catalog")).toBeVisible();
 		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const WrittenHere: Story = {
+export const WrittenHere = meta.story({
 	args: { origin: OWN_ORIGIN },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/catalog|Edited here/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 // The label carries the outcome, not just the event: nothing applies a catalog update to a
 // workspace copy, so "the catalog changed" on its own invites the opposite reading.
-export const UpdateWaiting: Story = {
+export const UpdateWaiting = meta.story({
 	args: { origin: catalogOrigin("clear-pr-description", "UPDATE_WAITING") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Catalog update waiting")).toBeVisible();
 	},
-};
+});
 
-export const EditedHere: Story = {
+export const EditedHere = meta.story({
 	args: { origin: catalogOrigin("clear-pr-description", "EDITED_HERE", ["CRITERIA"]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Edited here")).toBeVisible();
 		await expect(canvas.queryByText(/declined/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoLongerShipped: Story = {
+export const NoLongerShipped = meta.story({
 	args: { origin: catalogOrigin("clear-pr-description", "NO_LONGER_SHIPPED") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No longer in the catalog")).toBeVisible();
 	},
-};
+});
 
-export const GroupUpdateWaiting: Story = {
+export const GroupUpdateWaiting = meta.story({
 	args: { kind: "group", origin: catalogOrigin("communication", "UPDATE_WAITING") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Catalog update waiting")).toBeVisible();
 	},
-};
+});
 
-export const Explained: Story = {
+export const Explained = meta.story({
 	args: { origin: catalogOrigin("clear-pr-description", "EDITED_HERE", ["CRITERIA"]) },
 	render: (args) => (
 		<ItemGroup>
@@ -80,10 +77,10 @@ export const Explained: Story = {
 		await expect(canvas.getByText(/brings back the catalog’s version/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Reset to catalog" })).toBeVisible();
 	},
-};
+});
 
 // The note names the page where the update is decided, with the title that page carries.
-export const UpdateWaitingExplained: Story = {
+export const UpdateWaitingExplained = meta.story({
 	args: { origin: catalogOrigin("clear-pr-description", "UPDATE_WAITING") },
 	render: (args) => (
 		<ItemGroup>
@@ -94,4 +91,4 @@ export const UpdateWaitingExplained: Story = {
 		await expect(canvas.getByText("Catalog update waiting")).toBeVisible();
 		await expect(canvas.getByText(/until you decide in Catalog updates\./u)).toBeVisible();
 	},
-};
+});

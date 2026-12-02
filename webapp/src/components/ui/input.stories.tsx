@@ -1,22 +1,19 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createInputController } from "@ui-sdk/react/input";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Input } from "@/components/ui/input";
 
-const meta = {
+const meta = preview.meta({
 	component: Input,
 	parameters: { layout: "padded" },
 	args: { "aria-label": "First day", onValueChange: fn() },
-} satisfies Meta<typeof Input>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-function DateField(args: Story["args"]) {
+function DateField(args: ComponentProps<typeof Input>) {
 	const [controller] = useState(createInputController);
 	const [value, setValue] = useState("");
 	return (
@@ -27,7 +24,7 @@ function DateField(args: Story["args"]) {
 				controller={controller}
 				value={value}
 				onValueChange={(next, details) => {
-					args?.onValueChange?.(next, details);
+					args.onValueChange?.(next, details);
 					setValue(next);
 				}}
 			/>
@@ -52,7 +49,7 @@ function DateField(args: Story["args"]) {
 }
 
 /** A date field refuses text that is not a day, as the browser would empty it; a day it takes. */
-export const DateRefusesText: Story = {
+export const DateRefusesText = meta.story({
 	render: (args) => <DateField {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByLabelText("First day");
@@ -63,4 +60,4 @@ export const DateRefusesText: Story = {
 		await expect(args.onValueChange).toHaveBeenCalledOnce();
 		await expect(field).toHaveValue("2026-03-01");
 	},
-};
+});

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useSearch } from "@tanstack/react-router";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import type { PublicActivityPersonDetail } from "@/api/types.gen";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import type { PeopleTableState } from "./ActivityPeopleTable";
@@ -146,7 +146,7 @@ function PublicActivityStory(args: PublicActivityPageProps) {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: PublicActivityPage,
 	parameters: {
 		router: { initialUrl: "/" },
@@ -173,13 +173,10 @@ const meta = {
 		detail: { stack: [], onClose: fn() },
 	},
 	render: (args) => <PublicActivityStory {...args} />,
-} satisfies Meta<typeof PublicActivityPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** What a visitor sees: the people with their figures, and the way to hide oneself. */
-export const SignedOut: Story = {
+export const SignedOut = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "Hephaestus activity" }),
@@ -195,10 +192,10 @@ export const SignedOut: Story = {
 		).toHaveBeenCalledOnce();
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 	},
-};
+});
 
 /** A person on the page signs in, and finds the switch in User settings. */
-export const SignedIn: Story = {
+export const SignedIn = meta.story({
 	args: { viewer: { status: "signed-in" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
@@ -207,10 +204,10 @@ export const SignedIn: Story = {
 			"/settings",
 		);
 	},
-};
+});
 
 /** Names open the published figures here; the provider profile is a separate link. */
-export const PersonLinks: Story = {
+export const PersonLinks = meta.story({
 	play: async ({ canvas }) => {
 		const link = within(canvas.getByRole("table", { name: "People" })).getByRole("link", {
 			name: "Ada Lovelace",
@@ -220,9 +217,9 @@ export const PersonLinks: Story = {
 		).toBe("person:ada");
 		await expect(link).not.toHaveAttribute("target");
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { people: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "People" })).toHaveAttribute(
@@ -230,10 +227,10 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** The first read of the page: its shape, and nothing that stands in for the workspace or its people. */
-export const FirstLoad: Story = {
+export const FirstLoad = meta.story({
 	render: () => <PublicActivityPageSkeleton />,
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading public activity");
@@ -241,11 +238,11 @@ export const FirstLoad: Story = {
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("table", { name: "People" })).not.toBeInTheDocument();
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		workspaceName: undefined,
 		coverage: undefined,
@@ -257,51 +254,51 @@ export const Failed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Nobody is named in the period. The page cannot say that nobody contributed: the server withholds a
  * count of fewer than 5 unnamed contributors, zero included.
  */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { people: readyPublicPeople(publicActivityOf([])) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No one named in this range")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Custom range" })).toBeVisible();
 	},
-};
+});
 
 /** Some repositories' history is complete: the page says since when, and for how many. */
-export const PartialHistory: Story = {
+export const PartialHistory = meta.story({
 	args: {
 		coverage: { since: daysBefore(400), completeRepositories: 1, totalRepositories: 2 },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/History since .* for 1 of 2 repositories\./u)).toBeVisible();
 	},
-};
+});
 
 /** 250 people: the table renders 50 rows, and more as its end scrolls into view. */
-export const LargeWorkspace: Story = {
+export const LargeWorkspace = meta.story({
 	args: { people: readyPublicPeople(publicActivityOf(LARGE_PEOPLE)) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("250 people")).toBeVisible();
 	},
-};
+});
 
-export const OneRepository: Story = {
+export const OneRepository = meta.story({
 	args: { repo: [REPOSITORIES[0]?.key ?? ""], repositories: activity.repositories },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Repository hephaestus-build/Hephaestus" }),
 		).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** GitLab's own words, icons and colours: merge requests, projects, Pajamas icons. */
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas }) => {
@@ -310,22 +307,22 @@ export const GitLab: Story = {
 		).toBeVisible();
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
 	},
-};
+});
 
-export const GitLabDark: Story = {
+export const GitLabDark = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	globals: { theme: "dark" },
-};
+});
 
 /** Wide screens keep the page to its readable width, so names and figures stay close. */
-export const Wide: Story = {
+export const Wide = meta.story({
 	parameters: { chromatic: { viewports: [1920] } },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
 	},
-};
+});
 
 const adaDetail = {
 	stack: parseActivityStack(["person:ada"], PUBLIC_ACTIVITY_LEVEL_KINDS),
@@ -355,7 +352,7 @@ function tileFigure(totals: HTMLElement, title: string): HTMLElement {
 	return within(tile).getByText(/^[\d,]+$/u, { ignore: "[aria-hidden] *" });
 }
 
-export const PersonDetails: Story = {
+export const PersonDetails = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: {
 		detail: adaDetail,
@@ -428,10 +425,10 @@ export const PersonDetails: Story = {
 			"_blank",
 		);
 	},
-};
+});
 
 /** Merges can be public without any of the work counted as Contributions in this range. */
-export const PersonOnlyMerges: Story = {
+export const PersonOnlyMerges = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: {
 		detail: adaDetail,
@@ -477,10 +474,10 @@ export const PersonOnlyMerges: Story = {
 			expect.stringContaining("activity:pull-requests"),
 		);
 	},
-};
+});
 
 /** Openings keep the category active even when nothing merged; unrelated zero totals stay muted. */
-export const PersonOnlyOpenings: Story = {
+export const PersonOnlyOpenings = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: {
 		detail: adaDetail,
@@ -525,10 +522,10 @@ export const PersonOnlyOpenings: Story = {
 			getComputedStyle(merged).color,
 		);
 	},
-};
+});
 
 /** The same supplied totals use singular units when one person and one week are counted. */
-export const PersonSingleton: Story = {
+export const PersonSingleton = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: {
 		detail: adaDetail,
@@ -558,10 +555,10 @@ export const PersonSingleton: Story = {
 		await expect(panel.getByText("1 active week")).toBeVisible();
 		await expect(panel.getByText("1 opened")).toBeVisible();
 	},
-};
+});
 
 /** Provider terminology and profile links follow the published GitLab response. */
-export const PersonGitLab: Story = {
+export const PersonGitLab = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	decorators: [withProvider("GITLAB")],
 	args: {
@@ -588,9 +585,9 @@ export const PersonGitLab: Story = {
 			panel.getByRole("link", { name: "ada on GitLab (opens in a new tab)" }),
 		).toHaveAttribute("href", "https://gitlab.com/ada");
 	},
-};
+});
 
-export const PersonReflow: Story = {
+export const PersonReflow = meta.story({
 	args: { detail: adaDetail },
 	parameters: {
 		router: { initialUrl: "/?detail=person:ada" },
@@ -601,9 +598,9 @@ export const PersonReflow: Story = {
 		await settledDrawerPanel();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const PersonMissing: Story = {
+export const PersonMissing = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: { detail: adaDetail, people: readyPublicPeople(publicActivityOf([])) },
 	play: async () => {
@@ -611,9 +608,9 @@ export const PersonMissing: Story = {
 		await expect(panel.getByText("We could not find this person’s activity")).toBeVisible();
 		await expect(panel.queryByRole("link", { name: /on GitHub/u })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const PersonLoading: Story = {
+export const PersonLoading = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: { detail: adaDetail, people: { status: "loading" } },
 	play: async () => {
@@ -625,9 +622,9 @@ export const PersonLoading: Story = {
 		).not.toBeInTheDocument();
 		await expect(within(panel).queryByRole("table")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const PersonFailed: Story = {
+export const PersonFailed = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: {
 		detail: adaDetail,
@@ -647,11 +644,11 @@ export const PersonFailed: Story = {
 			args.people.status === "error" ? args.people.onRetry : undefined,
 		).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const PersonUpdating: Story = {
+export const PersonUpdating = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
-	args: { ...PersonDetails.args, updating: true },
+	args: { ...PersonDetails.input.args, updating: true },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(
@@ -661,26 +658,26 @@ export const PersonUpdating: Story = {
 		).toBeVisible();
 		await expect(panel.querySelector('[aria-busy="true"]')).toBeVisible();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: { refreshError: { error: { status: 503 }, onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh activity")).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: { refreshError: { error: { status: 503 }, onRetry: fn(), pending: true }, updating: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
@@ -689,4 +686,4 @@ export const RefreshRetrying: Story = {
 			"true",
 		);
 	},
-};
+});

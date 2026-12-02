@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { STORY_PROJECT_LEAD, storyAvatar } from "@/stories/people-story-data";
 
 import { ProjectManagerCard } from "./ProjectManagerCard";
 
-const meta = {
+const meta = preview.meta({
 	component: ProjectManagerCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -13,18 +13,15 @@ const meta = {
 			description: "Project manager data object containing profile information",
 		},
 	},
-} satisfies Meta<typeof ProjectManagerCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		projectManager: STORY_PROJECT_LEAD,
 	},
-};
+});
 
-export const Placeholder: Story = {
+export const Placeholder = meta.story({
 	args: {
 		projectManager: {
 			id: 12_345,
@@ -38,9 +35,9 @@ export const Placeholder: Story = {
 			websiteUrl: "https://example.com/alex-johnson",
 		},
 	},
-};
+});
 
-export const LongDescription: Story = {
+export const LongDescription = meta.story({
 	args: {
 		projectManager: {
 			id: 67_890,
@@ -54,4 +51,4 @@ export const LongDescription: Story = {
 			websiteUrl: "https://example.com/sarah-chen",
 		},
 	},
-};
+});

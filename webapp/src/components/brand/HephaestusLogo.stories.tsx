@@ -1,18 +1,15 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { HephaestusLogoMark, HephaestusLogo, HephaestusWordmark } from "./HephaestusLogo";
 
-const meta = {
+const meta = preview.meta({
 	component: HephaestusLogo,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof HephaestusLogo>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const LightAndDark: Story = {
+export const LightAndDark = meta.story({
 	render: () => (
 		<div className="grid overflow-hidden rounded-2xl border sm:grid-cols-2">
 			<div className="flex min-h-48 items-center bg-background p-10 text-foreground">
@@ -31,9 +28,9 @@ export const LightAndDark: Story = {
 			await waitFor(async () => expect(mark.naturalWidth).toBeGreaterThan(0));
 		}
 	},
-};
+});
 
-export const PlatformFit: Story = {
+export const PlatformFit = meta.story({
 	render: () => (
 		<div className="flex flex-wrap items-end gap-8">
 			{[
@@ -50,9 +47,9 @@ export const PlatformFit: Story = {
 			))}
 		</div>
 	),
-};
+});
 
-export const MarkScale: Story = {
+export const MarkScale = meta.story({
 	render: () => (
 		<div className="flex items-end gap-6">
 			{[
@@ -71,8 +68,8 @@ export const MarkScale: Story = {
 			))}
 		</div>
 	),
-};
+});
 
-export const Wordmark: Story = {
+export const Wordmark = meta.story({
 	render: () => <HephaestusWordmark className="text-4xl font-semibold tracking-tight" />,
-};
+});

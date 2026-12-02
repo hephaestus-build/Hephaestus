@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, within, mocked } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { WorkspaceLlmModel } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -51,7 +51,7 @@ const legacyModel: WorkspaceLlmModel = {
  * no separate price endpoint. The data-handling declaration is scope-neutral on purpose, because a
  * workspace admin's own provider makes the same promise to the same developers.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceLlmModelFormDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -63,19 +63,16 @@ const meta = {
 		onCreate: fn<WorkspaceLlmModelFormDialogProps["onCreate"]>(),
 		onUpdate: fn(),
 	},
-} satisfies Meta<typeof WorkspaceLlmModelFormDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function fillIdentity(dialog: HTMLElement) {
 	await userEvent.type(within(dialog).getByLabelText("Display name"), "GPT-5 mini");
 	await userEvent.type(within(dialog).getByLabelText("Upstream model ID"), "openai/gpt-5-mini");
 }
 
-export const Default: Story = {};
+export const Default = meta.story();
 
-export const AddModel: Story = {
+export const AddModel = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByRole("radiogroup", { name: "Operated by" });
@@ -86,9 +83,9 @@ export const AddModel: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: /add inactive model/iu }));
 		await expect(args.onCreate).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const DeclaredPreview: Story = {
+export const DeclaredPreview = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
 		await fillIdentity(dialog);
@@ -103,21 +100,23 @@ export const DeclaredPreview: Story = {
 
 		await userEvent.click(within(dialog).getByRole("button", { name: /add inactive model/iu }));
 		await expect(args.onCreate).toHaveBeenCalledOnce();
-		await expect(args.onCreate.mock.calls[0]?.[0]).toMatchObject({ operatedBy: "PROVIDER" });
+		await expect(mocked(args.onCreate).mock.calls[0]?.[0]).toMatchObject({
+			operatedBy: "PROVIDER",
+		});
 	},
-};
+});
 
-export const EditModel: Story = {
+export const EditModel = meta.story({
 	args: { editing: mockModel },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expect(within(dialog).getByRole("radio", { name: "Your organization" })).toBeChecked();
 		await expectSettledVisible(within(dialog).getByText("In-house"));
 	},
-};
+});
 
 /** The save says so in its own button, and Cancel still closes the form while it runs. */
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { editing: mockModel, isSubmitting: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -128,9 +127,9 @@ export const Submitting: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
 	},
-};
+});
 
-export const EditLegacyUndeclared: Story = {
+export const EditLegacyUndeclared = meta.story({
 	args: { editing: legacyModel },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
@@ -141,10 +140,10 @@ export const EditLegacyUndeclared: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: /save changes/iu }));
 		await expect(args.onUpdate).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The models failed to refresh while the form was open: the warning is in the form, and the draft stays editable. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		editing: mockModel,
 		notice: (
@@ -164,9 +163,9 @@ export const RefreshFailed: Story = {
 		await userEvent.type(name, "GPT-5 mini draft");
 		await expect(name).toHaveValue("GPT-5 mini draft");
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		editing: mockModel,
 		notice: (
@@ -186,14 +185,14 @@ export const RefreshRetrying: Story = {
 		);
 		await expect(within(dialog).getByLabelText("Display name")).toBeEnabled();
 	},
-};
+});
 
-export const FreeModel: Story = {
+export const FreeModel = meta.story({
 	args: { editing: { ...mockModel, pricingMode: "NO_CHARGE", priceNote: "self-hosted, no cost" } },
-};
+});
 
 /** WCAG 2.2 SC 1.4.10 at 320 px: `DialogBody`'s height bound is all that keeps the popup on screen. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	args: { editing: mockModel },
 	parameters: {
 		chromatic: { viewports: [320, 375, 768] },
@@ -203,25 +202,25 @@ export const MobileReflow: Story = {
 		await screen.findByRole("button", { name: /save changes/iu });
 		await expectDialogFitsViewport();
 	},
-};
+});
 
-export const ValidationError: Story = {
+export const ValidationError = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("button", { name: /add inactive model/iu }));
 		await expectSettledVisible(await screen.findByText(/enter a display name/iu));
 		await expectSettledVisible(await screen.findByText(/enter the upstream model ID/iu));
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { editing: mockModel },
 	globals: { theme: "dark" },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(within(dialog).getByText("In-house"));
 	},
-};
+});
 
-export const ToolChoiceTest: Story = {
+export const ToolChoiceTest = meta.story({
 	args: { editing: mockModel, capabilities: { test: { status: "idle" }, onProbe: fn() } },
-};
+});

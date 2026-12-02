@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Stateful } from "@/stories/stateful";
 
@@ -13,7 +13,7 @@ const OPTIONS = [
 	{ value: "docs.document", label: "Documents" },
 ] as const;
 
-const meta = {
+const meta = preview.meta({
 	component: FilterToggle,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -32,29 +32,26 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof FilterToggle>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await checkPattern(filter, "radio-group");
 		await userEvent.click(within(filter).getByRole("radio", { name: "Issues" }));
 		await expect(args.onChange).toHaveBeenLastCalledWith("scm.issue");
 	},
-};
+});
 
 /** The chip is shortened to fit the row; the accessible name still names the filter in full. */
-export const ShortenedChipKeepsItsName: Story = {
+export const ShortenedChipKeepsItsName = meta.story({
 	play: async ({ canvas }) => {
 		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await expect(within(filter).getByRole("radio", { name: "All work" })).toBeVisible();
 	},
-};
+});
 
-export const Chosen: Story = {
+export const Chosen = meta.story({
 	args: { value: "docs.document" },
 	play: async ({ canvas }) => {
 		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
@@ -62,15 +59,15 @@ export const Chosen: Story = {
 			"Documents",
 		);
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		// The segmented control is display-none here, so the select is the whole control.
 		await expect(canvas.getByRole("combobox", { name: "Filter by kind of work" })).toBeVisible();
 	},
-};
+});
 
-export const DarkMode: Story = { globals: { theme: "dark" } };
+export const DarkMode = meta.story({ globals: { theme: "dark" } });

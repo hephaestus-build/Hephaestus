@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LlmModel } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -92,7 +92,7 @@ const mockModels: LlmModel[] = [
  * readiness — price, connection, active, access — so an upgraded instance, where every model is
  * undeclared, still shows which models are off or unpriced.
  */
-const meta = {
+const meta = preview.meta({
 	component: AdminLlmModelsSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -113,12 +113,9 @@ const meta = {
 		onManageAccess: fn(),
 		onDelete: fn(),
 	},
-} satisfies Meta<typeof AdminLlmModelsSection>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
 		const cells = rows.map((row) =>
@@ -143,9 +140,9 @@ export const Default: Story = {
 		await expect(canvas.getAllByText("Ready")[0]?.closest("[data-slot=badge]")).toBeNull();
 		await expect(canvas.getByRole("cell", { name: "GPT-5" }).querySelector("img")).not.toBeNull();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { models: [] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Models on OpenAI production" });
@@ -156,10 +153,10 @@ export const Empty: Story = {
 		).toBeVisible();
 		await expect(canvas.getAllByRole("button", { name: /add model/iu })).toHaveLength(1);
 	},
-};
+});
 
 /** The first read of the models: the table keeps its header, so only the rows change when they arrive. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { models: [], isLoading: true },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Models on OpenAI production" });
@@ -169,18 +166,18 @@ export const Loading: Story = {
 		}
 		await expect(within(table).queryByText(/^No models yet/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** At 320px the table scrolls inside itself, and the page around it does not. */
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});
 
-export const DeleteConfirm: Story = {
+export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^delete gpt-5$/iu }));
 		const dialog = await screen.findByRole("alertdialog");
 		within(dialog).getByText(/the delete fails/iu);
 	},
-};
+});

@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { PriceModeEditor } from "./PriceModeEditor";
 
-const meta = {
+const meta = preview.meta({
 	component: PriceModeEditor,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -20,33 +20,30 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof PriceModeEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const InstancePriced = meta.story();
 
-export const InstancePriced: Story = {};
-
-export const InstanceNoCharge: Story = {
+export const InstanceNoCharge = meta.story({
 	args: { value: { pricingMode: "NO_CHARGE", note: "self-hosted, no cost" } },
-};
+});
 
-export const InstanceUnpriced: Story = {
+export const InstanceUnpriced = meta.story({
 	args: { value: { pricingMode: "UNPRICED" } },
-};
+});
 
-export const WorkspaceNoCharge: Story = {
+export const WorkspaceNoCharge = meta.story({
 	args: {
 		audience: "workspace",
 		value: { pricingMode: "NO_CHARGE", note: "self-hosted, no cost" },
 	},
-};
+});
 
-export const WorkspaceUnpriced: Story = {
+export const WorkspaceUnpriced = meta.story({
 	args: { audience: "workspace", value: { pricingMode: "UNPRICED" } },
-};
+});
 
-export const ValidationErrors: Story = {
+export const ValidationErrors = meta.story({
 	args: {
 		value: { pricingMode: "PRICED" },
 		errors: {
@@ -54,4 +51,4 @@ export const ValidationErrors: Story = {
 			per1mOutputUsd: "Required when the model has a price.",
 		},
 	},
-};
+});

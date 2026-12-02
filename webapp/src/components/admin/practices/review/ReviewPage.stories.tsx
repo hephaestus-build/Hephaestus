@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ModelAssignment } from "@/api/types.gen";
 import {
@@ -33,7 +33,7 @@ const readyBinding = {
 	servedTiers: ["IN_HOUSE", "CLOUD"],
 } satisfies ModelAssignment;
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewPage,
 	parameters: {
 		layout: "padded",
@@ -64,12 +64,9 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof ReviewPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const FeedbackMode: Story = {
+export const FeedbackMode = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("tab", { name: "Feedback mode" })).toHaveAttribute(
 			"aria-selected",
@@ -78,37 +75,37 @@ export const FeedbackMode: Story = {
 		await expect(canvas.getByText("Section body: feedback-mode")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const AutomatedReview: Story = {
+export const AutomatedReview = meta.story({
 	args: { section: "automated-review" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Section body: automated-review")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const PastWork: Story = {
+export const PastWork = meta.story({
 	args: { section: "past-work" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Section body: past-work")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** The bodies below are the ones the route renders while a tab's data loads or fails. */
-export const FeedbackModeLoading: Story = {
+export const FeedbackModeLoading = meta.story({
 	args: { sections: { ...sections, "feedback-mode": <FeedbackModeSkeleton /> } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("tabpanel")).toHaveTextContent("Loading feedback settings…");
 	},
-};
+});
 
 /**
  * Only a failed settings read replaces the whole tab: without it no control can show the workspace
  * default or whether sending is paused. A failed practice list keeps both.
  */
-export const FeedbackModeSettingsLoadFailed: Story = {
+export const FeedbackModeSettingsLoadFailed = meta.story({
 	args: {
 		sections: {
 			...sections,
@@ -125,9 +122,9 @@ export const FeedbackModeSettingsLoadFailed: Story = {
 		await expect(canvas.getByText("We could not load the review settings")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
-};
+});
 
-export const AutomatedReviewLoading: Story = {
+export const AutomatedReviewLoading = meta.story({
 	args: {
 		section: "automated-review",
 		sections: { ...sections, "automated-review": <ReviewSettingsSkeleton /> },
@@ -135,9 +132,9 @@ export const AutomatedReviewLoading: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("tabpanel")).toHaveTextContent("Loading review settings…");
 	},
-};
+});
 
-export const AutomatedReviewLoadFailed: Story = {
+export const AutomatedReviewLoadFailed = meta.story({
 	args: {
 		section: "automated-review",
 		sections: {
@@ -155,19 +152,19 @@ export const AutomatedReviewLoadFailed: Story = {
 		await expect(canvas.getByText("We could not load the review settings")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
-};
+});
 
-export const NoModelIsReady: Story = {
+export const NoModelIsReady = meta.story({
 	args: { readiness: { enabled: true, model: { status: "ready" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("note", { name: "Practice review readiness" })).toHaveTextContent(
 			"Reviews cannot start",
 		);
 	},
-};
+});
 
 /** An owner gets the way to the page that fixes it. */
-export const NoModelIsReadyForAnOwner: Story = {
+export const NoModelIsReadyForAnOwner = meta.story({
 	args: {
 		readiness: { enabled: true, model: { status: "ready" } },
 		readinessAction: (
@@ -182,10 +179,10 @@ export const NoModelIsReadyForAnOwner: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open AI models" })).toBeVisible();
 	},
-};
+});
 
 /** AI models is an owner's page, so an admin is told who can act. */
-export const NoModelIsReadyForAnAdmin: Story = {
+export const NoModelIsReadyForAnAdmin = meta.story({
 	args: {
 		readiness: { enabled: true, model: { status: "ready" } },
 		readinessAction: (
@@ -201,17 +198,17 @@ export const NoModelIsReadyForAnAdmin: Story = {
 		await expect(canvas.getByText(/A workspace owner chooses the review model/u)).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "Open AI models" })).toBeNull();
 	},
-};
+});
 
-export const StateNotKnownYet: Story = {
+export const StateNotKnownYet = meta.story({
 	args: { readiness: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("status")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("tablist")).toBeVisible();
 	},
-};
+});
 
-export const SectionsAreRealTabs: Story = {
+export const SectionsAreRealTabs = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		const list = canvas.getByRole("tablist");
@@ -231,13 +228,13 @@ export const SectionsAreRealTabs: Story = {
 			expect(canvas.queryByText("Section body: feedback-mode")).not.toBeInTheDocument(),
 		);
 	},
-};
+});
 
 /**
  * Every tab sits inside the track, at every width: the active one does not stand out past the
  * track's edge, and a wrapped row grows the track instead of spilling over the section below.
  */
-export const TabsSitInsideTheTrack: Story = {
+export const TabsSitInsideTheTrack = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
 		const track = canvas.getByRole("tablist").getBoundingClientRect();
@@ -250,4 +247,4 @@ export const TabsSitInsideTheTrack: Story = {
 			track.bottom,
 		);
 	},
-};
+});

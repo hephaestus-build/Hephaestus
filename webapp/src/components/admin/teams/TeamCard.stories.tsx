@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { TeamInfo } from "@/api/types.gen";
 
@@ -9,7 +9,7 @@ import { TeamCard } from "./TeamCard";
  * TeamCard shows a team's basic info and a slot for repositories/children.
  * Use it to present a team header with visibility controls.
  */
-const meta = {
+const meta = preview.meta({
 	component: TeamCard,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -43,20 +43,17 @@ const meta = {
 		} satisfies TeamInfo,
 		memberCount: 1,
 	},
-} satisfies Meta<typeof TeamCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		onToggleVisibility: fn(),
 		getCatalogLabels: () => [],
 		children: <div className="text-sm text-muted-foreground">Repositories/children slot</div>,
 	},
-};
+});
 
-export const Hidden: Story = {
+export const Hidden = meta.story({
 	args: {
 		team: {
 			id: 1,
@@ -73,4 +70,4 @@ export const Hidden: Story = {
 		onToggleVisibility: fn(),
 		getCatalogLabels: () => [],
 	},
-};
+});

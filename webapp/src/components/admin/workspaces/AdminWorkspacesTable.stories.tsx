@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -43,7 +43,7 @@ const deletedWorkspace: AdminWorkspaceView = {
 
 const workspaces = [activeWorkspace, suspendedWorkspace, deletedWorkspace];
 
-const meta = {
+const meta = preview.meta({
 	component: AdminWorkspacesTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -52,16 +52,13 @@ const meta = {
 		isLoading: false,
 		hasSearch: false,
 	},
-} satisfies Meta<typeof AdminWorkspacesTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * An active or suspended workspace opens its administration on the workspace settings, where an admin
  * can resume a suspended one. A workspace being deleted offers no action, and says so in its place.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open administration of AET" })).toHaveAttribute(
 			"href",
@@ -87,36 +84,36 @@ export const Default: Story = {
 			canvas.queryByText(/^(?:ACTIVE|SUSPENDED|PURGED|GITHUB|GITLAB)$/u),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A suspended workspace with 1 to 4 members shows no count, since its member list cannot be opened. */
-export const WithheldMemberCount: Story = {
+export const WithheldMemberCount = meta.story({
 	play: async ({ canvas }) => {
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
 		await expect(within(suspended).getByText("Fewer than 5")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { workspaces: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText("No workspaces yet");
 	},
-};
+});
 
-export const EmptyWithSearch: Story = {
+export const EmptyWithSearch = meta.story({
 	args: { workspaces: [], hasSearch: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("No workspaces match your search");
 	},
-};
+});
 
 /** A first read failed. Nothing is listed, and Retry asks again. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		workspaces: [],
 		loadFailure: {
@@ -130,10 +127,10 @@ export const LoadError: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The list was refused: it says so, offers no Retry, and lists no workspace to reach. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: {
 		workspaces: [],
 		loadFailure: { error: { status: 403 }, onRetry: fn(), pending: false },
@@ -143,19 +140,19 @@ export const Refused: Story = {
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No workspaces yet")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed refresh keeps the workspaces last read, with their actions, under the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		canvas.getByText("These workspaces may be out of date");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.getByRole("link", { name: "Open administration of AET" })).toBeVisible();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
@@ -164,10 +161,10 @@ export const RefreshRetrying: Story = {
 		);
 		await expect(canvas.getByRole("link", { name: "Open administration of AET" })).toBeVisible();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

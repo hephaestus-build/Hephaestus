@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { settledPopup } from "@/stories/overlay";
 
@@ -16,18 +16,15 @@ import { ReviewStatusBadge } from "./ReviewStatusBadge";
  * reviews of their own work: the registry's badge made focusable, so its sentence is reachable by
  * keyboard, pointer and touch.
  */
-const meta = {
+const meta = preview.meta({
 	component: ReviewStatusBadge,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { def: OWN_REVIEW_STATUS_DEFS.PARTIAL },
-} satisfies Meta<typeof ReviewStatusBadge>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The developer's partial review: the sentence says what its results cover. */
-export const Partial: Story = {
+export const Partial = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.tab();
 		const badge = canvas.getByRole("button", { name: "Partial" });
@@ -37,10 +34,10 @@ export const Partial: Story = {
 			"Partial · The review’s observations cover only the work it reached.",
 		);
 	},
-};
+});
 
 /** A tap opens the sentence too, so a touch screen reaches it. */
-export const OpenedByTap: Story = {
+export const OpenedByTap = meta.story({
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("button", { name: "Partial" });
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
@@ -51,10 +48,10 @@ export const OpenedByTap: Story = {
 			).toBeVisible(),
 		);
 	},
-};
+});
 
 /** Every status the developer can see carries its own sentence, not only the exceptions. */
-export const EveryStatus: Story = {
+export const EveryStatus = meta.story({
 	render: () => (
 		<div className="flex flex-wrap gap-2">
 			{statusValues(OWN_REVIEW_STATUS_DEFS).map((status) => (
@@ -70,10 +67,10 @@ export const EveryStatus: Story = {
 			);
 		}
 	},
-};
+});
 
 /** On the workspace admin's list, the recorded stop reason follows the status's sentence. */
-export const WithStopReason: Story = {
+export const WithStopReason = meta.story({
 	args: {
 		def: REVIEW_STATUS_DEFS.FAILED,
 		reason: REVIEW_STOP_REASON_SENTENCES.TIMED_OUT,
@@ -85,4 +82,4 @@ export const WithStopReason: Story = {
 			"Failed · It stopped on an error. Observations it recorded before then still stand. It ran past the time it is allowed and was stopped.",
 		);
 	},
-};
+});

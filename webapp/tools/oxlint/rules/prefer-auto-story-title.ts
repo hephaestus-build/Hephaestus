@@ -4,8 +4,18 @@ import { propertyName } from "../property.ts";
 
 const STORY_SUFFIX = /\.stories\.[cm]?[jt]sx?$/u;
 
+/** The meta's object: a CSF 3 literal, or the argument of CSF 4's `preview.meta(…)`. */
 function objectExpression(expression: ESTree.Expression | null | undefined) {
 	let current = expression;
+	if (
+		current?.type === "CallExpression" &&
+		current.callee.type === "MemberExpression" &&
+		current.callee.property.type === "Identifier" &&
+		current.callee.property.name === "meta" &&
+		current.arguments[0]?.type === "ObjectExpression"
+	) {
+		return current.arguments[0];
+	}
 	while (
 		current?.type === "TSSatisfiesExpression" ||
 		current?.type === "TSAsExpression" ||

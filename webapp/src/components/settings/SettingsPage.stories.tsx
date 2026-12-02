@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { TIME_ZONES } from "@/lib/dates";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
@@ -8,28 +8,28 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { storySessions } from "@/stories/sessions-story-mock-data";
 
 import type { AiChoiceSectionProps } from "./AiChoiceSection";
+import type { EmailPreferencesSectionProps } from "./EmailPreferencesSection";
 import { SettingsPage, type SettingsPageProps } from "./SettingsPage";
 
-const meta = {
+const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "ready" }> = {
+	status: "ready",
+	preferences: {
+		productFeedback: false,
+		productFeedbackUpdates: true,
+		workspaceAlerts: false,
+		emailAvailable: true,
+		deliveryConfigured: true,
+		weeklyDigest: false,
+		weeklyDigestAvailable: true,
+	},
+	isPending: false,
+	onChange: fn(),
+};
+
+const meta = preview.meta({
 	component: SettingsPage,
 	args: {
-		emailPreferencesProps: {
-			isAppAdmin: false,
-			state: {
-				status: "ready",
-				preferences: {
-					productFeedback: false,
-					productFeedbackUpdates: true,
-					workspaceAlerts: false,
-					emailAvailable: true,
-					deliveryConfigured: true,
-					weeklyDigest: false,
-					weeklyDigestAvailable: true,
-				},
-				isPending: false,
-				onChange: fn(),
-			},
-		},
+		emailPreferencesProps: { isAppAdmin: false, state: emailReady },
 		weeklyDigestProps: {
 			state: {
 				status: "ready",
@@ -70,10 +70,7 @@ const meta = {
 		),
 	],
 	tags: ["autodocs"],
-} satisfies Meta<typeof SettingsPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const defaultLinkedAccountsProps = {
 	identities: [
@@ -156,7 +153,7 @@ const defaultSlackPreferencesProps = {
 	onToggleChannelMessages: fn(),
 };
 
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: true,
@@ -195,17 +192,17 @@ export const Default: Story = {
 			await expect(document.getElementById(target)).not.toBeNull();
 		}
 	},
-};
+});
 
-export const EmailNotConfigured: Story = {
+export const EmailNotConfigured = meta.story({
 	args: {
-		...Default.args,
+		...Default.input.args,
 		emailPreferencesProps: {
-			...meta.args.emailPreferencesProps,
+			...meta.input.args.emailPreferencesProps,
 			state: {
-				...meta.args.emailPreferencesProps.state,
+				...emailReady,
 				preferences: {
-					...meta.args.emailPreferencesProps.state.preferences,
+					...emailReady.preferences,
 					productFeedbackUpdates: false,
 					deliveryConfigured: false,
 				},
@@ -215,9 +212,9 @@ export const EmailNotConfigured: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("region", { name: "Email notifications" })).toBeNull();
 	},
-};
+});
 
-export const AllTogglesDisabled: Story = {
+export const AllTogglesDisabled = meta.story({
 	args: {
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: false,
@@ -238,9 +235,9 @@ export const AllTogglesDisabled: Story = {
 		dangerZoneProps,
 		isLoading: false,
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: true,
@@ -275,15 +272,15 @@ export const Loading: Story = {
 		const aiChoice = within(canvas.getByRole("region", { name: "Your AI choice" }));
 		await expect(aiChoice.queryByText("Loading…")).toBeNull();
 	},
-};
+});
 
 /**
  * The preferences read failed. Only the setting it holds gives way to Retry: the research choice is
  * read on its own, so it can still be withdrawn.
  */
-export const PreferencesUnavailable: Story = {
+export const PreferencesUnavailable = meta.story({
 	args: {
-		...Default.args,
+		...Default.input.args,
 		settingsError: true,
 		onRetrySettings: fn(),
 	},
@@ -297,9 +294,9 @@ export const PreferencesUnavailable: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
 		await expect(args.researchProps.onToggleResearch).toHaveBeenCalledWith(false);
 	},
-};
+});
 
-export const ResearchHidden: Story = {
+export const ResearchHidden = meta.story({
 	args: {
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: true,
@@ -326,12 +323,12 @@ export const ResearchHidden: Story = {
 		await expect(nav.queryByRole("link", { name: "Research participation" })).toBeNull();
 		await expect(canvas.queryByRole("region", { name: "Research participation" })).toBeNull();
 	},
-};
+});
 
 /** The Browser assistant setting shows only when the route passes it, after the AI choice. */
-export const BrowserAssistantShown: Story = {
+export const BrowserAssistantShown = meta.story({
 	args: {
-		...Default.args,
+		...Default.input.args,
 		browserAssistantProps: { granted: false, onGrantedChange: fn() },
 	},
 	play: async ({ canvas }) => {
@@ -342,24 +339,24 @@ export const BrowserAssistantShown: Story = {
 			}),
 		).not.toBeChecked();
 	},
-};
+});
 
 /** Under No AI, while the feature is off, or in a browser without an assistant: no setting at all. */
-export const BrowserAssistantHidden: Story = {
-	args: Default.args,
+export const BrowserAssistantHidden = meta.story({
+	args: Default.input.args,
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("region", { name: "Browser assistant" })).toBeNull();
 		await expect(
 			canvas.queryByRole("switch", { name: "Let this browser’s assistant use Hephaestus pages" }),
 		).toBeNull();
 	},
-};
+});
 
-export const MobileReflow: Story = {
-	...Default,
+export const MobileReflow = meta.story({
+	...Default.input,
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

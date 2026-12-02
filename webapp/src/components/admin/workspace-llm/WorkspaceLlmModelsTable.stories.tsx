@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react";
+import type { StoryContext } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { WorkspaceLlmModel } from "@/api/types.gen";
 
@@ -62,7 +63,7 @@ const mockModels: WorkspaceLlmModel[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceLlmModelsTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -73,12 +74,9 @@ const meta = {
 		onEdit: fn(),
 		onDelete: fn(),
 	},
-} satisfies Meta<typeof WorkspaceLlmModelsTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
 		const tiers = rows.map((row) => within(row).getAllByRole("cell")[1]?.textContent);
@@ -89,9 +87,9 @@ export const Default: Story = {
 			canvas.getByRole("cell", { name: "Local Llama" }).querySelector("svg"),
 		).not.toBeNull();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { models: [] },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Models on My OpenAI account" });
@@ -99,7 +97,7 @@ export const Empty: Story = {
 			within(table).getByRole("cell", { name: "No models yet. Add a model to use this provider." }),
 		).toBeVisible();
 	},
-};
+});
 
 /** Rows read the server's readiness for each model; the table shows it and decides nothing. */
 function withReadiness(...readiness: WorkspaceLlmModel["readiness"][]): WorkspaceLlmModel[] {
@@ -112,39 +110,39 @@ async function expectStatuses(canvas: StoryContext["canvas"], expected: string[]
 	await expect(status).toStrictEqual(expected);
 }
 
-export const ModelOff: Story = {
+export const ModelOff = meta.story({
 	args: { models: withReadiness("OFF") },
 	play: async ({ canvas }) => {
 		await expectStatuses(canvas, ["Off", "Ready", "Ready"]);
 	},
-};
+});
 
 /** A model whose limits nobody knows cannot run, and the table says so. */
-export const LimitsMissing: Story = {
+export const LimitsMissing = meta.story({
 	args: { models: withReadiness("OFF", "LIMITS_MISSING") },
 	play: async ({ canvas }) => {
 		await expectStatuses(canvas, ["Off", "Limits missing", "Ready"]);
 	},
-};
+});
 
 /** A workspace model with no price cannot be turned on, as in the instance console. */
-export const PriceMissing: Story = {
+export const PriceMissing = meta.story({
 	args: { models: withReadiness("READY", "PRICE_MISSING") },
 	play: async ({ canvas }) => {
 		await expectStatuses(canvas, ["Ready", "Price missing", "Ready"]);
 	},
-};
+});
 
-export const ConnectionOff: Story = {
+export const ConnectionOff = meta.story({
 	args: { models: withReadiness("CONNECTION_OFF", "CONNECTION_OFF", "CONNECTION_OFF") },
 	play: async ({ canvas }) => {
 		await expectStatuses(canvas, ["Connection off", "Connection off", "Connection off"]);
 	},
-};
+});
 
-export const DeleteConfirm: Story = {
+export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		const dialog = await openDeleteConfirm(canvas, /delete gpt-5 mini/iu);
 		within(dialog).getByText(/stop using this model/iu);
 	},
-};
+});

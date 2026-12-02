@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
@@ -22,18 +22,15 @@ const ratedHelpful = {
 	response: { usefulness: "HELPFUL", createdAt: daysBefore(1) },
 } satisfies ComponentProps<typeof OwnFeedbackList>["feedback"][number];
 
-const meta = {
+const meta = preview.meta({
 	component: OwnFeedbackList,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { feedback: [ratedHelpful] },
 	render: (args) => <Answerable {...args} />,
-} satisfies Meta<typeof OwnFeedbackList>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("On the work")).toBeVisible();
 		await expect(
@@ -53,13 +50,13 @@ export const Default: Story = {
 		await expect(canvas.getByText("Helpful")).toBeVisible();
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 	},
-};
+});
 
 /**
  * Feedback that never reached the reader is not listed: a withheld, awaiting, rejected or failed
  * piece is not shown as posted on the work, even with a recorded comment link.
  */
-export const OnlyDeliveredFeedback: Story = {
+export const OnlyDeliveredFeedback = meta.story({
 	args: {
 		feedback: [
 			ratedHelpful,
@@ -77,10 +74,10 @@ export const OnlyDeliveredFeedback: Story = {
 		await expect(list.querySelectorAll(":scope > li")).toHaveLength(1);
 		await expect(canvas.getAllByText("On the work")).toHaveLength(1);
 	},
-};
+});
 
 /** Nothing reached the reader: no list at all, not an empty one. */
-export const NothingDelivered: Story = {
+export const NothingDelivered = meta.story({
 	args: {
 		feedback: [
 			ownFeedback("00000000-0000-4000-8000-0000000006b0", {
@@ -92,9 +89,9 @@ export const NothingDelivered: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
-};
+});
 
-export const RecordsAResponse: Story = {
+export const RecordsAResponse = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Addressed" }));
 		const field = canvas.getByRole("textbox", { name: "Anything to add?" });
@@ -120,9 +117,9 @@ export const RecordsAResponse: Story = {
 		await expect(canvas.getByText("Adopted in the follow-up.")).toBeVisible();
 		await expect(canvas.getByText("Helpful")).toBeVisible();
 	},
-};
+});
 
-export const DisagreementNeedsAReason: Story = {
+export const DisagreementNeedsAReason = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
@@ -141,9 +138,9 @@ export const DisagreementNeedsAReason: Story = {
 		await expect(canvas.getByText("The value is derived, not chosen.")).toBeVisible();
 		await expect(canvas.getByText("Helpful")).toBeVisible();
 	},
-};
+});
 
-export const ClearResponse: Story = {
+export const ClearResponse = meta.story({
 	args: {
 		feedback: [
 			{
@@ -172,9 +169,9 @@ export const ClearResponse: Story = {
 		await expect(canvas.queryByText("Split the change into two commits.")).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Clear response" })).toBeNull();
 	},
-};
+});
 
-export const ResponsePending: Story = {
+export const ResponsePending = meta.story({
 	render: (args) => <Answerable {...args} pending />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Not applicable" }));
@@ -190,9 +187,9 @@ export const ResponsePending: Story = {
 			await expectGenuinelyDisabled(button);
 		}
 	},
-};
+});
 
-export const SeveralPieces: Story = {
+export const SeveralPieces = meta.story({
 	args: {
 		feedback: [
 			ratedHelpful,
@@ -205,20 +202,20 @@ export const SeveralPieces: Story = {
 		).toHaveLength(2);
 		await expect(canvas.getAllByRole("link")).toHaveLength(2);
 	},
-};
+});
 
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
 	render: (args) => <OwnFeedbackList {...args} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("link")).toHaveLength(2);
 		await expect(canvas.queryByRole("group")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { feedback: [] },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.querySelector("ul")).toBeNull();
 	},
-};
+});

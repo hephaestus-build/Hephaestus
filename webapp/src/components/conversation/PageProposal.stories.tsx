@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import { PageProposal, type PageProposalState } from "./PageProposal";
 
 const SAVE = { label: "Save", confirm: "Saves your profile for everyone in the workspace." };
 
-const meta = {
+const meta = preview.meta({
 	component: PageProposal,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -38,25 +38,22 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof PageProposal>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Hephaestus is putting the values on the page. Nothing lists yet. */
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { state: { status: "pending" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Filling in User settings…");
 		await expect(canvas.queryByRole("button", { name: "Revert" })).toBeNull();
 	},
-};
+});
 
 /**
  * The values are on the page and nothing is saved. The person presses the page's own Save, or
  * Revert. The proposal has no button that saves.
  */
-export const Applied: Story = {
+export const Applied = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
 			"Filled in on User settings. Nothing is saved yet.",
@@ -78,20 +75,20 @@ export const Applied: Story = {
 			await expect(args.state.onRevert).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
 /** Revert puts the page back; the list stays as the record of what was there. */
-export const Reverted: Story = {
+export const Reverted = meta.story({
 	args: { state: { status: "reverted" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Put back on User settings.");
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(canvas.queryByText(/yourself/u)).toBeNull();
 	},
-};
+});
 
 /** The person had left the page: nothing went on any page, and a link leads back. */
-export const MovedOn: Story = {
+export const MovedOn = meta.story({
 	args: {
 		state: {
 			status: "moved-on",
@@ -107,19 +104,19 @@ export const MovedOn: Story = {
 		await expect(canvas.getByRole("link", { name: "Go back to User settings" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Revert" })).toBeNull();
 	},
-};
+});
 
 /** The person's save succeeded, so Revert is gone: the undo is now the page's own. */
-export const Saved: Story = {
+export const Saved = meta.story({
 	args: { state: { status: "saved" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Saved on User settings.");
 		await expect(canvas.queryByRole("button", { name: "Revert" })).toBeNull();
 	},
-};
+});
 
 /** The save failed: the values stay on the page, and so does Revert. */
-export const SaveFailed: Story = {
+export const SaveFailed = meta.story({
 	args: { state: { status: "save-failed", onRevert: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
@@ -127,7 +124,7 @@ export const SaveFailed: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Revert" })).toBeEnabled();
 	},
-};
+});
 
 const HERE: PagePlace = { path: "/settings", workspaceSlug: "acme" };
 
@@ -258,7 +255,7 @@ async function saveSucceeds() {
  * The person keeps the first proposal and presses Save. The second proposal fills in Pronouns, and
  * Revert puts back only that: the saved name stays.
  */
-export const RevertAfterASave: Story = {
+export const RevertAfterASave = meta.story({
 	render: () => <ProposalsOnAPage save={saveSucceeds} />,
 	play: async ({ canvas }) => {
 		const input = field(canvas);
@@ -285,10 +282,10 @@ export const RevertAfterASave: Story = {
 			expect(canvas.getByRole("status")).toHaveTextContent("Put back on User settings."),
 		);
 	},
-};
+});
 
 /** The save fails: the values stay, Revert stays, and it still puts the page back. */
-export const RevertAfterAFailedSave: Story = {
+export const RevertAfterAFailedSave = meta.story({
 	render: () => (
 		<ProposalsOnAPage
 			save={async () => {
@@ -320,4 +317,4 @@ export const RevertAfterAFailedSave: Story = {
 			expect(canvas.getByRole("status")).toHaveTextContent("Put back on User settings."),
 		);
 	},
-};
+});

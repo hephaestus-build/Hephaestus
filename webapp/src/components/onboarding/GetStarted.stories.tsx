@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
 import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
@@ -150,7 +150,7 @@ const card = async () => {
  * the sidebar of a wide window. A standard non-modal popover shows the compact list; the full list is
  * the Get started page.
  */
-const meta = {
+const meta = preview.meta({
 	component: GetStarted,
 	tags: ["autodocs"],
 	parameters: { layout: "centered", chromatic: { viewports: [1440] } },
@@ -159,16 +159,13 @@ const meta = {
 		pageLink: <a href="#get-started" />,
 		onHide: fn(),
 	},
-} satisfies Meta<typeof GetStarted>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Keyboard only: Enter on the button opens the list, Continue names the next step and leads there,
  * and Escape gives focus back to the button.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Get started 1 of 3 done" });
 		button.focus();
@@ -195,10 +192,10 @@ export const Default: Story = {
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(button).toHaveFocus());
 	},
-};
+});
 
 /** A choice and an account still to do; the review waits for them and has no way on of its own. */
-export const SetupToDo: Story = {
+export const SetupToDo = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -228,10 +225,10 @@ export const SetupToDo: Story = {
 			opened.getByRole("link", { name: "Continue: Choose how AI handles your work" }),
 		).toHaveAttribute("href", "#ai-choice");
 	},
-};
+});
 
 /** Hide takes the offer off the reader's pages; the Get started page shows it again. */
-export const Hide: Story = {
+export const Hide = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started/u }));
 		const opened = await card();
@@ -239,20 +236,20 @@ export const Hide: Story = {
 		await expect(args.onHide).toHaveBeenCalledOnce();
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 	},
-};
+});
 
 /** While the facts load, the button has no count and the list holds its shape. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
 		const opened = await card();
 		await expect(opened.queryByText("Set up")).toBeNull();
 	},
-};
+});
 
 /** A read that failed says so in the list and offers a retry; the page itself is not affected. */
-export const ReadFailed: Story = {
+export const ReadFailed = meta.story({
 	args: { state: { status: "error", onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
@@ -262,13 +259,13 @@ export const ReadFailed: Story = {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
 	},
-};
+});
 
 /**
  * Invitation, failure: the member's latest review failed. The step stays open and says that the
  * review did not finish; it never says that Hephaestus reviewed their work.
  */
-export const ReviewDidNotFinish: Story = {
+export const ReviewDidNotFinish = meta.story({
 	args: { state: derived({ latestStatus: "FAILED" }) },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
@@ -281,14 +278,14 @@ export const ReviewDidNotFinish: Story = {
 		await expect(within(review).getByText("To do")).toBeVisible();
 		await expect(opened.queryByText(/has reviewed your work/u)).toBeNull();
 	},
-};
+});
 
 /**
  * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
  * is theirs to close, so the step is To do and Continue leads to the setup summary. A member of the
  * same workspace meets no such step.
  */
-export const AdminSetupGap: Story = {
+export const AdminSetupGap = meta.story({
 	args: { state: derived({ blocker: "NO_PRACTICE", isAdmin: true }) },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
@@ -298,13 +295,13 @@ export const AdminSetupGap: Story = {
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
 		).toHaveAttribute("href", "#admin-settings");
 	},
-};
+});
 
 /**
  * Integration: Slack, which member onboarding requires, does not work. An admin gets the step to
  * reconnect it; members cannot connect their account until then, and see no row for it.
  */
-export const AdminIntegrationDown: Story = {
+export const AdminIntegrationDown = meta.story({
 	args: {
 		state: derived({
 			isAdmin: true,
@@ -337,13 +334,13 @@ export const AdminIntegrationDown: Story = {
 			"#admin-slack",
 		);
 	},
-};
+});
 
 /**
  * A long list: UI SDK sizes the popover to the room beside the button, and the list scrolls inside
  * it. A narrow window never shows the button; it has the line in the page instead (`NarrowEntry`).
  */
-export const LongList: Story = {
+export const LongList = meta.story({
 	args: {
 		state: {
 			...PARTLY_DONE,
@@ -355,23 +352,23 @@ export const LongList: Story = {
 		await card();
 		await expectWithinViewport(screen.getByRole("dialog", { name: "Get started" }));
 	},
-};
+});
 
 /** Dark mode: the status badges keep their contrast. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started/u }));
 		const opened = await card();
 		await expect(opened.getByText("Done")).toBeVisible();
 	},
-};
+});
 
 /**
  * On a narrow window Get started is one line in the page's flow: a link to the Get started page and
  * a way to hide it. Nothing floats over the page.
  */
-export const NarrowEntry: Story = {
+export const NarrowEntry = meta.story({
 	parameters: { layout: "padded" },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => <GetStartedEntry {...args} />,
@@ -382,4 +379,4 @@ export const NarrowEntry: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Hide Get started" }));
 		await expect(args.onHide).toHaveBeenCalledOnce();
 	},
-};
+});

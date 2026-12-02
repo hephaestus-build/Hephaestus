@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -18,7 +18,7 @@ import {
 
 import { ReviewOnEditor } from "./ReviewOnEditor";
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewOnEditor,
 	args: {
 		itemType: mockPullRequestItemType,
@@ -41,21 +41,18 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof ReviewOnEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const PullRequest: Story = {
+export const PullRequest = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Starts")).toBeVisible();
 		await expect(canvas.getByText("Along the way")).toBeVisible();
 		await expect(canvas.getByText("Ends")).toBeVisible();
 		await expect(canvas.getByRole("group", { name: "When" })).toBeVisible();
 	},
-};
+});
 
-export const PullRequestReview: Story = {
+export const PullRequestReview = meta.story({
 	args: {
 		itemType: mockPullRequestReviewItemType,
 		reviewOn: { events: ["scm.pull_request_review.submitted"], state: {} },
@@ -68,16 +65,16 @@ export const PullRequestReview: Story = {
 		await expect(strip.getAllByRole("checkbox")).toHaveLength(1);
 		await expect(canvas.queryByRole("group", { name: "When" })).toBeNull();
 	},
-};
+});
 
-export const Conversation: Story = {
+export const Conversation = meta.story({
 	args: { itemType: mockThreadItemType, reviewOn: { events: ["chat.thread.settled"], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Ends")).toBeNull();
 	},
-};
+});
 
-export const NoEventChosen: Story = {
+export const NoEventChosen = meta.story({
 	args: { reviewOn: { events: [], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -86,9 +83,9 @@ export const NoEventChosen: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const AnItemWithoutEvents: Story = {
+export const AnItemWithoutEvents = meta.story({
 	args: { itemType: mockFileItemType, reviewOn: { events: [], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -97,7 +94,7 @@ export const AnItemWithoutEvents: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 const ALL_ITEM_TYPES: { itemType: PracticeItemTypeOption; reviewOn: ReviewOn }[] = [
 	{ itemType: mockPullRequestItemType, reviewOn: definitionOf().reviewOn },
@@ -106,7 +103,7 @@ const ALL_ITEM_TYPES: { itemType: PracticeItemTypeOption; reviewOn: ReviewOn }[]
 	{ itemType: mockThreadItemType, reviewOn: { events: ["chat.thread.settled"], state: {} } },
 ];
 
-export const EveryItemType: Story = {
+export const EveryItemType = meta.story({
 	render: (args) => (
 		<div className="space-y-8">
 			{ALL_ITEM_TYPES.map(({ itemType, reviewOn }) => (
@@ -120,10 +117,10 @@ export const EveryItemType: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("group", { name: "Review on" })).toHaveLength(4);
 	},
-};
+});
 
 // Retain unsupported selected events so the author can remove them before saving.
-export const AnEventTheItemTypeNoLongerOffers: Story = {
+export const AnEventTheItemTypeNoLongerOffers = meta.story({
 	args: {
 		reviewOn: { events: ["scm.pull_request.opened", "scm.pull_request.reviewed"], state: {} },
 	},
@@ -140,9 +137,9 @@ export const AnEventTheItemTypeNoLongerOffers: Story = {
 			canvas.queryByRole("checkbox", { name: "An event this version no longer offers" }),
 		).toBeNull();
 	},
-};
+});
 
-export const Invalid: Story = {
+export const Invalid = meta.story({
 	args: {
 		reviewOn: { events: ["scm.pull_request.reviewed"], state: {} },
 		eventsErrorId: "practice-review-settings-error",
@@ -153,16 +150,16 @@ export const Invalid: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas }) => {
 		await expectUnavailable(canvas.getByRole("checkbox", { name: /^Opened/u }));
 	},
-};
+});
 
-export const TogglingEventsAndStates: Story = {
+export const TogglingEventsAndStates = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await expect(strip.getByRole("checkbox", { name: /^Merged/u })).not.toBeChecked();
@@ -178,12 +175,12 @@ export const TogglingEventsAndStates: Story = {
 		await expect(canvas.getByRole("checkbox", { name: "Draft" })).toBeChecked();
 		await expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({ state: {} }));
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

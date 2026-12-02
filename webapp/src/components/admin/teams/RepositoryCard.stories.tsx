@@ -1,17 +1,14 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
 import { RepositoryCard } from "./RepositoryCard";
 
-const meta = {
+const meta = preview.meta({
 	component: RepositoryCard,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof RepositoryCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const repo: RepositoryInfo = {
 	id: 100,
@@ -47,10 +44,10 @@ const catalog: LabelInfo[] = [
 	{ id: 3, name: "docs", color: "0075ca", repository: repo },
 ];
 
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		repository: repo,
 		team,
 		catalogLabels: catalog,
 	},
-};
+});

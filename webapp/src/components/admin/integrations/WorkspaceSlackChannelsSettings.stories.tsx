@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
@@ -13,7 +13,7 @@ import { WorkspaceSlackChannelsSettings } from "./WorkspaceSlackChannelsSettings
  * Admin surface to allow-list Slack channels and drive their per-channel consent lifecycle.
  * Mutations are mocked with `fn()`. The consent history comes in as props, as the route reads it.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSlackChannelsSettings,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -28,10 +28,7 @@ const meta = {
 		consentHistory: { isLoading: false, onRetry: fn() },
 		onHistoryOpenChange: fn(),
 	},
-} satisfies Meta<typeof WorkspaceSlackChannelsSettings>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const pending: SlackMonitoredChannel = {
 	id: "1",
@@ -94,12 +91,12 @@ const failed: SlackMonitoredChannel = {
 };
 
 /** Mixed list — one of each active lifecycle state. */
-export const Default: Story = {
+export const Default = meta.story({
 	args: { channels: [pending, active, paused] },
-};
+});
 
 /** First run — no channels yet; the empty state offers an Add affordance. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { channels: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no channels monitored yet/iu);
@@ -109,10 +106,10 @@ export const Empty: Story = {
 			1,
 		);
 	},
-};
+});
 
 /** Every consent state visible at once — badge word+icon per state. */
-export const AllStates: Story = {
+export const AllStates = meta.story({
 	args: { channels: [pending, active, paused, revoked, activating, failed] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Not started").length).toBeGreaterThan(0);
@@ -122,13 +119,13 @@ export const AllStates: Story = {
 		canvas.getByText("Activating");
 		canvas.getByText("Activation failed");
 	},
-};
+});
 
 /**
  * ACTIVATING — activation queued; the row offers no consent change while the outbox processes the
  * announcement. The admin must wait; there is nothing to retry yet.
  */
-export const ActivatingChannel: Story = {
+export const ActivatingChannel = meta.story({
 	args: { channels: [activating] },
 	play: async ({ canvas }) => {
 		canvas.getByText("Activating");
@@ -148,14 +145,14 @@ export const ActivatingChannel: Story = {
 			await expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
 		}
 	},
-};
+});
 
 /**
  * FAILED — the outbox delivery failed; the row exposes Retry activation via the activation dialog
  * so the admin can queue another attempt. The retry opens the same activation dialog but with
  * "Retry activation" title and button text.
  */
-export const ActivationFailedChannel: Story = {
+export const ActivationFailedChannel = meta.story({
 	args: { channels: [failed] },
 	play: async ({ args, canvas }) => {
 		canvas.getByText("Activation failed");
@@ -174,21 +171,21 @@ export const ActivationFailedChannel: Story = {
 			consentState: "ACTIVE",
 		});
 	},
-};
+});
 
 /**
  * No count of people who opted out: an admin could change their own choice in App Home and compare
  * the count before and after.
  */
-export const NoOptOutCount: Story = {
+export const NoOptOutCount = meta.story({
 	args: { channels: [pending, active] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("columnheader", { name: /opted out/iu })).toBeNull();
 	},
-};
+});
 
 /** No channelName — the row falls back to the raw channel id. */
-export const NoChannelName: Story = {
+export const NoChannelName = meta.story({
 	args: {
 		channels: [
 			{
@@ -205,14 +202,14 @@ export const NoChannelName: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("C09NONAMED09").length).toBeGreaterThan(0);
 	},
-};
+});
 
 /**
  * Slack not connected — the section stays visible so an admin can discover what channel
  * monitoring does before installing the app, and points back at the connect card instead of
  * offering an Add button that could not work.
  */
-export const NotConnected: Story = {
+export const NotConnected = meta.story({
 	args: { hasSlackConnection: false, channels: [pending] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /add channel/iu })).not.toBeInTheDocument();
@@ -221,10 +218,10 @@ export const NotConnected: Story = {
 		// discovery copy, never a monitored-channel row the admin cannot act on.
 		await expect(canvas.queryByText("team-intro")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Activation is a deliberate confirm step — the row menu opens a consequences Dialog. */
-export const ActivateConfirm: Story = {
+export const ActivateConfirm = meta.story({
 	args: { channels: [pending] },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /actions for team-intro/iu }));
@@ -241,10 +238,10 @@ export const ActivateConfirm: Story = {
 			consentState: "ACTIVE",
 		});
 	},
-};
+});
 
 /** Revoke is gated by a type-to-confirm AlertDialog that validates on submit. */
-export const RevokeTypeToConfirm: Story = {
+export const RevokeTypeToConfirm = meta.story({
 	args: { channels: [active] },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
@@ -268,18 +265,18 @@ export const RevokeTypeToConfirm: Story = {
 			reason: "left the course",
 		});
 	},
-};
+});
 
 /** Loading — skeleton rows while the channel list resolves. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true, channels: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText(/messages in monitored channels and uses AI to write practice feedback/iu);
 	},
-};
+});
 
 /** The channel-list query failed — a distinct error panel with Retry, not the friendly empty state. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { channels: [], isError: true, onRetry: fn() },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByText(/no channels monitored yet/iu)).not.toBeInTheDocument();
@@ -291,20 +288,20 @@ export const LoadError: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /^retry$/iu }));
 		await expect(args.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** The channel list was refused: it says so, offers no Retry, and shows no channel. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { channels: [], isError: true, error: { status: 403 }, onRetry: fn() },
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the monitored channels");
 		await expect(canvas.queryByRole("button", { name: /^retry$/iu })).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/no channels monitored yet/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed refresh keeps the channels last read, and their actions, under the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		channels: [pending, active],
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -314,9 +311,9 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: /^retry$/iu })).toBeEnabled();
 		canvas.getByRole("button", { name: /actions for team-standup/iu });
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		channels: [pending, active],
 		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
@@ -328,13 +325,13 @@ export const RefreshRetrying: Story = {
 		);
 		canvas.getByRole("button", { name: /actions for team-standup/iu });
 	},
-};
+});
 
 /**
  * Slack's channel list could not be read. The monitored channels keep their actions, and the
  * failure appears in the Add dialog, where a channel is picked.
  */
-export const CandidatesFailed: Story = {
+export const CandidatesFailed = meta.story({
 	args: {
 		channels: [active],
 		candidatesFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -348,10 +345,10 @@ export const CandidatesFailed: Story = {
 		within(dialog).getByText("We could not load the channels from Slack");
 		within(dialog).getByLabelText(/paste a channel link or id/iu);
 	},
-};
+});
 
 /** Removing a PENDING channel that never got past setup: no type-to-confirm, accurate copy. */
-export const RemovePendingNothingCollected: Story = {
+export const RemovePendingNothingCollected = meta.story({
 	args: { channels: [pending] },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /actions for team-intro/iu }));
@@ -367,13 +364,13 @@ export const RemovePendingNothingCollected: Story = {
 			reason: undefined,
 		});
 	},
-};
+});
 
 /**
  * The one channel control: a combobox. Search filters the list, disabled options keep a visible
  * reason, and a selection registers without the admin ever handling a raw channel id.
  */
-export const AddChannelPicker: Story = {
+export const AddChannelPicker = meta.story({
 	args: {
 		channels: [],
 		channelCandidates: [
@@ -428,10 +425,10 @@ export const AddChannelPicker: Story = {
 			channelName: "general",
 		});
 	},
-};
+});
 
 /** Mutation error — a rejected register keeps the dialog open so the admin can retry. */
-export const MutationError: Story = {
+export const MutationError = meta.story({
 	args: {
 		channels: [],
 		onRegisterChannel: fn(async () => {
@@ -454,7 +451,7 @@ export const MutationError: Story = {
 		// Rejected mutation ⇒ the dialog stays open for a retry.
 		await waitFor(async () => expect(screen.getByRole("dialog")).toBeVisible());
 	},
-};
+});
 
 /**
  * Removing a channel with collected data from the keyboard, through the row's menu. Escape closes
@@ -462,7 +459,7 @@ export const MutationError: Story = {
  * confirmed removal keeps focus on the action while it runs. Then the row and its dialog leave, and
  * focus goes to the section's heading, not to the page.
  */
-export const RemoveByKeyboard: Story = {
+export const RemoveByKeyboard = meta.story({
 	args: { channels: [active, paused] },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
@@ -524,4 +521,4 @@ export const RemoveByKeyboard: Story = {
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 		await expect(canvas.queryByRole("button", { name: `Actions for ${label}` })).toBeNull();
 	},
-};
+});

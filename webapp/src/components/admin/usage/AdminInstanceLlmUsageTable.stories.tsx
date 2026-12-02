@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react";
+import type { StoryContext } from "@storybook/react";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { expectTargetSize, horizontalScrollParentOf } from "@/stories/reflow";
@@ -172,7 +173,7 @@ async function workspaceNames(canvas: StoryContext["canvas"]): Promise<string[]>
 		.map((row) => within(row).getAllByRole("cell")[0]?.querySelector("div")?.textContent ?? "");
 }
 
-const meta = {
+const meta = preview.meta({
 	component: AdminInstanceLlmUsageTable,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -208,10 +209,7 @@ const meta = {
 		onToggleDetails: fn(),
 		onEditSharedModelBudget: fn(),
 	},
-} satisfies Meta<typeof AdminInstanceLlmUsageTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function sharedBudgetCellOf(canvas: StoryContext["canvas"], displayName: string): HTMLElement {
 	const row = canvas.getByRole("row", { name: new RegExp(`^${displayName}`, "u") });
@@ -222,7 +220,7 @@ function sharedBudgetCellOf(canvas: StoryContext["canvas"], displayName: string)
 	return cell;
 }
 
-export const AllCapCombinationsInUsd: Story = {
+export const AllCapCombinationsInUsd = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await workspaceNames(canvas)).toStrictEqual([
 			"Launchpad",
@@ -241,10 +239,10 @@ export const AllCapCombinationsInUsd: Story = {
 		await expect(within(workbench).getByText("Unavailable cost")).toBeVisible();
 		await expect(canvas.queryByRole("columnheader", { name: "Status" })).toBeNull();
 	},
-};
+});
 
 /** The spend column shows each purse's unmeasured calls apart from its spend, at their upper bound. */
-export const UnmeasuredCalls: Story = {
+export const UnmeasuredCalls = meta.story({
 	args: {
 		rows: [
 			{
@@ -261,9 +259,9 @@ export const UnmeasuredCalls: Story = {
 		).toBeVisible();
 		await expect(row.queryAllByText(/whose usage was not measured$/u)).toHaveLength(1);
 	},
-};
+});
 
-export const SharedModelBudgetActions: Story = {
+export const SharedModelBudgetActions = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
 		for (const [workspace, action] of [
@@ -276,9 +274,9 @@ export const SharedModelBudgetActions: Story = {
 			await expect(button).toHaveTextContent(new RegExp(`^${action}$`, "u"));
 		}
 	},
-};
+});
 
-export const FirstPage: Story = {
+export const FirstPage = meta.story({
 	args: { rows: thirtyWorkspaces },
 	play: async ({ canvas, userEvent }) => {
 		await expect(await workspaceNames(canvas)).toHaveLength(25);
@@ -291,9 +289,9 @@ export const FirstPage: Story = {
 			"Team 01",
 		]);
 	},
-};
+});
 
-export const PageTwo: Story = {
+export const PageTwo = meta.story({
 	args: { rows: thirtyWorkspaces, view: { q: "", sort: "sharedSpend", desc: true, page: 1 } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByRole("button", { name: "Go to page 2" })).toHaveAttribute(
@@ -302,9 +300,9 @@ export const PageTwo: Story = {
 		);
 		await expect(await workspaceNames(canvas)).toHaveLength(5);
 	},
-};
+});
 
-export const FilteredByName: Story = {
+export const FilteredByName = meta.story({
 	args: { rows: thirtyWorkspaces },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(await canvas.findByLabelText("Search workspaces"), "Team 2");
@@ -314,9 +312,9 @@ export const FilteredByName: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
 		await expect(await workspaceNames(canvas)).toHaveLength(25);
 	},
-};
+});
 
-export const LongSearch: Story = {
+export const LongSearch = meta.story({
 	args: { rows: thirtyWorkspaces },
 	play: async ({ canvas, userEvent }) => {
 		const search = await canvas.findByLabelText("Search workspaces");
@@ -325,16 +323,16 @@ export const LongSearch: Story = {
 		await expect(search).toHaveValue("x".repeat(200));
 		await expect(await canvas.findByText("No workspaces match your search")).toBeVisible();
 	},
-};
+});
 
-export const NoNameMatches: Story = {
+export const NoNameMatches = meta.story({
 	args: { rows: thirtyWorkspaces, view: { q: "Atlas", sort: "sharedSpend", desc: true, page: 0 } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("No workspaces match your search")).toBeVisible();
 	},
-};
+});
 
-export const SortByName: Story = {
+export const SortByName = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const headers = await canvas.findAllByRole("columnheader");
 		const groups = headers.filter((header) => header.getAttribute("colspan") === "2");
@@ -347,17 +345,17 @@ export const SortByName: Story = {
 		const [first] = await workspaceNames(canvas);
 		await expect(first).toBe("Atelier");
 	},
-};
+});
 
-export const SharedModelsOnly: Story = {
+export const SharedModelsOnly = meta.story({
 	args: { rows: [uncapped, sharedBudgetOnlyUnverifiable] },
 	play: async ({ canvas }) => {
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
 		await expect(canvas.queryByRole("columnheader", { name: "Own provider" })).toBeNull();
 	},
-};
+});
 
-export const Expanded: Story = {
+export const Expanded = meta.story({
 	args: {
 		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
 		detailReport,
@@ -374,9 +372,9 @@ export const Expanded: Story = {
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
 		).toStrictEqual(["By use", "By day"]);
 	},
-};
+});
 
-export const ExpandedNearCap: Story = {
+export const ExpandedNearCap = meta.story({
 	args: {
 		expandedWorkspaceSlug: nearingItsOwnProviderCap.workspaceSlug,
 		detailReport: detailReportFor(nearingItsOwnProviderCap),
@@ -389,10 +387,10 @@ export const ExpandedNearCap: Story = {
 		await expect(within(row).getByText("$21.40")).toBeVisible();
 		await expect(within(row).getByText("74")).toBeVisible();
 	},
-};
+});
 
 /** Totals leave this usage out, so the panel says how much is missing and where shared rates are set. */
-export const ExpandedWithUnavailableCost: Story = {
+export const ExpandedWithUnavailableCost = meta.story({
 	args: {
 		expandedWorkspaceSlug: nearingItsOwnProviderCap.workspaceSlug,
 		detailReport: { ...detailReportFor(nearingItsOwnProviderCap), unpricedEventCount: 7 },
@@ -410,9 +408,9 @@ export const ExpandedWithUnavailableCost: Story = {
 		);
 		await expect(panel.getByRole("status")).toHaveTextContent(/of its provider cap/u);
 	},
-};
+});
 
-export const DisplayCurrencyThisMonth: Story = {
+export const DisplayCurrencyThisMonth = meta.story({
 	args: {
 		fx: {
 			currencyCode: "EUR",
@@ -425,9 +423,9 @@ export const DisplayCurrencyThisMonth: Story = {
 		await expect(canvas.getByText(FX_DISCLOSURE)).toBeVisible();
 		canvas.getByLabelText("about 21.99 euros");
 	},
-};
+});
 
-export const DisplayCurrencyClosedMonth: Story = {
+export const DisplayCurrencyClosedMonth = meta.story({
 	args: {
 		isCurrentMonth: false,
 		fx: {
@@ -437,14 +435,14 @@ export const DisplayCurrencyClosedMonth: Story = {
 			source: "ECB",
 		},
 	},
-};
+});
 
 /**
  * WCAG 2.2 SC 1.4.10: the rollup takes the data-table exception and scrolls sideways, but the
  * breakdown must not nest inside that scroller — two scrollers to read one number is
  * two-dimensional scrolling.
  */
-export const ExpandedMobileReflow: Story = {
+export const ExpandedMobileReflow = meta.story({
 	args: {
 		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
 		detailReport,
@@ -462,23 +460,23 @@ export const ExpandedMobileReflow: Story = {
 		await expect(rollupScroller.contains(panel)).toBe(false);
 		await expect(panel.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
 	},
-};
+});
 
 /**
  * WCAG 2.2 SC 2.5.8: a header line box leaves these triggers under 24 px, and the Spacing exception
  * would rest on column widths nothing here controls — so they carry their own target size.
  */
-export const HelpHeaderTargetSize: Story = {
+export const HelpHeaderTargetSize = meta.story({
 	play: async ({ canvas }) => {
 		for (const name of ["Budget (Shared models)", "Cap (Own provider)"]) {
 			const header = canvas.getByRole("columnheader", { name });
 			await expectTargetSize(within(header).getByRole("button"));
 		}
 	},
-};
+});
 
 /** The state a binary in-budget pill could never show, and the one an admin can still act on. */
-export const NearCap: Story = {
+export const NearCap = meta.story({
 	args: {
 		rows: [
 			{
@@ -512,17 +510,17 @@ export const NearCap: Story = {
 			await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
 		}
 	},
-};
+});
 
-export const PausedByInstanceCap: Story = {
+export const PausedByInstanceCap = meta.story({
 	args: { rows: [pausedOnSharedBudget] },
-};
+});
 
-export const PausedByProviderCap: Story = {
+export const PausedByProviderCap = meta.story({
 	args: { rows: [pausedOnItsOwnProviderCap] },
-};
+});
 
-export const PausedByBothCaps: Story = {
+export const PausedByBothCaps = meta.story({
 	args: {
 		rows: [
 			{
@@ -546,10 +544,10 @@ export const PausedByBothCaps: Story = {
 	play: async ({ canvas }) => {
 		await expect(await canvas.findAllByText("Paused")).toHaveLength(2);
 	},
-};
+});
 
 /** A $0 budget is a supported state: 100% used and paused immediately, not "no budget". */
-export const ZeroInstanceCap: Story = {
+export const ZeroInstanceCap = meta.story({
 	args: {
 		rows: [
 			{
@@ -569,9 +567,9 @@ export const ZeroInstanceCap: Story = {
 			},
 		],
 	},
-};
+});
 
-export const NoProviderCapsSet: Story = {
+export const NoProviderCapsSet = meta.story({
 	args: {
 		rows: rows.map((row) => ({
 			...row,
@@ -580,14 +578,14 @@ export const NoProviderCapsSet: Story = {
 			ownProviderPaused: false,
 		})),
 	},
-};
+});
 
 /**
  * Verdicts are computed from the workspace's *current* caps, so a finished month can only show a
  * neutral dash — and the budget editor goes with them, since saving one from here would change what
  * runs today.
  */
-export const PastMonth: Story = {
+export const PastMonth = meta.story({
 	args: { isCurrentMonth: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /budget for/u })).toBeNull();
@@ -595,9 +593,9 @@ export const PastMonth: Story = {
 			rows.length,
 		);
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
@@ -618,14 +616,14 @@ export const Dark: Story = {
 			within(sharedBudgetCellOf(canvas, "Workbench")).getByText("Unavailable cost"),
 		).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { rows: [] },
-};
+});
 
 /** The rate belongs to the month, so it survives a month with no rows to read it off. */
-export const EmptyOnDisplayCurrencyInstance: Story = {
+export const EmptyOnDisplayCurrencyInstance = meta.story({
 	args: {
 		rows: [],
 		fx: {
@@ -639,23 +637,23 @@ export const EmptyOnDisplayCurrencyInstance: Story = {
 		await expect(canvas.getByText("No workspaces on this instance yet")).toBeVisible();
 		await expect(canvas.queryByText(FX_DISCLOSURE)).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { rows: [], isLoading: true },
-};
+});
 
 /** A 5xx is retryable, so the alert offers a Retry; the 403 story is the contrast. */
-export const RetryableServerError: Story = {
+export const RetryableServerError = meta.story({
 	args: {
 		rows: [],
 		error: { status: 500, detail: "We could not roll up AI usage." },
 	},
-};
+});
 
-export const ForbiddenError: Story = {
+export const ForbiddenError = meta.story({
 	args: {
 		rows: [],
 		error: { status: 403, detail: "Instance admin access is required." },
 	},
-};
+});

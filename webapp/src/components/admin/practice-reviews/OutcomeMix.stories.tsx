@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { withStandardPage } from "@/stories/decorators";
@@ -18,7 +18,7 @@ const RESULTS = resultSlots(practiceReviewOverview.results, reviewOverviewScope)
 const FEEDBACK = feedbackSlots(practiceReviewOverview.feedback, reviewOverviewScope);
 
 // Incorrect marks overlap outcomes; they cannot form another mutually exclusive outcome slice.
-const meta = {
+const meta = preview.meta({
 	component: OutcomeMix,
 	parameters: { layout: "padded" },
 	decorators: [
@@ -50,12 +50,9 @@ const meta = {
 		noun: { control: false },
 		children: { control: false },
 	},
-} satisfies Meta<typeof OutcomeMix>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Results: Story = {
+export const Results = meta.story({
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Observations by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -69,10 +66,10 @@ export const Results: Story = {
 		const flags = within(canvas.getByRole("list", { name: "Observations checked by an admin" }));
 		flags.getByText("3", { exact: false });
 	},
-};
+});
 
 /** Feedback by delivery family, as text. A family with none in it is left out. */
-export const Feedback: Story = {
+export const Feedback = meta.story({
 	args: {
 		total: slotsTotal(FEEDBACK),
 		slots: FEEDBACK,
@@ -94,12 +91,12 @@ export const Feedback: Story = {
 		]);
 		await expect(legend.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A practice's feedback card has one link, to the feedback citing that practice. */
-export const OnePractice: Story = {
+export const OnePractice = meta.story({
 	args: {
-		...Feedback.args,
+		...Feedback.input.args,
 		slots: feedbackSlots(practiceReviewOverview.feedback, {
 			...reviewOverviewScope,
 			practiceSlug: "thin-controllers",
@@ -127,12 +124,12 @@ export const OnePractice: Story = {
 		await expect(target.pathname).toBe("/w/demo/admin/practices/reviews/feedback");
 		await expect(target.searchParams.getAll("practiceSlug")).toStrictEqual(["thin-controllers"]);
 	},
-};
+});
 
 /** Counts built with no range name no list, and read as words. */
-export const WordsOnly: Story = {
+export const WordsOnly = meta.story({
 	args: {
-		...Feedback.args,
+		...Feedback.input.args,
 		slots: feedbackSlots(practiceReviewOverview.feedback),
 		label: "Feedback by delivery",
 	},
@@ -141,10 +138,10 @@ export const WordsOnly: Story = {
 		await expect(legend.getAllByRole("listitem")).toHaveLength(6);
 		await expect(legend.queryAllByRole("link")).toHaveLength(0);
 	},
-};
+});
 
 /** Nothing counted: a nought and no legend. */
-export const NothingCounted: Story = {
+export const NothingCounted = meta.story({
 	args: {
 		total: 0,
 		slots: resultSlots({ met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 }),
@@ -157,15 +154,15 @@ export const NothingCounted: Story = {
 		canvas.getByText("Same as the previous 30 days");
 		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The legend wraps rather than pushing the page sideways. */
-export const Reflow: Story = {
-	args: Feedback.args,
+export const Reflow = meta.story({
+	args: Feedback.input.args,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("list", { name: "Feedback by delivery" });
 		await expectNoPageOverflow();
 	},
-};
+});

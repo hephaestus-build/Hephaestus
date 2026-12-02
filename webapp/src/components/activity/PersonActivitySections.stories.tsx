@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
 import { withProvider, withStandardPage } from "@/stories/decorators";
@@ -7,7 +7,7 @@ import { withProvider, withStandardPage } from "@/stories/decorators";
 import { ActivityTiles } from "./ActivityTiles";
 import { memberRepositoryState, PersonActivitySections } from "./PersonActivitySections";
 
-const meta = {
+const meta = preview.meta({
 	component: PersonActivitySections,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -30,22 +30,19 @@ const meta = {
 		providerType: "GITHUB",
 		subject: { people: "one", login: ada.login },
 	},
-} satisfies Meta<typeof PersonActivitySections>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual(["Last 90 days", "Repositories", "Timeline"]);
 	},
-};
+});
 
 /** The repositories wait for the counts; the period's title and the timeline do not. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		summary: <ActivityTiles state={{ status: "loading" }} providerType="GITHUB" />,
 		repositories: undefined,
@@ -55,11 +52,11 @@ export const Loading: Story = {
 		await expect(canvas.queryByRole("heading", { name: "Repositories" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		summary: (
 			<ActivityTiles
@@ -73,29 +70,29 @@ export const Failed: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("alert")).toHaveLength(2);
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
 		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
 	},
-};
+});
 
-export const GitLabDark: Story = {
+export const GitLabDark = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
 		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
 	},
 	globals: { theme: "dark" },
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** A public projection supplies one real repository and work without private account fields. */
-export const PublicReads: Story = {
+export const PublicReads = meta.story({
 	args: {
 		summary: <p>Published activity in this range</p>,
 		repositories: {
@@ -138,18 +135,18 @@ export const PublicReads: Story = {
 			canvas.queryByRole("button", { name: "Copy as Markdown" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RepositoriesLoading: Story = {
+export const RepositoriesLoading = meta.story({
 	args: { repositories: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading repository counts…");
 		await expect(canvas.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
 	},
-};
+});
 
-export const RepositoriesFailed: Story = {
+export const RepositoriesFailed = meta.story({
 	args: { repositories: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
@@ -157,4 +154,4 @@ export const RepositoriesFailed: Story = {
 		);
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
 	},
-};
+});

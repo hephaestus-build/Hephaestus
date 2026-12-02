@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
@@ -13,7 +13,7 @@ const featureFlags = {
 	linkHosts: [] as string[],
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSwitcher,
 	parameters: {
 		layout: "centered",
@@ -54,27 +54,24 @@ const meta = {
 		onAddWorkspace: fn(),
 	},
 	decorators: [withSidebarFrame],
-} satisfies Meta<typeof WorkspaceSwitcher>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const SingleWorkspace: Story = {};
+export const SingleWorkspace = meta.story();
 
 /**
  * A workspace named the same as its account says the name once, on the button and in the menu. The
  * avatar repeats what the words already say, so it adds nothing to either name.
  */
-export const SameNameAndLogin: Story = {
+export const SameNameAndLogin = meta.story({
 	args: {
 		activeWorkspace: {
-			...meta.args.activeWorkspace,
+			...meta.input.args.activeWorkspace,
 			displayName: "HephaestusTest",
 			accountLogin: "HephaestusTest",
 		},
 		workspaces: [
 			{
-				...meta.args.activeWorkspace,
+				...meta.input.args.activeWorkspace,
 				displayName: "HephaestusTest",
 				accountLogin: "HephaestusTest",
 			},
@@ -92,19 +89,19 @@ export const SameNameAndLogin: Story = {
 		await expectSettledVisible(item);
 		await expect(within(item).getAllByText("HephaestusTest")).toHaveLength(1);
 	},
-};
+});
 
 /** An account whose login differs only in case is still a different word, so both lines stay. */
-export const LoginDiffersOnlyInCase: Story = {
+export const LoginDiffersOnlyInCase = meta.story({
 	args: {
 		activeWorkspace: {
-			...meta.args.activeWorkspace,
+			...meta.input.args.activeWorkspace,
 			displayName: "HephaestusTest",
 			accountLogin: "hephaestustest",
 		},
 		workspaces: [
 			{
-				...meta.args.activeWorkspace,
+				...meta.input.args.activeWorkspace,
 				displayName: "HephaestusTest",
 				accountLogin: "hephaestustest",
 			},
@@ -115,27 +112,27 @@ export const LoginDiffersOnlyInCase: Story = {
 		await expect(within(trigger).getByText("HephaestusTest")).toBeVisible();
 		await expect(within(trigger).getByText("hephaestustest")).toBeVisible();
 	},
-};
+});
 
 const longName = "Software Engineering Education Research Group, Practice Review Pilot";
 
 /** A name wraps rather than ending in an ellipsis, since it is the only place the reader sees it. */
-export const LongWorkspaceName: Story = {
+export const LongWorkspaceName = meta.story({
 	args: {
-		activeWorkspace: { ...meta.args.activeWorkspace, displayName: longName },
-		workspaces: [{ ...meta.args.activeWorkspace, displayName: longName }],
+		activeWorkspace: { ...meta.input.args.activeWorkspace, displayName: longName },
+		workspaces: [{ ...meta.input.args.activeWorkspace, displayName: longName }],
 	},
 	play: async ({ canvas }) => {
 		const name = canvas.getByText(longName);
 		await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
 	},
-};
+});
 
 /** A name with no spaces in it has nowhere to break but between letters. */
-export const LongUnbrokenLogin: Story = {
+export const LongUnbrokenLogin = meta.story({
 	args: {
 		activeWorkspace: {
-			...meta.args.activeWorkspace,
+			...meta.input.args.activeWorkspace,
 			accountLogin: "an-organisation-with-a-very-long-account-login-and-no-spaces",
 		},
 	},
@@ -146,9 +143,9 @@ export const LongUnbrokenLogin: Story = {
 			canvas.getByRole("button").getBoundingClientRect().right,
 		);
 	},
-};
+});
 
-export const WithoutAddWorkspace: Story = {
+export const WithoutAddWorkspace = meta.story({
 	args: { onAddWorkspace: undefined },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /AET/u }));
@@ -158,9 +155,9 @@ export const WithoutAddWorkspace: Story = {
 			menu.queryByRole("menuitem", { name: "Create workspace" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const MultipleWorkspaces: Story = {
+export const MultipleWorkspaces = meta.story({
 	args: {
 		workspaces: [
 			{
@@ -222,19 +219,19 @@ export const MultipleWorkspaces: Story = {
 			expect.objectContaining({ workspaceSlug: "personal" }),
 		);
 	},
-};
+});
 
 /** On a phone, a long name and login wrap on the button, and the menu opens inside the screen. */
-export const PhoneLongNames: Story = {
+export const PhoneLongNames = meta.story({
 	args: {
 		activeWorkspace: {
-			...meta.args.activeWorkspace,
+			...meta.input.args.activeWorkspace,
 			displayName: longName,
 			accountLogin: "an-organisation-with-a-very-long-account-login-and-no-spaces",
 		},
 		workspaces: [
 			{
-				...meta.args.activeWorkspace,
+				...meta.input.args.activeWorkspace,
 				displayName: longName,
 				accountLogin: "an-organisation-with-a-very-long-account-login-and-no-spaces",
 			},
@@ -254,9 +251,9 @@ export const PhoneLongNames: Story = {
 		await expectSettledVisible(item);
 		await expectWithinViewport(item);
 	},
-};
+});
 
-export const NoWorkspacesRegular: Story = {
+export const NoWorkspacesRegular = meta.story({
 	args: {
 		workspaces: [],
 		activeWorkspace: undefined,
@@ -265,9 +262,9 @@ export const NoWorkspacesRegular: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "No workspace" })).toBeDisabled();
 	},
-};
+});
 
-export const NoWorkspacesAppAdmin: Story = {
+export const NoWorkspacesAppAdmin = meta.story({
 	args: {
 		workspaces: [],
 		activeWorkspace: undefined,
@@ -276,9 +273,9 @@ export const NoWorkspacesAppAdmin: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Create workspace" })).toBeEnabled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		workspaces: [],
 		activeWorkspace: undefined,
@@ -287,4 +284,4 @@ export const Loading: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Loading workspaces" })).toBeDisabled();
 	},
-};
+});

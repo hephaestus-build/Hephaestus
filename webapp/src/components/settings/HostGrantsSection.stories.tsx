@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
@@ -29,28 +29,25 @@ const grants: HostGrantView[] = [
 
 const onRevoke = fn();
 
-const meta = {
+const meta = preview.meta({
 	component: HostGrantsSection,
 	parameters: { layout: "centered" },
 	args: { state: { status: "ready", grants, revokingId: null, onRevoke } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof HostGrantsSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Two editors, each with its team project, workspace and end time. Revoke ends one. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const row = canvas.getByRole("listitem", { name: "Figma plugin in FigJam for Team Maple" });
 		await expect(within(row).getByText(/Project Week · connected/u)).toBeVisible();
 		await userEvent.click(within(row).getByRole("button", { name: /^Revoke/u }));
 		await expect(onRevoke).toHaveBeenCalledWith("grant-figjam");
 	},
-};
+});
 
 /** Only the grant being revoked waits; the other row stays actionable. */
-export const Revoking: Story = {
+export const Revoking = meta.story({
 	args: { state: { status: "ready", grants, revokingId: "grant-figjam", onRevoke } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -58,10 +55,10 @@ export const Revoking: Story = {
 		).toHaveAttribute("aria-disabled", "true");
 		await expect(canvas.getByRole("button", { name: /^Revoke Apollon editor/u })).toBeEnabled();
 	},
-};
+});
 
 /** A grant that ended while the page was open has nothing left to revoke. */
-export const Ended: Story = {
+export const Ended = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -74,18 +71,18 @@ export const Ended: Story = {
 		await expect(canvas.getByText(/ended at/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Revoke/u })).toBeNull();
 	},
-};
+});
 
 /** Empty: no editor is connected. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", grants: [], revokingId: null, onRevoke } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No editor is connected.")).toBeVisible();
 	},
-};
+});
 
 /** Loading. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Loading connected editors…" })).toHaveAttribute(
@@ -93,21 +90,21 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** Error: the list did not load. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new Error("Network error"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your connected editors")).toBeVisible();
 	},
-};
+});
 
 /**
  * A narrow screen cuts a long team name, wraps the times, and keeps Revoke in reach. The padded layout gives the section
  * the screen's width, as the Settings page does; the centered layout would let it grow past the screen.
  */
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "padded", chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {
@@ -115,4 +112,4 @@ export const Narrow: Story = {
 		await expect(canvas.getByRole("button", { name: /^Revoke Apollon editor/u })).toBeVisible();
 		await expect(canvas.getAllByText(/ends at/u)[1]).toBeVisible();
 	},
-};
+});

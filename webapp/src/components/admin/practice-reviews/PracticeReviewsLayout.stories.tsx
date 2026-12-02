@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -12,7 +13,7 @@ import { ReviewScopeFilters } from "./ReviewScopeFilters";
 import { ReviewSelectionBar } from "./ReviewSelectionBar";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeReviewsLayout,
 	parameters: {
 		layout: "fullscreen",
@@ -25,10 +26,7 @@ const meta = {
 	argTypes: { children: { control: false } },
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeReviewsLayout>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const UNFILTERED: ResultsSearch = { outcome: undefined, severity: undefined };
 
@@ -66,14 +64,14 @@ const TRACKING = (
 );
 
 /** The row above the tabs, the tabs, and the tab's own filters below them, in document order. */
-function layoutOf(canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) {
+function layoutOf(canvas: StoryContext["canvas"]) {
 	const scope = canvas.getByRole("group", { name: "Applies to every tab" });
 	const sections = canvas.getByRole("navigation", { name: "Practice review sections" });
 	const filters = canvas.getByRole("group", { name: "Filters" });
 	return { scope, sections, filters };
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice reviews");
 		const sections = within(canvas.getByRole("navigation", { name: "Practice review sections" }));
@@ -90,9 +88,9 @@ export const Default: Story = {
 		);
 		canvas.getByText("The section renders here.");
 	},
-};
+});
 
-export const ScopeAboveTheTabs: Story = {
+export const ScopeAboveTheTabs = meta.story({
 	args: { children: <ResultsTab search={UNFILTERED} /> },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
@@ -117,13 +115,13 @@ export const ScopeAboveTheTabs: Story = {
 			within(scope).queryByRole("button", { name: "Clear scope" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * A scope and a tracked record: "Clear scope", the tracked review, "Stop tracking" and "Show trace"
  * are all in the row above the tabs. Only the tab's own filters are below them.
  */
-export const ScopeAndTracking: Story = {
+export const ScopeAndTracking = meta.story({
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
@@ -141,13 +139,13 @@ export const ScopeAndTracking: Story = {
 			within(filters).queryByRole("button", { name: "Clear scope" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Oldest first, chosen on another tab: the order comes with the scope, and "Clear scope" offers to
  * put it back although no part of the scope narrows the list.
  */
-export const OldestFirstFromTheScope: Story = {
+export const OldestFirstFromTheScope = meta.story({
 	args: { children: <ResultsTab search={{ ...UNFILTERED, order: "OLDEST" }} /> },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
@@ -157,13 +155,13 @@ export const OldestFirstFromTheScope: Story = {
 		);
 		within(scope).getByRole("button", { name: "Clear scope" });
 	},
-};
+});
 
 /**
  * The overview applies none of the scope. The scope it keeps for the next tab shows in the same row
  * above the tabs, as muted pills, and so does the tracked record.
  */
-export const OverviewKeepsTheScope: Story = {
+export const OverviewKeepsTheScope = meta.story({
 	args: {
 		children: (
 			<ReviewScopeFilters
@@ -196,9 +194,9 @@ export const OverviewKeepsTheScope: Story = {
 			within(scope).queryByRole("button", { name: /^(?:Group|Practice)\b/u }),
 		).toBeNull();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
 	parameters: {
 		chromatic: { viewports: [320] },
@@ -210,13 +208,13 @@ export const Reflow: Story = {
 		await expect(precedes(scope, sections)).toBe(true);
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /**
  * The router marks the section at the current address, and the tab's bar and weight follow that
  * mark; a section is a link, never a `tab`.
  */
-export const CurrentSection: Story = {
+export const CurrentSection = meta.story({
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/feedback" } },
 	play: async ({ canvas }) => {
 		const sections = within(canvas.getByRole("navigation", { name: "Practice review sections" }));
@@ -231,14 +229,14 @@ export const CurrentSection: Story = {
 		}
 		await expect(sections.queryByRole("tab")).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Each list tab carries how many it holds under the shared scope, with thousands separated and
  * figures of one width, so the counts line up as they change. A screen reader hears "Reviews, 1,688".
  * The overview is not a list and has no count.
  */
-export const TabCounts: Story = {
+export const TabCounts = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,
 		counts: { reviews: 1688, results: 13_308, problems: 4210, feedback: 1951 },
@@ -262,13 +260,13 @@ export const TabCounts: Story = {
 		sections.getByRole("link", { name: "Feedback, 1,951" });
 		await expect(sections.getByText("13,308")).toHaveClass("tabular-nums");
 	},
-};
+});
 
 /**
  * Until a count is known its tab shows the name alone, so the tab bar never waits for a count. A
  * count known to be nothing says 0, which an unknown one never does.
  */
-export const TabCountsLoading: Story = {
+export const TabCountsLoading = meta.story({
 	args: { counts: { results: 0 } },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
@@ -277,10 +275,10 @@ export const TabCountsLoading: Story = {
 		sections.getByRole("link", { name: "Observations, 0" });
 		sections.getByRole("link", { name: "Feedback" });
 	},
-};
+});
 
 /** At 320px the counted tabs wrap onto a second line, with no sideways scroll. */
-export const TabCountsReflow: Story = {
+export const TabCountsReflow = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,
 		counts: { reviews: 1688, results: 13_308, problems: 4210, feedback: 1951 },
@@ -293,4 +291,4 @@ export const TabCountsReflow: Story = {
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});

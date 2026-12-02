@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { FEEDBACK_MODE_DESCRIPTIONS } from "@/lib/practice-feedback-mode";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -41,7 +41,7 @@ function rungsOf(radios: HTMLElement[]): HTMLElement[] {
 	});
 }
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackModeLadder,
 	parameters: {
 		layout: "padded",
@@ -75,12 +75,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof FeedbackModeLadder>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Full: Story = {
+export const Full = meta.story({
 	args: { variant: "full" },
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
@@ -93,14 +90,14 @@ export const Full: Story = {
 
 		await expectRungsConnected(rungsOf(radios));
 	},
-};
+});
 
-export const FullInDarkMode: Story = {
+export const FullInDarkMode = meta.story({
 	args: { variant: "full" },
 	globals: { theme: "dark" },
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	args: { variant: "full" },
 	parameters: {
 		chromatic: { viewports: [320] },
@@ -112,16 +109,16 @@ export const Narrow: Story = {
 		await expectRungsConnected(rungsOf(radios));
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Off: Story = {
+export const Off = meta.story({
 	args: { variant: "full", value: "OFF" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: "Off" })).toBeChecked();
 	},
-};
+});
 
-export const Compact: Story = {
+export const Compact = meta.story({
 	args: { variant: "compact", value: "APPROVE_FIRST" },
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
@@ -131,9 +128,9 @@ export const Compact: Story = {
 		).not.toHaveAccessibleDescription();
 		await expectRungsConnected(rungsOf(radios));
 	},
-};
+});
 
-export const CompactNarrow: Story = {
+export const CompactNarrow = meta.story({
 	args: { variant: "compact", value: "APPROVE_FIRST" },
 	parameters: {
 		chromatic: { viewports: [320] },
@@ -143,13 +140,13 @@ export const CompactNarrow: Story = {
 		await expectRungsConnected(rungsOf(canvas.getAllByRole("radio")));
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Inherited: Story = {
+export const Inherited = meta.story({
 	args: { variant: "compact", value: "APPROVE_FIRST", muted: true },
-};
+});
 
-export const Choosing: Story = {
+export const Choosing = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: { variant: "full", value: "AUTOMATIC" },
 	play: async ({ args, canvas, userEvent }) => {
@@ -162,9 +159,9 @@ export const Choosing: Story = {
 			args.confirm,
 		);
 	},
-};
+});
 
-export const ChoosingByTheWholeRung: Story = {
+export const ChoosingByTheWholeRung = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: { variant: "full", value: "OFF" },
 	play: async ({ args, canvas, userEvent }) => {
@@ -172,9 +169,9 @@ export const ChoosingByTheWholeRung: Story = {
 		await expect(args.onChange).toHaveBeenCalledWith("AUTOMATIC");
 		await expect(canvas.getByRole("radio", { name: "Automatic" })).toBeChecked();
 	},
-};
+});
 
-export const ChoosingByKeyboard: Story = {
+export const ChoosingByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: { variant: "full", value: "OFF" },
 	play: async ({ args, canvas, userEvent }) => {
@@ -187,10 +184,10 @@ export const ChoosingByKeyboard: Story = {
 		await expect(approveFirst).toHaveFocus();
 		await expect(approveFirst).toBeChecked();
 	},
-};
+});
 
 /** A rung is no choice card, so it has no edge to carry focus, and the radio keeps its own ring. */
-export const FocusedRadioKeepsItsRing: Story = {
+export const FocusedRadioKeepsItsRing = meta.story({
 	args: { variant: "full", value: "OFF" },
 	play: async ({ canvas, userEvent }) => {
 		const off = canvas.getByRole("radio", { name: "Off" });
@@ -199,9 +196,9 @@ export const FocusedRadioKeepsItsRing: Story = {
 		await expect(off).toHaveFocus();
 		await expect(getComputedStyle(off).borderTopColor).not.toBe(restEdge);
 	},
-};
+});
 
-export const ReSelectingTheRungInForceWritesNothing: Story = {
+export const ReSelectingTheRungInForceWritesNothing = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: { variant: "full", value: "APPROVE_FIRST" },
 	play: async ({ args, canvas, userEvent }) => {
@@ -212,13 +209,13 @@ export const ReSelectingTheRungInForceWritesNothing: Story = {
 		await userEvent.click(canvas.getByRole("radio", { name: "Automatic" }));
 		await expect(args.onChange).toHaveBeenCalledWith("AUTOMATIC");
 	},
-};
+});
 
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { variant: "compact", value: "OFF", disabled: true },
 	play: async ({ canvas }) => {
 		for (const radio of canvas.getAllByRole("radio")) {
 			await expect(radio).toHaveAttribute("aria-disabled", "true");
 		}
 	},
-};
+});

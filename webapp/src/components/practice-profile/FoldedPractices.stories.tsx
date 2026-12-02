@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PracticeStanding } from "@/api/types.gen";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
@@ -121,7 +121,7 @@ function FoldStory({ practices, ...fold }: FoldStoryArgs) {
  * folded into one row at the end of their table instead of reading as a gap. The row counts nothing. Opened, its rows follow it in the
  * same table, on the table's own columns, each in its plain state, and each opens as any row does.
  */
-const meta = {
+const meta = preview.meta({
 	component: FoldStory,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -131,14 +131,11 @@ const meta = {
 		practices: NO_STANDING_YET_ROWS,
 	},
 	argTypes: { practices: { control: false } },
-} satisfies Meta<typeof FoldStory>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const FOLD = "Practices with no standing yet";
 
-export const Folded: Story = {
+export const Folded = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: FOLD });
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -160,9 +157,9 @@ export const Folded: Story = {
 		);
 		await expect(onOpen).toHaveBeenCalledWith("write-api-docs");
 	},
-};
+});
 
-export const Open: Story = {
+export const Open = meta.story({
 	args: { defaultOpen: true },
 	play: async ({ canvas }) => {
 		const rows = canvas.getByRole("rowgroup", { name: FOLD });
@@ -176,21 +173,21 @@ export const Open: Story = {
 		await expect(within(rows).queryByText("Nothing to report yet")).toBeNull();
 		await expect(within(rows).queryByText(/compare/u)).toBeNull();
 	},
-};
+});
 
 /** Opened, every folded row's cells start where the cells of the rows above start. */
-export const OpenOnTableColumns: Story = {
+export const OpenOnTableColumns = meta.story({
 	args: { defaultOpen: true },
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas }) => {
 		const shown = canvas.getAllByRole("row").find((row) => row.textContent.includes("Describe"));
 		await expectFoldOnTableColumns(shown ?? null, canvas.getByRole("rowgroup", { name: FOLD }));
 	},
-};
+});
 
-export const Dark: Story = { args: { defaultOpen: true }, globals: { theme: "dark" } };
+export const Dark = meta.story({ args: { defaultOpen: true }, globals: { theme: "dark" } });
 
-export const Phone: Story = {
+export const Phone = meta.story({
 	args: { defaultOpen: true },
 	globals: { viewport: { value: "phone390" } },
-};
+});

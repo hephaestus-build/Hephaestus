@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ADA, GRACE, WAYFINDING } from "./fixtures";
 import { TeamProjectCard } from "./TeamProjectCard";
 
-const meta = {
+const meta = preview.meta({
 	component: TeamProjectCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -15,20 +15,17 @@ const meta = {
 		onRemoveMember: fn(),
 		onRemoveTeam: fn(),
 	},
-} satisfies Meta<typeof TeamProjectCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Nothing is chosen yet, so Add to team adds no one. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Add to team" })).toBeDisabled();
 	},
-};
+});
 
 /** Tab to the control and type a letter, with the list closed: nobody joins the team (review of #5465). */
-export const TypingOnTheClosedControlAddsNobody: Story = {
+export const TypingOnTheClosedControlAddsNobody = meta.story({
 	play: async ({ args, canvas }) => {
 		const control = canvas.getByRole("combobox", {
 			name: "Choose a member to add to Team Wayfinding",
@@ -40,10 +37,10 @@ export const TypingOnTheClosedControlAddsNobody: Story = {
 		await expect(control).toHaveAttribute("aria-expanded", "false");
 		await expect(args.onAddMember).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** While an add or a removal is in flight, nothing starts a second add (review of #5465). */
-export const PendingAcceptsNoSecondAdd: Story = {
+export const PendingAcceptsNoSecondAdd = meta.story({
 	args: { pending: true },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(
@@ -55,18 +52,18 @@ export const PendingAcceptsNoSecondAdd: Story = {
 		}
 		await expect(args.onAddMember).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Removing the team asks first: the button only opens the confirmation. */
-export const RemoveTeam: Story = {
+export const RemoveTeam = meta.story({
 	play: async ({ args, canvas, userEvent: user }) => {
 		await user.click(canvas.getByRole("button", { name: "Remove team project" }));
 		await expect(args.onRemoveTeam).toHaveBeenCalledWith(args.team);
 	},
-};
+});
 
 /** While a change is in flight, the team's controls start no second one. */
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Remove team project" })).toBeDisabled();
@@ -74,14 +71,14 @@ export const Pending: Story = {
 			canvas.getByRole("button", { name: "Remove Ada Lovelace from Team Wayfinding" }),
 		).toBeDisabled();
 	},
-};
+});
 
 /** A change that was not saved says so on the team it concerns. */
-export const WriteError: Story = {
+export const WriteError = meta.story({
 	args: { writeError: true },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Your last change to this team was not saved. Try again."),
 		).toBeVisible();
 	},
-};
+});

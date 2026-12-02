@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -8,7 +8,7 @@ import { expectClosedSelectShows } from "@/test/controls";
 import { reviewSchedule as schedule, reviewBatch as batch } from "./review/fixtures";
 import { WorkspacePracticeReviewSchedule } from "./WorkspacePracticeReviewSchedule";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeReviewSchedule,
 	parameters: {
 		layout: "padded",
@@ -36,12 +36,9 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof WorkspacePracticeReviewSchedule>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Empty: Story = {
+export const Empty = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
 	},
@@ -61,18 +58,18 @@ export const Empty: Story = {
 		);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const WeeklyOffersAFullWeek: Story = {
+export const WeeklyOffersAFullWeek = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: /How often/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Every week" }));
 
 		await expectClosedSelectShows(canvas, /How far back/u, "The last 7 days");
 	},
-};
+});
 
-export const RepositoryScanNeedsABudget: Story = {
+export const RepositoryScanNeedsABudget = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: /Kind of work/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Repositories" }));
@@ -96,9 +93,9 @@ export const RepositoryScanNeedsABudget: Story = {
 			enabled: true,
 		});
 	},
-};
+});
 
-export const Running: Story = {
+export const Running = meta.story({
 	args: { schedules: [schedule()] },
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
@@ -115,10 +112,10 @@ export const Running: Story = {
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** Deleting cannot be undone, so it asks first and names the check. */
-export const DeleteAsksFirst: Story = {
+export const DeleteAsksFirst = meta.story({
 	args: { schedules: [schedule()] },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -133,10 +130,10 @@ export const DeleteAsksFirst: Story = {
 		);
 		await expect(args.onDelete).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Cancel keeps the check; only the confirm button deletes it. A paused check is not told to pause. */
-export const DeleteAfterConfirming: Story = {
+export const DeleteAfterConfirming = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
 		const remove = canvas.getByRole("button", {
@@ -155,16 +152,16 @@ export const DeleteAfterConfirming: Story = {
 		await expect(args.onDelete).toHaveBeenCalledWith(args.schedules[0]);
 		await expectDismissed("alertdialog");
 	},
-};
+});
 
-export const NotRunYet: Story = {
+export const NotRunYet = meta.story({
 	args: { schedules: [schedule({ lastRunAt: null })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/has not tried a scheduled check yet/iu)).toBeVisible();
 	},
-};
+});
 
-export const Paused: Story = {
+export const Paused = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/nothing is being checked/iu)).toBeVisible();
@@ -173,9 +170,9 @@ export const Paused: Story = {
 		);
 		await expect(args.onSetEnabled).toHaveBeenCalledWith(args.schedules[0], true);
 	},
-};
+});
 
-export const PausedBeforeItEverRan: Story = {
+export const PausedBeforeItEverRan = meta.story({
 	args: { schedules: [schedule({ enabled: false, lastRunAt: null })] },
 	play: async ({ canvas }) => {
 		await expect(
@@ -184,9 +181,9 @@ export const PausedBeforeItEverRan: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const EditAndResume: Story = {
+export const EditAndResume = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -204,9 +201,9 @@ export const EditAndResume: Story = {
 			enabled: true,
 		});
 	},
-};
+});
 
-export const RepositoryScans: Story = {
+export const RepositoryScans = meta.story({
 	args: {
 		schedules: [
 			schedule({
@@ -225,9 +222,9 @@ export const RepositoryScans: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const EveryKindScheduled: Story = {
+export const EveryKindScheduled = meta.story({
 	args: {
 		schedules: [
 			schedule(),
@@ -250,18 +247,18 @@ export const EveryKindScheduled: Story = {
 			canvas.queryByRole("button", { name: /start checking/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
 		).toBeDisabled();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { isError: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load recurring checks/iu)).toBeVisible();
@@ -273,9 +270,9 @@ export const Error: Story = {
 			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
 		).toBeDisabled();
 	},
-};
+});
 
-export const RunLimitReached: Story = {
+export const RunLimitReached = meta.story({
 	args: {
 		schedules: [schedule({ itemKind: "scm.repository", lookbackDays: null, budgetUsd: "1" })],
 		recentBatches: [
@@ -298,13 +295,13 @@ export const RunLimitReached: Story = {
 		await expect(canvas.queryByRole("button", { name: /^Resume/u })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const RunStatusUnavailable: Story = {
+export const RunStatusUnavailable = meta.story({
 	args: { schedules: [schedule()], isRunStatusError: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load recent run statuses")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Pause checking/u })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: /^Edit /u })).toBeEnabled();
 	},
-};
+});

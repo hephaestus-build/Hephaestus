@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { format, setDate, startOfMonth, subMonths } from "date-fns";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { settledPopup } from "@/stories/overlay";
 import { expectControlOnScreen, expectWithinViewport } from "@/stories/reflow";
@@ -9,7 +9,7 @@ import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 import { periodLabel } from "./activity-period";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 
-const meta = {
+const meta = preview.meta({
 	component: ActivityPeriodPicker,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -18,10 +18,7 @@ const meta = {
 		onPeriodChange: fn(),
 		updating: false,
 	},
-} satisfies Meta<typeof ActivityPeriodPicker>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const SLACK_PX = 1;
 
@@ -40,7 +37,7 @@ function monthsScroller(popup: HTMLElement): HTMLElement {
 	return scroller;
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: "90 days" })).toHaveAttribute(
 			"aria-checked",
@@ -49,13 +46,13 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 	},
-};
+});
 
 /**
  * The calendar applies a range only when asked, so a half-picked range is never counted. Closing it
  * drops the draft, and on a wide screen both months and Apply fit beside each other.
  */
-export const PickCustomRange: Story = {
+export const PickCustomRange = meta.story({
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect([window.innerWidth, window.innerHeight]).toStrictEqual([1440, 900]);
@@ -120,10 +117,10 @@ export const PickCustomRange: Story = {
 			expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument(),
 		);
 	},
-};
+});
 
 /** A custom range names its days on its button, and no preset is pressed. */
-export const Custom: Story = {
+export const Custom = meta.story({
 	args: { period: { kind: "custom", from: daysBefore(40), to: daysBefore(10) } },
 	play: async ({ args, canvas }) => {
 		await expect(
@@ -134,22 +131,22 @@ export const Custom: Story = {
 			"false",
 		);
 	},
-};
+});
 
 /** While the previous period's figures stand in, the control says so after a moment. */
-export const Updating: Story = {
+export const Updating = meta.story({
 	args: { updating: true },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Updating…", undefined, { timeout: 3000 })).toBeVisible();
 	},
-};
+});
 
 /**
  * On a narrow screen the presets are one select, and the custom range stays beside it. Halfway down
  * the screen, as on an activity page, the calendar keeps to the space beside its button: its months
  * scroll, and Apply stays on screen.
  */
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	decorators: [
@@ -199,4 +196,4 @@ export const Reflow: Story = {
 			to: firstDay,
 		});
 	},
-};
+});

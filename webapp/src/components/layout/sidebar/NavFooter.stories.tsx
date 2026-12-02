@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Sidebar, SidebarFooter, SidebarProvider } from "@/components/ui/sidebar";
 
@@ -9,7 +9,7 @@ import { NavFooter } from "./NavFooter";
  * The footer is where the member's own AI choice lives, one click from any page. In the collapsed
  * rail only the icons remain. No two footer entries may share a glyph, and Collapsed asserts it.
  */
-const meta = {
+const meta = preview.meta({
 	component: NavFooter,
 	parameters: {
 		layout: "centered",
@@ -35,15 +35,12 @@ const meta = {
 				</div>
 			),
 	],
-} satisfies Meta<typeof NavFooter>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** Each entry names the place it opens, never the person who may open it. */
-export const InstanceAdmin: Story = {
+export const InstanceAdmin = meta.story({
 	args: { isAppAdmin: true, workspaceSlug: "engineering" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Instance administration" })).toHaveAttribute(
@@ -56,10 +53,10 @@ export const InstanceAdmin: Story = {
 			"User settings",
 		]);
 	},
-};
+});
 
 /** Reports that wait in the console lead an admin there from anywhere. Without any, the row is gone. */
-export const ReportsWaiting: Story = {
+export const ReportsWaiting = meta.story({
 	args: { isAppAdmin: true, waitingReports: 3, workspaceSlug: "engineering" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "3 reports waiting" })).toHaveAttribute(
@@ -67,16 +64,16 @@ export const ReportsWaiting: Story = {
 			"/admin/feedback?chromeWorkspace=engineering",
 		);
 	},
-};
+});
 
-export const OneReportWaiting: Story = {
+export const OneReportWaiting = meta.story({
 	args: { isAppAdmin: true, waitingReports: 1 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "1 report waiting" })).toBeVisible();
 	},
-};
+});
 
-export const WithWorkspace: Story = {
+export const WithWorkspace = meta.story({
 	args: { workspaceSlug: "engineering" },
 	play: async ({ canvas }) => {
 		// `returnTo` is whatever URL the global router decorator happens to sit on, so only the
@@ -86,9 +83,9 @@ export const WithWorkspace: Story = {
 			expect.stringMatching(/^\/w\/engineering\/onboarding\?returnTo=/u),
 		);
 	},
-};
+});
 
-export const Collapsed: Story = {
+export const Collapsed = meta.story({
 	args: { isAppAdmin: true, workspaceSlug: "engineering" },
 	parameters: { layout: "fullscreen", sidebarCollapsed: true },
 	play: async ({ canvas }) => {
@@ -98,13 +95,13 @@ export const Collapsed: Story = {
 		await expect(aiChoice.querySelector("svg")).toHaveClass("lucide-sliders-horizontal");
 		await expect(instanceAdmin.querySelector("svg")).toHaveClass("lucide-shield-check");
 	},
-};
+});
 
 /**
  * Folding the sidebar with ⌘B or Ctrl+B keeps focus on the entry that had it, and only the folded rail
  * describes an entry by its tooltip.
  */
-export const FoldingKeepsFocus: Story = {
+export const FoldingKeepsFocus = meta.story({
 	args: { isAppAdmin: true, workspaceSlug: "engineering" },
 	parameters: { layout: "fullscreen", sidebarCollapsed: false },
 	play: async ({ canvas }) => {
@@ -118,4 +115,4 @@ export const FoldingKeepsFocus: Story = {
 		await expect(aiChoice).toHaveFocus();
 		await expect(aiChoice).toHaveAccessibleDescription("Your AI choice");
 	},
-};
+});

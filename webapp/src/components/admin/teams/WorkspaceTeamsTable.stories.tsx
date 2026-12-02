@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -118,7 +118,7 @@ const teams: TeamInfo[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceTeamsTable,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -135,16 +135,13 @@ const meta = {
 		search: "",
 		onSearchChange: fn(),
 	},
-} satisfies Meta<typeof WorkspaceTeamsTable>;
-
-export default meta;
-export type Story = StoryObj<typeof meta>;
+});
 
 /**
  * The page says what it decides: what counts in workspace activity, not what gets reviewed. A hidden
  * team is shown again from the same place.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getByText(
@@ -154,28 +151,28 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Show QA in workspace activity" }));
 		await expect(args.onHideTeam).toHaveBeenCalledWith(3, false);
 	},
-};
-export const Loading: Story = { args: { isLoading: true, teams: [] } };
+});
+export const Loading = meta.story({ args: { isLoading: true, teams: [] } });
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { teams: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no teams.")).toBeVisible();
 	},
-};
+});
 
 /** A read that never succeeded says so, and never claims the workspace has no teams. */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { teams: [], error: { status: 503 }, onRetry: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load teams")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No teams found")).toBeNull();
 	},
-};
+});
 
 /** A failed refresh keeps the last teams and their controls, says so, and offers Retry. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh teams")).toBeVisible();
@@ -185,12 +182,12 @@ export const RefreshFailed: Story = {
 			canvas.getByRole("button", { name: "Configure labels for org/hephaestus" }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

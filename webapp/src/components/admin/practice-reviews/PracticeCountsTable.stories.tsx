@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -22,7 +22,7 @@ import { PracticeCountsTable } from "./PracticeCountsTable";
  * sheet; it has no Track or Trace. It is drawn as the Reviews table, without the days: the same
  * head, row height and padding, counts aligned on the right.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeCountsTable,
 	parameters: { layout: "padded" },
 	decorators: [withStandardPage],
@@ -32,10 +32,7 @@ const meta = {
 		practices: workspacePractices,
 	},
 	argTypes: { state: { control: false }, practices: { control: false } },
-} satisfies Meta<typeof PracticeCountsTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const TABLE = { name: "Practices, the ones that need a look first" } as const;
 
@@ -51,7 +48,7 @@ function cellsOf(row: HTMLElement) {
 		.map((cell) => cell.textContent);
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", TABLE);
 		await expect(table).not.toHaveAttribute("aria-busy");
@@ -159,7 +156,7 @@ export const Default: Story = {
 			canvas.queryByRole("link", { name: "Open Practice setup" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The busiest first, then two practices that a course would want to look at. */
 const MARKED_PRACTICES: ReviewOverview = {
@@ -185,7 +182,7 @@ const MARKED_PRACTICES: ReviewOverview = {
 	],
 };
 
-export const NeedsALookFirst: Story = {
+export const NeedsALookFirst = meta.story({
 	args: {
 		state: readyReviewOverview(MARKED_PRACTICES),
 		// Both run in the workspace, so neither is hidden as turned off.
@@ -275,13 +272,13 @@ export const NeedsALookFirst: Story = {
 			"Errors carry their context",
 		]);
 	},
-};
+});
 
 /**
  * A long name and a marker do not make a row taller: every row keeps one line, the name truncates
  * with the whole of it on hover, and the marker stays beside it.
  */
-export const LongNamesAndMarkers: Story = {
+export const LongNamesAndMarkers = meta.story({
 	args: {
 		state: readyReviewOverview({
 			...MARKED_PRACTICES,
@@ -295,7 +292,7 @@ export const LongNamesAndMarkers: Story = {
 					: practice,
 			),
 		}),
-		practices: NeedsALookFirst.args?.practices,
+		practices: NeedsALookFirst.input.args.practices,
 	},
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
@@ -308,9 +305,9 @@ export const LongNamesAndMarkers: Story = {
 		const marker = canvas.getByText("Mostly does not apply").closest("[data-marker]");
 		await expect(marker?.parentElement).toBe(name.parentElement);
 	},
-};
+});
 
-export const TurnedOffPracticeHidden: Story = {
+export const TurnedOffPracticeHidden = meta.story({
 	args: {
 		practices: workspacePractices.map((practice) =>
 			practice.slug === "thin-controllers"
@@ -327,10 +324,10 @@ export const TurnedOffPracticeHidden: Story = {
 		canvas.getByRole("row", { name: /Thin controllers/u });
 		await expect(show).toHaveAccessibleName("Show turned-off practices");
 	},
-};
+});
 
 /** A practice that is no longer in the workspace is turned off too, and hidden the same way. */
-export const RemovedPracticeHidden: Story = {
+export const RemovedPracticeHidden = meta.story({
 	args: {
 		practices: workspacePractices.filter((practice) => practice.slug !== "product-language"),
 	},
@@ -338,19 +335,19 @@ export const RemovedPracticeHidden: Story = {
 		await expect(canvas.queryByRole("row", { name: /Product language/u })).toBeNull();
 		canvas.getByRole("switch", { name: "Show turned-off practices (1 hidden)" });
 	},
-};
+});
 
 /** While the practices load, the table hides nothing: it cannot know what is turned off yet. */
-export const PracticesStillLoading: Story = {
+export const PracticesStillLoading = meta.story({
 	args: { practices: undefined },
 	play: async ({ canvas }) => {
 		canvas.getByRole("row", { name: /Product language/u });
 		canvas.getByRole("switch", { name: "Show turned-off practices" });
 	},
-};
+});
 
 /** The Group filter narrows the rows to the practices in the chosen groups. */
-export const FilteredByGroup: Story = {
+export const FilteredByGroup = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Code quality" }));
@@ -370,22 +367,22 @@ export const FilteredByGroup: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * A group from the URL that no practice of this range belongs to, for example kept from another
  * range, filters nothing: the facet could neither show nor clear it.
  */
-export const GroupNotInRange: Story = {
+export const GroupNotInRange = meta.story({
 	args: { filter: { groups: ["no-such-group"], showTurnedOff: false, onChange: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /^Group/u })).toHaveAccessibleName("Group");
 		canvas.getByRole("row", { name: /Thin controllers/u });
 	},
-};
+});
 
 /** The number of hidden practices counts only those the Group filter would show. */
-export const TurnedOffInAnotherGroup: Story = {
+export const TurnedOffInAnotherGroup = meta.story({
 	args: {
 		practices: workspacePractices.map((practice) =>
 			practice.slug === "thin-controllers"
@@ -397,10 +394,10 @@ export const TurnedOffInAnotherGroup: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByRole("switch", { name: "Show turned-off practices" });
 	},
-};
+});
 
 /** On a phone the table keeps every column and scrolls sideways in its frame; the page does not. */
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -409,31 +406,31 @@ export const Narrow: Story = {
 		await expect(table.parentElement).toHaveAttribute("data-slot", "table-container");
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** The group pills, the counts and the head keep their contrast on dark. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("table", TABLE);
 	},
-};
+});
 
 /** The previous range's rows stand in, drained of colour and marked busy, while the next loads. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { state: { status: "ready", overview: practiceReviewOverview, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
 		canvas.getByRole("link", { name: "Open practice Thin controllers" });
 	},
-};
+});
 
 /**
  * The previous range recorded nothing: that proves nothing about the range just chosen, so the rows
  * wait in their shape rather than claiming this range is empty.
  */
-export const StaleNothingChecked: Story = {
+export const StaleNothingChecked = meta.story({
 	args: { state: { status: "ready", overview: quietPracticeReviewOverview, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
@@ -441,18 +438,18 @@ export const StaleNothingChecked: Story = {
 			canvas.queryByText("No practice was checked in this range"),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoPracticeChecked: Story = {
+export const NoPracticeChecked = meta.story({
 	args: { state: readyReviewOverview(quietPracticeReviewOverview) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practice was checked in this range")).toBeVisible();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The header stands and the rows are drawn in their shape, so nothing jumps when they arrive. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" }, practices: undefined },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
@@ -460,4 +457,4 @@ export const Loading: Story = {
 		canvas.getByRole("columnheader", { name: /^Marked incorrect/u });
 		await expect(within(table).queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});

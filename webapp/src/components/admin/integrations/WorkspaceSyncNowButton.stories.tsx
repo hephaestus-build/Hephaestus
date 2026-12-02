@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SyncJob } from "@/api/types.gen";
 import { minutesBefore } from "@/stories/story-clock";
@@ -28,7 +28,7 @@ const runningBackfill: SyncJob = { ...runningJob, id: 2, type: "BACKFILL" };
  * job, the announcement switches to naming *that* job — a backfill request that landed behind a
  * running reconciliation must not report the reconciliation as a backfill.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSyncNowButton,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -40,23 +40,20 @@ const meta = {
 			description: "The operation this button just started, or null when idle.",
 		},
 	},
-} satisfies Meta<typeof WorkspaceSyncNowButton>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Idle — clickable, and the live region is silent before a run actually starts. */
-export const Idle: Story = {
+export const Idle = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByText(/starting/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/in progress/iu)).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /sync now/iu }));
 		await expect(args.onClick).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** Trigger in flight — the button is disabled and the live region announces the start. */
-export const Triggering: Story = {
+export const Triggering = meta.story({
 	args: { triggeringType: "RECONCILIATION" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /starting/iu })).toHaveAttribute(
@@ -65,21 +62,21 @@ export const Triggering: Story = {
 		);
 		canvas.getByText("Starting reconciliation");
 	},
-};
+});
 
 /**
  * A backfill was started from the split menu. The button copy is the same "Starting…", but the
  * announcement names the operation the admin actually asked for — the reason this input is a type.
  */
-export const TriggeringBackfill: Story = {
+export const TriggeringBackfill = meta.story({
 	args: { triggeringType: "BACKFILL" },
 	play: async ({ canvas }) => {
 		canvas.getByText("Starting backfill");
 	},
-};
+});
 
 /** A job is already running — disabled and labelled "Syncing…", with the job named to assistive tech. */
-export const ActiveJob: Story = {
+export const ActiveJob = meta.story({
 	args: { activeJob: runningJob },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /syncing/iu })).toHaveAttribute(
@@ -88,22 +85,22 @@ export const ActiveJob: Story = {
 		);
 		canvas.getByText("Reconciliation in progress");
 	},
-};
+});
 
 /**
  * The server is running a backfill. The announcement follows the *job*, not the trigger: whatever this
  * button was last pressed for, what is happening is a backfill and that is what gets said.
  */
-export const ActiveBackfill: Story = {
+export const ActiveBackfill = meta.story({
 	args: { activeJob: runningBackfill, triggeringType: "RECONCILIATION" },
 	play: async ({ canvas }) => {
 		canvas.getByText("Backfill in progress");
 		await expect(canvas.queryByText(/starting/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A canceled run is still stopping and this surface cannot retry its type, so nothing is offered. */
-export const Stopping: Story = {
+export const Stopping = meta.story({
 	args: { activeJob: { ...runningBackfill, cancelRequested: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /stopping/iu })).toHaveAttribute(
@@ -112,22 +109,22 @@ export const Stopping: Story = {
 		);
 		canvas.getByText("Backfill stopping");
 	},
-};
+});
 
 /**
  * A canceled backfill on a surface that can request a backfill: the admin may ask again, and the
  * server answers with whatever job it holds. The action names the run's own type.
  */
-export const StoppingRecoverable: Story = {
+export const StoppingRecoverable = meta.story({
 	args: { activeJob: { ...runningBackfill, cancelRequested: true }, onRecover: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /check and retry backfill/iu })).toBeEnabled();
 		canvas.getByText("Backfill stopping");
 	},
-};
+});
 
 /** The retry is in flight, so it cannot be sent twice. */
-export const StoppingRecoveryPending: Story = {
+export const StoppingRecoveryPending = meta.story({
 	args: {
 		activeJob: { ...runningJob, cancelRequested: true },
 		onRecover: fn(),
@@ -139,4 +136,4 @@ export const StoppingRecoveryPending: Story = {
 			"true",
 		);
 	},
-};
+});

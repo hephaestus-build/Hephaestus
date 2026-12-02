@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactElement, ReactNode } from "react";
 import { expect, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	Combobox,
@@ -54,17 +54,14 @@ import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/ref
  * Each story renders its overlay at the widest shape the app asks for and *opens* it before
  * measuring: the closed state never overflowed, which is exactly why this shipped.
  */
-const meta = {
+const meta = preview.meta({
 	tags: ["autodocs"],
 	parameters: {
 		layout: "fullscreen",
 		chromatic: { disableSnapshot: true },
 	},
 	globals: { viewport: { value: "reflow" } },
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const cardBody =
 	"Reviews run against the head of the pull request, and the author is notified once.";
@@ -80,7 +77,7 @@ function Page({ children }: { children: ReactNode }) {
 	);
 }
 
-function reflowStory(render: () => ReactElement, open: () => Promise<unknown>): Story {
+function reflowStory(render: () => ReactElement, open: () => Promise<unknown>) {
 	return {
 		render,
 		play: async () => {
@@ -92,131 +89,143 @@ function reflowStory(render: () => ReactElement, open: () => Promise<unknown>): 
 	};
 }
 
-export const PopoverOverlay = reflowStory(
-	() => (
-		<Page>
-			<Popover>
-				<PopoverTrigger>Open popover</PopoverTrigger>
-				{/* `w-80` is 320px — the whole viewport — and is what the app passes. */}
-				<PopoverContent className="w-80" aria-label="Review settings">
-					{cardBody}
-				</PopoverContent>
-			</Popover>
-		</Page>
+export const PopoverOverlay = meta.story(
+	reflowStory(
+		() => (
+			<Page>
+				<Popover>
+					<PopoverTrigger>Open popover</PopoverTrigger>
+					{/* `w-80` is 320px — the whole viewport — and is what the app passes. */}
+					<PopoverContent className="w-80" aria-label="Review settings">
+						{cardBody}
+					</PopoverContent>
+				</Popover>
+			</Page>
+		),
+		async () => {
+			await userEvent.click(screen.getByRole("button", { name: "Open popover" }));
+			return screen.findByText(cardBody);
+		},
 	),
-	async () => {
-		await userEvent.click(screen.getByRole("button", { name: "Open popover" }));
-		return screen.findByText(cardBody);
-	},
 );
 
-export const HoverCardOverlay = reflowStory(
-	() => (
-		<Page>
-			{/* No delay: this is about where the card lands, not how long a hover has to last. */}
-			<HoverCard closeDelay={0} delay={0}>
-				<HoverCardTrigger render={<button type="button">Show details</button>} />
-				<HoverCardContent className="w-80">{cardBody}</HoverCardContent>
-			</HoverCard>
-		</Page>
+export const HoverCardOverlay = meta.story(
+	reflowStory(
+		() => (
+			<Page>
+				{/* No delay: this is about where the card lands, not how long a hover has to last. */}
+				<HoverCard closeDelay={0} delay={0}>
+					<HoverCardTrigger render={<button type="button">Show details</button>} />
+					<HoverCardContent className="w-80">{cardBody}</HoverCardContent>
+				</HoverCard>
+			</Page>
+		),
+		async () => {
+			await userEvent.hover(screen.getByRole("button", { name: "Show details" }));
+			return screen.findByText(cardBody);
+		},
 	),
-	async () => {
-		await userEvent.hover(screen.getByRole("button", { name: "Show details" }));
-		return screen.findByText(cardBody);
-	},
 );
 
-export const TooltipOverlay = reflowStory(
-	() => (
-		<Page>
-			<Tooltip>
-				<TooltipTrigger>Why is this off?</TooltipTrigger>
-				{/* Long enough to reach `max-w-xs`, which is the viewport width at 320px. */}
-				<TooltipContent>{cardBody}</TooltipContent>
-			</Tooltip>
-		</Page>
+export const TooltipOverlay = meta.story(
+	reflowStory(
+		() => (
+			<Page>
+				<Tooltip>
+					<TooltipTrigger>Why is this off?</TooltipTrigger>
+					{/* Long enough to reach `max-w-xs`, which is the viewport width at 320px. */}
+					<TooltipContent>{cardBody}</TooltipContent>
+				</Tooltip>
+			</Page>
+		),
+		async () => {
+			await userEvent.hover(screen.getByRole("button", { name: "Why is this off?" }));
+			return screen.findByText(cardBody);
+		},
 	),
-	async () => {
-		await userEvent.hover(screen.getByRole("button", { name: "Why is this off?" }));
-		return screen.findByText(cardBody);
-	},
 );
 
-export const DropdownMenuOverlay = reflowStory(
-	() => (
-		<Page>
-			<DropdownMenu>
-				<DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
-				{/* Content-sized: one label carrying a name is enough to reach the viewport width. */}
-				<DropdownMenuContent align="end">
-					<DropdownMenuItem>{menuItemLabel}</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</Page>
+export const DropdownMenuOverlay = meta.story(
+	reflowStory(
+		() => (
+			<Page>
+				<DropdownMenu>
+					<DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+					{/* Content-sized: one label carrying a name is enough to reach the viewport width. */}
+					<DropdownMenuContent align="end">
+						<DropdownMenuItem>{menuItemLabel}</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			</Page>
+		),
+		async () => {
+			await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
+			return screen.findByRole("menuitem", { name: menuItemLabel });
+		},
 	),
-	async () => {
-		await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
-		return screen.findByRole("menuitem", { name: menuItemLabel });
-	},
 );
 
-export const SelectOverlay = reflowStory(
-	() => (
-		<Page>
-			<Select
-				items={[
-					{ value: "propose", label: "Propose feedback for a reviewer" },
-					{ value: "deliver", label: optionLabel },
-				]}
-				defaultValue="propose"
-			>
-				<SelectTrigger aria-label="Feedback mode" className="w-full">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent aria-label="Feedback mode">
-					<SelectItem value="propose">Propose feedback for a reviewer</SelectItem>
-					<SelectItem value="deliver">{optionLabel}</SelectItem>
-				</SelectContent>
-			</Select>
-		</Page>
+export const SelectOverlay = meta.story(
+	reflowStory(
+		() => (
+			<Page>
+				<Select
+					items={[
+						{ value: "propose", label: "Propose feedback for a reviewer" },
+						{ value: "deliver", label: optionLabel },
+					]}
+					defaultValue="propose"
+				>
+					<SelectTrigger aria-label="Feedback mode" className="w-full">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent aria-label="Feedback mode">
+						<SelectItem value="propose">Propose feedback for a reviewer</SelectItem>
+						<SelectItem value="deliver">{optionLabel}</SelectItem>
+					</SelectContent>
+				</Select>
+			</Page>
+		),
+		async () => {
+			await userEvent.click(screen.getByRole("combobox", { name: "Feedback mode" }));
+			return screen.findByRole("option", { name: optionLabel });
+		},
 	),
-	async () => {
-		await userEvent.click(screen.getByRole("combobox", { name: "Feedback mode" }));
-		return screen.findByRole("option", { name: optionLabel });
-	},
 );
 
-export const ComboboxOverlay = reflowStory(
-	() => (
-		<Page>
-			<Combobox
-				items={["Propose feedback for a reviewer", optionLabel]}
-				itemToStringLabel={(item) => item}
-				value={null}
-				onValueChange={() => undefined}
-			>
-				<ComboboxTrigger>Feedback mode</ComboboxTrigger>
-				{/* `min-w-72` is the widest the app asks for. */}
-				<ComboboxContent align="start" className="min-w-72" aria-label="Feedback modes">
-					<ComboboxList aria-label="Feedback modes">
-						{(item: string) => (
-							<ComboboxItem key={item} value={item}>
-								{item}
-							</ComboboxItem>
-						)}
-					</ComboboxList>
-				</ComboboxContent>
-			</Combobox>
-		</Page>
+export const ComboboxOverlay = meta.story(
+	reflowStory(
+		() => (
+			<Page>
+				<Combobox
+					items={["Propose feedback for a reviewer", optionLabel]}
+					itemToStringLabel={(item) => item}
+					value={null}
+					onValueChange={() => undefined}
+				>
+					<ComboboxTrigger>Feedback mode</ComboboxTrigger>
+					{/* `min-w-72` is the widest the app asks for. */}
+					<ComboboxContent align="start" className="min-w-72" aria-label="Feedback modes">
+						<ComboboxList aria-label="Feedback modes">
+							{(item: string) => (
+								<ComboboxItem key={item} value={item}>
+									{item}
+								</ComboboxItem>
+							)}
+						</ComboboxList>
+					</ComboboxContent>
+				</Combobox>
+			</Page>
+		),
+		async () => {
+			await userEvent.click(screen.getByRole("button", { name: "Feedback mode" }));
+			return screen.findByRole("option", { name: optionLabel });
+		},
 	),
-	async () => {
-		await userEvent.click(screen.getByRole("button", { name: "Feedback mode" }));
-		return screen.findByRole("option", { name: optionLabel });
-	},
 );
 
 /** The trade the fix makes: a viewport-positioned popup is not carried along by a scroll for free. */
-export const FollowsTriggerOnPageScroll: Story = {
+export const FollowsTriggerOnPageScroll = meta.story({
 	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<div className="p-4">
@@ -238,10 +247,10 @@ export const FollowsTriggerOnPageScroll: Story = {
 
 		await expectOverlayFollowsTrigger(trigger, popup, () => window.scrollBy(0, 60));
 	},
-};
+});
 
 /** And inside a dialog, whose body is its own scroller and whose popup is itself `fixed`. */
-export const FollowsTriggerInDialogBody: Story = {
+export const FollowsTriggerInDialogBody = meta.story({
 	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<Dialog defaultOpen>
@@ -275,10 +284,10 @@ export const FollowsTriggerInDialogBody: Story = {
 			body.scrollTop += 40;
 		});
 	},
-};
+});
 
 /** The same trade inside a scroll container, which is how the sidebar and every long list behave. */
-export const FollowsTriggerInScrollArea: Story = {
+export const FollowsTriggerInScrollArea = meta.story({
 	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<ScrollArea className="h-64 w-full border">
@@ -307,9 +316,9 @@ export const FollowsTriggerInScrollArea: Story = {
 			viewport.scrollTop += 40;
 		});
 	},
-};
+});
 
-export const OversizedDropdownMenu: Story = {
+export const OversizedDropdownMenu = meta.story({
 	render: () => (
 		<Page>
 			<DropdownMenu>
@@ -328,4 +337,4 @@ export const OversizedDropdownMenu: Story = {
 		await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
 		await expectNoPageOverflow();
 	},
-};
+});

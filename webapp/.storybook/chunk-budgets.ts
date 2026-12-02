@@ -7,9 +7,12 @@ import type { Plugin } from "vite";
 // Vite's 500kB limit. Rolldown groups modules by the stories that import them: once component
 // stories stopped importing MSW and TanStack Query, the shared libraries that preview decorators
 // also use joined the runtime chunk, and Storybook's docs internals formed a chunk of their own.
+// In CSF 4 every story file imports the preview, so the preview and the application modules that its
+// decorators and MSW handlers load form one shared chunk of their own, budgeted here like a tool.
 const TOOL_BUDGETS = [
 	{ module: "/node_modules/storybook/dist/preview/runtime.js", bytes: 1_300_000, gzip: 372_000 },
 	{ module: "/node_modules/axe-core/axe.js", bytes: 672_000, gzip: 190_000 },
+	{ module: "/.storybook/preview.tsx", bytes: 540_000, gzip: 166_000 },
 	{ module: "/node_modules/@storybook/addon-docs/dist/blocks.js", bytes: 536_000, gzip: 175_000 },
 ];
 

@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react";
+import type { StoryContext } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectDialogFitsViewport, expectNoPageOverflow } from "@/stories/reflow";
@@ -9,7 +10,7 @@ import { WorkspaceStoppedGitLabProjects } from "./WorkspaceStoppedGitLabProjects
 
 const LONG_PATH = "university/teaching/2026-winter/software-engineering/team-07/backend-service";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceStoppedGitLabProjects,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -28,12 +29,9 @@ const meta = {
 		],
 		isLoading: false,
 		error: null,
-		onRemove: fn(async () => undefined),
+		onRemove: fn(async (): Promise<void> => undefined),
 	},
-} satisfies Meta<typeof WorkspaceStoppedGitLabProjects>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function openRemove(canvas: StoryContext["canvas"], nameWithOwner: string) {
 	await userEvent.click(
@@ -42,16 +40,16 @@ async function openRemove(canvas: StoryContext["canvas"], nameWithOwner: string)
 	return screen.findByRole("alertdialog", { name: `Remove the synced work of ${nameWithOwner}?` });
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("list", { name: "Stopped projects" });
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(2);
 		canvas.getByText(/add it under Manage repositories with its current path/iu);
 	},
-};
+});
 
 /** The confirmation names the project, keeps the GitLab project and the history, and changes nothing on Cancel. */
-export const ConfirmRemoval: Story = {
+export const ConfirmRemoval = meta.story({
 	play: async ({ canvas }) => {
 		const dialog = await openRemove(canvas, "acme/platform/api");
 		const description = within(dialog).getByText(/project on GitLab is not affected/iu);
@@ -69,19 +67,19 @@ export const ConfirmRemoval: Story = {
 		await expectDismissed("alertdialog");
 		canvas.getByText("acme/platform/api");
 	},
-};
+});
 
 /** An accepted removal closes its confirmation; the refreshed list then drops the row. */
-export const RemoveAccepted: Story = {
+export const RemoveAccepted = meta.story({
 	play: async ({ canvas }) => {
 		const dialog = await openRemove(canvas, "acme/platform/web");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Remove synced work" }));
 		await expectDismissed("alertdialog");
 	},
-};
+});
 
 /** A pending removal holds its confirmation: neither Cancel nor Escape can hide the answer. */
-export const RemovePending: Story = {
+export const RemovePending = meta.story({
 	// Never answers, so the confirmation stays pending for the whole play.
 	args: { onRemove: fn(async (): Promise<void> => pending()) },
 	play: async ({ canvas }) => {
@@ -100,10 +98,10 @@ export const RemovePending: Story = {
 			}),
 		);
 	},
-};
+});
 
 /** A refused removal stays open with its reason, and only a new press sends it again. */
-export const RemoveRefused: Story = {
+export const RemoveRefused = meta.story({
 	args: {
 		onRemove: fn(async () => {
 			throw Object.assign(new Error("request failed"), {
@@ -122,9 +120,9 @@ export const RemoveRefused: Story = {
 		await expect(within(dialog).getByRole("button", { name: "Remove synced work" })).toBeEnabled();
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { projects: [], isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(
@@ -132,9 +130,9 @@ export const Loading: Story = {
 		).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No stopped projects")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { projects: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText("No stopped projects");
@@ -142,9 +140,9 @@ export const Empty: Story = {
 			canvas.queryByRole("button", { name: /remove synced work/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		projects: [],
 		error: Object.assign(new Error("request failed"), {
@@ -158,10 +156,10 @@ export const LoadError: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No stopped projects")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A refused read shows no projects and no Retry. */
-export const ReadRefused: Story = {
+export const ReadRefused = meta.story({
 	args: {
 		projects: [],
 		error: Object.assign(new Error("request failed"), {
@@ -177,10 +175,10 @@ export const ReadRefused: Story = {
 			canvas.queryByRole("button", { name: /remove synced work/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed refresh keeps the projects last read, and their Remove, beside the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		refreshFailure: {
 			error: Object.assign(new Error("request failed"), {
@@ -200,13 +198,13 @@ export const RefreshFailed: Story = {
 			canvas.queryByText("We could not load the stopped projects"),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * A long nested namespace wraps on a phone, in the row and in its confirmation. The path keeps the
  * width of the row and Remove moves below it, rather than squeezing the path beside the button.
  */
-export const LongNamespaceOnPhone: Story = {
+export const LongNamespaceOnPhone = meta.story({
 	args: {
 		projects: [
 			{
@@ -234,4 +232,4 @@ export const LongNamespaceOnPhone: Story = {
 		await openRemove(canvas, LONG_PATH);
 		await expectDialogFitsViewport();
 	},
-};
+});

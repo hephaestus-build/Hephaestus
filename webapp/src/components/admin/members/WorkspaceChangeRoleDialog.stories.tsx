@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -27,18 +27,15 @@ const ownDemotion: WorkspaceRoleChange = {
  * Asks before a workspace role change that is hard to take back. Other role changes save in one
  * step and never open it.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceChangeRoleDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { change: makeOwner, onConfirm: fn(), onClose: fn() },
-} satisfies Meta<typeof WorkspaceChangeRoleDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Making someone an owner: the reader learns that the new owner can delete the workspace. */
-export const MakeOwner: Story = {
+export const MakeOwner = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Make Ada Lovelace an owner?" });
 		await expectSettledVisible(dialog);
@@ -47,10 +44,10 @@ export const MakeOwner: Story = {
 		);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Adding back a member who left as an owner asks first, as making an owner does. */
-export const AddBackFormerOwner: Story = {
+export const AddBackFormerOwner = meta.story({
 	args: { change: { ...makeOwner, from: "OWNER", rejoins: true } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", {
@@ -62,20 +59,20 @@ export const AddBackFormerOwner: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Add back as owner" })).toBeEnabled();
 	},
-};
+});
 
 /** Confirming hands the change back and closes at once; the row reports the outcome. */
-export const ConfirmCommitsAndCloses: Story = {
+export const ConfirmCommitsAndCloses = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(dialog.getByRole("button", { name: "Make owner" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(makeOwner);
 		await expect(args.onClose).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** Lowering your own role deletes nothing, so its confirm uses the default style, not the destructive one. */
-export const RemoveOwnAdminAccess: Story = {
+export const RemoveOwnAdminAccess = meta.story({
 	args: { change: ownDemotion },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Remove your admin access?" });
@@ -85,10 +82,10 @@ export const RemoveOwnAdminAccess: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Remove admin access" })).toBeEnabled();
 	},
-};
+});
 
 /** Cancel commits nothing. */
-export const CancelCommitsNothing: Story = {
+export const CancelCommitsNothing = meta.story({
 	args: { change: ownDemotion },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -96,10 +93,10 @@ export const CancelCommitsNothing: Story = {
 		await expect(args.onClose).toHaveBeenCalled();
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** An owner who becomes an admin keeps admin access, so the dialog names only what they lose. */
-export const GiveUpOwnOwnerRole: Story = {
+export const GiveUpOwnOwnerRole = meta.story({
 	args: { change: { ...ownDemotion, from: "OWNER", to: "ADMIN" } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Give up your owner role?" });
@@ -107,10 +104,10 @@ export const GiveUpOwnOwnerRole: Story = {
 		await expect(dialog).toHaveAccessibleDescription(/^You stay an admin/u);
 		await expect(within(dialog).getByRole("button", { name: "Give up owner role" })).toBeEnabled();
 	},
-};
+});
 
 /** Unmaking another owner asks first, as making one does: only an owner can undo it. */
-export const RemoveAnotherOwner: Story = {
+export const RemoveAnotherOwner = meta.story({
 	args: { change: { ...makeOwner, from: "OWNER", to: "ADMIN" } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", {
@@ -122,10 +119,10 @@ export const RemoveAnotherOwner: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Remove owner role" })).toBeEnabled();
 	},
-};
+});
 
 /** An owner who becomes a member is told that only an owner can restore the owner role. */
-export const OwnerBecomesMember: Story = {
+export const OwnerBecomesMember = meta.story({
 	args: { change: { ...ownDemotion, from: "OWNER" } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Remove your admin access?" });
@@ -133,4 +130,4 @@ export const OwnerBecomesMember: Story = {
 			/Only an owner can make you an owner again\.$/u,
 		);
 	},
-};
+});

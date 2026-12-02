@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,17 +22,14 @@ import { paintedLayers } from "@/stories/focus";
  * failing test. Each story pins the rendered result so a re-vendor fails here instead. An axis a
  * page already asserts on, or whose loss is a type error, is not repeated here.
  */
-const meta = {
+const meta = preview.meta({
 	parameters: { layout: "padded", controls: { disable: true } },
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const style = (element: Element) => getComputedStyle(element);
 const px = (value: string) => Number.parseFloat(value);
 
-export const NumericCellsAlign: Story = {
+export const NumericCellsAlign = meta.story({
 	render: () => (
 		<Table>
 			<TableBody>
@@ -51,9 +48,9 @@ export const NumericCellsAlign: Story = {
 		await expect(style(canvas.getByText("1,204,118")).fontVariantNumeric).toBe("tabular-nums");
 		await expect(style(canvas.getByText("Ad hoc")).fontVariantNumeric).toBe("normal");
 	},
-};
+});
 
-export const OutlinedEmptyDrawsItsEdge: Story = {
+export const OutlinedEmptyDrawsItsEdge = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-4">
 			<Empty variant="outlined">
@@ -82,9 +79,9 @@ export const OutlinedEmptyDrawsItsEdge: Story = {
 		await expect(px(outlined.borderTopWidth)).toBeGreaterThan(0);
 		await expect(px(panelOf("Nothing here yet").borderTopWidth)).toBe(0);
 	},
-};
+});
 
-export const PillOverridesTheSizeRadius: Story = {
+export const PillOverridesTheSizeRadius = meta.story({
 	render: () => (
 		<Button size="sm" shape="pill">
 			Pill
@@ -96,9 +93,9 @@ export const PillOverridesTheSizeRadius: Story = {
 			pill.getBoundingClientRect().height / 2,
 		);
 	},
-};
+});
 
-export const PressedTogglesLookSelected: Story = {
+export const PressedTogglesLookSelected = meta.story({
 	render: () => (
 		<div className="flex items-center gap-2">
 			<Button variant="outline" aria-pressed={false}>
@@ -114,13 +111,13 @@ export const PressedTogglesLookSelected: Story = {
 		const on = style(canvas.getByRole("button", { name: "On" })).backgroundColor;
 		await expect(on).not.toBe(off);
 	},
-};
+});
 
 /** `dark:bg-input/30` outranks a plain `aria-pressed:bg-muted`, so the dark theme needs its own. */
-export const PressedTogglesLookSelectedInDarkMode: Story = {
-	...PressedTogglesLookSelected,
+export const PressedTogglesLookSelectedInDarkMode = meta.story({
+	...PressedTogglesLookSelected.input,
 	globals: { theme: "dark" },
-};
+});
 
 /** The ring colour under the story's theme, read from a probe that draws it. */
 function ringColour(): string {
@@ -133,7 +130,7 @@ function ringColour(): string {
 }
 
 /** A keyboard-focused outline button draws its edge in the ring colour, the focus line other controls match. */
-export const OutlineFocusEdgeIsTheRing: Story = {
+export const OutlineFocusEdgeIsTheRing = meta.story({
 	render: () => (
 		<Button variant="outline" className="transition-none">
 			Save
@@ -145,15 +142,15 @@ export const OutlineFocusEdgeIsTheRing: Story = {
 		await expect(button).toHaveFocus();
 		await expect(style(button).borderTopColor).toBe(ringColour());
 	},
-};
+});
 
 /** `dark:border-input` outranks a plain `focus-visible:border-ring`, so the dark theme needs its own. */
-export const OutlineFocusEdgeIsTheRingInDarkMode: Story = {
-	...OutlineFocusEdgeIsTheRing,
+export const OutlineFocusEdgeIsTheRingInDarkMode = meta.story({
+	...OutlineFocusEdgeIsTheRing.input,
 	globals: { theme: "dark" },
-};
+});
 
-export const QuietRestsBelowFullContrast: Story = {
+export const QuietRestsBelowFullContrast = meta.story({
 	render: () => (
 		<div className="flex items-center gap-2 text-foreground">
 			<Button variant="ghost">Ghost</Button>
@@ -165,9 +162,9 @@ export const QuietRestsBelowFullContrast: Story = {
 		const quiet = canvas.getByRole("button", { name: "Quiet" });
 		await expect(style(quiet).color).not.toBe(style(ghost).color);
 	},
-};
+});
 
-export const InlineButtonInheritsSizeNotColour: Story = {
+export const InlineButtonInheritsSizeNotColour = meta.story({
 	render: () => (
 		<p className="text-lg text-muted-foreground">
 			No review activity yet.{" "}
@@ -182,9 +179,9 @@ export const InlineButtonInheritsSizeNotColour: Story = {
 		await expect(style(button).fontSize).toBe(prose.fontSize);
 		await expect(style(button).color).not.toBe(prose.color);
 	},
-};
+});
 
-export const OutlinedTonesShareOneSurface: Story = {
+export const OutlinedTonesShareOneSurface = meta.story({
 	render: () => (
 		<div className="flex items-center gap-2">
 			<Button variant="warning-outline">Enable writes</Button>
@@ -197,9 +194,9 @@ export const OutlinedTonesShareOneSurface: Story = {
 		await expect(warning.backgroundColor).toBe(destructive.backgroundColor);
 		await expect(warning.borderTopWidth).toBe(destructive.borderTopWidth);
 	},
-};
+});
 
-export const BadgeSizesStep: Story = {
+export const BadgeSizesStep = meta.story({
 	render: () => (
 		<div className="flex items-center gap-2">
 			<Badge size="xs">12</Badge>
@@ -212,9 +209,9 @@ export const BadgeSizesStep: Story = {
 		await expect(height("12")).toBeLessThan(height("Open"));
 		await expect(height("Open")).toBeLessThan(height("Works with GitHub and GitLab"));
 	},
-};
+});
 
-export const DashedCardDrawsItsEdge: Story = {
+export const DashedCardDrawsItsEdge = meta.story({
 	render: () => (
 		<Card variant="dashed">
 			<CardContent>Drop a repository here</CardContent>
@@ -228,9 +225,9 @@ export const DashedCardDrawsItsEdge: Story = {
 		await expect(style(card).borderStyle).toBe("dashed");
 		await expect(px(style(card).borderTopWidth)).toBeGreaterThan(0);
 	},
-};
+});
 
-export const FlushCardDropsItsPadding: Story = {
+export const FlushCardDropsItsPadding = meta.story({
 	render: () => (
 		<Card flush>
 			<CardContent>Rows</CardContent>
@@ -243,9 +240,9 @@ export const FlushCardDropsItsPadding: Story = {
 		}
 		await expect(style(card).paddingTop).toBe("0px");
 	},
-};
+});
 
-export const BandedHeaderIsFlush: Story = {
+export const BandedHeaderIsFlush = meta.story({
 	render: () => (
 		<Card>
 			<CardHeader band>
@@ -265,9 +262,9 @@ export const BandedHeaderIsFlush: Story = {
 			0,
 		);
 	},
-};
+});
 
-export const ComposedProgressHasOneTrack: Story = {
+export const ComposedProgressHasOneTrack = meta.story({
 	render: () => (
 		<Progress value={40} aria-label="Budget used">
 			<ProgressTrack>
@@ -279,9 +276,9 @@ export const ComposedProgressHasOneTrack: Story = {
 		const meter = canvas.getByRole("progressbar", { name: "Budget used" });
 		await expect(meter.querySelectorAll('[data-slot="progress-track"]')).toHaveLength(1);
 	},
-};
+});
 
-export const BorderedTableWithOwnRow: Story = {
+export const BorderedTableWithOwnRow = meta.story({
 	render: () => (
 		<Table bordered aria-label="Spend">
 			<TableBody>
@@ -310,9 +307,9 @@ export const BorderedTableWithOwnRow: Story = {
 		}
 		await expect(style(own).backgroundColor).not.toBe(style(other).backgroundColor);
 	},
-};
+});
 
-export const BareTextareaHasNoEdgeOrRing: Story = {
+export const BareTextareaHasNoEdgeOrRing = meta.story({
 	render: () => (
 		<div className="rounded-xl border p-3">
 			<Textarea variant="bare" aria-label="Message" defaultValue="Hello" />
@@ -327,9 +324,9 @@ export const BareTextareaHasNoEdgeOrRing: Story = {
 		const extents = style(field).boxShadow.match(/-?\d*\.?\d+px/gu) ?? [];
 		await expect(extents.every((length) => px(length) === 0)).toBe(true);
 	},
-};
+});
 
-export const OutlineMenuButtonRingsOnFocus: Story = {
+export const OutlineMenuButtonRingsOnFocus = meta.story({
 	render: () => (
 		<SidebarProvider className="min-h-0 w-64">
 			<SidebarMenu>
@@ -349,7 +346,7 @@ export const OutlineMenuButtonRingsOnFocus: Story = {
 		await expect(focused).not.toBe(rest);
 		await expect(paintedLayers(focused)).toHaveLength(1);
 	},
-};
+});
 
 const BUTTON_VARIANTS = [
 	"default",
@@ -368,7 +365,7 @@ const BUTTON_VARIANTS = [
  * Only colour, shadow and the press scale animate: a transition on `all` would also delay
  * `visibility` and `opacity`.
  */
-export const ButtonTransitionsOnlyColourShadowAndPress: Story = {
+export const ButtonTransitionsOnlyColourShadowAndPress = meta.story({
 	render: () => (
 		<div className="flex flex-wrap items-center gap-2">
 			{BUTTON_VARIANTS.map((variant) => (
@@ -393,4 +390,4 @@ export const ButtonTransitionsOnlyColourShadowAndPress: Story = {
 			]);
 		}
 	},
-};
+});

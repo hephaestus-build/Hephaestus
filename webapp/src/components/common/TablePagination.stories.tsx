@@ -1,46 +1,43 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { TablePagination } from "./TablePagination";
 
-const meta = {
+const meta = preview.meta({
 	component: TablePagination,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { page: 0, totalPages: 5, onPageChange: fn() },
-} satisfies Meta<typeof TablePagination>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Go to next page" }));
 		await expect(args.onPageChange).toHaveBeenCalledWith(1);
 	},
-};
+});
 
-export const Windowed: Story = {
+export const Windowed = meta.story({
 	args: { page: 7, totalPages: 20 },
-};
+});
 
-export const SinglePage: Story = {
+export const SinglePage = meta.story({
 	args: { totalPages: 1 },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("navigation")).toBeNull();
 	},
-};
+});
 
-export const BoundaryControls: Story = {
+export const BoundaryControls = meta.story({
 	play: async ({ canvas }) => {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Go to previous page" }));
 		await expect(canvas.getByRole("button", { name: "Go to next page" })).toBeEnabled();
 	},
-};
+});
 
-export const LinkNavigation: Story = {
+export const LinkNavigation = meta.story({
 	render: () => (
 		<TablePagination
 			page={1}
@@ -56,4 +53,4 @@ export const LinkNavigation: Story = {
 			"page",
 		);
 	},
-};
+});

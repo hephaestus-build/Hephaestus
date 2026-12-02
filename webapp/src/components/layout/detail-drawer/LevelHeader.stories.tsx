@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { StandingBadge, TrendNote } from "@/components/practice-vocabulary/StandingBadge";
@@ -29,7 +29,7 @@ const groupPill = (
  * The header every detail level wears: the path, then the name with an optional mark leading it,
  * then the standing, then one line of provenance, all in one column so it holds at 320px.
  */
-const meta = {
+const meta = preview.meta({
 	component: LevelHeader,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -59,12 +59,9 @@ const meta = {
 			)}
 		</InLevelStack>
 	),
-} satisfies Meta<typeof LevelHeader>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Plain: Story = {
+export const Plain = meta.story({
 	play: async ({ args }) => {
 		const panel = within(await settledDrawerPanel());
 		// The title names the drawer, and the path's last crumb says what kind of level this is.
@@ -78,9 +75,9 @@ export const Plain: Story = {
 		await userEvent.click(panel.getByRole("button", { name: "Practice setup" }));
 		await expect(args.path.onClose).toHaveBeenCalledWith(0);
 	},
-};
+});
 
-export const WithMark: Story = {
+export const WithMark = meta.story({
 	args: { mark: groupPill },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -92,10 +89,10 @@ export const WithMark: Story = {
 			Math.abs(mark.getBoundingClientRect().top - title.getBoundingClientRect().top),
 		).toBeLessThan(title.getBoundingClientRect().height);
 	},
-};
+});
 
 /** Text-like status goes below the title, inside its column (`webapp/DESIGN.md` § Panel regions). */
-export const WithChipsAndDescription: Story = {
+export const WithChipsAndDescription = meta.story({
 	args: {
 		mark: groupPill,
 		chips: (
@@ -118,10 +115,10 @@ export const WithChipsAndDescription: Story = {
 		);
 		await expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Pull request");
 	},
-};
+});
 
 /** A picture summary sits beside the title from `sm`. */
-export const WithAside: Story = {
+export const WithAside = meta.story({
 	args: {
 		current: "Group",
 		title: "Review-ready work",
@@ -137,13 +134,13 @@ export const WithAside: Story = {
 		const panel = within(await settledDrawerPanel());
 		await expectSettledVisible(panel.getByText("5 practices in this group"));
 	},
-};
+});
 
 const LONG_TITLE =
 	"2 issues to tighten in this change, plus one thing worth keeping. The lookup returns the same 404 for a cache miss and for a permission failure, so an operator cannot tell a stale link from a missing grant without reading the query, and the next person debugging a support ticket goes to the logs to work out where it failed.";
 
 /** A long name wraps to three lines at most instead of cutting off on the first; the whole name is its tooltip. */
-export const LongTitleWraps: Story = {
+export const LongTitleWraps = meta.story({
 	args: { title: LONG_TITLE },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -156,9 +153,9 @@ export const LongTitleWraps: Story = {
 		await expect(heading.clientHeight).toBeGreaterThan(lineHeight * 1.5);
 		await expect(heading.clientHeight).toBeLessThanOrEqual(Math.ceil(lineHeight * 3) + 1);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { loading: true, mark: undefined },
 	play: async () => {
 		const panel = await settledDrawerPanel();
@@ -169,9 +166,9 @@ export const Loading: Story = {
 		await expect(within(panel).queryByText("Describe what changed and why")).toBeNull();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const Nested: Story = {
+export const Nested = meta.story({
 	args: {
 		nested: true,
 		path: {
@@ -192,9 +189,9 @@ export const Nested: Story = {
 			/Practice reviews.*Review.*Observation/u,
 		);
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	args: {
 		mark: groupPill,
 		title: "Keep every controller method thin enough to read without scrolling",
@@ -225,10 +222,10 @@ export const NarrowViewport: Story = {
 			title.getBoundingClientRect().bottom,
 		);
 	},
-};
+});
 
 /** An explanation beside the title keeps the drawer's accessible name intact. */
-export const WithInfo: Story = {
+export const WithInfo = meta.story({
 	args: {
 		info: levelInfo({ label: "About this practice", lead: "What the practice asks of your work." }),
 	},
@@ -243,4 +240,4 @@ export const WithInfo: Story = {
 			panel.getByRole("heading", { name: "Describe what changed and why" }),
 		).toBeVisible();
 	},
-};
+});

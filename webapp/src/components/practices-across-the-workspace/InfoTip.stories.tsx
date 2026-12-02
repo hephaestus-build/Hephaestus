@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import { PAGE_INTRO } from "./across-workspace-copy";
 
-const meta = {
+const meta = preview.meta({
 	component: InfoTip,
 	tags: ["autodocs"],
 	args: {
@@ -16,13 +16,10 @@ const meta = {
 			How each practice goes across this workspace. <InfoTip {...args} />
 		</div>
 	),
-} satisfies Meta<typeof InfoTip>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A press or a tap opens the panel, so a touch screen reads it too; Escape closes it. */
-export const OpensOnPress: Story = {
+export const OpensOnPress = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "About this page" }));
 		const panel = await screen.findByRole("dialog", { name: "About this page" });
@@ -35,10 +32,10 @@ export const OpensOnPress: Story = {
 			await expect(screen.queryByRole("dialog")).toBeNull();
 		});
 	},
-};
+});
 
 /** A keyboard's focus opens the panel, and focus stays on the button. */
-export const OpensOnKeyboardFocus: Story = {
+export const OpensOnKeyboardFocus = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.tab();
 		const button = canvas.getByRole("button", { name: "About this page" });
@@ -50,10 +47,10 @@ export const OpensOnKeyboardFocus: Story = {
 		await expect(panel).toHaveTextContent("can be wrong.");
 		await expect(button).toHaveFocus();
 	},
-};
+});
 
 /** A pointer resting on the button opens the panel. */
-export const OpensOnHover: Story = {
+export const OpensOnHover = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByRole("button", { name: "About this page" }));
 		const panel = await screen.findByRole("dialog", { name: "About this page" });
@@ -61,10 +58,10 @@ export const OpensOnHover: Story = {
 			await expect(panel).toBeVisible();
 		});
 	},
-};
+});
 
 /** Left open, as the panel reads in a screenshot. */
-export const Open: Story = {
+export const Open = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "About this page" }));
 		const panel = await screen.findByRole("dialog", { name: "About this page" });
@@ -72,17 +69,17 @@ export const Open: Story = {
 			await expect(panel).toBeVisible();
 		});
 	},
-};
+});
 
-export const Dark: Story = { ...Open, globals: { theme: "dark" } };
+export const Dark = meta.story({ ...Open.input, globals: { theme: "dark" } });
 
 /** At 390 px the panel keeps inside the screen. */
-export const Phone: Story = {
-	...Open,
+export const Phone = meta.story({
+	...Open.input,
 	globals: { viewport: { value: "phone390" } },
 	play: async (context) => {
-		await Open.play?.(context);
+		await Open.play(context);
 		const panel = await screen.findByRole("dialog", { name: "About this page" });
 		await expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(390);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -45,7 +45,7 @@ const noSignInAsked = {
 	onRetry: fn(),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: DangerZoneSection,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -54,21 +54,18 @@ const meta = {
 		dataExport: exportIn("idle"),
 		deletion: { available: true, deleting: false, onDelete: fn(), confirmation: noSignInAsked },
 	},
-} satisfies Meta<typeof DangerZoneSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** No export asked for yet. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Request export" }));
 		await expect(args.dataExport.onRequest).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The request is on its way to the server. */
-export const RequestingExport: Story = {
+export const RequestingExport = meta.story({
 	args: { dataExport: exportIn("requesting") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Requesting export…")).toBeVisible();
@@ -77,26 +74,26 @@ export const RequestingExport: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** The server prepares the export; the page reads its status every two seconds. */
-export const PreparingExport: Story = {
+export const PreparingExport = meta.story({
 	args: { dataExport: exportIn("preparing") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/preparing your export/iu)).toBeVisible();
 	},
-};
+});
 
 /** The export is ready: Download saves it as a JSON file. */
-export const ExportReady: Story = {
+export const ExportReady = meta.story({
 	args: { dataExport: exportIn("ready") },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Download" }));
 		await expect(args.dataExport.onDownload).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Downloading: Story = {
+export const Downloading = meta.story({
 	args: { dataExport: exportIn("ready", true) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Download" })).toHaveAttribute(
@@ -104,28 +101,28 @@ export const Downloading: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** The server still works on the export after three minutes: the page stops waiting. */
-export const ExportStalled: Story = {
+export const ExportStalled = meta.story({
 	args: { dataExport: exportIn("stalled") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/taking longer than expected/iu)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Request export again" })).toBeEnabled();
 	},
-};
+});
 
 /** The server could not prepare the export, or it expired. */
-export const ExportFailed: Story = {
+export const ExportFailed = meta.story({
 	args: { dataExport: exportIn("failed") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not prepare your export/iu)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Request export again" })).toBeEnabled();
 	},
-};
+});
 
 /** Deletion waits for the exact confirmation phrase. */
-export const ConfirmDeletion: Story = {
+export const ConfirmDeletion = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -136,13 +133,13 @@ export const ConfirmDeletion: Story = {
 		await userEvent.click(confirm);
 		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Deleting from the keyboard. The confirmation keeps the reader's focus while the deletion runs: the
  * action is pending, not disabled.
  */
-export const DeleteByKeyboard: Story = {
+export const DeleteByKeyboard = meta.story({
 	render: (args) => (
 		<Stateful initial={false}>
 			{(deleting, setDeleting) => (
@@ -182,10 +179,10 @@ export const DeleteByKeyboard: Story = {
 		await nextFrame();
 		await expect(within(dialog).getByRole("button", { name: "Deleting…" })).toHaveFocus();
 	},
-};
+});
 
 /** Pending, not disabled: the button stays focusable and starts nothing. */
-export const Deleting: Story = {
+export const Deleting = meta.story({
 	args: {
 		deletion: { available: true, deleting: true, onDelete: fn(), confirmation: noSignInAsked },
 	},
@@ -195,10 +192,10 @@ export const Deleting: Story = {
 		deleting.focus();
 		await expect(deleting).toHaveFocus();
 	},
-};
+});
 
 /** The signed-in account is not known yet, so the server could not confirm whose account to delete. */
-export const DeletionUnavailable: Story = {
+export const DeletionUnavailable = meta.story({
 	args: {
 		deletion: { available: false, deleting: false, onDelete: fn(), confirmation: noSignInAsked },
 	},
@@ -208,10 +205,10 @@ export const DeletionUnavailable: Story = {
 		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
 		await expect(dialog.getByRole("button", { name: "Delete account" })).toBeDisabled();
 	},
-};
+});
 
 /** The server asked for a recent sign-in before it deletes the account. */
-export const AsksForARecentSignIn: Story = {
+export const AsksForARecentSignIn = meta.story({
 	args: {
 		deletion: {
 			available: true,
@@ -226,10 +223,10 @@ export const AsksForARecentSignIn: Story = {
 			within(dialog).getByRole("button", { name: "Continue with GitHub" }),
 		);
 	},
-};
+});
 
 /** An instance admin delivered the records of the reader's access request. Only the reader downloads them. */
-export const DeliveredRecords: Story = {
+export const DeliveredRecords = meta.story({
 	args: { dataExport: exportIn("idle", false, deliveredRecords) },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
@@ -241,9 +238,9 @@ export const DeliveredRecords: Story = {
 			"11111111-1111-1111-1111-111111111111",
 		);
 	},
-};
+});
 
-export const DownloadingDeliveredRecords: Story = {
+export const DownloadingDeliveredRecords = meta.story({
 	args: {
 		dataExport: exportIn("idle", false, deliveredRecords, "11111111-1111-1111-1111-111111111111"),
 	},
@@ -253,25 +250,25 @@ export const DownloadingDeliveredRecords: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** Checking for delivered records shows nothing: most readers have none. */
-export const DeliveredRecordsLoading: Story = {
+export const DeliveredRecordsLoading = meta.story({
 	args: { dataExport: exportIn("idle", false, { status: "loading" }) },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.queryByRole("heading", { name: "Records for your access request" }),
 		).toBeNull();
 	},
-};
+});
 
 const retryDeliveries = fn();
 
-export const DeliveredRecordsError: Story = {
+export const DeliveredRecordsError = meta.story({
 	args: { dataExport: exportIn("idle", false, { status: "error", onRetry: retryDeliveries }) },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("could not check");
 		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
 		await expect(retryDeliveries).toHaveBeenCalledOnce();
 	},
-};
+});

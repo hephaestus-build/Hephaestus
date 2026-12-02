@@ -14,7 +14,7 @@ A fifth variant story that reaches no new branch adds a Chromatic snapshot and a
 nothing else. One story and no play, for a component with branches, is the actual defect.
 
 **Reflow viewport, house form:** `globals: { viewport: { value: "reflow" } }`.
-This is the only form the tree uses. The preview starts every story on `desktop` (1440 px), so a story-level `parameters.viewport.defaultViewport` never applies.
+This is the only form the tree uses. The preview starts every story on `desktop` (1440 px). Storybook 11 ignores the old `parameters.viewport.defaultViewport`, so a story that still sets it runs at the desktop width.
 Set it on the meta to cover a whole file, or on the one story that needs it. Pair it with `parameters: { chromatic: { viewports: [320] } }` when the snapshot is the point.
 
 **A primitive is not an exception.** `webapp/src/components/ui/` is our primitive layer (ADR 0171).
@@ -41,7 +41,7 @@ Cover a state that the parent owns in the parent's story.
 - **A `render` that ignores `args` disables the Controls panel**, which is most of a story's
   documentation value. Prefer `args` alone. When a story needs a wrapper, spread:
   `render: (args) => <Harness {...args} />`. Keep at least one story per file driven by meta args
-  (`export const Default: Story = {};`).
+  (`export const Default = meta.story();`).
 - **`autodocs` publishes the `component`'s props.** If the stories render a test harness, point `component` at the real component or drop `autodocs`.
   Do not publish the harness's props as if they were the API. A file that opts out says why in its meta
   (`webapp/src/components/admin/practice-editor/SortableCatalogTree.stories.tsx`).
@@ -60,7 +60,7 @@ instrumented: it spreads `{...args}`, calls the spy, and patches only the props 
 
 ## `argTypes` where a prop is explorable, and nowhere else
 
-Add `argTypes` to **correct** wrong `react-docgen` inference or to make a genuinely explorable prop explorable.
+Add `argTypes` to **correct** wrong docgen inference or to make a genuinely explorable prop explorable.
 Examples include a union rendered as a free-text box or an object arg that should be `control: false`. Do not add them to restate what inference already produced.
 Never put a default in `argTypes.defaultValue`.
 The Controls panel reads `args`, so a default there renders only in the docs table.

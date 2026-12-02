@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { WorkspaceLlmConnection } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -22,7 +22,7 @@ const mockConnection: WorkspaceLlmConnection = {
 	createdAt: new Date("2026-06-01T10:00:00Z"),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceLlmConnectionFormDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -34,28 +34,25 @@ const meta = {
 		onCreate: fn(),
 		onUpdate: fn(),
 	},
-} satisfies Meta<typeof WorkspaceLlmConnectionFormDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The panel's "Add provider" opens this dialog, so its title and submit say the same. */
-export const Connect: Story = {
+export const Connect = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Add provider" });
 		await expect(within(dialog).getByRole("button", { name: "Add provider" })).toBeEnabled();
 	},
-};
+});
 
-export const Edit: Story = {
+export const Edit = meta.story({
 	args: { editing: mockConnection },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Edit provider" });
 		await expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeEnabled();
 	},
-};
+});
 
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { editing: mockConnection, isSubmitting: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -66,10 +63,10 @@ export const Submitting: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
 	},
-};
+});
 
 /** The providers failed to refresh while the form was open: the warning is in the form, and the draft stays editable. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		editing: mockConnection,
 		notice: (
@@ -89,9 +86,9 @@ export const RefreshFailed: Story = {
 		await userEvent.type(name, "My OpenAI draft");
 		await expect(name).toHaveValue("My OpenAI draft");
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		editing: mockConnection,
 		notice: (
@@ -111,10 +108,10 @@ export const RefreshRetrying: Story = {
 		);
 		await expect(within(dialog).getByLabelText("Display name")).toBeEnabled();
 	},
-};
+});
 
 /** WCAG 2.2 SC 1.4.10 at 320 px: a `fixed` popup that outgrows the viewport hangs off both ends. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 375, 768] },
 	},
@@ -123,11 +120,11 @@ export const MobileReflow: Story = {
 		await screen.findByRole("button", { name: "Add provider" });
 		await expectDialogFitsViewport();
 	},
-};
+});
 
-export const ValidationError: Story = {
+export const ValidationError = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
 		await expectSettledVisible(await screen.findByText(/enter a display name/iu));
 	},
-};
+});

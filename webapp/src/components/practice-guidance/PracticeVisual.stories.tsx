@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
 
@@ -24,7 +24,7 @@ function fillOf(canvas: HTMLElement, selector: string): string {
  * one surface around it. Its `pv-*` classes take the theme's tokens, so the same markup reads in both
  * themes. A picture that brings its own colors sits on the light ground instead.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeVisual,
 	parameters: { layout: "padded" },
 	decorators: [
@@ -40,13 +40,10 @@ const meta = {
 		svg: { control: false },
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeVisual>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The bundled picture: one image named by its alt text, its shapes in theme colors, no frame. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, args }) => {
 		const drawn = canvas.getByRole("img", { name: args.alt });
 		await expect(drawn).toBeVisible();
@@ -57,28 +54,28 @@ export const Default: Story = {
 		// No frame of its own, so a caller's surface around it is the only one.
 		await expect(getComputedStyle(drawn).borderTopWidth).toBe("0px");
 	},
-};
+});
 
 /** The same markup in the dark theme: the ink follows the theme's foreground. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas, args }) => {
 		const drawn = canvas.getByRole("img", { name: args.alt });
 		await expect(fillOf(drawn, "text.pv-fill-ink")).toBe(getComputedStyle(drawn).color);
 	},
-};
+});
 
 /** A picture with its own colors and no `pv-*` class, on the light ground that keeps it legible. */
-export const OwnColors: Story = {
+export const OwnColors = meta.story({
 	args: unthemedVisual,
 	play: async ({ canvas, args }) => {
 		const drawn = canvas.getByRole("img", { name: args.alt });
 		await expect(getComputedStyle(drawn).backgroundColor).toBe(LIGHT_GROUND);
 	},
-};
+});
 
 /** The ground stays light in the dark theme: the picture's dark ink would vanish on the dark card. */
-export const OwnColorsDark: Story = {
-	...OwnColors,
+export const OwnColorsDark = meta.story({
+	...OwnColors.input,
 	globals: { theme: "dark" },
-};
+});

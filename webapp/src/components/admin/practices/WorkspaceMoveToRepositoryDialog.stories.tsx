@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -18,7 +18,7 @@ const control = {
 	onConfirm: fn(),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceMoveToRepositoryDialog,
 	tags: ["autodocs"],
 	args: {
@@ -28,13 +28,10 @@ const meta = {
 		finalFocus: "trigger",
 	},
 	argTypes: { control: { control: false }, finalFocus: { control: false } },
-} satisfies Meta<typeof WorkspaceMoveToRepositoryDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** It names the folder it reads and says that the practice is read-only here afterwards. */
-export const Confirm: Story = {
+export const Confirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Move “Explain the change” to the practice repository?",
@@ -50,9 +47,9 @@ export const Confirm: Story = {
 		// Confirming does not close the dialog: it stays until the practice has reloaded.
 		await expect(args.control.onCancel).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const Cancel: Story = {
+export const Cancel = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
@@ -60,10 +57,10 @@ export const Cancel: Story = {
 		await expect(args.control.onCancel).toHaveBeenCalledTimes(1);
 		await expect(args.control.onConfirm).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The request and the reload of the practice run with the dialog open, so nothing hides the outcome. */
-export const Moving: Story = {
+export const Moving = meta.story({
 	args: { control: { ...control, request: { phase: "pending" } } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
@@ -73,10 +70,10 @@ export const Moving: Story = {
 		).toHaveAttribute("aria-disabled", "true");
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
 	},
-};
+});
 
 /** A conflict, such as a default branch with no folder for the practice, in the server's words. */
-export const RefusedConflict: Story = {
+export const RefusedConflict = meta.story({
 	args: {
 		control: {
 			...control,
@@ -97,10 +94,10 @@ export const RefusedConflict: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Move to repository" }));
 		await expect(args.control.onConfirm).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** An invalid folder lists each problem with its file, and its line and column where it has them. */
-export const RefusedWithProblems: Story = {
+export const RefusedWithProblems = meta.story({
 	args: {
 		control: {
 			...control,
@@ -130,9 +127,9 @@ export const RefusedWithProblems: Story = {
 		]);
 		await expect(within(alert).getByRole("list", { name: "Problems in the folder" })).toBeVisible();
 	},
-};
+});
 
-export const UnknownRepository: Story = {
+export const UnknownRepository = meta.story({
 	args: { control: { ...control, repository: undefined } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
@@ -141,4 +138,4 @@ export const UnknownRepository: Story = {
 			/reads its folder in the practice repository at the head of the default branch/u,
 		);
 	},
-};
+});

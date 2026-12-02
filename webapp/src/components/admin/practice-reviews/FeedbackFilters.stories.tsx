@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import { withStandardPage } from "@/stories/decorators";
@@ -29,7 +29,7 @@ const PRACTICES: FacetSource = {
  * rows come back is the route's business, so every state here is a `search` value rather than a
  * response.
  */
-const meta = {
+const meta = preview.meta({
 	component: FeedbackFilters,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -67,21 +67,18 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof FeedbackFilters>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Nothing set: no Reset, and the count is the whole list rather than what survived a filter. */
-export const Unfiltered: Story = {
+export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("11 pieces of feedback.");
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Reset appears as soon as anything is set, and the count changes its wording with it. */
-export const FilteredCountReadsDifferently: Story = {
+export const FilteredCountReadsDifferently = meta.story({
 	args: {
 		search: { ...UNFILTERED, state: ["DELIVERED"] },
 		total: 3,
@@ -90,10 +87,10 @@ export const FilteredCountReadsDifferently: Story = {
 		canvas.getByText("3 pieces of feedback match your filters.");
 		canvas.getByRole("button", { name: "Reset" });
 	},
-};
+});
 
 /** One row of feedback is still a sentence that agrees with itself. */
-export const ExactlyOneMatch: Story = {
+export const ExactlyOneMatch = meta.story({
 	args: {
 		search: { ...UNFILTERED, state: ["DELIVERED"] },
 		total: 1,
@@ -101,19 +98,19 @@ export const ExactlyOneMatch: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText("1 piece of feedback matches your filters.");
 	},
-};
+});
 
-export const ReportsAChosenDelivery: Story = {
+export const ReportsAChosenDelivery = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delivery" }));
 		const listbox = await screen.findByRole("listbox", { name: "Delivery options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /^Delivered/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ state: ["DELIVERED"] });
 	},
-};
+});
 
 /** Below `sm` the facet chips collapse to a count, so the applied values need their own pill row. */
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	args: {
 		search: { ...UNFILTERED, state: ["DELIVERED", "WITHHELD"] },
 		total: 7,
@@ -123,9 +120,9 @@ export const Mobile: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByTitle("Delivery: Delivered");
 	},
-};
+});
 
-export const ReportsAChosenPractice: Story = {
+export const ReportsAChosenPractice = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
 		const listbox = await screen.findByRole("listbox", { name: "Practice options" });
@@ -134,10 +131,10 @@ export const ReportsAChosenPractice: Story = {
 		);
 		await expect(args.onPatch).toHaveBeenCalledWith({ practiceSlug: ["thin-controllers"] });
 	},
-};
+});
 
 /** Arriving from a practice's count, the practice reads as a pill at every width and clears there. */
-export const APracticeOnAPhone: Story = {
+export const APracticeOnAPhone = meta.story({
 	args: {
 		search: { ...UNFILTERED, practiceSlug: ["thin-controllers"] },
 		total: 3,
@@ -151,33 +148,33 @@ export const APracticeOnAPhone: Story = {
 		await expect(args.onPatch).toHaveBeenCalledWith({ practiceSlug: undefined });
 		await expect(canvas.queryByTitle("Practice: Thin controllers")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The practices are still on their way, so the facet is disabled rather than offering nothing. */
-export const WhileThePracticesLoad: Story = {
+export const WhileThePracticesLoad = meta.story({
 	args: { practices: { options: [], isLoading: true, isError: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Practice" })).toBeDisabled();
 	},
-};
+});
 
-export const ThePracticesCouldNotBeLoaded: Story = {
+export const ThePracticesCouldNotBeLoaded = meta.story({
 	args: { practices: { options: [], isLoading: false, isError: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
 		await screen.findByText("We could not load practices");
 	},
-};
+});
 
-export const NothingMatches: Story = {
+export const NothingMatches = meta.story({
 	args: { search: { ...UNFILTERED, state: ["FAILED"] }, total: 0 },
 	play: async ({ canvas }) => {
 		canvas.getByText("0 pieces of feedback match your filters.");
 	},
-};
+});
 
 // The time order is the shared scope's: it sits above the tabs, Reset keeps it, "Clear scope" ends it.
-export const SortIsNotAFilter: Story = {
+export const SortIsNotAFilter = meta.story({
 	args: {
 		search: { ...UNFILTERED, state: ["AWAITING_APPROVAL"] },
 		total: 3,
@@ -213,9 +210,9 @@ export const SortIsNotAFilter: Story = {
 		await expect(args.onClearScope).toHaveBeenCalled();
 		await expect(sort).toHaveTextContent("Newest first");
 	},
-};
+});
 
-export const ReportsAChosenGroup: Story = {
+export const ReportsAChosenGroup = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const group = STORY_GROUPS.options[0];
 		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
@@ -225,9 +222,9 @@ export const ReportsAChosenGroup: Story = {
 		);
 		await expect(args.onPatch).toHaveBeenCalledWith({ groupSlug: [group?.value] });
 	},
-};
+});
 
-export const EveryFacetInOneRow: Story = {
+export const EveryFacetInOneRow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByRole("button", { name: "Delivery" });
 		canvas.getByRole("button", { name: "Destination" });
@@ -238,4 +235,4 @@ export const EveryFacetInOneRow: Story = {
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ withheldFamily: ["HOUSEKEEPING"] });
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
@@ -7,7 +7,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { WorkspacePublicActivitySettings } from "./WorkspacePublicActivitySettings";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePublicActivitySettings,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -28,10 +28,7 @@ const meta = {
 		onSearchEnginesChange: fn(),
 		onContributorsWithoutAccountChange: fn(),
 	},
-} satisfies Meta<typeof WorkspacePublicActivitySettings>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const PAGE = "Publish the page";
 const WITHOUT_ACCOUNT = "Show contributors without an account";
@@ -53,7 +50,7 @@ const live = {
 } as const;
 
 /** Turning the page on asks first, and says what becomes public. */
-export const Off: Story = {
+export const Off = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getByText("Off. This workspace is not set to publish a public activity page."),
@@ -75,9 +72,9 @@ export const Off: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Make public" }));
 		await expect(args.onEnabledChange).toHaveBeenCalledWith(true);
 	},
-};
+});
 
-export const ConfirmationCancelled: Story = {
+export const ConfirmationCancelled = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: PAGE }));
 		const dialog = await confirmation();
@@ -85,10 +82,10 @@ export const ConfirmationCancelled: Story = {
 		await expect(args.onEnabledChange).not.toHaveBeenCalled();
 		await expect(canvas.getByRole("switch", { name: PAGE })).not.toBeChecked();
 	},
-};
+});
 
 /** The page is on and public: its address, the search engines' choice, and how many people are left out. */
-export const On: Story = {
+export const On = meta.story({
 	args: { state: live },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("switch", { name: PAGE })).toBeChecked();
@@ -115,9 +112,9 @@ export const On: Story = {
 		await expect(args.onEnabledChange).toHaveBeenCalledWith(false);
 		await expectDismissed("alertdialog");
 	},
-};
+});
 
-export const ContributorConfirmationCancelled: Story = {
+export const ContributorConfirmationCancelled = meta.story({
 	args: { state: live },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: WITHOUT_ACCOUNT }));
@@ -128,13 +125,13 @@ export const ContributorConfirmationCancelled: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 		await expect(canvas.getByRole("switch", { name: WITHOUT_ACCOUNT })).not.toBeChecked();
 	},
-};
+});
 
 /**
  * Just turned off: the workspace list may still read from before the change. The saved Off decides,
  * so no address, preview or search choice is shown.
  */
-export const OffWhileStatusCatchesUp: Story = {
+export const OffWhileStatusCatchesUp = meta.story({
 	args: { state: { ...live, enabled: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: PAGE })).not.toBeChecked();
@@ -146,17 +143,17 @@ export const OffWhileStatusCatchesUp: Story = {
 		await expect(canvas.queryByText(/Anyone can see it/u)).toBeNull();
 		await expect(canvas.queryByText(/private window/u)).toBeNull();
 	},
-};
+});
 
-export const SearchEnginesAllowed: Story = {
+export const SearchEnginesAllowed = meta.story({
 	args: { state: { ...live, allowSearchEngines: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Allow search engines" })).toBeChecked();
 	},
-};
+});
 
 /** The page names people without an account, and turning that off counts them again. */
-export const ContributorsWithoutAccountShown: Story = {
+export const ContributorsWithoutAccountShown = meta.story({
 	args: { state: { ...live, contributorsWithoutAccount: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("switch", { name: WITHOUT_ACCOUNT })).toBeChecked();
@@ -166,13 +163,13 @@ export const ContributorsWithoutAccountShown: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: WITHOUT_ACCOUNT }));
 		await expect(args.onContributorsWithoutAccountChange).toHaveBeenCalledWith(false);
 	},
-};
+});
 
 /**
  * The workspace turned the page on, but the workspace list does not confirm that it is public. The
  * screen says the choice is on, names what a public page also needs, and guesses no reason.
  */
-export const OnPublicationUnconfirmed: Story = {
+export const OnPublicationUnconfirmed = meta.story({
 	args: { state: { ...live, live: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: PAGE })).toBeChecked();
@@ -192,10 +189,10 @@ export const OnPublicationUnconfirmed: Story = {
 		await expect(canvas.queryByText(/private window/u)).toBeNull();
 		await expect(canvas.queryByText(/instance administrator/u)).toBeNull();
 	},
-};
+});
 
 /** Allowing search engines is a choice for when the page is public, not a claim that it is listed. */
-export const OnPublicationUnconfirmedSearchAllowed: Story = {
+export const OnPublicationUnconfirmedSearchAllowed = meta.story({
 	args: { state: { ...live, live: false, allowSearchEngines: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Allow search engines" })).toBeChecked();
@@ -204,10 +201,10 @@ export const OnPublicationUnconfirmedSearchAllowed: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/Anyone can see it/u)).toBeNull();
 	},
-};
+});
 
 /** A failed refresh of the settings keeps the last ones, says so, and offers Retry. */
-export const SettingsRefreshFailed: Story = {
+export const SettingsRefreshFailed = meta.story({
 	args: {
 		state: {
 			...live,
@@ -219,10 +216,10 @@ export const SettingsRefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeEnabled();
 		await expect(canvas.getByRole("switch", { name: PAGE })).toBeChecked();
 	},
-};
+});
 
 /** Refused settings show no switch and no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -231,10 +228,10 @@ export const Refused: Story = {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /Retry/u })).toBeNull();
 	},
-};
+});
 
 /** While a change saves, its switch waits and says so. */
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { ...live, pending: "enabled" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: PAGE })).toHaveAttribute(
@@ -243,9 +240,9 @@ export const Saving: Story = {
 		);
 		await expect(canvas.getByRole("switch", { name: "Allow search engines" })).toBeEnabled();
 	},
-};
+});
 
-export const SavingContributorsWithoutAccount: Story = {
+export const SavingContributorsWithoutAccount = meta.story({
 	args: { state: { ...live, pending: "contributors-without-account" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: WITHOUT_ACCOUNT })).toHaveAttribute(
@@ -257,16 +254,16 @@ export const SavingContributorsWithoutAccount: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
@@ -276,10 +273,10 @@ export const Failed: Story = {
 			args.state.status === "error" ? args.state.onRetry : undefined,
 		).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A GitLab workspace reads merge requests and projects. */
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: PAGE }));
@@ -287,10 +284,10 @@ export const GitLab: Story = {
 		await expect(dialog.getByText(/the public projects of this workspace/u)).toBeVisible();
 		await expect(dialog.getByText(/merge requests each person opened/u)).toBeVisible();
 	},
-};
+});
 
 /** At 320 px the confirmation keeps its text left-aligned, bullets included. */
-export const ConfirmationNarrow: Story = {
+export const ConfirmationNarrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
@@ -300,16 +297,16 @@ export const ConfirmationNarrow: Story = {
 			getComputedStyle(dialog.getByText(/^When the page is public/u)).textAlign,
 		).not.toBe("center");
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { state: live },
 	globals: { theme: "dark" },
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: { state: live },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

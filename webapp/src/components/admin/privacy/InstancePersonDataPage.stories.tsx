@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PersonDataRequest } from "@/api/types.gen";
 import { Stateful } from "@/stories/stateful";
@@ -29,7 +29,7 @@ const onErase = fn();
 const onDeliver = fn();
 const ready = { status: "ready", request, onDeliver, onErase } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: InstancePersonDataPage,
 	render: (args) => (
 		<Stateful initial={args.selection}>
@@ -57,22 +57,19 @@ const meta = {
 		onPreview: fn(),
 		state: { status: "empty" },
 	},
-} satisfies Meta<typeof InstancePersonDataPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Empty: Story = {
+export const Empty = meta.story({
 	play: async ({ canvas, userEvent: user }) => {
 		await expect(canvas.getByRole("heading", { name: "No person selected" })).toBeVisible();
-		const preview = canvas.getByRole("button", { name: "Preview data" });
-		await expect(preview).toBeDisabled();
+		const previewButton = canvas.getByRole("button", { name: "Preview data" });
+		await expect(previewButton).toBeDisabled();
 		await user.type(canvas.getByLabelText("Account ID"), "42");
-		await expect(preview).toBeEnabled();
+		await expect(previewButton).toBeEnabled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Loading preview").parentElement).toHaveAttribute(
@@ -81,9 +78,9 @@ export const Loading: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -97,9 +94,9 @@ export const LoadError: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("different accounts");
 	},
-};
+});
 
-export const Preview: Story = {
+export const Preview = meta.story({
 	args: { state: ready },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/14 rows in 5 of 7 stores/u)).toBeVisible();
@@ -116,9 +113,9 @@ export const Preview: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(onErase).toHaveBeenCalledWith("none");
 	},
-};
+});
 
-export const ProviderCopies: Story = {
+export const ProviderCopies = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -148,12 +145,12 @@ export const ProviderCopies: Story = {
 		);
 		await expect(canvas.getByText(/slack:T12345\/C123\?after=/u)).toBeVisible();
 	},
-};
+});
 
 const reply = "slack:T12345/D123/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
 /** Hephaestus deletes its own reply; only the provider comment is the administrator's. */
-export const HephaestusDeletesReplies: Story = {
+export const HephaestusDeletesReplies = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -178,10 +175,10 @@ export const HephaestusDeletesReplies: Story = {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByRole("radio", { name: "I removed the listed copy" })).toBeVisible();
 	},
-};
+});
 
 /** The erasure waits for Slack to answer its deletes. */
-export const WaitingForSlack: Story = {
+export const WaitingForSlack = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -203,10 +200,10 @@ export const WaitingForSlack: Story = {
 		await expect(canvas.getByText(/up to 24 hours/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
 	},
-};
+});
 
 /** Hephaestus could not delete a reply, so the erasure stopped for the administrator. */
-export const ReplyNotDeleted: Story = {
+export const ReplyNotDeleted = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -227,9 +224,9 @@ export const ReplyNotDeleted: Story = {
 			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
 		).toBeVisible();
 	},
-};
+});
 
-export const ActionRejected: Story = {
+export const ActionRejected = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -240,9 +237,9 @@ export const ActionRejected: Story = {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("The preview scope changed.");
 		await expect(canvas.getByRole("cell", { name: "practice_result" })).toBeVisible();
 	},
-};
+});
 
-export const StartingErasure: Story = {
+export const StartingErasure = meta.story({
 	args: { state: { ...ready, pendingAction: "erase" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Starting erasure…" })).toHaveAttribute(
@@ -251,9 +248,9 @@ export const StartingErasure: Story = {
 		);
 		await expect(canvas.getByLabelText("Account ID")).toBeDisabled();
 	},
-};
+});
 
-export const Running: Story = {
+export const Running = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -265,9 +262,9 @@ export const Running: Story = {
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -283,10 +280,10 @@ export const Failed: Story = {
 		await expect(canvas.getByText(/STORE_ERASURE_FAILED/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
 	},
-};
+});
 
 /** Data matched the person after the confirmation. Resume finds it again, so the page offers Resume as for any stop. */
-export const FailedForAnIncompleteSelection: Story = {
+export const FailedForAnIncompleteSelection = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -302,9 +299,9 @@ export const FailedForAnIncompleteSelection: Story = {
 		await expect(canvas.getByText(/SELECTION_INCOMPLETE/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
 	},
-};
+});
 
-export const Complete: Story = {
+export const Complete = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -329,27 +326,27 @@ export const Complete: Story = {
 		await expect(canvas.queryByRole("heading", { name: "Identities" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 	},
-};
+});
 
-export const Expired: Story = {
+export const Expired = meta.story({
 	args: { state: { ...ready, request: { ...request, state: "EXPIRED", scope: undefined } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Preview again to deliver or erase/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /deliver/iu })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 	},
-};
+});
 
 /** The admin hands the preview's records to the person's own data exports, and never receives them. */
-export const Deliver: Story = {
+export const Deliver = meta.story({
 	args: { state: ready },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Deliver to the person" }));
 		await expect(onDeliver).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Delivering: Story = {
+export const Delivering = meta.story({
 	args: { state: { ...ready, pendingAction: "deliver" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Delivering/u })).toHaveAttribute(
@@ -358,9 +355,9 @@ export const Delivering: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Erase data…" })).toBeDisabled();
 	},
-};
+});
 
-export const Delivered: Story = {
+export const Delivered = meta.story({
 	args: { state: { ...ready, request: { ...request, deliveredAt: minutesBefore(5) } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Delivered to the person")).toBeVisible();
@@ -368,9 +365,9 @@ export const Delivered: Story = {
 		await expect(canvas.getByRole("button", { name: "Delivered" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Erase data…" })).toBeEnabled();
 	},
-};
+});
 
-export const DeliveryRefused: Story = {
+export const DeliveryRefused = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -385,10 +382,10 @@ export const DeliveryRefused: Story = {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("does not hold");
 		await expect(canvas.getByRole("button", { name: "Deliver to the person" })).toBeEnabled();
 	},
-};
+});
 
 /** A preview of identities alone has no account to deliver to. */
-export const IdentitiesOnly: Story = {
+export const IdentitiesOnly = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -399,9 +396,9 @@ export const IdentitiesOnly: Story = {
 		await expect(canvas.getByRole("button", { name: "Deliver to the person" })).toBeDisabled();
 		await expect(canvas.getByText(/Preview the account to deliver/u)).toBeVisible();
 	},
-};
+});
 
-export const SlackIdentity: Story = {
+export const SlackIdentity = meta.story({
 	args: {
 		selection: {
 			accountId: "",
@@ -412,10 +409,10 @@ export const SlackIdentity: Story = {
 		await expect(canvas.getByLabelText("Slack workspace ID")).toHaveValue("T12345");
 		await expect(canvas.getByLabelText("Provider user ID")).toBeRequired();
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	args: { state: ready },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});

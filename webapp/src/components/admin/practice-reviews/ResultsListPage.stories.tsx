@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewResult } from "@/api/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
@@ -78,7 +79,7 @@ function resultPage(
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ResultsListPage,
 	parameters: {
 		layout: "fullscreen",
@@ -111,10 +112,7 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof ResultsListPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 // Close each multi-select before opening the next; multiple open listboxes make role queries ambiguous.
 async function pickFacet(
@@ -130,7 +128,7 @@ async function pickFacet(
 	await userEvent.click(trigger);
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("16 observations.");
 		for (const name of ["Group", "Practice", "Outcome", "Severity"]) {
@@ -142,19 +140,19 @@ export const Default: Story = {
 		canvas.getByText("The thread ends without naming what was chosen");
 		canvas.getByText("The runbook opens with the one step that cannot be undone");
 	},
-};
+});
 
 /** A staff list names no developer (ADR 0125): no Developer column, no filter by person. */
-export const NamesNoDeveloper: Story = {
+export const NamesNoDeveloper = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("16 observations.");
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		await expect(canvas.queryByText("Unavailable developer")).toBeNull();
 	},
-};
+});
 
-export const FilterToOneSeverity: Story = {
+export const FilterToOneSeverity = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("16 observations.");
@@ -162,9 +160,9 @@ export const FilterToOneSeverity: Story = {
 		await canvas.findByText("3 observations match your filters.");
 		await expect(canvas.queryByText(/leaks the ledger’s table name/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NarrowedToTheSelectedResult: Story = {
+export const NarrowedToTheSelectedResult = meta.story({
 	args: {
 		search: {
 			outcome: undefined,
@@ -187,9 +185,9 @@ export const NarrowedToTheSelectedResult: Story = {
 				.filter((row) => within(row).queryAllByRole("cell").length > 0),
 		).toHaveLength(4);
 	},
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("16 observations.");
@@ -200,10 +198,10 @@ export const FilteredToNothing: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await canvas.findByText("16 observations.");
 	},
-};
+});
 
 // The server owns actionability order; this control only changes the requested sort.
-export const SortByActionability: Story = {
+export const SortByActionability = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
 		await canvas.findByText("16 observations.");
@@ -231,10 +229,10 @@ export const SortByActionability: Story = {
 		await expect(new Set(headings).size).toBe(headings.length);
 		await expect(table.querySelectorAll("tbody")).toHaveLength(headings.length);
 	},
-};
+});
 
 // Narrow facet controls collapse labels to counts; applied-value pills must retain the selected names.
-export const MobileAppliedFilters: Story = {
+export const MobileAppliedFilters = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -248,9 +246,9 @@ export const MobileAppliedFilters: Story = {
 		await canvas.findByText("16 observations.");
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const PickADateRange: Story = {
+export const PickADateRange = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("16 observations.");
@@ -269,9 +267,9 @@ export const PickADateRange: Story = {
 		await userEvent.click(rangeEnd);
 		await canvas.findByText(/–/u);
 	},
-};
+});
 
-export const SeverityFacetOpen: Story = {
+export const SeverityFacetOpen = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Severity" }));
@@ -279,9 +277,9 @@ export const SeverityFacetOpen: Story = {
 		await within(listbox).findByRole("option", { name: /Critical/u });
 		within(listbox).getByRole("option", { name: /Trivial/u });
 	},
-};
+});
 
-export const LoadsMoreAtTheEnd: Story = {
+export const LoadsMoreAtTheEnd = meta.story({
 	args: { results: pool(manyResults(64), { onLoadMore: loadMoreResults }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -290,19 +288,19 @@ export const LoadsMoreAtTheEnd: Story = {
 		more.scrollIntoView();
 		await waitFor(async () => expect(loadMoreResults).toHaveBeenCalled());
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { results: pool(reviewResults, { hasMore: true, isLoadingMore: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Observations" }));
 	},
-};
+});
 
 /** Ranked by actionability, the rows sit under ranks, and the placeholders still follow the last. */
-export const LoadingMoreByActionability: Story = {
+export const LoadingMoreByActionability = meta.story({
 	args: {
 		search: { outcome: undefined, severity: undefined, order: "ACTIONABILITY" },
 		results: pool(reviewResults, { hasMore: true, isLoadingMore: true }),
@@ -311,9 +309,9 @@ export const LoadingMoreByActionability: Story = {
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Observations" }));
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	parameters: {
 		chromatic: { disableSnapshot: true },
 	},
@@ -322,9 +320,9 @@ export const Mobile: Story = {
 		await canvas.findByText("16 observations.");
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: {
 		results: { status: "error", error: { status: 500 }, onRetry: fn() },
@@ -332,9 +330,9 @@ export const LoadFailed: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByText("We could not load observations");
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: { status: "loading" } },
 	play: async ({ canvas }) => {
@@ -343,10 +341,10 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
 // An empty review history needs different wording from filters that matched no results.
-export const NoResultsYet: Story = {
+export const NoResultsYet = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: pool([]) },
 	play: async ({ canvas }) => {
@@ -355,9 +353,9 @@ export const NoResultsYet: Story = {
 			canvas.getByText("Observations appear after a practice review completes."),
 		).toBeVisible();
 	},
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		results: loadedList(reviewResults, {
 			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -367,4 +365,4 @@ export const RefreshFailed: Story = {
 		await expect(await canvas.findByText("We could not refresh observations")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});

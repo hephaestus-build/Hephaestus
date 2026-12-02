@@ -1,17 +1,14 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ActionButton } from "./ActionButton";
 
-const meta = {
+const meta = preview.meta({
 	component: ActionButton,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { children: "See this group across the workspace", onClick: fn() },
-} satisfies Meta<typeof ActionButton>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The background `bg-primary` paints, read off a probe so the story never spells a color. */
 function primaryBackground(host: HTMLElement): string {
@@ -28,7 +25,7 @@ function primaryBackground(host: HTMLElement): string {
  * and it lets go of it on release; most browsers apply `:active` to Enter not at all, so a key press
  * is tracked as `data-pressing`.
  */
-export const Pressed: Story = {
+export const Pressed = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		const button = canvas.getByRole("button", { name: "See this group across the workspace" });
 		const primary = primaryBackground(canvasElement);
@@ -56,8 +53,8 @@ export const Pressed: Story = {
 		button.blur();
 		await fillIs(false);
 	},
-};
+});
 
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { disabled: true },
-};
+});

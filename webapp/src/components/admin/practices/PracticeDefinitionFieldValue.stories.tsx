@@ -1,38 +1,35 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { definitionOf, mockScan } from "@/components/admin/practice-editor/fixtures";
 
 import { practiceScript } from "./fixtures";
 import { PracticeDefinitionFieldValue } from "./PracticeDefinitionFieldValue";
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeDefinitionFieldValue,
 	tags: ["autodocs"],
 	args: { definition: definitionOf(), field: "CRITERIA" },
-} satisfies Meta<typeof PracticeDefinitionFieldValue>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Criteria: Story = {
+export const Criteria = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/small enough to review in one sitting/u)).toBeVisible();
 	},
-};
+});
 
-export const BuiltInScript: Story = {
+export const BuiltInScript = meta.story({
 	args: { field: "SCRIPT" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Built-in")).toBeVisible();
 	},
-};
+});
 
 /**
  * A practice script is the one field that is code, so it is numbered by line and can be copied.
  * Every other field is prose and keeps the reading face.
  */
-export const Script: Story = {
+export const Script = meta.story({
 	args: { field: "SCRIPT", definition: definitionOf({ script: practiceScript() }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Copy practice script" })).toBeEnabled();
@@ -41,9 +38,9 @@ export const Script: Story = {
 			await expect(canvas.getAllByText(/definePracticeScript/u)[0]).toBeVisible();
 		});
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: {
 		field: "REVIEWED_BY",
 		definition: definitionOf({
@@ -57,11 +54,11 @@ export const ReviewedByPeople: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/People\s+Design choices need a person\./u)).toBeVisible();
 	},
-};
+});
 
-export const Scan: Story = {
+export const Scan = meta.story({
 	args: { field: "SCAN", definition: definitionOf({ scan: mockScan }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Include: \*\*\/\*\.ts, \*\*\/\*\.tsx/u)).toBeVisible();
 	},
-};
+});

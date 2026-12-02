@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InstancePersonDataEraseDialog } from "./InstancePersonDataEraseDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: InstancePersonDataEraseDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -16,13 +16,10 @@ const meta = {
 		onOpenChange: fn(),
 		onConfirm: fn(),
 	},
-} satisfies Meta<typeof InstancePersonDataEraseDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The phrase is case-sensitive; spaces around it are ignored. */
-export const EnterToConfirm: Story = {
+export const EnterToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await waitFor(async () => expect(dialog.getByText(/14 rows in 5 stores/u)).toBeVisible());
@@ -41,10 +38,10 @@ export const EnterToConfirm: Story = {
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 		await expect(dialog.queryByRole("radiogroup")).toBeNull();
 	},
-};
+});
 
 /** Listed copies outside Hephaestus need one of two answers before the erasure starts. */
-export const ListedCopiesNeedAChoice: Story = {
+export const ListedCopiesNeedAChoice = meta.story({
 	args: { externalDeliveryCount: 2 },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -62,9 +59,9 @@ export const ListedCopiesNeedAChoice: Story = {
 		);
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const AllListedCopiesRemoved: Story = {
+export const AllListedCopiesRemoved = meta.story({
 	args: { externalDeliveryCount: 2 },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -73,10 +70,10 @@ export const AllListedCopiesRemoved: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith("removed");
 	},
-};
+});
 
 /** The administrator could not find a copy; the erasure finishes and records that it may still exist. */
-export const ACopyNotConfirmedGone: Story = {
+export const ACopyNotConfirmedGone = meta.story({
 	args: { externalDeliveryCount: 1 },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -90,9 +87,9 @@ export const ACopyNotConfirmedGone: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith("unconfirmed");
 	},
-};
+});
 
-export const Resume: Story = {
+export const Resume = meta.story({
 	args: { resume: true },
 	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -101,10 +98,10 @@ export const Resume: Story = {
 		);
 		await expect(dialog.getByRole("button", { name: "Resume erasure" })).toBeEnabled();
 	},
-};
+});
 
 /** An account deletion stopped for a listed copy resumes with the same choice. */
-export const ResumeWithListedCopies: Story = {
+export const ResumeWithListedCopies = meta.story({
 	args: { resume: true, externalDeliveryCount: 1 },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -115,4 +112,4 @@ export const ResumeWithListedCopies: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Resume erasure" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith("unconfirmed");
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
 import type { ReviewRange } from "@/components/admin/practice-reviews/review-range";
@@ -42,7 +42,7 @@ const RANGE = { from: reviewOverviewScope.from, to: reviewOverviewScope.to };
  * owed have none, because a decision does not expire with the range. Each region's own empty,
  * loading and stale states are in its own stories.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeReviewOverviewPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withWidePage, withStandardPage],
@@ -94,12 +94,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeReviewOverviewPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
@@ -207,13 +204,13 @@ export const Default: Story = {
 			"How the reviews judged each practice in the last 90 days, the ones that need a look first.",
 		);
 	},
-};
+});
 
 /**
  * Today is a range of its own, so the day's reviews are counted as they arrive and set against
  * yesterday. The rates under Delivery and the practices' sentence follow it.
  */
-export const Today: Story = {
+export const Today = meta.story({
 	args: {
 		range: "today",
 		previous: {
@@ -235,13 +232,13 @@ export const Today: Story = {
 			"How the reviews judged each practice in the last 7 days, the ones that need a look first.",
 		);
 	},
-};
+});
 
 /**
  * All time in place of 12 months: every review since the workspace's first. There is no period
  * before it, so no total is set against anything, and the lists its counts open have no days.
  */
-export const AllTime: Story = {
+export const AllTime = meta.story({
 	args: {
 		range: "all",
 		scope: {},
@@ -268,16 +265,16 @@ export const AllTime: Story = {
 			.map((link) => link.textContent);
 		await expect(withDays).toStrictEqual([]);
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("heading", { name: "Practices", level: 2 });
 		await expectNoPageOverflow();
 	},
-};
+});
 
 const COURSE_DAY: ReviewOverview = {
 	...practiceReviewOverview,
@@ -305,7 +302,7 @@ const COURSE_DAY: ReviewOverview = {
 	],
 };
 
-export const NeedsAttention: Story = {
+export const NeedsAttention = meta.story({
 	args: {
 		queue: {
 			status: "ready",
@@ -325,13 +322,13 @@ export const NeedsAttention: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText("Mostly does not apply");
 	},
-};
+});
 
 /**
  * Reviews cannot run, so the page says so first; the route passes the banner only while something
  * stops them, so a working workspace is not told so on every visit.
  */
-export const ReviewsCannotStart: Story = {
+export const ReviewsCannotStart = meta.story({
 	args: {
 		banner: <ReviewReadinessBanner readiness={{ enabled: true, model: { status: "ready" } }} />,
 	},
@@ -339,13 +336,13 @@ export const ReviewsCannotStart: Story = {
 		const banner = canvas.getByText("Reviews cannot start");
 		await expect(precedes(banner, canvas.getByRole("heading", { name: "Needs you" }))).toBe(true);
 	},
-};
+});
 
 /**
  * A range just chosen is loading: the previous range's figures stand in, drained of colour and
  * marked busy, and after a moment the range control says "Updating…" where the reader pressed.
  */
-export const RangeUpdating: Story = {
+export const RangeUpdating = meta.story({
 	args: { overview: { status: "ready", overview: practiceReviewOverview, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Stages" })).toHaveAttribute("aria-busy", "true");
@@ -353,13 +350,13 @@ export const RangeUpdating: Story = {
 		await expect(practices.getByRole("table")).toHaveAttribute("aria-busy", "true");
 		await expect(await canvas.findByText("Updating…", undefined, { timeout: 3000 })).toBeVisible();
 	},
-};
+});
 
 /**
  * One read feeds the stages, Delivery and the practices, so its failure is said once, with one
  * retry, and Delivery and the practices are left out rather than failing a second time. What is owed still answers.
  */
-export const OverviewFailed: Story = {
+export const OverviewFailed = meta.story({
 	args: {
 		overview: {
 			status: "error",
@@ -375,7 +372,7 @@ export const OverviewFailed: Story = {
 		canvas.getByRole("link", { name: /^Review \d+ (?:piece|pieces) of feedback$/u });
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 const FOLDABLE = ["queue", "what-the-reviews-did", "delivery", "practices"].map(
 	(part) => `practice-reviews-overview:${part}`,
@@ -391,7 +388,7 @@ function forgetFoldable() {
  * The overview's long sections fold, one choice per viewer and section; "Needs you" never does, since
  * it is what an admin must not miss.
  */
-export const FoldsItsLongSections: Story = {
+export const FoldsItsLongSections = meta.story({
 	beforeEach: () => {
 		forgetFoldable();
 		return forgetFoldable;
@@ -416,7 +413,7 @@ export const FoldsItsLongSections: Story = {
 			"true",
 		);
 	},
-};
+});
 
 const FAILED_OVERVIEW = {
 	status: "error",
@@ -450,7 +447,7 @@ function OverviewReadChanges(args: PracticeReviewOverviewPageProps) {
  * fold the reader chose for What the reviews did never hides it or its retry. The fold stays the
  * reader's: once the overview is back, the section is still folded until they open it.
  */
-export const FoldedOverviewStillSaysItFailed: Story = {
+export const FoldedOverviewStillSaysItFailed = meta.story({
 	beforeEach: () => {
 		forgetFoldable();
 		return forgetFoldable;
@@ -477,4 +474,4 @@ export const FoldedOverviewStillSaysItFailed: Story = {
 		await expect(whatTheReviewsDid()).toHaveAttribute("aria-expanded", "true");
 		await expect(canvas.getByRole("list", { name: "Stages" })).toBeVisible();
 	},
-};
+});

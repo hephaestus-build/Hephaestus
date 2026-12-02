@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
 import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
@@ -65,7 +65,7 @@ const moveToRepository = {
 	onConfirm: fn(),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticePanel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -89,12 +89,9 @@ const meta = {
 		</InLevelStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspacePracticePanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const edit = await screen.findByRole("link", { name: "Edit practice" });
 		await expectSettledVisible(edit);
@@ -110,9 +107,9 @@ export const Default: Story = {
 		await userEvent.click(within(path).getByRole("button", { name: "Practice setup" }));
 		await expect(args.path.onClose).toHaveBeenCalledWith(0);
 	},
-};
+});
 
-export const FromTheCatalog: Story = {
+export const FromTheCatalog = meta.story({
 	args: {
 		state: ready({ practice: { ...practice, catalogOrigin: catalogOrigin(practice.slug) } }),
 	},
@@ -123,9 +120,9 @@ export const FromTheCatalog: Story = {
 			screen.queryByRole("button", { name: "Reset to catalog" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const EditedHere: Story = {
+export const EditedHere = meta.story({
 	args: {
 		state: ready({
 			practice: {
@@ -140,9 +137,9 @@ export const EditedHere: Story = {
 		await userEvent.click(reset);
 		await expect(args.onResetToCatalog).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const UpdateWaiting: Story = {
+export const UpdateWaiting = meta.story({
 	args: {
 		state: ready({
 			practice: { ...practice, catalogOrigin: catalogOrigin(practice.slug, "UPDATE_WAITING") },
@@ -158,7 +155,7 @@ export const UpdateWaiting: Story = {
 		);
 		await expect(screen.getByRole("button", { name: "Reset to catalog" })).toBeVisible();
 	},
-};
+});
 
 const inRepository = ready({
 	practice: {
@@ -176,7 +173,7 @@ const inRepository = ready({
  * Its folder in the practice repository holds the definition and group, so the panel offers no edit
  * and no reset. A waiting catalog update still links to Catalog updates, where it can be declined.
  */
-export const EditedInRepository: Story = {
+export const EditedInRepository = meta.story({
 	args: { state: inRepository },
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Edited in acme/practices"));
@@ -192,9 +189,9 @@ export const EditedInRepository: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Edit in Hephaestus" }));
 		await expect(args.editInHephaestus.onConfirmingChange).toHaveBeenCalledWith(true);
 	},
-};
+});
 
-export const ConfirmingEditInHephaestus: Story = {
+export const ConfirmingEditInHephaestus = meta.story({
 	args: { state: inRepository, editInHephaestus: { ...editInHephaestus, confirming: true } },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
@@ -204,10 +201,10 @@ export const ConfirmingEditInHephaestus: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Edit in Hephaestus" }));
 		await expect(args.editInHephaestus.onConfirm).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The dialog stays open, busy, while the request and the reload run. */
-export const MakingItEditable: Story = {
+export const MakingItEditable = meta.story({
 	args: {
 		state: inRepository,
 		editInHephaestus: { ...editInHephaestus, confirming: true, pending: true },
@@ -219,19 +216,19 @@ export const MakingItEditable: Story = {
 			within(dialog).getByRole("button", { name: "Making it editable…" }),
 		).toHaveAttribute("aria-disabled", "true");
 	},
-};
+});
 
 /** An editable practice never shows the confirmation, even when a level asked for it. */
-export const EditableNeverConfirms: Story = {
+export const EditableNeverConfirms = meta.story({
 	args: { editInHephaestus: { ...editInHephaestus, confirming: true } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("link", { name: "Edit practice" }));
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
-};
+});
 
 /** A practice edited in Hephaestus offers the reverse: Move to repository asks first, in a dialog. */
-export const OffersMoveToRepository: Story = {
+export const OffersMoveToRepository = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Edited in Hephaestus"));
 		await expect(
@@ -241,13 +238,13 @@ export const OffersMoveToRepository: Story = {
 		await expect(args.moveToRepository.onOpen).toHaveBeenCalledTimes(1);
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
-};
+});
 
 /**
  * Without a practice repository the action stays on screen, unavailable, because an admin can set
  * one: the reason links to the setting.
  */
-export const NoPracticeRepository: Story = {
+export const NoPracticeRepository = meta.story({
 	args: { moveToRepository: { ...moveToRepository, repository: null } },
 	play: async () => {
 		const move = await screen.findByRole("button", { name: "Move to repository" });
@@ -261,19 +258,19 @@ export const NoPracticeRepository: Story = {
 			"/w/demo/admin/practices#practice-repository",
 		);
 	},
-};
+});
 
 /** While the setting loads, the panel offers nothing that may not be there. */
-export const PracticeRepositoryUnknown: Story = {
+export const PracticeRepositoryUnknown = meta.story({
 	args: { moveToRepository: { ...moveToRepository, repository: undefined } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("link", { name: "Edit practice" }));
 		await expect(screen.queryByText("Edited in Hephaestus")).toBeNull();
 		await expect(screen.queryByRole("button", { name: "Move to repository" })).toBeNull();
 	},
-};
+});
 
-export const ConfirmingMoveToRepository: Story = {
+export const ConfirmingMoveToRepository = meta.story({
 	args: { moveToRepository: { ...moveToRepository, request: { phase: "confirming" } } },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
@@ -284,10 +281,10 @@ export const ConfirmingMoveToRepository: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Move to repository" }));
 		await expect(args.moveToRepository.onConfirm).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** A practice edited in the repository already never shows Move to repository or its dialog. */
-export const EditedInRepositoryNeverMoves: Story = {
+export const EditedInRepositoryNeverMoves = meta.story({
 	args: {
 		state: inRepository,
 		moveToRepository: { ...moveToRepository, request: { phase: "confirming" } },
@@ -297,9 +294,9 @@ export const EditedInRepositoryNeverMoves: Story = {
 		await expect(screen.queryByRole("button", { name: "Move to repository" })).toBeNull();
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
-};
+});
 
-export const InheritedFeedbackMode: Story = {
+export const InheritedFeedbackMode = meta.story({
 	args: {
 		state: ready({
 			practice: { ...practice, feedbackMode: inheritedFeedbackMode("APPROVE_FIRST", "GROUP") },
@@ -309,15 +306,15 @@ export const InheritedFeedbackMode: Story = {
 		// An inherited value says where it came from, so the reader knows where to go to change it.
 		await expectSettledVisible(await screen.findByText(/Follows Review-ready work/u));
 	},
-};
+});
 
-export const Unassigned: Story = {
+export const Unassigned = meta.story({
 	args: {
 		state: ready({ practice: { ...practice, groupSlug: null }, groupName: undefined }),
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		// A skeleton holding the shape the definition will take, so nothing jumps when it lands.
@@ -328,9 +325,9 @@ export const Loading: Story = {
 		// The drawer is named by what is loading while its title's shape stands in.
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Loading practice");
 	},
-};
+});
 
-export const FailedToLoad: Story = {
+export const FailedToLoad = meta.story({
 	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
 	play: async ({ args }) => {
 		const retry = await screen.findByRole("button", { name: "Retry" });
@@ -339,19 +336,19 @@ export const FailedToLoad: Story = {
 		const { state } = args;
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
-};
+});
 
 async function openScript() {
 	const trigger = await screen.findByRole("button", { name: "Practice script" });
@@ -360,14 +357,14 @@ async function openScript() {
 	return trigger;
 }
 
-export const NoScript: Story = {
+export const NoScript = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("link", { name: "Edit practice" }));
 		await expect(screen.queryByText(/practice script/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const PracticeScriptSource: Story = {
+export const PracticeScriptSource = meta.story({
 	args: { state: scripted },
 	play: async () => {
 		await openScript();
@@ -375,9 +372,9 @@ export const PracticeScriptSource: Story = {
 		await expectSettledVisible(source);
 		await expect(source.closest("pre")).toHaveAttribute("tabindex", "0");
 	},
-};
+});
 
-export const DisclosureOrder: Story = {
+export const DisclosureOrder = meta.story({
 	args: { state: scripted },
 	play: async () => {
 		const decides = await screen.findByRole("button", { name: "How it decides" });
@@ -386,4 +383,4 @@ export const DisclosureOrder: Story = {
 		const script = screen.getByRole("button", { name: "Practice script" });
 		await expect(precedes(settings, decides) && precedes(decides, script)).toBe(true);
 	},
-};
+});

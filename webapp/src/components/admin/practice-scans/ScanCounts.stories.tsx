@@ -1,27 +1,24 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
 import { COMPLETE_COUNTS, EMPTY_COUNTS, RUNNING_COUNTS } from "./fixtures";
 import { ScanCounts } from "./ScanCounts";
 
-const meta = {
+const meta = preview.meta({
 	component: ScanCounts,
 	decorators: [withStandardPage],
 	args: { counts: COMPLETE_COUNTS, recorded: true, progress: "complete", countedNothing: false },
 	argTypes: { counts: { control: false } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof ScanCounts>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function figure(canvas: HTMLElement, label: string) {
 	return within(canvas).getByText(label, { selector: "dt" }).nextElementSibling;
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvasElement, canvas }) => {
 		await expect(figure(canvasElement, "Files")).toHaveTextContent("3");
 		await expect(figure(canvasElement, "Practice and file pairs")).toHaveTextContent("6");
@@ -33,9 +30,9 @@ export const Default: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText(/As recorded when the scan closed\./u)).toBeVisible();
 	},
-};
+});
 
-export const TotalsNotKnownYet: Story = {
+export const TotalsNotKnownYet = meta.story({
 	args: { counts: RUNNING_COUNTS, recorded: false, progress: "active" },
 	play: async ({ canvasElement, canvas }) => {
 		await expect(figure(canvasElement, "Files")).toHaveTextContent("Not known yet");
@@ -45,10 +42,10 @@ export const TotalsNotKnownYet: Story = {
 		await expect(canvas.queryByText(/%/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/As recorded/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed scan that never listed the repository: no zero may read as a clean result. */
-export const StoppedBeforeCounting: Story = {
+export const StoppedBeforeCounting = meta.story({
 	args: { counts: EMPTY_COUNTS, recorded: true, progress: "stopped", countedNothing: true },
 	play: async ({ canvasElement, canvas }) => {
 		await expect(figure(canvasElement, "Files")).toHaveTextContent(/^Not known$/u);
@@ -59,9 +56,9 @@ export const StoppedBeforeCounting: Story = {
 			canvas.getByText("The scan stopped before it reviewed any file, so it has no counts."),
 		).toBeVisible();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});

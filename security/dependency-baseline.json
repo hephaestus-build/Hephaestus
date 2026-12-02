@@ -1,70 +1,4 @@
 {
-	"pnpm-lock.yaml": {
-		"envPackages": 15,
-		"packages": 1935,
-		"importers": {
-			".": {
-				"direct": {
-					"prod": 0,
-					"dev": 46
-				},
-				"transitive": {
-					"prod": 0,
-					"all": 872
-				}
-			},
-			"docs": {
-				"direct": {
-					"prod": 12,
-					"dev": 10
-				},
-				"transitive": {
-					"prod": 639,
-					"all": 794
-				}
-			},
-			"extension": {
-				"direct": {
-					"prod": 8,
-					"dev": 25
-				},
-				"transitive": {
-					"prod": 14,
-					"all": 889
-				}
-			},
-			"scripts/api-generator": {
-				"direct": {
-					"prod": 0,
-					"dev": 2
-				},
-				"transitive": {
-					"prod": 0,
-					"all": 58
-				}
-			},
-			"webapp": {
-				"direct": {
-					"prod": 29,
-					"dev": 44
-				},
-				"transitive": {
-					"prod": 216,
-					"all": 1178
-				}
-			},
-			"figma-plugin": {
-				"direct": {
-					"prod": 0,
-					"dev": 4
-				},
-				"transitive": {
-					"prod": 0,
-					"all": 108
-				}
-			}
-		}
-	},
 	"docker/agents/pi/pnpm-lock.yaml": {
 		"envPackages": 0,
 		"packages": 142,
@@ -93,6 +27,72 @@
 				"transitive": {
 					"prod": 49,
 					"all": 49
+				}
+			}
+		}
+	},
+	"pnpm-lock.yaml": {
+		"envPackages": 15,
+		"packages": 1902,
+		"importers": {
+			".": {
+				"direct": {
+					"prod": 0,
+					"dev": 46
+				},
+				"transitive": {
+					"prod": 0,
+					"all": 872
+				}
+			},
+			"docs": {
+				"direct": {
+					"prod": 12,
+					"dev": 10
+				},
+				"transitive": {
+					"prod": 639,
+					"all": 794
+				}
+			},
+			"extension": {
+				"direct": {
+					"prod": 8,
+					"dev": 26
+				},
+				"transitive": {
+					"prod": 14,
+					"all": 838
+				}
+			},
+			"figma-plugin": {
+				"direct": {
+					"prod": 0,
+					"dev": 4
+				},
+				"transitive": {
+					"prod": 0,
+					"all": 108
+				}
+			},
+			"scripts/api-generator": {
+				"direct": {
+					"prod": 0,
+					"dev": 2
+				},
+				"transitive": {
+					"prod": 0,
+					"all": 58
+				}
+			},
+			"webapp": {
+				"direct": {
+					"prod": 29,
+					"dev": 45
+				},
+				"transitive": {
+					"prod": 216,
+					"all": 1144
 				}
 			}
 		}

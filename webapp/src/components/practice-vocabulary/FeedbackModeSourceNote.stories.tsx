@@ -1,34 +1,31 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { FeedbackModeSourceNote } from "./FeedbackModeSourceNote";
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackModeSourceNote,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { source: { kind: "inherited", from: "the workspace default" } },
-} satisfies Meta<typeof FeedbackModeSourceNote>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const FromTheWorkspace: Story = {
+export const FromTheWorkspace = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Follows the workspace default")).toBeVisible();
 	},
-};
+});
 
-export const FromItsGroup: Story = {
+export const FromItsGroup = meta.story({
 	args: { source: { kind: "inherited", from: "Review-ready work" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Follows Review-ready work")).toBeVisible();
 	},
-};
+});
 
-export const ChosenHere: Story = {
+export const ChosenHere = meta.story({
 	args: { source: { kind: "chosen" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Set for this practice")).toBeVisible();
 	},
-};
+});

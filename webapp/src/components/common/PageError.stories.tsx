@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { toast } from "@/lib/toast";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -10,23 +10,21 @@ import { PageError } from "./PageError";
  * A page that cannot be shown, in place of its content. Retry appears only on a failed load that
  * running the page again can fix: a missing page or a refused one would fail the same way again.
  */
-const meta = {
+const meta = preview.meta({
 	component: PageError,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
-	args: { cause: "failed", onRetry: fn() },
+	args: { cause: "failed" },
 	// The preview's Toaster and the page's navigator outlive a story: a message left open or a stubbed
 	// clipboard would reach the next story in the same page.
 	beforeEach: () => () => {
 		toast.dismiss();
 		Reflect.deleteProperty(navigator, "clipboard");
 	},
-} satisfies Meta<typeof PageError>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
+	args: { onRetry: fn() },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "We could not load this page" }),
@@ -40,7 +38,7 @@ export const Default: Story = {
 			"/",
 		);
 	},
-};
+});
 
 const REFERENCE = "4bf92f3577b34da6a3ce929d0e0e4736";
 
@@ -55,7 +53,7 @@ function clipboardAnswering(written: () => Promise<void>) {
  * A failed request names its reference, the server's id for it. The reader reads out the first
  * eight characters, or copies the whole reference for the operator.
  */
-export const WithReference: Story = {
+export const WithReference = meta.story({
 	args: { cause: "failed", onRetry: fn(), reference: REFERENCE },
 	play: async ({ canvas, userEvent }) => {
 		const writeText = clipboardAnswering(async () => undefined);
@@ -66,11 +64,11 @@ export const WithReference: Story = {
 		await expect(writeText).toHaveBeenCalledWith(REFERENCE);
 		await expect(await within(document.body).findByText("Reference copied")).toBeVisible();
 	},
-};
+});
 
 /** A refused clipboard write tells the reader, who can still read the reference out. */
-export const ReferenceNotCopied: Story = {
-	args: { cause: "failed", reference: REFERENCE },
+export const ReferenceNotCopied = meta.story({
+	args: { cause: "failed", onRetry: fn(), reference: REFERENCE },
 	play: async ({ canvas, userEvent }) => {
 		clipboardAnswering(async () => {
 			throw new DOMException("Denied", "NotAllowedError");
@@ -83,10 +81,10 @@ export const ReferenceNotCopied: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText("4bf92f35")).toBeVisible();
 	},
-};
+});
 
 /** A failure that a retry cannot fix, such as a refused request, sends the reader on instead. */
-export const FailedForGood: Story = {
+export const FailedForGood = meta.story({
 	args: { cause: "failed", onRetry: undefined },
 	play: async ({ canvas }) => {
 		await expect(
@@ -98,13 +96,13 @@ export const FailedForGood: Story = {
 			"/",
 		);
 	},
-};
+});
 
 // The props are a union, so `args.onReload` does not narrow; the story keeps its own spy.
 const onReload = fn();
 
 /** The page's code did not load, most often because a newer build replaced it, so a reload can load it. */
-export const Outdated: Story = {
+export const Outdated = meta.story({
 	args: { cause: "outdated", onReload },
 	play: async ({ canvas, userEvent }) => {
 		await expect(
@@ -114,9 +112,9 @@ export const Outdated: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Reload" }));
 		await expect(onReload).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NotFound: Story = {
+export const NotFound = meta.story({
 	args: { cause: "not-found" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -132,9 +130,9 @@ export const NotFound: Story = {
 			"/",
 		);
 	},
-};
+});
 
-export const NoAccess: Story = {
+export const NoAccess = meta.story({
 	args: { cause: "no-access" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -145,14 +143,14 @@ export const NoAccess: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ args: { onRetry: fn() }, globals: { theme: "dark" } });
 
 /** Retry, the way home and the reference wrap rather than push the page sideways. */
-export const OnAPhone: Story = {
+export const OnAPhone = meta.story({
 	args: { cause: "failed", onRetry: fn(), reference: REFERENCE },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

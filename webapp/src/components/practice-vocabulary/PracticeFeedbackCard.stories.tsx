@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -33,7 +33,7 @@ const linkedWork = (list: HTMLElement) =>
 		.getAllByRole("link")
 		.map((link) => link.textContent.replace(" (opens in a new tab)", ""));
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeFeedbackCard,
 	tags: ["autodocs"],
 	args: {
@@ -60,10 +60,7 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof PracticeFeedbackCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * New feedback, nothing clean yet: the "New" badge in the accent and the blue wash. The top says
@@ -73,7 +70,7 @@ type Story = StoryObj<typeof meta>;
  * reader's own answers on the right; the footer holds the ratings as quiet icon buttons. Thin
  * rules: above and below the band, and above the footer.
  */
-export const New: Story = {
+export const New = meta.story({
 	play: async ({ args, canvas }) => {
 		const article = canvas.getByRole("article", { name: args.card.headline });
 		await expect(canvas.getByText("New")).toBeVisible();
@@ -239,14 +236,14 @@ export const New: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Learn more about this practice" }));
 		await expect(args.onLearnMore).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * The body is the composer's own Markdown: a lead-in, then one bullet per piece of work with its
  * name in bold and the value it turns on in code. Every reference to a piece of work the card
  * carries is still that piece's link, wherever the Markdown puts it.
  */
-export const MarkdownBody: Story = {
+export const MarkdownBody = meta.story({
 	args: {
 		card: {
 			...card,
@@ -287,10 +284,10 @@ export const MarkdownBody: Story = {
 		);
 		await expect(retries.querySelector("em")).toHaveTextContent("three");
 	},
-};
+});
 
 /** The next step is Markdown too: a test or a command the composer names is code. */
-export const MarkdownNextStep: Story = {
+export const MarkdownNextStep = meta.story({
 	args: {
 		card: {
 			...card,
@@ -304,7 +301,7 @@ export const MarkdownNextStep: Story = {
 		// The typography plugin draws a backtick on each side of inline code unless told not to.
 		await expect(getComputedStyle(code, "::before").content).toBe("none");
 	},
-};
+});
 
 /**
  * Two of three clean: the "Open" badge, and the clean pieces join the timeline after the mark
@@ -313,7 +310,7 @@ export const MarkdownNextStep: Story = {
  * its outcome's registry icon: a wrench where it needed attention, a check in a circle where it
  * came back clean.
  */
-export const TwoOfThreeClean: Story = {
+export const TwoOfThreeClean = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("New")).toBeNull();
@@ -396,7 +393,7 @@ export const TwoOfThreeClean: Story = {
 		}
 		await expect(getComputedStyle(footer).borderTopColor).not.toBe(edge.borderTopColor);
 	},
-};
+});
 
 /** Nine pieces of work: seven that needed attention in August, then two clean in September. */
 const longHistory = [11, 12, 13, 14, 15, 16, 17].map((number, index) => ({
@@ -410,7 +407,7 @@ const longHistory = [11, 12, 13, 14, 15, 16, 17].map((number, index) => ({
  * more. The four older ones fold into one short "…" stretch at the start of the line, with no count, and
  * the one clean piece still needed waits as a hollow dot after the newest.
  */
-export const LongHistory: Story = {
+export const LongHistory = meta.story({
 	args: {
 		card: { ...card, state: "open", reviewedWork: longHistory, cleanWork: twoClean },
 	},
@@ -437,7 +434,7 @@ export const LongHistory: Story = {
 			"2 clean in a row · 1 more resolves it",
 		);
 	},
-};
+});
 
 /**
  * "Work reviewed for this practice" on a card of its full width: the left side is the timeline, the
@@ -446,7 +443,7 @@ export const LongHistory: Story = {
  * block's left edges align, and the block stands at the zone's right edge. A card narrower than
  * 36rem stacks the block under the timeline, as `Mobile` shows.
  */
-export const ProgressSides: Story = {
+export const ProgressSides = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ canvas, canvasElement }) => {
 		const box = canvas.getByRole("list", { name: "Where it happened" }).parentElement;
@@ -488,14 +485,14 @@ export const ProgressSides: Story = {
 		// The line still opens at its start, as it fits its side without scrolling.
 		await expect(box.scrollWidth).toBe(box.clientWidth);
 	},
-};
+});
 
 /**
  * The work resolved it: the card wears the success colour's wash, the badge, the green tick leading
  * the band and the filled meter carry the state, the closing sentence stands under "Your last
  * reviewed work", and the footer dates the resolution.
  */
-export const Resolved: Story = {
+export const Resolved = meta.story({
 	args: {
 		card: {
 			...card,
@@ -532,14 +529,14 @@ export const Resolved: Story = {
 		// The work's resolution is not the reader's to take back, so there is no answer to give.
 		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
 	},
-};
+});
 
 /**
  * The reader's answer is a claim the next work confirms, not a resolution, so the card closes
  * without the success wash. "I fixed this" stays pressed, and its tooltip says a second press
  * takes it back.
  */
-export const MarkedByYou: Story = {
+export const MarkedByYou = meta.story({
 	args: {
 		card: {
 			...card,
@@ -587,14 +584,14 @@ export const MarkedByYou: Story = {
 		await userEvent.click(fixed);
 		await expect(args.onResolve).toHaveBeenCalledWith("ADDRESSED");
 	},
-};
+});
 
 /**
  * The two answers in the student's words under the label "Or mark it yourself". What each does is
  * no visible line: its tooltip says it, and a screen reader hears it as the button's description.
  * They write the registry's values, `ADDRESSED` and `NOT_APPLICABLE`.
  */
-export const ResponseLabels: Story = {
+export const ResponseLabels = meta.story({
 	args: { card: { ...card, state: "open" } },
 	play: async ({ args, canvas }) => {
 		const answers = within(canvas.getByRole("group", { name: "Or mark it yourself" }));
@@ -625,9 +622,9 @@ export const ResponseLabels: Story = {
 		await userEvent.click(doesNotFit);
 		await expect(args.onResolve).toHaveBeenLastCalledWith("NOT_APPLICABLE");
 	},
-};
+});
 
-export const Ratings: Story = {
+export const Ratings = meta.story({
 	args: { card: { ...card, state: "open" }, usefulness: "HELPFUL" },
 	play: async ({ args, canvas }) => {
 		const ratings = within(canvas.getByRole("group", { name: "Rate this feedback" }));
@@ -653,9 +650,9 @@ export const Ratings: Story = {
 		});
 		await waitFor(async () => expect(tooltip).toHaveAttribute("data-open"), { timeout: 2000 });
 	},
-};
+});
 
-export const DisagreeOpen: Story = {
+export const DisagreeOpen = meta.story({
 	args: { card: { ...card, state: "open" }, openBand: "disagreement" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What is wrong in this feedback?" });
@@ -667,9 +664,9 @@ export const DisagreeOpen: Story = {
 			"#17 split the refactor out already.",
 		);
 	},
-};
+});
 
-export const Disagreed: Story = {
+export const Disagreed = meta.story({
 	args: { card: { ...card, state: "open" }, resolution: "DISAGREE" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
@@ -678,10 +675,10 @@ export const Disagreed: Story = {
 		);
 		await expect(canvas.getByText("Open")).toBeVisible();
 	},
-};
+});
 
 /** "Helpful" opens the note band: an optional line, sent or skipped. */
-export const HelpfulNoteOpen: Story = {
+export const HelpfulNoteOpen = meta.story({
 	args: { card: { ...card, state: "open" }, usefulness: "HELPFUL", openBand: "comment" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What worked about this feedback?" });
@@ -695,9 +692,9 @@ export const HelpfulNoteOpen: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Skip" }));
 		await expect(args.onSkipComment).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NotHelpfulNoteOpen: Story = {
+export const NotHelpfulNoteOpen = meta.story({
 	args: { card: { ...card, state: "open" }, usefulness: "UNHELPFUL", openBand: "comment" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why was this not helpful?" });
@@ -706,7 +703,7 @@ export const NotHelpfulNoteOpen: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendComment).toHaveBeenCalledWith("Each of these was already one concern.");
 	},
-};
+});
 
 /** Whether a press at the middle of `element` lands on it, rather than on a layer over it. */
 function takesItsOwnPress(element: HTMLElement): boolean {
@@ -720,7 +717,7 @@ function takesItsOwnPress(element: HTMLElement): boolean {
  * about this practice", which stretches over the card. Every control inside still takes its own
  * press, and none of them opens the practice.
  */
-export const CardLink: Story = {
+export const CardLink = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ args, canvas }) => {
 		const article = canvas.getByRole("article", { name: args.card.headline });
@@ -754,13 +751,13 @@ export const CardLink: Story = {
 		await expect(args.onOpenPractice).toHaveBeenCalledWith("scope-one-reviewable-change");
 		await expect(args.onLearnMore).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * The hover state: the card takes a light tint and "Learn more about this practice" turns to the
  * accent, underlined as the app's links are, with its arrow. Hover the card in the canvas to see it.
  */
-export const Hover: Story = {
+export const Hover = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ canvas }) => {
 		// The link is there at rest too, never shown on hover alone, and not underlined until the card
@@ -780,14 +777,14 @@ export const Hover: Story = {
 		}
 		await expect(learnMore).toHaveAttribute("data-card-link");
 	},
-};
+});
 
 /**
  * The keyboard: the card's link is one tab stop, and focusing it shows the card the way a
  * hover does, with the focus ring around the whole card and the link underlined. Enter opens the
  * practice.
  */
-export const KeyboardFocus: Story = {
+export const KeyboardFocus = meta.story({
 	args: { card: { ...card, state: "open" } },
 	play: async ({ args, canvas }) => {
 		const article = canvas.getByRole("article", { name: args.card.headline });
@@ -808,7 +805,7 @@ export const KeyboardFocus: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onLearnMore).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Clean and needed-attention work mixed on one line, in time order whatever order it was given in.
@@ -816,7 +813,7 @@ export const KeyboardFocus: Story = {
  * All four pieces came before the feedback, so the mark "Feedback created" closes the evidence and
  * the two clean pieces are muted: they do not count, and the meter reads "None clean yet".
  */
-export const EveryOutcome: Story = {
+export const EveryOutcome = meta.story({
 	args: {
 		card: {
 			...card,
@@ -872,10 +869,10 @@ export const EveryOutcome: Story = {
 			"None clean yet · 3 in a row resolve it",
 		);
 	},
-};
+});
 
 /** Work at GitLab: the timeline and the explanation read the wire's own labels, with their sigil. */
-export const GitLabWork: Story = {
+export const GitLabWork = meta.story({
 	args: {
 		card: {
 			...card,
@@ -892,13 +889,13 @@ export const GitLabWork: Story = {
 		// The head follows the provider: merge requests at GitLab.
 		await expect(canvas.getByText("Recurring in three merge requests")).toBeVisible();
 	},
-};
+});
 
 /**
  * Work of more than one kind — a pull request and an issue, with clean work in a conversation —
  * stands on one line in time order; the conversation has no page, so it is named, not linked.
  */
-export const MixedWork: Story = {
+export const MixedWork = meta.story({
 	args: {
 		card: {
 			...card,
@@ -918,9 +915,9 @@ export const MixedWork: Story = {
 		// Two kinds of work: the head names neither, and counts only the work the feedback rests on.
 		await expect(canvas.getByText("Recurring in two pieces of reviewed work")).toBeVisible();
 	},
-};
+});
 
-export const InterleavedReviewTimes: Story = {
+export const InterleavedReviewTimes = meta.story({
 	args: {
 		card: { ...card, preparedAt: inStoryYear("09-02T00:00"), cleanWork: [clean(21, "09-04")] },
 	},
@@ -933,9 +930,9 @@ export const InterleavedReviewTimes: Story = {
 		);
 		await expect([...list.querySelectorAll("[data-before-feedback]")]).toHaveLength(1);
 	},
-};
+});
 
-export const OnlyReviewsAfterCreation: Story = {
+export const OnlyReviewsAfterCreation = meta.story({
 	args: { card: { ...card, preparedAt: inStoryYear("08-01T00:00") } },
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("list", { name: "Where it happened" });
@@ -943,14 +940,14 @@ export const OnlyReviewsAfterCreation: Story = {
 		await expect([...list.querySelectorAll("[data-before-feedback]")]).toHaveLength(0);
 		await expect(list).not.toHaveTextContent("before this feedback");
 	},
-};
+});
 
 /**
  * A practice in no group: the head says the feedback is unassigned and leaves it at that, since
  * there is no group level to open. The pill and the name wear the neutral grey any group without a
  * colour falls back to.
  */
-export const WithoutGroup: Story = {
+export const WithoutGroup = meta.story({
 	args: { card: { ...card, state: "open", group: undefined } },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Unassigned")).toBeVisible();
@@ -959,13 +956,13 @@ export const WithoutGroup: Story = {
 		await expect(canvas.queryByRole("link", { name: "Unassigned" })).toBeNull();
 		await expect(args.onOpenGroup).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * Work the provider exposes no page for — a Slack channel — is named in the body and on the
  * timeline alike as a word: no link, and none of the link's hover either.
  */
-export const WorkWithoutAnAddress: Story = {
+export const WorkWithoutAnAddress = meta.story({
 	args: {
 		card: {
 			...card,
@@ -989,13 +986,13 @@ export const WorkWithoutAnAddress: Story = {
 		// The body names it in its own words, since only a number carries an address to link to.
 		await expect(canvas.getByText(/^In #backend-review the outage/u)).toBeVisible();
 	},
-};
+});
 
 /**
  * The practice's review rules changed after the card was written: it closes unresolved, keeps its
  * evidence, wears no wash, draws no clean-work meter, and says why under "Work reviewed for this practice".
  */
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: {
 		card: {
 			...card,
@@ -1017,13 +1014,13 @@ export const Closed: Story = {
 		// Closed unresolved, and no answer reopens it.
 		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
 	},
-};
+});
 
 /**
  * Withdrawn by a workspace admin: the notice alone, with none of the old words, evidence, next step, meter
  * or answer buttons, and nothing that reads as a resolution.
  */
-export const Withdrawn: Story = {
+export const Withdrawn = meta.story({
 	args: {
 		card: {
 			...card,
@@ -1055,10 +1052,10 @@ export const Withdrawn: Story = {
 		).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Helpful" })).toBeNull();
 	},
-};
+});
 
 /** Every response control waits, and only the control that wrote says "Saving…". Send waits without claiming to send. */
-export const RatingPending: Story = {
+export const RatingPending = meta.story({
 	args: {
 		card: { ...card, state: "open" },
 		usefulness: "HELPFUL",
@@ -1077,13 +1074,13 @@ export const RatingPending: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
 	},
-};
+});
 
 /**
  * Mounted where nothing can be rated or opened — a surface that only shows the card — it draws
  * no control it cannot answer: hidden, not disabled, since no press could ever unlock them.
  */
-export const WithoutHandlers: Story = {
+export const WithoutHandlers = meta.story({
 	args: {
 		card: { ...card, state: "open" },
 		onRate: undefined,
@@ -1106,13 +1103,13 @@ export const WithoutHandlers: Story = {
 		).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Packaging work for review" })).toBeNull();
 	},
-};
+});
 
 /**
  * On a phone: the zones stack and the page does not scroll sideways; the timeline scrolls in
  * its own box, opened at the newest work, and the meter and the answers stack under it, full width.
  */
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	parameters: {
 		chromatic: { viewports: [320, 390] },
@@ -1144,31 +1141,31 @@ export const Mobile: Story = {
 			1,
 		);
 	},
-};
+});
 
 /** Dark theme: the explanation, the band and the timeline keep their contrast. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	globals: { theme: "dark" },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("article", { name: args.card.headline })).toBeVisible();
 	},
-};
+});
 
 /** Hidden from assistive technology: the list's `aria-busy` says it is loading. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	render: () => <PracticeFeedbackCardSkeleton />,
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("article")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
-export const UnverifiedHistory: Story = {
+export const UnverifiedHistory = meta.story({
 	args: { card: { ...card, unverifiedHistory: true } },
 	play: async ({ canvas }) => {
 		canvas.getByText(
 			"Unverified history from an earlier review. It does not show whether the current standard is met.",
 		);
 	},
-};
+});

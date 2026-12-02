@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import type { SyncJob } from "@/api/types.gen";
 import { minutesBefore } from "@/stories/story-clock";
@@ -19,40 +19,37 @@ const base: SyncJob = {
  * determinate bar with an accessible value text; otherwise it degrades to an indeterminate spinner
  * labelled with the current phase (or the job type). Renders nothing when there is no active job.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceActiveJobProgress,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceActiveJobProgress>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** No active job — the component renders nothing rather than an empty bar. */
-export const NoActiveJob: Story = { args: { job: null } };
+export const NoActiveJob = meta.story({ args: { job: null } });
 
 /** A known total drives a determinate bar with an accessible "X of Y records" value text. */
-export const DeterminateProgress: Story = {
+export const DeterminateProgress = meta.story({
 	args: { job: { ...base, itemsProcessed: 4, itemsTotal: 12 } },
-};
+});
 
 /** Unknown total — falls back to the indeterminate spinner labelled with the current phase. */
-export const IndeterminateWithStep: Story = {
+export const IndeterminateWithStep = meta.story({
 	args: { job: { ...base, progress: { currentStep: "pull-requests" } } },
-};
+});
 
 /** No phase either — the spinner is labelled with the humanised job type. */
-export const IndeterminateNoStep: Story = {
+export const IndeterminateNoStep = meta.story({
 	args: { job: { ...base, type: "BACKFILL" } },
-};
+});
 
 /** A total of 0 must not render a 0/0 "complete" bar — it stays indeterminate. */
-export const ZeroTotal: Story = {
+export const ZeroTotal = meta.story({
 	args: { job: { ...base, itemsProcessed: 0, itemsTotal: 0 } },
-};
+});
 
 /** A long phase label truncates rather than pushing the layout. */
-export const LongStep: Story = {
+export const LongStep = meta.story({
 	args: {
 		job: {
 			...base,
@@ -62,4 +59,4 @@ export const LongStep: Story = {
 			},
 		},
 	},
-};
+});

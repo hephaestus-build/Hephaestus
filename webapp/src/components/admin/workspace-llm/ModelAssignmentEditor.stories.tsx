@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { mockAvailableModels } from "./fixtures";
 import { ModelAssignmentEditor } from "./ModelAssignmentEditor";
 
-const meta = {
+const meta = preview.meta({
 	component: ModelAssignmentEditor,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -26,22 +26,19 @@ const meta = {
 		onSave: fn(),
 		onTurnOff: fn(),
 	},
-} satisfies Meta<typeof ModelAssignmentEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { binding: undefined, availableModels: [] },
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { pendingWrite: "SAVE" },
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { saveError: "This model is no longer shared with the workspace. Choose another model." },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Save assignment for In-house" }));
@@ -49,10 +46,10 @@ export const Error: Story = {
 			canvas.getByText("This model is no longer shared with the workspace. Choose another model."),
 		).toBeVisible();
 	},
-};
+});
 
 /** A Hephaestus answer stops after 15 minutes, so its timeout cannot be set longer. */
-export const AnswerCeiling: Story = {
+export const AnswerCeiling = meta.story({
 	args: {
 		target: { purpose: "CONVERSATION", tier: "IN_HOUSE" },
 		binding: {
@@ -78,4 +75,4 @@ export const AnswerCeiling: Story = {
 		).toBeVisible();
 		await expect(args.onSave).not.toHaveBeenCalled();
 	},
-};
+});

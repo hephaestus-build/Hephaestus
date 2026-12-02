@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewResult } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -33,7 +33,7 @@ const retry = fn();
 
 const TABLE = { name: "Observations" } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: ResultRows,
 	parameters: {
 		layout: "padded",
@@ -43,12 +43,9 @@ const meta = {
 	args: {
 		state: { status: "ready", results: reviewResults },
 	},
-} satisfies Meta<typeof ResultRows>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", TABLE);
 		await expect(
@@ -78,18 +75,18 @@ export const Default: Story = {
 			`result:${firstResult.id}`,
 		]);
 	},
-};
+});
 
-export const ManyDays: Story = {
+export const ManyDays = meta.story({
 	args: { state: { status: "ready", results: overAWeek } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		const days = within(canvas.getByRole("table", TABLE)).getAllByRole("rowheader");
 		await expect(days.length).toBeGreaterThan(2);
 	},
-};
+});
 
-export const CouldNotDetermine: Story = {
+export const CouldNotDetermine = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -112,9 +109,9 @@ export const CouldNotDetermine: Story = {
 		]);
 		await expect(canvas.queryByText("Critical")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoFeedbackCounts: Story = {
+export const NoFeedbackCounts = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -125,9 +122,9 @@ export const NoFeedbackCounts: Story = {
 		await expect(canvas.queryByText("1 unconfirmed")).toBeNull();
 		await expect(canvas.queryByText("No feedback")).toBeNull();
 	},
-};
+});
 
-export const OneLinkPerRow: Story = {
+export const OneLinkPerRow = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
 		const rows = within(canvas.getByRole("table", TABLE))
@@ -151,9 +148,9 @@ export const OneLinkPerRow: Story = {
 		).not.toBeInTheDocument();
 		await expect(canvas.getAllByText("Thin controllers").length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -162,9 +159,9 @@ export const Narrow: Story = {
 		canvas.getByRole("table", TABLE);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const LongContent: Story = {
+export const LongContent = meta.story({
 	args: { state: { status: "ready", results: [longContent] } },
 	parameters: {
 		chromatic: { viewports: [320] },
@@ -173,17 +170,17 @@ export const LongContent: Story = {
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", TABLE)).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "empty", filtered: false } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -191,18 +188,18 @@ export const Empty: Story = {
 			within(canvas.getByRole("table", TABLE)).getByText("No observations yet"),
 		).toBeVisible();
 	},
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -216,17 +213,17 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("table", TABLE);
 	},
-};
+});
 
-export const Tracked: Story = {
+export const Tracked = meta.story({
 	parameters: {
 		router: {
 			initialUrl: `/?resultId=${firstResult.id}&reviewId=${firstResult.reviewId}&selected=true`,
@@ -237,9 +234,9 @@ export const Tracked: Story = {
 		await expect(tracked).toHaveAttribute("aria-pressed", "true");
 		await expect(tracked?.closest("tr")).toHaveAttribute("data-variant", "highlighted");
 	},
-};
+});
 
-export const TextUnavailable: Story = {
+export const TextUnavailable = meta.story({
 	args: { state: { status: "ready", results: [{ ...firstResult, summary: null }] } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Observation text unavailable");
@@ -249,4 +246,4 @@ export const TextUnavailable: Story = {
 		await expect(levelsOpenedBy(link)).toEqual([`result:${firstResult.id}`]);
 		await expect(canvas.queryByText("undefined")).not.toBeInTheDocument();
 	},
-};
+});

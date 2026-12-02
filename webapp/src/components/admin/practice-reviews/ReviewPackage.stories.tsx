@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 import type { FeedbackCopy } from "@/api/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -48,7 +48,7 @@ const copies = [
 ];
 const feedback = { ...reviewFeedbackDetail, destination: "ON_WORK" as const, copies };
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewPackage,
 	parameters: {
 		layout: "padded",
@@ -64,12 +64,9 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ReviewPackage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const ExactSummaryAndInlinePackage: Story = {
+export const ExactSummaryAndInlinePackage = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -85,9 +82,9 @@ export const ExactSummaryAndInlinePackage: Story = {
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const PrivatePlaceNeverShown: Story = {
+export const PrivatePlaceNeverShown = meta.story({
 	args: {
 		feedback: {
 			...feedback,
@@ -104,4 +101,4 @@ export const PrivatePlaceNeverShown: Story = {
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 		await expect(canvas.queryByText(longPath)).toBeNull();
 	},
-};
+});

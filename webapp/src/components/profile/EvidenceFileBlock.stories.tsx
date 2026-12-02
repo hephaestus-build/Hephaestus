@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -10,7 +10,7 @@ const writeText = fn(async (_text: string) => {
 	await Promise.resolve();
 });
 
-const meta = {
+const meta = preview.meta({
 	component: EvidenceFileBlock,
 	tags: ["autodocs"],
 	parameters: {
@@ -31,12 +31,9 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof EvidenceFileBlock>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	args: {
 		location: {
 			path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReadyAndTraceableHandoff.java",
@@ -60,13 +57,13 @@ export const Default: Story = {
 			canvas.getByRole("button", { name: "Copy passage from ReadyAndTraceableHandoff.java" }),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * A citation that kept its place but not its words, as when the quote was withheld: the place is
  * named, and there is nothing to copy.
  */
-export const PlaceWithoutQuote: Story = {
+export const PlaceWithoutQuote = meta.story({
 	args: {
 		location: {
 			path: "docs/contributor/practice-catalog.mdx",
@@ -86,8 +83,8 @@ export const PlaceWithoutQuote: Story = {
 		await expect(canvas.getByText("The code changes")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Copy passage/u })).toBeNull();
 	},
-};
-export const BareFileName: Story = {
+});
+export const BareFileName = meta.story({
 	args: {
 		location: {
 			path: "CHANGELOG.md",
@@ -97,12 +94,12 @@ export const BareFileName: Story = {
 			snippet: "## 0.14.0",
 		},
 	},
-};
+});
 /**
  * A long line scrolls inside the quote instead of wrapping, so a line of code still reads as one
  * line, and the page around it keeps its width at 320px.
  */
-export const LongLines: Story = {
+export const LongLines = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -128,12 +125,12 @@ export const LongLines: Story = {
 		await userEvent.tab();
 		await expect(document.activeElement).toHaveTextContent("SELECT r.review_id");
 	},
-};
+});
 /**
  * A quote from the pull request itself. Its citation carries `inputs/context/metadata.json`,
  * line 9 — the runner's own file — so the caption names the source instead and shows no numbers.
  */
-export const ObjectSourceNamesTheSource: Story = {
+export const ObjectSourceNamesTheSource = meta.story({
 	args: {
 		location: {
 			path: "inputs/context/metadata.json",
@@ -149,14 +146,14 @@ export const ObjectSourceNamesTheSource: Story = {
 		await expect(canvas.queryByText("line 9")).toBeNull();
 		await expect(canvas.getByText('"body" : ""')).toBeVisible();
 	},
-};
+});
 
 /**
  * A code citation keeps what a developer can open: the path, the lines and the side of the diff it
  * was read from. Its lines are numbered as they are in that version of the file. They are not
  * marked added: a passage of the new version can be a line the change did not touch.
  */
-export const CodeSourceKeepsItsLines: Story = {
+export const CodeSourceKeepsItsLines = meta.story({
 	args: {
 		location: {
 			path: "src/pagination.ts",
@@ -175,10 +172,10 @@ export const CodeSourceKeepsItsLines: Story = {
 			"export const PAGE_SIZE = 20;",
 		);
 	},
-};
+});
 
 /** Both cited versions are shown as passages, without inferring a line diff from the quotes. */
-export const OneChangedLine: Story = {
+export const OneChangedLine = meta.story({
 	args: {
 		location: {
 			path: "src/pagination.ts",
@@ -211,10 +208,10 @@ export const OneChangedLine: Story = {
 		);
 		await expect(writeText).toHaveBeenLastCalledWith("export const PAGE_SIZE = 20;");
 	},
-};
+});
 
 /** Only the old side was cited, so the gutter says which side it is, once. */
-export const QuotedFromBeforeTheChange: Story = {
+export const QuotedFromBeforeTheChange = meta.story({
 	args: {
 		location: {
 			path: "webapp/src/components/profile/ReviewCard.tsx",
@@ -228,14 +225,14 @@ export const QuotedFromBeforeTheChange: Story = {
 			].join("\n"),
 		},
 	},
-};
+});
 
 /**
  * Two quotes of one object source, folded into one block: the pull request itself is named once
  * and each quote takes its own line. Two blocks under the same caption would read as two pieces
  * of evidence when only one thing was quoted twice.
  */
-export const FoldedObjectSource: Story = {
+export const FoldedObjectSource = meta.story({
 	args: {
 		location: {
 			path: "inputs/context/metadata.json",
@@ -252,13 +249,13 @@ export const FoldedObjectSource: Story = {
 		// An object locator points into the runner's own file, so no line number is shown for either.
 		await expect(canvas.queryByText("line 4")).toBeNull();
 	},
-};
+});
 
 /**
  * A quote from the repository's history rather than the reviewed diff: the caption also names the
  * commit it was verified against, since the lines may no longer read so at the reviewed one.
  */
-export const HistoricalSource: Story = {
+export const HistoricalSource = meta.story({
 	args: {
 		location: {
 			path: "src/service.ts",
@@ -274,10 +271,10 @@ export const HistoricalSource: Story = {
 		await expect(canvas.getByText("line 12")).toBeVisible();
 		await expect(canvas.getByText("b".repeat(40))).toBeVisible();
 	},
-};
+});
 
 /** Shared lines remain in their quoted versions, without being labelled removed or added. */
-export const SharedLinesInBothVersions: Story = {
+export const SharedLinesInBothVersions = meta.story({
 	args: {
 		location: {
 			path: "src/pagination.ts",
@@ -310,4 +307,4 @@ export const SharedLinesInBothVersions: Story = {
 		);
 		await expect(writeText).toHaveBeenLastCalledWith("a\nB\nc\n");
 	},
-};
+});

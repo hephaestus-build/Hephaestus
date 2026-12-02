@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	CodeBlock,
@@ -35,7 +35,7 @@ const writeText = fn(async (_text: string) => {
  * The shadcn code block, as installed. Code and tool output are set in it wherever the app shows
  * them: evidence quotes, practice scripts, stored JSON and provider errors.
  */
-const meta = {
+const meta = preview.meta({
 	component: CodeBlock,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -59,20 +59,17 @@ const meta = {
 			<CodeBlockContent lineNumbers>{source}</CodeBlockContent>
 		</CodeBlock>
 	),
-} satisfies Meta<typeof CodeBlock>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The copy button names its action, and says when the copy has landed. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("src/page-size.ts")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Copy" }));
 		await expect(writeText).toHaveBeenLastCalledWith(source);
 		await expect(await canvas.findByRole("button", { name: "Copied" })).toBeVisible();
 	},
-};
+});
 
 function NumberedSource({ startLine }: { startLine: number }) {
 	return (
@@ -85,14 +82,14 @@ function NumberedSource({ startLine }: { startLine: number }) {
 }
 
 /** A passage from the middle of a file is numbered from the line it starts on. */
-export const StartLine: Story = {
+export const StartLine = meta.story({
 	render: () => <NumberedSource startLine={60} />,
 	play: async () => {
 		// The code is a tab stop of its own, so a keyboard can scroll it.
 		await userEvent.tab();
 		await expect(document.activeElement).toHaveTextContent("return Math.min(requested ?? 20, 50);");
 	},
-};
+});
 
 const change = [
 	{ variant: "default", text: "export function pageSize(requested: number | undefined): number {" },
@@ -102,7 +99,7 @@ const change = [
 ] as const;
 
 /** A removed line and an added one carry a sign as well as a wash. */
-export const Diff: Story = {
+export const Diff = meta.story({
 	render: (args) => (
 		<CodeBlock {...args}>
 			<CodeBlockHeader>
@@ -126,10 +123,10 @@ export const Diff: Story = {
 			"default",
 		]);
 	},
-};
+});
 
 /** Error output: the destructive variant, small, with long lines wrapped. */
-export const ErrorOutput: Story = {
+export const ErrorOutput = meta.story({
 	args: { size: "sm", variant: "destructive" },
 	render: (args) => (
 		<CodeBlock {...args}>
@@ -146,10 +143,10 @@ export const ErrorOutput: Story = {
 		await expect(canvas.getByText("Last error")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy last error" })).toBeEnabled();
 	},
-};
+});
 
 /** At 320px a wrapped block breaks its long lines, and a scrolling one scrolls inside itself. */
-export const LongLinesAtReflow: Story = {
+export const LongLinesAtReflow = meta.story({
 	args: { size: "sm" },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -166,13 +163,13 @@ export const LongLinesAtReflow: Story = {
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /**
  * A block that names a place and quotes nothing is a header alone, or a header and a footer. Each
  * pads its open edge, which upstream does not (see the divergence note in `code-block.tsx`).
  */
-export const HeaderAndFooterOnly: Story = {
+export const HeaderAndFooterOnly = meta.story({
 	args: { size: "sm" },
 	render: (args) => (
 		<div className="flex flex-col gap-3">
@@ -194,13 +191,13 @@ export const HeaderAndFooterOnly: Story = {
 		await expect(canvas.getByText("lines 31 to 44")).toBeVisible();
 		await expect(canvas.getByText("Not quoted. The passage was withheld.")).toBeVisible();
 	},
-};
+});
 
 /** What a tool printed when it printed nothing. */
 const nothing = "";
 
 /** An empty block keeps the height of one line. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	render: (args) => (
 		<CodeBlock {...args}>
 			<CodeBlockContent>{nothing}</CodeBlockContent>
@@ -209,4 +206,4 @@ export const Empty: Story = {
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.textContent).toBe("");
 	},
-};
+});

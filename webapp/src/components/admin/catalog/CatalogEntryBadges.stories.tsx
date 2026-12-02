@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import preview from "#.storybook/preview";
 
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
@@ -12,40 +12,37 @@ const status = (overrides: Partial<CatalogEntryStatus> = {}): CatalogEntryStatus
 	...overrides,
 });
 
-const meta = {
+const meta = preview.meta({
 	component: CatalogEntryBadges,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { kind: "practice", status: status() },
-} satisfies Meta<typeof CatalogEntryBadges>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Customized = meta.story({ args: { status: status({ state: "EDITED_HERE" }) } });
 
-export const Customized: Story = { args: { status: status({ state: "EDITED_HERE" }) } };
-
-export const UpdateChangesReviewRules: Story = {
+export const UpdateChangesReviewRules = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }) },
-};
+});
 
-export const UpdateWordingOnly: Story = {
+export const UpdateWordingOnly = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "WORDING" }) },
-};
+});
 
-export const NoHephaestusDefault: Story = { args: { status: status({ state: "YOURS" }) } };
+export const NoHephaestusDefault = meta.story({ args: { status: status({ state: "YOURS" }) } });
 
-export const RemovedFromDefaults: Story = {
+export const RemovedFromDefaults = meta.story({
 	args: { status: status({ state: "NO_LONGER_SHIPPED" }) },
-};
+});
 
-export const Excluded: Story = {
+export const Excluded = meta.story({
 	args: { status: status({ excluded: true }), kind: "group" },
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

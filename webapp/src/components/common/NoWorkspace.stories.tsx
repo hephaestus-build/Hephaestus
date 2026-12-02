@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { NoWorkspace } from "./NoWorkspace";
 
-const meta = {
+const meta = preview.meta({
 	component: NoWorkspace,
 	parameters: {
 		layout: "centered",
@@ -16,15 +16,12 @@ const meta = {
 	},
 	tags: ["autodocs"],
 	args: { creation: "allowed" },
-} satisfies Meta<typeof NoWorkspace>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Anyone may create a workspace here, or the reader is an instance admin.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// The page this fills has nothing else to name it, so its title is the page's heading.
 		await expect(canvas.getByRole("heading", { level: 1, name: "No workspace" })).toBeVisible();
@@ -33,12 +30,12 @@ export const Default: Story = {
 			"/workspaces/new",
 		);
 	},
-};
+});
 
 /**
  * Only an instance admin may create a workspace, and the reader is not one: the page names who can help.
  */
-export const InstanceAdminOnly: Story = {
+export const InstanceAdminOnly = meta.story({
 	args: { creation: "instance-admin-only" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -46,15 +43,15 @@ export const InstanceAdminOnly: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "Create workspace" })).toBeNull();
 	},
-};
+});
 
 /**
  * The creation policy is still loading: neither step is offered yet.
  */
-export const PolicyLoading: Story = {
+export const PolicyLoading = meta.story({
 	args: { creation: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You are not a member of any workspace yet.")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "Create workspace" })).toBeNull();
 	},
-};
+});

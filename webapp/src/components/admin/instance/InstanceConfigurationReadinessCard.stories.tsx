@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ConfigurationFact } from "@/api/types.gen";
 
@@ -63,7 +63,7 @@ const notApplicable = fact(
 	},
 );
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceConfigurationReadinessCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -73,13 +73,10 @@ const meta = {
 			facts: [...satisfied, noLoginProvider, emailNotConfigured, notApplicable],
 		},
 	},
-} satisfies Meta<typeof InstanceConfigurationReadinessCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A missing required setting leads the optional and passed settings. */
-export const ActionRequired: Story = {
+export const ActionRequired = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("1 setting needs action. 1 setting not configured."),
@@ -93,9 +90,9 @@ export const ActionRequired: Story = {
 		await expect(canvas.getAllByRole("heading", { level: 2 })).not.toHaveLength(0);
 		await expect(canvas.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
 	},
-};
+});
 
-export const AllSatisfied: Story = {
+export const AllSatisfied = meta.story({
 	args: { state: { status: "ready", facts: satisfied } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -107,10 +104,10 @@ export const AllSatisfied: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /Passed/u }));
 		await expect(canvas.getByText("spring.datasource.url")).toBeVisible();
 	},
-};
+});
 
 /** An absent optional setting is optional, never a failure. */
-export const OptionalNotConfigured: Story = {
+export const OptionalNotConfigured = meta.story({
 	args: {
 		state: { status: "ready", facts: [...satisfied, emailNotConfigured] },
 	},
@@ -124,10 +121,10 @@ export const OptionalNotConfigured: Story = {
 		await expect(canvas.getAllByText("Optional")).toHaveLength(1);
 		await expect(canvas.getByText("spring.mail.host")).toBeVisible();
 	},
-};
+});
 
 /** A failed refresh keeps the last facts on screen and says they may be out of date. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -145,9 +142,9 @@ export const RefreshFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -164,21 +161,21 @@ export const RefreshRetrying: Story = {
 			canvas.getByText("Every check that applies to this instance passes."),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "empty" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No configuration checks reported")).toBeVisible();
 	},
-};
+});
 
 /** The last read reported no checks and the refresh failed: both facts are stated. */
-export const EmptyRefreshFailed: Story = {
+export const EmptyRefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "empty",
@@ -191,40 +188,40 @@ export const EmptyRefreshFailed: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText("No configuration checks reported")).toBeVisible();
 	},
-};
+});
 
 /** A refused read shows no facts and offers no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Configuration readiness is unavailable")).toBeVisible();
 		await expect(canvas.getByText(/ask a workspace admin or instance admin/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).toBeNull();
 	},
-};
+});
 
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { state: { status: "error", error: new Error("Network Error"), onRetry } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Configuration readiness is unavailable")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const OnAPhone: Story = {
+export const OnAPhone = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
 	},
-};
+});
 
 /**
  * A newer server can report statuses or a requirement that this build does not know. Those facts share
  * one open group, named Unknown, so no setting goes missing, and the summary claims no pass.
  */
-export const UnrecognizedStatus: Story = {
+export const UnrecognizedStatus = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -249,4 +246,4 @@ export const UnrecognizedStatus: Story = {
 		await expect(canvas.getByText("hephaestus.sandbox.runtime")).toBeVisible();
 		await expect(canvas.getByText("hephaestus.mail.relay")).toBeVisible();
 	},
-};
+});

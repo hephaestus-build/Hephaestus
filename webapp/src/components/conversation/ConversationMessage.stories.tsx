@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { minutesBefore } from "@/stories/story-clock";
@@ -19,7 +19,7 @@ import {
 } from "./fixtures";
 import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
-const meta = {
+const meta = preview.meta({
 	component: ConversationMessage,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -31,21 +31,18 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ConversationMessage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The developer's message, signed with their name. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Ada Lovelace")).toBeVisible();
 		await expect(canvas.queryByText("Slack")).toBeNull();
 	},
-};
+});
 
 /** Hephaestus's headings stand out from its text, one level below the heading the message sits under. */
-export const Answer: Story = {
+export const Answer = meta.story({
 	args: { message: { ...ANSWER, text: SLACK_ANSWER.text } },
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Hephaestus", { exact: true })).toBeVisible();
@@ -55,10 +52,10 @@ export const Answer: Story = {
 		const heading = canvas.getByRole("heading", { level: 3, name: "Why" });
 		await expect(Number(getComputedStyle(heading).fontWeight)).toBeGreaterThanOrEqual(600);
 	},
-};
+});
 
 /** Answers with the same opening still have distinct names for their disclosures. */
-export const AnswersWithMatchingOpenings: Story = {
+export const AnswersWithMatchingOpenings = meta.story({
 	args: {
 		message: {
 			...ANSWER,
@@ -104,29 +101,29 @@ export const AnswersWithMatchingOpenings: Story = {
 		await expect(triggers).toHaveLength(2);
 		await expect(names.size).toBe(2);
 	},
-};
+});
 
 /** Written in Slack: the header says where, so the reader knows the conversation moved. */
-export const Slack: Story = {
+export const Slack = meta.story({
 	args: { message: SLACK_QUESTION },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Slack")).toBeVisible();
 	},
-};
+});
 
 /** Edited in Slack after it was sent. */
-export const Edited: Story = {
+export const Edited = meta.story({
 	args: { message: { ...SLACK_QUESTION, editedAt: minutesBefore(35) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("(edited)")).toBeVisible();
 	},
-};
+});
 
 /**
  * Hephaestus's words, then each result, problem or feedback it showed, in Hephaestus's words and in the order
  * Hephaestus linked it, with a link to the developer's feedback on the work it is about.
  */
-export const FeedbackLinks: Story = {
+export const FeedbackLinks = meta.story({
 	args: { message: ANSWER_WITH_FEEDBACK, workspaceSlug: WORKSPACE_SLUG },
 	play: async ({ canvas }) => {
 		await expect(
@@ -143,10 +140,10 @@ export const FeedbackLinks: Story = {
 			"/w/aet/feedback/433",
 		]);
 	},
-};
+});
 
 /** Without the workspace, Hephaestus's words stay, and nothing links. */
-export const FeedbackLinksUnlinked: Story = {
+export const FeedbackLinksUnlinked = meta.story({
 	args: { message: ANSWER_WITH_FEEDBACK },
 	play: async ({ canvas }) => {
 		await expect(
@@ -154,36 +151,36 @@ export const FeedbackLinksUnlinked: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
 /** A follow-up from the same author moments later drops the avatar and the header, but still names them to a screen reader. */
-export const Grouped: Story = {
+export const Grouped = meta.story({
 	args: { grouped: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("AL")).toBeNull();
 		await expect(canvas.getByText(/^Ada Lovelace, /u)).toHaveClass("sr-only");
 	},
-};
+});
 
 /** Every answer keeps its author and AI disclosure, including a follow-up beside another answer. */
-export const GroupedAnswer: Story = {
+export const GroupedAnswer = meta.story({
 	args: { message: ANSWER, grouped: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus", { exact: true })).toBeVisible();
 		await expect(canvas.getByText("AI", { exact: true })).toBeVisible();
 	},
-};
+});
 
 /** The developer deleted it. The row stays, so the answers around it still read in order. */
-export const Deleted: Story = {
+export const Deleted = meta.story({
 	args: { message: { ...QUESTION, deleted: true, text: "" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This message was deleted.")).toBeVisible();
 	},
-};
+});
 
 /** A weekly digest summarizes recorded work without a model. */
-export const Digest: Story = {
+export const Digest = meta.story({
 	args: {
 		message: DIGEST,
 		children: <WeeklyDigestCard digest={WEEKLY_DIGEST} workspaceSlug={WORKSPACE_SLUG} />,
@@ -194,13 +191,13 @@ export const Digest: Story = {
 		await expect(canvas.getByText("5–11 October 2026")).toBeVisible();
 		await expect(canvas.queryByText(/weekly_digest\.json/u)).toBeNull();
 	},
-};
+});
 
 /**
  * Hephaestus's words can quote text a teammate wrote. Neither they nor a shown result can make the browser
  * load an image, so nothing the page renders sends the conversation to another address.
  */
-export const UntrustedText: Story = {
+export const UntrustedText = meta.story({
 	args: {
 		message: {
 			...ANSWER_WITH_FEEDBACK,
@@ -221,10 +218,10 @@ export const UntrustedText: Story = {
 		await expect(canvas.getByText(/a five-minute cache/u)).toBeVisible();
 		await expect(canvasElement.querySelectorAll("img")).toHaveLength(0);
 	},
-};
+});
 
 /** Still arriving: a construct Hephaestus has not closed yet already renders as written. */
-export const Streaming: Story = {
+export const Streaming = meta.story({
 	args: {
 		message: { ...ANSWER, text: "Your team asks for pull request descriptions that **explain" },
 		streaming: true,
@@ -234,7 +231,7 @@ export const Streaming: Story = {
 		await expect(Number(getComputedStyle(explain).fontWeight)).toBeGreaterThanOrEqual(600);
 		await expect(canvas.queryByText(/\*\*/u)).toBeNull();
 	},
-};
+});
 
 const STREAMED_CHUNKS = [
 	"Your team asks for pull request",
@@ -268,7 +265,7 @@ function StreamingAnswer(props: ConversationMessageProps) {
  * that grow the same paragraph keep its element, so they do not fade it again. The story tests run
  * with reduced motion, as for a reader who asked for it, so they see no fade at all.
  */
-export const StreamingFadesEachNewBlock: Story = {
+export const StreamingFadesEachNewBlock = meta.story({
 	render: (args) => <StreamingAnswer {...args} />,
 	play: async ({ canvas, canvasElement }) => {
 		const first = canvas.getByText("Your team asks for pull request");
@@ -286,4 +283,4 @@ export const StreamingFadesEachNewBlock: Story = {
 		await expect(getComputedStyle(second).animationName).toBe("none");
 		await expect(canvasElement.querySelector("[data-sd-animate]")).toBeNull();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewLineage } from "@/api/types.gen";
 
@@ -23,7 +23,7 @@ import type { TraceNode } from "./review-trace";
 import { ReviewLineageGraph } from "./ReviewLineageGraph";
 import { DEFAULT_TRACE_DISPLAY, FULL_TRACE_DISPLAY } from "./trace-display";
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewLineageGraph,
 	tags: ["autodocs"],
 	decorators: [
@@ -38,10 +38,7 @@ const meta = {
 		here: { kind: "result", id: LINEAGE_RESULT.cache404 },
 		onOpen: fn(),
 	},
-} satisfies Meta<typeof ReviewLineageGraph>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One of the "Show" control's toggles. */
 function showToggle(root: HTMLElement, name: string): HTMLElement {
@@ -64,7 +61,7 @@ function endOf(root: HTMLElement): HTMLElement | null {
 	return root.querySelector<HTMLElement>('[data-step="end"]');
 }
 
-export const ResultStory: Story = {
+export const ResultStory = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		// The verdict carries a closed glossary tooltip, which UI SDK keeps in the page as `hidden`.
 		const verdict = verdictOf(canvasElement);
@@ -97,9 +94,9 @@ export const ResultStory: Story = {
 		// The trace links nowhere: a step opens its record over it.
 		await expect(within(stepsOf(canvasElement)).queryAllByRole("link")).toHaveLength(0);
 	},
-};
+});
 
-export const ResultStorySiblingsShown: Story = {
+export const ResultStorySiblingsShown = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
@@ -111,13 +108,13 @@ export const ResultStorySiblingsShown: Story = {
 			"4 pieces of feedback: 2 delivered, 2 did not arrive.",
 		);
 	},
-};
+});
 
 /**
  * "Legend" beside the Show control opens the legend over the trace, so the rail stays where it is:
  * each mark the trace draws, grouped by what it marks, the icons, and what the trace cannot show.
  */
-export const LegendOpen: Story = {
+export const LegendOpen = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		const rail = stepsOf(canvasElement);
 		const { top } = rail.getBoundingClientRect();
@@ -129,13 +126,13 @@ export const LegendOpen: Story = {
 		await expect(legend.getByRole("button", { name: "coalesced" })).toBeVisible();
 		await expect(rail.getBoundingClientRect().top).toBe(top);
 	},
-};
+});
 
 /**
  * Connections draw their lanes right of the steps, so turning them on moves no step sideways: the
  * words only wrap a little earlier.
  */
-export const ConnectionsKeepTheSteps: Story = {
+export const ConnectionsKeepTheSteps = meta.story({
 	args: { lineage: wholeReview, here: undefined },
 	play: async ({ canvasElement, userEvent }) => {
 		const content = () =>
@@ -151,9 +148,9 @@ export const ConnectionsKeepTheSteps: Story = {
 		});
 		await expect(content()).toBe(before);
 	},
-};
+});
 
-export const FeedbackStory: Story = {
+export const FeedbackStory = meta.story({
 	args: {
 		lineage: lineageFeedbackFocus,
 		here: { kind: "feedback", id: LINEAGE_FEEDBACK.onGitHub },
@@ -167,18 +164,18 @@ export const FeedbackStory: Story = {
 		await expect(here?.querySelectorAll("[data-result-chip]")).toHaveLength(2);
 		await expect(here).toHaveAttribute("data-here", "true");
 	},
-};
+});
 
 /** A piece of work's story: the work is "You started here", and its newest review tells the rest. */
-export const WorkStory: Story = {
+export const WorkStory = meta.story({
 	args: { lineage: wholeReview, here: { kind: "work" } },
 	play: async ({ canvasElement }) => {
 		await expect(hereOf(canvasElement)).toHaveAttribute("data-lineage-node", "work");
 		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(9);
 	},
-};
+});
 
-export const AllShown: Story = {
+export const AllShown = meta.story({
 	args: { lineage: wholeReview, here: undefined, defaultDisplay: FULL_TRACE_DISPLAY },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
@@ -195,9 +192,9 @@ export const AllShown: Story = {
 		await expect(canvas.queryByText("Composed by")).toBeNull();
 		await expect(canvas.queryByText("Composed by an earlier review")).toBeNull();
 	},
-};
+});
 
-export const DeliveredFeedback: Story = {
+export const DeliveredFeedback = meta.story({
 	args: { lineage: wholeReview, here: { kind: "feedback", id: LINEAGE_FEEDBACK.onGitHub } },
 	play: async ({ canvasElement }) => {
 		await expect(verdictOf(canvasElement)).toHaveTextContent(
@@ -205,13 +202,13 @@ export const DeliveredFeedback: Story = {
 		);
 		await expect(endOf(canvasElement)).toHaveAttribute("data-end", "delivered");
 	},
-};
+});
 
 /**
  * A review's own trace opens on its observations table, every row listed: the observations are what the
  * review is, not siblings. The table folds to the numbered dots and opens again on its own button.
  */
-export const ResultTable: Story = {
+export const ResultTable = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		const table = () => canvasElement.querySelector('[data-trace-table="results"]');
@@ -232,10 +229,10 @@ export const ResultTable: Story = {
 		);
 		await expect(rows()).toHaveLength(4);
 	},
-};
+});
 
 /** A trace that starts on one result keeps the review's other results folded to their dots. */
-export const ResultTraceFoldsTheOthers: Story = {
+export const ResultTraceFoldsTheOthers = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("list", { name: "Observations on this path" })).toBeVisible();
 		await expect(
@@ -245,9 +242,9 @@ export const ResultTraceFoldsTheOthers: Story = {
 			canvas.getByRole("button", { name: /^Show all \d+ observations in the table$/u }),
 		).toHaveAttribute("aria-expanded", "false");
 	},
-};
+});
 
-export const FeedbackTable: Story = {
+export const FeedbackTable = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
 	play: async ({ canvasElement }) => {
 		const tables = [...canvasElement.querySelectorAll('[data-trace-table="feedback"]')];
@@ -256,10 +253,10 @@ export const FeedbackTable: Story = {
 		await expect(card).toHaveTextContent("On the work");
 		await expect(card?.querySelectorAll("[data-result-chip]")).toHaveLength(2);
 	},
-};
+});
 
 /** On a phone, the tables stack their rows: no column runs off the sheet. */
-export const NarrowSheetStacks: Story = {
+export const NarrowSheetStacks = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
 	decorators: [
 		(Story) => (
@@ -275,7 +272,7 @@ export const NarrowSheetStacks: Story = {
 		}
 		await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
 	},
-};
+});
 
 // ------------------------------------------------------------------------------------------------
 // Where the reader started
@@ -291,7 +288,7 @@ function startedAt(root: HTMLElement): HTMLElement | null {
  * here", with its facts under it. There is no walk through the chain: no previous or next step, and
  * the arrow keys move nothing.
  */
-export const StartedHere: Story = {
+export const StartedHere = meta.story({
 	args: { defaultDisplay: { ...DEFAULT_TRACE_DISPLAY, system: true } },
 	play: async ({ canvasElement, userEvent }) => {
 		const start = `result:${LINEAGE_RESULT.cache404}`;
@@ -307,13 +304,13 @@ export const StartedHere: Story = {
 		await expect(startedAt(canvasElement)).toHaveAttribute("data-step-key", start);
 		await expect(canvasElement.querySelectorAll("[data-step-facts]")).toHaveLength(1);
 	},
-};
+});
 
 /**
  * A press on a step opens that record's sheet over the trace. The ring and "You started here" stay
  * on the record the trace was opened for.
  */
-export const OpenAStep: Story = {
+export const OpenAStep = meta.story({
 	play: async ({ args, canvasElement, userEvent }) => {
 		const feedback = stepsOf(canvasElement).querySelector<HTMLElement>(
 			'[data-step="feedback"] [data-step-control]',
@@ -335,9 +332,9 @@ export const OpenAStep: Story = {
 			`result:${LINEAGE_RESULT.cache404}`,
 		);
 	},
-};
+});
 
-export const OnlyFeedback: Story = {
+export const OnlyFeedback = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" }, filter: { kind: "feedback" } },
 	play: async ({ canvasElement }) => {
 		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-disabled", "true");
@@ -348,10 +345,10 @@ export const OnlyFeedback: Story = {
 			stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]').length,
 		).toBeGreaterThan(0);
 	},
-};
+});
 
 /** Only what was lost: the feedback that never reached the developer, and nothing that arrived. */
-export const OnlyLosses: Story = {
+export const OnlyLosses = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" }, filter: { kind: "losses" } },
 	play: async ({ canvasElement }) => {
 		const pieces = [...stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')];
@@ -361,9 +358,9 @@ export const OnlyLosses: Story = {
 		// The verdict still speaks of the whole review.
 		await expect(verdictOf(canvasElement)).toHaveTextContent(/composed 9 pieces of feedback/u);
 	},
-};
+});
 
-export const OnlyOnePractice: Story = {
+export const OnlyOnePractice = meta.story({
 	args: {
 		lineage: wholeReview,
 		here: { kind: "review" },
@@ -373,14 +370,14 @@ export const OnlyOnePractice: Story = {
 		const results = [...stepsOf(canvasElement).querySelectorAll('[data-lineage-node^="result:"]')];
 		await expect(results.length).toBeGreaterThan(0);
 	},
-};
+});
 
 /**
  * Only one outcome's results, and the feedback written from them. The verdict still speaks of the
  * whole review, the results step says how many of them the filter shows, and the select offers
  * only the outcomes the review has, each with its count.
  */
-export const OnlyOneOutcome: Story = {
+export const OnlyOneOutcome = meta.story({
 	args: {
 		lineage: wholeReview,
 		here: { kind: "review" },
@@ -395,7 +392,7 @@ export const OnlyOneOutcome: Story = {
 		await expect(screen.queryByRole("option", { name: /^Only does not apply/u })).toBeNull();
 		await expect(screen.queryByRole("option", { name: /^Only could not determine/u })).toBeNull();
 	},
-};
+});
 
 const richRecords = lineageRecords(richReviewFixture.lineage);
 const richNumber = new Map(
@@ -416,7 +413,7 @@ if (acrossOutcomes === undefined) {
  * table lists the Met results only, but that piece still names both results it rests on, by their
  * numbers in the whole review: a filter narrows what shows, never what a record says.
  */
-export const FilterKeepsWhatFeedbackRestsOn: Story = {
+export const FilterKeepsWhatFeedbackRestsOn = meta.story({
 	args: {
 		lineage: richReviewFixture.lineage,
 		here: { kind: "review" },
@@ -443,7 +440,7 @@ export const FilterKeepsWhatFeedbackRestsOn: Story = {
 				.sort((a, b) => a - b),
 		);
 	},
-};
+});
 
 const PROBLEM_TOGGLE = /^\d+ problems?: .+, of observation \d+$/u;
 const PROBLEM_LIST = /^Problems of observation \d+$/u;
@@ -452,7 +449,7 @@ const PROBLEM_LIST = /^Problems of observation \d+$/u;
  * A Not met row folds its problems to their count and severities, so many problems do not bury the
  * other results. Each opens and folds again on its own, and "Expand all" opens every one.
  */
-export const ProblemsFoldUnderTheirResult: Story = {
+export const ProblemsFoldUnderTheirResult = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
 	play: async ({ canvas, userEvent }) => {
 		const toggles = canvas.getAllByRole("button", { name: PROBLEM_TOGGLE });
@@ -476,16 +473,16 @@ export const ProblemsFoldUnderTheirResult: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
 		await expect(canvas.getAllByRole("list", { name: PROBLEM_LIST })).toHaveLength(toggles.length);
 	},
-};
+});
 
 /** A trace that stands on a Not met result opens with that result's problems shown. */
-export const TracedResultShowsItsProblems: Story = {
+export const TracedResultShowsItsProblems = meta.story({
 	play: async ({ canvas }) => {
 		const [list, ...others] = canvas.getAllByRole("list", { name: PROBLEM_LIST });
 		await expect(others).toHaveLength(0);
 		await expect(list).toBeVisible();
 	},
-};
+});
 
 // ------------------------------------------------------------------------------------------------
 // Connections
@@ -569,7 +566,7 @@ async function expectCentredSoon(root: HTMLElement) {
 	});
 }
 
-export const ConnectionsMeetEveryCardInTheMiddle: Story = {
+export const ConnectionsMeetEveryCardInTheMiddle = meta.story({
 	args: { lineage: mixedHeights, here: undefined, defaultDisplay: FULL_TRACE_DISPLAY },
 	decorators: [
 		(Story) => (
@@ -594,9 +591,9 @@ export const ConnectionsMeetEveryCardInTheMiddle: Story = {
 		await userEvent.click(showToggle(canvasElement, "Times"));
 		await expectCentredSoon(canvasElement);
 	},
-};
+});
 
-export const ConnectionsManyLines: Story = {
+export const ConnectionsManyLines = meta.story({
 	args: {
 		lineage: wholeReviewManyFeedback,
 		here: { kind: "review" },
@@ -612,7 +609,7 @@ export const ConnectionsManyLines: Story = {
 	play: async ({ canvasElement }) => {
 		await expectCentredSoon(canvasElement);
 	},
-};
+});
 
 // ------------------------------------------------------------------------------------------------
 // Where it was lost, and where the time went
@@ -629,7 +626,7 @@ function stateCaseArgs(key: string, here?: TraceNode) {
 	return { lineage: entry.lineage, here: here ?? STATE_PIECE, review: entry.review };
 }
 
-export const BottleneckReviewFailed: Story = {
+export const BottleneckReviewFailed = meta.story({
 	args: stateCaseArgs("failed", { kind: "review" }),
 	play: async ({ canvasElement }) => {
 		await expect(bottleneckOf(canvasElement)).toHaveTextContent(/^Review failed/u);
@@ -637,7 +634,7 @@ export const BottleneckReviewFailed: Story = {
 			"Stopped here",
 		);
 	},
-};
+});
 
 /** The withheld-practice case, closed partial with the reason the server records for it. */
 function partialCaseArgs() {
@@ -664,7 +661,7 @@ function partialCaseArgs() {
  * A partial review that ran to the end with one practice withheld. The line gives the recorded reason
  * and marks the results that are missing; it does not say the review stopped.
  */
-export const BottleneckReviewPartial: Story = {
+export const BottleneckReviewPartial = meta.story({
 	args: partialCaseArgs(),
 	play: async ({ canvasElement }) => {
 		const line = bottleneckOf(canvasElement);
@@ -680,10 +677,10 @@ export const BottleneckReviewPartial: Story = {
 			"Stopped here",
 		);
 	},
-};
+});
 
 /** At phone width the line and its strip wrap, and nothing scrolls sideways. */
-export const BottleneckNarrow: Story = {
+export const BottleneckNarrow = meta.story({
 	args: stateCaseArgs("failed"),
 	parameters: { chromatic: { viewports: [390] } },
 	decorators: [
@@ -697,9 +694,9 @@ export const BottleneckNarrow: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
 		await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
 	},
-};
+});
 
-export const ExpandAllSaysEachThingOnce: Story = {
+export const ExpandAllSaysEachThingOnce = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
@@ -716,4 +713,4 @@ export const ExpandAllSaysEachThingOnce: Story = {
 			await expect(node?.querySelector(":scope > [data-step-facts]") ?? null).toBeNull();
 		}
 	},
-};
+});

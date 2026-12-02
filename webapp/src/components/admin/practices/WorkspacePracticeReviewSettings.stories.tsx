@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";
@@ -68,7 +68,7 @@ const selectedSettings = reviewSettings({
 	},
 });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeReviewSettings,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
 	tags: ["autodocs"],
@@ -80,12 +80,9 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof WorkspacePracticeReviewSettings>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Configured: Story = {
+export const Configured = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
 	},
@@ -96,13 +93,13 @@ export const Configured: Story = {
 		await expect(canvas.queryByRole("switch", { name: "Send feedback" })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const NoModelSelected: Story = {
+export const NoModelSelected = meta.story({
 	args: { model: { ...model, binding: undefined }, workspace: { ...workspace, enabled: false } },
-};
+});
 
-export const SelectedModelTurnedOff: Story = {
+export const SelectedModelTurnedOff = meta.story({
 	args: {
 		model: { ...model, binding: { ...readyBinding, enabled: false } },
 		workspace: { ...workspace, enabled: false },
@@ -111,17 +108,17 @@ export const SelectedModelTurnedOff: Story = {
 		await expect(canvas.getByText("The review model is unavailable")).toBeVisible();
 		await expectUnavailable(canvas.getByRole("switch", { name: "Start practice reviews" }));
 	},
-};
+});
 
-export const SelectedScope: Story = {
+export const SelectedScope = meta.story({
 	args: { policy: { ...policy, settings: selectedSettings } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 selected · 3 monitored repositories")).toBeVisible();
 		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
 	},
-};
+});
 
-export const SelectedNobody: Story = {
+export const SelectedNobody = meta.story({
 	args: {
 		policy: {
 			...policy,
@@ -141,14 +138,14 @@ export const SelectedNobody: Story = {
 		await expect(canvas.getByText("No people are selected")).toBeVisible();
 		await expect(canvas.getByText("No repositories are selected")).toBeVisible();
 	},
-};
+});
 
 const longRepository =
 	"acme/identity-and-access-management-service-for-international-workspace-administration";
 const longBranch =
 	"feature/replace-legacy-workspace-membership-reconciliation-with-provider-scoped-identities";
 
-export const LongRepositoryAndBranchAtReflow: Story = {
+export const LongRepositoryAndBranchAtReflow = meta.story({
 	args: {
 		policy: {
 			...policy,
@@ -180,14 +177,14 @@ export const LongRepositoryAndBranchAtReflow: Story = {
 		await expect(canvas.getByTitle(longBranch)).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /**
  * Enter also confirms an input method's conversion, so an Enter while composing leaves the branch
  * name in the field. An Enter after it adds the branch.
  */
-export const EnterWhileComposingDoesNotAddABranch: Story = {
-	args: LongRepositoryAndBranchAtReflow.args,
+export const EnterWhileComposingDoesNotAddABranch = meta.story({
+	args: LongRepositoryAndBranchAtReflow.input.args,
 	play: async ({ canvas }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: `Base branches for ${longRepository}` }),
@@ -205,9 +202,9 @@ export const EnterWhileComposingDoesNotAddABranch: Story = {
 		await expect(canvas.getByTitle("release")).toBeVisible();
 		await expect(field).toHaveValue("");
 	},
-};
+});
 
-export const PersistedTargetsNoLongerAvailable: Story = {
+export const PersistedTargetsNoLongerAvailable = meta.story({
 	args: {
 		policy: {
 			...policy,
@@ -225,9 +222,9 @@ export const PersistedTargetsNoLongerAvailable: Story = {
 		await expect(canvas.getByText("Source unavailable")).toBeVisible();
 		await expect(canvas.getByTitle("Member 99 (unavailable)")).toBeVisible();
 	},
-};
+});
 
-export const OptionsLoadingKeepsPersistedTargetsNeutral: Story = {
+export const OptionsLoadingKeepsPersistedTargetsNeutral = meta.story({
 	args: {
 		policy: { ...policy, settings: selectedSettings },
 		scope: {
@@ -241,9 +238,9 @@ export const OptionsLoadingKeepsPersistedTargetsNeutral: Story = {
 		await expect(canvas.queryByText("Source unavailable")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: /^Choose repositories/u })).toBeDisabled();
 	},
-};
+});
 
-export const OptionLoadFailure: Story = {
+export const OptionLoadFailure = meta.story({
 	args: {
 		policy: { ...policy, settings: selectedSettings },
 		scope: {
@@ -257,9 +254,9 @@ export const OptionLoadFailure: Story = {
 		await expect(canvas.getByText("We could not load eligible members")).toBeVisible();
 		await expect(canvas.queryByText("Source unavailable")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const CumulativeWideningDraft: Story = {
+export const CumulativeWideningDraft = meta.story({
 	args: {
 		policy: { ...policy, settings: selectedSettings, onUpdate: fn() },
 		scope: {
@@ -299,9 +296,9 @@ export const CumulativeWideningDraft: Story = {
 			selectedSettings.etag,
 		);
 	},
-};
+});
 
-export const NarrowingAppliesAfterOnePreview: Story = {
+export const NarrowingAppliesAfterOnePreview = meta.story({
 	args: {
 		policy: { ...policy, onUpdate: fn() },
 		scope: {
@@ -327,9 +324,9 @@ export const NarrowingAppliesAfterOnePreview: Story = {
 		await expect(args.scope.preview).toHaveBeenCalledTimes(1);
 		await expect(args.policy.onUpdate).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const ScopePreviewPending: Story = {
+export const ScopePreviewPending = meta.story({
 	args: {
 		policy: { ...policy, settings: selectedSettings },
 		scope: {
@@ -346,9 +343,9 @@ export const ScopePreviewPending: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const ScopePreviewUnavailable: Story = {
+export const ScopePreviewUnavailable = meta.story({
 	args: {
 		policy: { ...policy, settings: selectedSettings },
 		scope: {
@@ -367,9 +364,9 @@ export const ScopePreviewUnavailable: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Review changes" }));
 		await expect(args.scope.preview).toHaveBeenCalledTimes(2);
 	},
-};
+});
 
-export const ScopeSavePending: Story = {
+export const ScopeSavePending = meta.story({
 	args: {
 		policy: {
 			...policy,
@@ -395,9 +392,9 @@ export const ScopeSavePending: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const ScopeSaveRollsBack: Story = {
+export const ScopeSaveRollsBack = meta.story({
 	args: {
 		policy: {
 			...policy,
@@ -425,4 +422,4 @@ export const ScopeSaveRollsBack: Story = {
 		await expect(canvas.getByRole("radio", { name: "Selected repositories" })).toBeChecked();
 		await expect(canvas.getByRole("radio", { name: "Selected people" })).toBeChecked();
 	},
-};
+});

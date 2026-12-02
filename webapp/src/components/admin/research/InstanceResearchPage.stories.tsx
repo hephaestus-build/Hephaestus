@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { InstanceResearchPage } from "./InstanceResearchPage";
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceResearchPage,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -27,13 +27,10 @@ const meta = {
 			onClose: fn(),
 		},
 	},
-} satisfies Meta<typeof InstanceResearchPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The question, the duties and the form; nothing is sent without the acknowledgement. */
-export const ReadyToRelease: Story = {
+export const ReadyToRelease = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("TUM AET")).toBeVisible();
 		await expect(canvas.getByText(/pseudonymous personal data, not anonymous/u)).toBeVisible();
@@ -42,10 +39,10 @@ export const ReadyToRelease: Story = {
 		await expect(args.release.onRelease).not.toHaveBeenCalled();
 		await expect(canvas.getByRole("button", { name: "Confirm with passkey" })).toBeEnabled();
 	},
-};
+});
 
 /** Without a program nothing new can be exported, but earlier datasets stay workable. */
-export const NoResearchProgram: Story = {
+export const NoResearchProgram = meta.story({
 	args: {
 		program: { status: "ready", noticeVersion: "2026-10-04" },
 		disclosures: {
@@ -80,9 +77,9 @@ export const NoResearchProgram: Story = {
 		await expect(canvas.getByRole("button", { name: "Record removal…" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Close dataset…" })).toBeEnabled();
 	},
-};
+});
 
-export const Releasing: Story = {
+export const Releasing = meta.story({
 	args: { release: { pending: true, completed: 0, onRelease: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Exporting…" })).toHaveAttribute(
@@ -90,9 +87,9 @@ export const Releasing: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Released: Story = {
+export const Released = meta.story({
 	args: {
 		release: {
 			pending: false,
@@ -122,10 +119,10 @@ export const Released: Story = {
 		await expect(canvas.getByRole("heading", { name: "Dataset exported" })).toBeVisible();
 		await expect(canvas.getByText(/you cannot download it again/u)).toBeVisible();
 	},
-};
+});
 
 /** A failed export is not retried; the operator checks the open datasets first. */
-export const ReleaseFailed: Story = {
+export const ReleaseFailed = meta.story({
 	args: {
 		release: {
 			pending: false,
@@ -137,13 +134,13 @@ export const ReleaseFailed: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Check open datasets before you export again/u)).toBeVisible();
 	},
-};
+});
 
-export const LoadingQuestion: Story = {
+export const LoadingQuestion = meta.story({
 	args: { program: { status: "loading" } },
-};
+});
 
-export const NoUsablePasskey: Story = {
+export const NoUsablePasskey = meta.story({
 	args: { passkey: { status: "required", available: false, pending: false, onConfirm: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
@@ -151,10 +148,10 @@ export const NoUsablePasskey: Story = {
 			canvas.getByText(/you cannot export, check or update datasets here/u),
 		).toBeVisible();
 	},
-};
+});
 
 /** A test instance that turned additional confirmation off: nothing asks for a passkey. */
-export const ConfirmationNotRequired: Story = {
+export const ConfirmationNotRequired = meta.story({
 	args: { passkey: { status: "notRequired" } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -164,10 +161,10 @@ export const ConfirmationNotRequired: Story = {
 		await expect(canvas.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Export and download" })).toBeEnabled();
 	},
-};
+});
 
 /** Until the server answers, the page neither asks for a passkey nor says that none is needed. */
-export const LoadingPasskeyStatus: Story = {
+export const LoadingPasskeyStatus = meta.story({
 	args: { passkey: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/may ask for a recent passkey confirmation/u)).toBeVisible();
@@ -175,10 +172,10 @@ export const LoadingPasskeyStatus: Story = {
 		await expect(canvas.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
 	},
-};
+});
 
 /** A failed status read keeps the export: the server still checks the request itself. */
-export const PasskeyStatusFailed: Story = {
+export const PasskeyStatusFailed = meta.story({
 	args: {
 		passkey: { status: "error", error: { status: 503, title: "Unavailable" }, onRetry: fn() },
 	},
@@ -189,9 +186,9 @@ export const PasskeyStatusFailed: Story = {
 		await expect(canvas.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Export and download" })).toBeEnabled();
 	},
-};
+});
 
-export const NarrowScreen: Story = {
+export const NarrowScreen = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});

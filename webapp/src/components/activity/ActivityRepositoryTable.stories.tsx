@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { OVERVIEW } from "@/stories/activity-story-data";
 import { withProvider, withStandardPage } from "@/stories/decorators";
@@ -8,7 +8,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ActivityRepositoryTable } from "./ActivityRepositoryTable";
 
-const meta = {
+const meta = preview.meta({
 	component: ActivityRepositoryTable,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -20,10 +20,7 @@ const meta = {
 		})),
 		providerType: "GITHUB",
 	},
-} satisfies Meta<typeof ActivityRepositoryTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const busyRepositories = OVERVIEW.repositories.map((entry, index) => ({
 	rowKey: String(entry.repository.id),
@@ -48,7 +45,7 @@ function pullRequestChips(row: HTMLElement | undefined): HTMLElement[] {
 }
 
 /** Most contributions first, by full path, so two repositories with one name stay apart. */
-export const Default: Story = {
+export const Default = meta.story({
 	args: { repositories: busyRepositories },
 	play: async ({ canvas }) => {
 		const [, first] = canvas.getAllByRole("row");
@@ -64,25 +61,25 @@ export const Default: Story = {
 			opened.getBoundingClientRect().right,
 		);
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Merge requests" })).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { repositories: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("row")).toHaveLength(1);
 	},
-};
+});
 
 /** Four-digit pairs stack whole below `sm`; a repository with no merges shows one figure. */
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	args: { repositories: busyRepositories },
@@ -103,15 +100,15 @@ export const Reflow: Story = {
 		await userEvent.hover(merged);
 		await expect(await settledPopup()).toHaveTextContent(merged.getAttribute("aria-label") ?? "");
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const GitLabDark: Story = {
+export const GitLabDark = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	globals: { theme: "dark" },
-};
+});
 
 const NESTED_PATH = "engineering/platform/data-integrations/mobile-review-tooling/registry-alpha";
 const OTHER_NESTED_PATH =
@@ -146,7 +143,7 @@ const nestedRepositories = busyRepositories.map((entry, index) => {
 	};
 });
 
-export const LongRepositoryPath: Story = {
+export const LongRepositoryPath = meta.story({
 	decorators: [
 		withProvider("GITLAB"),
 		(Story) => (
@@ -209,9 +206,9 @@ export const LongRepositoryPath: Story = {
 			void expect(screen.queryByRole("tooltip")).toBeNull();
 		});
 	},
-};
+});
 
-export const WideRepositoryPath: Story = {
+export const WideRepositoryPath = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { repositories: nestedRepositories, providerType: "GITLAB" },
 	play: async ({ canvas }) => {
@@ -224,9 +221,9 @@ export const WideRepositoryPath: Story = {
 		);
 		await expect(path.scrollWidth).toBeLessThanOrEqual(path.clientWidth + 1);
 	},
-};
+});
 
-export const NarrowRepositoryPath: Story = {
-	...LongRepositoryPath,
+export const NarrowRepositoryPath = meta.story({
+	...LongRepositoryPath.input,
 	parameters: { chromatic: { viewports: [1440] } },
-};
+});

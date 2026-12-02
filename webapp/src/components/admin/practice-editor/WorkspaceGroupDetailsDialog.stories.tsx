@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { catalogOrigin, mockGroups } from "@/components/admin/practices/fixtures";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -12,7 +12,7 @@ if (!reviewReadyGroup) {
 	throw new Error("The shared group fixtures no longer hold a group to edit");
 }
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceGroupDetailsDialog,
 	parameters: { layout: "centered" },
 	args: {
@@ -24,12 +24,9 @@ const meta = {
 	},
 	argTypes: { group: { control: false } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceGroupDetailsDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Creating: Story = {
+export const Creating = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByRole("heading", { name: "Create group" }));
 		await userEvent.type(screen.getByLabelText("Name"), "Documentation");
@@ -40,18 +37,18 @@ export const Creating: Story = {
 			color: null,
 		});
 	},
-};
+});
 
 /** The body scrolls, so it is the first tab stop; focus belongs on the field, not on the box around it. */
-export const OpensOnTheName: Story = {
+export const OpensOnTheName = meta.story({
 	play: async () => {
 		const field = await screen.findByLabelText("Name");
 		await waitFor(async () => expect(field).toHaveFocus());
 	},
-};
+});
 
 /** The group row only labels where the group stands against the catalog; the dialog says what that means. */
-export const FromTheCatalog: Story = {
+export const FromTheCatalog = meta.story({
 	args: {
 		group: {
 			...reviewReadyGroup,
@@ -62,9 +59,9 @@ export const FromTheCatalog: Story = {
 		await expectSettledVisible(await screen.findByText("Catalog update waiting"));
 		await expect(screen.getByText(/Reset to catalog brings them across/u)).toBeVisible();
 	},
-};
+});
 
-export const Renaming: Story = {
+export const Renaming = meta.story({
 	args: { group: reviewReadyGroup },
 	play: async ({ args }) => {
 		const field = await screen.findByLabelText("Name");
@@ -79,9 +76,9 @@ export const Renaming: Story = {
 			color: reviewReadyGroup.color ?? null,
 		});
 	},
-};
+});
 
-export const UnchangedDetailsJustClose: Story = {
+export const UnchangedDetailsJustClose = meta.story({
 	args: { group: reviewReadyGroup },
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByLabelText("Name"));
@@ -89,16 +86,16 @@ export const UnchangedDetailsJustClose: Story = {
 		await expect(args.onSubmit).not.toHaveBeenCalled();
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 	},
-};
+});
 
-export const EmptyNameCannotBeSubmitted: Story = {
+export const EmptyNameCannotBeSubmitted = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByLabelText("Name"));
 		await expectGenuinelyDisabled(screen.getByRole("button", { name: "Create group" }));
 	},
-};
+});
 
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { pending: true },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Creating…" })).toHaveAttribute(
@@ -106,9 +103,9 @@ export const Pending: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const SavingAnEdit: Story = {
+export const SavingAnEdit = meta.story({
 	args: { group: reviewReadyGroup, pending: true },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Saving…" })).toHaveAttribute(
@@ -116,9 +113,9 @@ export const SavingAnEdit: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const ChoosingAnIcon: Story = {
+export const ChoosingAnIcon = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByLabelText("Name"));
 		await userEvent.type(screen.getByLabelText("Name"), "Documentation");
@@ -135,4 +132,4 @@ export const ChoosingAnIcon: Story = {
 			expect.objectContaining({ name: "Documentation", icon: "ShieldAlert" }),
 		);
 	},
-};
+});

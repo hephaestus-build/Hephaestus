@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	NO_FEEDBACK,
@@ -16,7 +16,7 @@ import { expectNoHorizontalOverflow } from "~/stories/reflow";
  * A list row's preview as it sits in the row: under the row's own title and meta line, in the row's
  * own column, with no box of its own. The row around it is the story's stand-in for the provider's.
  */
-const meta = {
+const meta = preview.meta({
 	component: RowPreview,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen", provider: "github" },
@@ -37,10 +37,7 @@ const meta = {
 		onRetry: fn(),
 		onOpenSettings: fn(),
 	},
-} satisfies Meta<typeof RowPreview>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The strip itself, whose height the page may measure. */
 function strip(canvasElement: HTMLElement): HTMLElement {
@@ -56,7 +53,7 @@ function strip(canvasElement: HTMLElement): HTMLElement {
  * the first comments. Nothing to open, no request, no heading, no card — the row's title opens the
  * work.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
 			/^Practice review: 3 comments for you · reviewed .+ ago$/u,
@@ -76,13 +73,13 @@ export const Default: Story = {
 		await expect(canvas.queryByRole("heading")).toBeNull();
 		await expect(getComputedStyle(strip(canvasElement)).borderTopWidth).toBe("0px");
 	},
-};
+});
 
 /**
  * Every state is the same one line, so a page that frames a preview itself and measures it learns
  * nothing.
  */
-export const OneHeightInEveryState: Story = {
+export const OneHeightInEveryState = meta.story({
 	render: (args) => {
 		const states: Partial<RowPreviewProps>[] = [
 			{ state: { status: "loading" } },
@@ -119,13 +116,13 @@ export const OneHeightInEveryState: Story = {
 		await expect(heights).toHaveLength(10);
 		await expect(new Set(heights)).toStrictEqual(new Set([LIST_STRIP_HEIGHT]));
 	},
-};
+});
 
 /**
  * A refresh failed after an earlier answer: the line says it is not current, keeps what it knew, and
  * offers the retry — a running review from before is not passed off as running now.
  */
-export const NotRefreshed: Story = {
+export const NotRefreshed = meta.story({
 	args: {
 		activity: "RUNNING",
 		stale: { message: "We could not reach Hephaestus." },
@@ -139,9 +136,9 @@ export const NotRefreshed: Story = {
 		);
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NoCommentsForYou: Story = {
+export const NoCommentsForYou = meta.story({
 	args: { feedback: { status: "ready", data: NO_FEEDBACK } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
@@ -149,13 +146,13 @@ export const NoCommentsForYou: Story = {
 		);
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" }, feedback: undefined } };
+export const Loading = meta.story({ args: { state: { status: "loading" }, feedback: undefined } });
 
-export const CommentsLoading: Story = { args: { feedback: { status: "loading" } } };
+export const CommentsLoading = meta.story({ args: { feedback: { status: "loading" } } });
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { state: { status: "failed", message: "We could not reach Hephaestus." } },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(
@@ -163,9 +160,9 @@ export const LoadFailed: Story = {
 		);
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const CommentsFailed: Story = {
+export const CommentsFailed = meta.story({
 	args: {
 		feedback: {
 			status: "error",
@@ -177,24 +174,24 @@ export const CommentsFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry loading comments" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const SignedOut: Story = {
+export const SignedOut = meta.story({
 	args: { state: { status: "signed-out", instanceHost: "hephaestus.build" } },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
 		await expect(args.onOpenSettings).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NotConnected: Story = {
+export const NotConnected = meta.story({
 	args: { state: { status: "not-configured" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Set up" })).toBeVisible();
 	},
-};
+});
 
-export const OneStepLeft: Story = {
+export const OneStepLeft = meta.story({
 	args: {
 		state: {
 			status: "consent-required",
@@ -208,14 +205,14 @@ export const OneStepLeft: Story = {
 			"_blank",
 		);
 	},
-};
+});
 
-export const NotAvailable: Story = {
+export const NotAvailable = meta.story({
 	args: { state: { status: "not-found", instanceHost: "hephaestus.build", workLabel: "#1" } },
-};
+});
 
 /** A list row cannot choose a workspace; it says where that is done. */
-export const FollowedInTwoWorkspaces: Story = {
+export const FollowedInTwoWorkspaces = meta.story({
 	args: {
 		state: {
 			status: "choose-workspace",
@@ -231,27 +228,27 @@ export const FollowedInTwoWorkspaces: Story = {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/open it to choose one/u);
 		await expect(canvas.queryByRole("radio")).toBeNull();
 	},
-};
+});
 
-export const ReviewRunning: Story = {
+export const ReviewRunning = meta.story({
 	args: { activity: "RUNNING" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/Review running/u);
 		await expect(canvas.queryByRole("button", { name: /Request/u })).toBeNull();
 	},
-};
+});
 
 /** On a narrow row the sentence is what fits; the comment links wait on the work's page. */
-export const OnANarrowRow: Story = {
+export const OnANarrowRow = meta.story({
 	parameters: { reflow: true },
 	play: async ({ canvas, canvasElement }) => {
 		await expectNoHorizontalOverflow(canvasElement);
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
-export const OnGitLabDark: Story = {
+export const OnGitLabDark = meta.story({
 	args: { state: READY },
 	parameters: { provider: "gitlab" },
 	globals: { theme: "dark" },
-};
+});

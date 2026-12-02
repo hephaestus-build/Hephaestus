@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -9,7 +9,7 @@ import { WorkspaceHiddenPeopleSettings } from "./WorkspaceHiddenPeopleSettings";
 const ADA = { id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "" };
 const BOB = { id: 12, login: "bob", name: "Bob Brenner", avatarUrl: "" };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceHiddenPeopleSettings,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -20,16 +20,13 @@ const meta = {
 		restoring: undefined,
 		onShowAgain: fn(),
 	},
-} satisfies Meta<typeof WorkspaceHiddenPeopleSettings>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * A person an admin hid with no membership is shown again here. Members and teams are shown again
  * on their own pages, which the section names and links.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const section = within(canvas.getByRole("region", { name: "Hidden people" }));
 		await expect(section.getAllByRole("listitem")).toHaveLength(2);
@@ -45,19 +42,19 @@ export const Default: Story = {
 		await userEvent.click(ada ?? section.getByRole("list"));
 		await expect(args.onShowAgain).toHaveBeenCalledWith(11);
 	},
-};
+});
 
 /** The section stays where the hide dialog sends an admin, and says that nobody is in it. */
-export const NobodyHidden: Story = {
+export const NobodyHidden = meta.story({
 	args: { state: { status: "ready", people: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
 		await expect(canvas.getByText("No person without a membership is hidden.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
 	},
-};
+});
 
-export const ShowingAgain: Story = {
+export const ShowingAgain = meta.story({
 	args: { state: { status: "ready", people: [ADA] }, restoring: 11 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Show again" })).toHaveAttribute(
@@ -65,19 +62,19 @@ export const ShowingAgain: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** While the hidden people are read, nothing claims nobody is hidden. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
 		await expect(canvas.queryByText("No person without a membership is hidden.")).toBeNull();
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load hidden people")).toBeVisible();
@@ -86,20 +83,20 @@ export const Failed: Story = {
 			args.state.status === "error" ? args.state.onRetry : undefined,
 		).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A refused read shows nobody and no retry that would be refused again. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You do not have access to hidden people")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Retry/u })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
 	},
-};
+});
 
 /** A failed refresh keeps the people last read, and their Show again, with a notice and Retry. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -112,9 +109,9 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Show again" })).toBeEnabled();
 	},
-};
+});
 
-export const Retrying: Story = {
+export const Retrying = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -129,12 +126,12 @@ export const Retrying: Story = {
 		);
 		await expect(canvas.getByText("Ada Lovelace")).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

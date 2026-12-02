@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ReviewFeedback } from "@/api/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
@@ -65,7 +65,7 @@ function feedbackPage(
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackListPage,
 	parameters: {
 		layout: "fullscreen",
@@ -102,10 +102,7 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof FeedbackListPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The facets among a group's buttons, in order. A searchable facet's name is its title. */
 function facets(group: HTMLElement, titles: readonly string[]) {
@@ -119,7 +116,7 @@ function facets(group: HTMLElement, titles: readonly string[]) {
  * The withheld rows are what this set exists for: each carries its own precise sentence, and no two
  * of them say the same thing, which is what keeps the reason from reading as decoration.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("21 pieces of feedback.");
 		// The same order as on every tab: the scope, which applies to every tab, with the time order
@@ -140,7 +137,7 @@ export const Default: Story = {
 		canvas.getByTitle("Feedback to this person is turned off in this workspace.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 	},
-};
+});
 
 /**
  * The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends inside
@@ -151,28 +148,28 @@ export const Default: Story = {
  * Feedback on a practice page or in a conversation names nobody to staff. Feedback on the work keeps
  * its developer: it is posted to them there, as the work names them.
  */
-export const OnlyFeedbackOnTheWorkNamesItsDeveloper: Story = {
+export const OnlyFeedbackOnTheWorkNamesItsDeveloper = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("21 pieces of feedback.");
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.getAllByText("Not shown").length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const LongFeedbackReadsAsProse: Story = {
+export const LongFeedbackReadsAsProse = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await canvas.findAllByRole("link", { name: /^Open feedback /u });
 		await expect(canvas.queryByText(/2 issues to tighten in this change/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/```java/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Every row says where its feedback went, by provider, in a short label beside the provider's mark:
  * on GitHub or GitLab, or in conversation. It does not say where the developer read a conversation piece.
  */
-export const EveryRowNamesItsLocation: Story = {
+export const EveryRowNamesItsLocation = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("21 pieces of feedback.");
@@ -181,9 +178,9 @@ export const EveryRowNamesItsLocation: Story = {
 		await expect(table.getAllByText("On GitLab").length).toBeGreaterThan(0);
 		await expect(table.getAllByText("In conversation").length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const FilterToOneDestination: Story = {
+export const FilterToOneDestination = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("21 pieces of feedback.");
@@ -200,13 +197,13 @@ export const FilterToOneDestination: Story = {
 		await expect(table.queryByText("On GitHub")).not.toBeInTheDocument();
 		await expect(table.getAllByText("In conversation").length).toBeGreaterThan(0);
 	},
-};
+});
 
 /**
  * The facet offers families rather than every withholding reason, which is what fits it on the
  * toolbar. A row still shows its own precise sentence; only the question is grouped.
  */
-export const WhyWithheldFacetOpen: Story = {
+export const WhyWithheldFacetOpen = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
@@ -214,10 +211,10 @@ export const WhyWithheldFacetOpen: Story = {
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
 		within(listbox).getByRole("option", { name: /The developer’s choice/u });
 	},
-};
+});
 
 /** Filtering by a family returns exactly the rows whose own sentence sits under that heading. */
-export const FilterToOneWithholdingFamily: Story = {
+export const FilterToOneWithholdingFamily = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("21 pieces of feedback.");
@@ -241,13 +238,13 @@ export const FilterToOneWithholdingFamily: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await canvas.findByText("21 pieces of feedback.");
 	},
-};
+});
 
 /**
  * Composed order is the server's, like every other: the control only puts the choice in the search
  * the route turns into a request, and `-lists-route.test.tsx` pins that the endpoint spells it `sort`.
  */
-export const SortOldestFirst: Story = {
+export const SortOldestFirst = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
 		await canvas.findByText("21 pieces of feedback.");
@@ -257,13 +254,13 @@ export const SortOldestFirst: Story = {
 			expect.objectContaining({ order: "OLDEST" }),
 		);
 	},
-};
+});
 
 /**
  * More feedback than the first page: the count is the server's, and the next page is asked for when
  * the end of the list scrolls into view.
  */
-export const LoadsMoreAtTheEnd: Story = {
+export const LoadsMoreAtTheEnd = meta.story({
 	args: { feedback: pool(manyFeedback(60), { onLoadMore: loadMoreFeedback }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -272,18 +269,18 @@ export const LoadsMoreAtTheEnd: Story = {
 		more.scrollIntoView();
 		await waitFor(async () => expect(loadMoreFeedback).toHaveBeenCalled());
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { feedback: pool(reviewFeedback, { hasMore: true, isLoadingMore: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Feedback" }));
 	},
-};
+});
 
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	parameters: {
 		chromatic: { disableSnapshot: true },
 	},
@@ -292,21 +289,21 @@ export const Mobile: Story = {
 		await canvas.findByText("21 pieces of feedback.");
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /**
  * The error arrives as a prop, so nothing here depends on a request failing at the right moment. A
  * status-less error is the one that reads "check your connection" — see `QueryErrorAlert`.
  */
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { feedback: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("We could not load feedback");
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { feedback: { status: "loading" } },
 	play: async ({ canvas }) => {
@@ -315,19 +312,19 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** Nothing has been composed yet, which is not the same as a filter that matched nothing. */
-export const NoFeedbackYet: Story = {
+export const NoFeedbackYet = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { feedback: pool([]) },
 	play: async ({ canvas }) => {
 		await canvas.findByText("No feedback yet");
 	},
-};
+});
 
 const retryRefresh = fn();
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		feedback: loadedList(reviewFeedback, {
 			refreshFailure: { error: { status: 503 }, pending: false, onRetry: retryRefresh },
@@ -339,4 +336,4 @@ export const RefreshFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();
 	},
-};
+});

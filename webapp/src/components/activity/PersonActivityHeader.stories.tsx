@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ada } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
@@ -12,7 +12,7 @@ import { PersonActivityHeader } from "./PersonActivityHeader";
  * The profile identity at the top of a person's activity level. The login is known before the
  * person is, so the header names the profile from the login alone until the person arrives.
  */
-const meta = {
+const meta = preview.meta({
 	component: PersonActivityHeader,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -29,35 +29,32 @@ const meta = {
 			{(level) => <PersonActivityHeader {...args} {...level} />}
 		</InLevelStack>
 	),
-} satisfies Meta<typeof PersonActivityHeader>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent("Ada Lovelace");
 		panel.getByText("ada on GitHub");
 	},
-};
+});
 
 /** The person is on its way: the name's shape stands in, and the login still names the drawer. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { person: undefined, loading: true },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("ada");
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 	},
-};
+});
 
 /** A person the provider never returned: the login stands in for the name, with no placeholder. */
-export const PersonNotFound: Story = {
+export const PersonNotFound = meta.story({
 	args: { person: undefined },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("ada");
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBe(0);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { composeGroupOverview } from "@/components/practice-profile/compose-overview";
@@ -27,7 +27,7 @@ const noop = () => undefined;
  * group or practice on the other page. The footer stands in the same place on both, so the way there
  * is the way back. Each story mounts the real level in a real drawer over a page.
  */
-const meta = {
+const meta = preview.meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -63,13 +63,10 @@ const meta = {
 		</DetailDrawerStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeFocusFooter>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The Practice profile's group level: the way out to the workspace's split of the same group. */
-export const ProfileGroupLevel: Story = {
+export const ProfileGroupLevel = meta.story({
 	play: async ({ args }) => {
 		const level = within(await settledDrawerPanel());
 		const button = level.getByRole("button", {
@@ -86,14 +83,14 @@ export const ProfileGroupLevel: Story = {
 		await userEvent.click(button);
 		await expect(args.onSwitch).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * The workspace's group level, reached from the reader's practice: that practice's row is marked,
  * and the foot has the way back to the reader's own group. The link above the table is gone, so the
  * level has one way to the profile's group, not two.
  */
-export const WorkspaceGroupLevelWithMarkedPractice: Story = {
+export const WorkspaceGroupLevelWithMarkedPractice = meta.story({
 	args: {
 		...FOCUS_FOOTER_COPY.workspaceGroup,
 		accessibleLabel: focusSwitchName(
@@ -137,7 +134,7 @@ export const WorkspaceGroupLevelWithMarkedPractice: Story = {
 		await expect(marked).toHaveTextContent(CAME_FROM_YOUR_PROFILE);
 		await expect(marked).not.toHaveAttribute("data-state", "open");
 	},
-};
+});
 
 /** The switch is a drawer action of full size: at least 32 px high, so well past 24 by 24. */
 async function expectFullSizeSwitch() {
@@ -151,20 +148,20 @@ async function expectFullSizeSwitch() {
 }
 
 /** The profile's group level at 390 px: the footer stacks and the button takes its full width. */
-export const Phone: Story = {
+export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
 		const { button, width } = await expectFullSizeSwitch();
 		const footer = button.parentElement;
 		await expect(width).toBeGreaterThan((footer?.clientWidth ?? 0) - 64);
 	},
-};
+});
 
-export const PhoneDark: Story = {
+export const PhoneDark = meta.story({
 	globals: { viewport: { value: "phone390" }, theme: "dark" },
 	play: async () => {
 		await expectFullSizeSwitch();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });

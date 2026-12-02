@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { visibleText } from "@/test/dom";
 import {
@@ -12,40 +12,37 @@ import {
 } from "./fixtures";
 import { ReportStatusLine } from "./ReportStatusLine";
 
-const meta = {
+const meta = preview.meta({
 	component: ReportStatusLine,
 	args: { report: heldReport },
 	tags: ["autodocs"],
-} satisfies Meta<typeof ReportStatusLine>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** Before it is filed, the line names only the one time the report has: when it was sent. */
-export const Sent: Story = {
+export const Sent = meta.story({
 	play: async ({ canvas }) => {
 		await expect(visibleText(canvas.getByText(/^Sent/u))).toMatch(/^Sent .+ ago$/u);
 	},
-};
+});
 
-export const Drafting: Story = {
+export const Drafting = meta.story({
 	args: { report: draftingReport },
 	play: async ({ canvas }) => {
 		await expect(visibleText(canvas.getByText(/^Sent/u))).toMatch(/^Sent .+ ago$/u);
 	},
-};
+});
 
-export const SavedForAdmins: Story = {
+export const SavedForAdmins = meta.story({
 	args: { report: savedReport },
 	play: async ({ canvas }) => {
 		await expect(visibleText(canvas.getByText(/^Sent/u))).toMatch(/^Sent .+ ago$/u);
 	},
-};
+});
 
 /** A public issue is a link the reader can open. */
-export const Filed: Story = {
+export const Filed = meta.story({
 	args: { report: publicIssue },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /public issue #1234/u })).toHaveAttribute(
@@ -53,20 +50,20 @@ export const Filed: Story = {
 			publicIssue.issueUrl,
 		);
 	},
-};
+});
 
 /** A private issue the reporter cannot open is named, not linked. */
-export const FiledPrivate: Story = {
+export const FiledPrivate = meta.story({
 	args: { report: privateIssue },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Filed as a private issue$/u)).toBeVisible();
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { report: closedPublicIssue },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Closed as done$/u)).toBeVisible();
 	},
-};
+});

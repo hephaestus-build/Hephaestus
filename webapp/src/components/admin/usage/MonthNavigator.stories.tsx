@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { MonthNavigator } from "./MonthNavigator";
 
-const meta = {
+const meta = preview.meta({
 	component: MonthNavigator,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -14,14 +14,11 @@ const meta = {
 		canGoNext: true,
 		renderMonthLink: (month, props) => <a {...props} href={`?month=${month}`} />,
 	},
-} satisfies Meta<typeof MonthNavigator>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const CurrentMonth: Story = {
+export const CurrentMonth = meta.story({
 	args: { canGoNext: false },
 	play: async ({ canvas }) => {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Next month" }));
@@ -30,8 +27,8 @@ export const CurrentMonth: Story = {
 			"?month=2026-06",
 		);
 	},
-};
+});
 
-export const LongMonthLabel: Story = {
+export const LongMonthLabel = meta.story({
 	args: { month: "2026-09" },
-};
+});

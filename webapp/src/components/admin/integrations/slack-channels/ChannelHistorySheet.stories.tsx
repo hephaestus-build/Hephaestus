@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -56,7 +56,7 @@ const events: SlackChannelConsentEvent[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: ChannelHistorySheet,
 	parameters: {
 		layout: "centered",
@@ -69,12 +69,9 @@ const meta = {
 		history: { events, isLoading: false, onRetry: fn() },
 		onOpenChange: fn(),
 	},
-} satisfies Meta<typeof ChannelHistorySheet>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Populated: Story = {
+export const Populated = meta.story({
 	play: async () => {
 		const sheet = within(await screen.findByRole("dialog"));
 		await sheet.findAllByText("Monitoring");
@@ -86,22 +83,22 @@ export const Populated: Story = {
 		const overlay = document.querySelector('[data-slot="dialog-backdrop"]');
 		await expect(overlay && getComputedStyle(overlay).backdropFilter).toBe("none");
 	},
-};
+});
 
-export const EmptyHistory: Story = {
+export const EmptyHistory = meta.story({
 	args: { history: { events: [], isLoading: false, onRetry: fn() } },
 	play: async () => {
 		const sheet = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(await sheet.findByText(/no consent changes recorded yet/iu));
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { history: { isLoading: true, onRetry: fn() } },
-};
+});
 
 /** The read failed: Retry asks the route to read again. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		history: { isLoading: false, error: { status: 500 }, onRetry: fn() },
 	},
@@ -111,11 +108,11 @@ export const LoadError: Story = {
 		await userEvent.click(sheet.getByRole("button", { name: /^retry$/iu }));
 		await expect(args.history.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { channel: null },
 	play: async () => {
 		await expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	},
-};
+});

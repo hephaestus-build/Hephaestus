@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectUnavailable } from "@/test/controls";
 
@@ -22,7 +22,7 @@ const ready = {
 	onChange: fn(),
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: EmailPreferencesSection,
 	tags: ["autodocs"],
 	args: { state: ready, isAppAdmin: false },
@@ -49,12 +49,9 @@ const meta = {
 			</Stateful>
 		);
 	},
-} satisfies Meta<typeof EmailPreferencesSection>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const product = canvas.getByRole("switch", { name: "Workspace connection alerts" });
 		await expect(product).not.toBeChecked();
@@ -64,9 +61,9 @@ export const Default: Story = {
 		await userEvent.click(product);
 		await expect(product).not.toBeChecked();
 	},
-};
+});
 
-export const ReporterUpdates: Story = {
+export const ReporterUpdates = meta.story({
 	play: async ({ canvas }) => {
 		const updates = canvas.getByRole("switch", { name: "Your product feedback updates" });
 		await expect(updates).toBeChecked();
@@ -77,9 +74,9 @@ export const ReporterUpdates: Story = {
 		await expect(updates).toBeChecked();
 		await expect(ready.onChange).toHaveBeenCalledWith({ productFeedbackUpdates: true });
 	},
-};
+});
 
-export const InstanceAdmin: Story = {
+export const InstanceAdmin = meta.story({
 	args: {
 		isAppAdmin: true,
 		state: {
@@ -90,9 +87,9 @@ export const InstanceAdmin: Story = {
 			},
 		},
 	},
-};
+});
 
-export const FormerInstanceAdmin: Story = {
+export const FormerInstanceAdmin = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -107,18 +104,18 @@ export const FormerInstanceAdmin: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: "New product feedback" }));
 		await expect(canvas.queryByRole("switch", { name: "New product feedback" })).toBeNull();
 	},
-};
+});
 
-export const Subscribed: Story = {
+export const Subscribed = meta.story({
 	args: {
 		state: {
 			...ready,
 			preferences: { ...ready.preferences, workspaceAlerts: true },
 		},
 	},
-};
+});
 
-export const NoVerifiedAddress: Story = {
+export const NoVerifiedAddress = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -134,9 +131,9 @@ export const NoVerifiedAddress: Story = {
 		await expect(product).not.toBeChecked();
 		await expectUnavailable(product);
 	},
-};
+});
 
-export const DeliveryNotConfigured: Story = {
+export const DeliveryNotConfigured = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -147,9 +144,9 @@ export const DeliveryNotConfigured: Story = {
 			},
 		},
 	},
-};
+});
 
-export const RetainedSubscriptions: Story = {
+export const RetainedSubscriptions = meta.story({
 	args: {
 		isAppAdmin: true,
 		state: {
@@ -162,9 +159,9 @@ export const RetainedSubscriptions: Story = {
 			},
 		},
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { ...ready, isPending: true } },
 	play: async ({ canvas }) => {
 		await expectUnavailable(canvas.getByRole("switch", { name: "Workspace connection alerts" }));
@@ -172,20 +169,20 @@ export const Saving: Story = {
 			await canvas.findByText("Saving email choices…", {}, { timeout: 2000 }),
 		).toHaveAttribute("role", "status");
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		state: { status: "error", error: new Error("Email preferences unavailable"), onRetry: fn() },
 	},
-};
+});
 
-export const NarrowDark: Story = {
+export const NarrowDark = meta.story({
 	args: {
 		isAppAdmin: true,
 		state: { ...ready, preferences: { ...ready.preferences, emailAvailable: false } },
 	},
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
 
@@ -10,7 +10,7 @@ import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge
  * The wire enum (`HEALTHY`/`DEGRADED`/…) is never shown — only the humanised label, and "Healthy"
  * only once a sync has succeeded.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceConnectionHealthBadge,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -31,24 +31,21 @@ const meta = {
 			description: "A running job overrides the health label with “Syncing”.",
 		},
 	},
-} satisfies Meta<typeof WorkspaceConnectionHealthBadge>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Healthy: Story = {
+export const Healthy = meta.story({
 	args: { health: "HEALTHY" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Healthy");
 	},
-};
+});
 
 /**
  * Connected, with no sync succeeded yet. The server already reports `HEALTHY` because nothing has
  * failed. The badge says neither "Healthy", which claims a sync, nor "Connected", which the Slack
  * page keeps for its bot token.
  */
-export const NotSyncedYet: Story = {
+export const NotSyncedYet = meta.story({
 	args: { health: "HEALTHY", synced: false },
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("status");
@@ -58,17 +55,17 @@ export const NotSyncedYet: Story = {
 		// Never the success tone: nothing has been verified yet.
 		await expect(badge.className).not.toMatch(/\btext-success\b/u);
 	},
-};
-export const Pending: Story = { args: { health: "PENDING" } };
-export const Degraded: Story = { args: { health: "DEGRADED" } };
-export const Failed: Story = { args: { health: "FAILED" } };
-export const Suspended: Story = { args: { health: "SUSPENDED" } };
+});
+export const Pending = meta.story({ args: { health: "PENDING" } });
+export const Degraded = meta.story({ args: { health: "DEGRADED" } });
+export const Failed = meta.story({ args: { health: "FAILED" } });
+export const Suspended = meta.story({ args: { health: "SUSPENDED" } });
 
 /**
  * The documented override: a live job wins over a stale FAILED health, so the badge reads
  * "Syncing" — the wire health is not what the admin sees while a run is in flight.
  */
-export const Syncing: Story = {
+export const Syncing = meta.story({
 	args: { health: "FAILED", isSyncing: true },
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("status");
@@ -76,4 +73,4 @@ export const Syncing: Story = {
 		await expect(badge).toHaveAttribute("aria-label", "Connection health: Syncing");
 		await expect(badge).not.toHaveTextContent("Failed");
 	},
-};
+});

@@ -1,20 +1,17 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ALAN, WAYFINDING } from "./fixtures";
 import { RemoveTeamMemberDialog } from "./RemoveTeamMemberDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: RemoveTeamMemberDialog,
 	tags: ["autodocs"],
 	args: { removal: { team: WAYFINDING, member: ALAN }, onConfirm: fn(), onClose: fn() },
-} satisfies Meta<typeof RemoveTeamMemberDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The confirmation says what the removal ends at once, and that the team keeps the member's versions. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Remove Alan Turing from Team Wayfinding?",
@@ -24,11 +21,11 @@ export const Default: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Remove from team" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ team: WAYFINDING, member: ALAN });
 	},
-};
+});
 
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { removal: null },
 	play: async () => {
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
@@ -37,7 +37,7 @@ const overAWeek = reviewFeedback.map((item, index) => ({
  * the delivery as an icon, the first line of the text, where it went, the work, who it was for, and
  * what became of it. The whole row opens the feedback's sheet; Track and Trace end it.
  */
-const meta = {
+const meta = preview.meta({
 	component: FeedbackResults,
 	parameters: {
 		layout: "padded",
@@ -45,12 +45,9 @@ const meta = {
 	},
 	tags: ["autodocs"],
 	args: { state: { status: "ready", feedback: reviewFeedback } },
-} satisfies Meta<typeof FeedbackResults>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			within(canvas.getByRole("table", TABLE))
@@ -92,10 +89,10 @@ export const Default: Story = {
 			`feedback:${firstFeedback.id}`,
 		]);
 	},
-};
+});
 
 /** A long note previews nothing in the row: its text is on its sheet. */
-export const LongFeedback: Story = {
+export const LongFeedback = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -109,20 +106,20 @@ export const LongFeedback: Story = {
 		await expect(canvas.queryByText(/```/u)).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** A week of feedback: one heading per day, newest first, and each row carries only its time. */
-export const ManyDays: Story = {
+export const ManyDays = meta.story({
 	args: { state: { status: "ready", feedback: overAWeek } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		const days = within(canvas.getByRole("table", TABLE)).getAllByRole("rowheader");
 		await expect(days.length).toBeGreaterThan(2);
 	},
-};
+});
 
 /** On a phone the table scrolls sideways in its frame; the page does not. */
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -131,10 +128,10 @@ export const Narrow: Story = {
 		canvas.getByRole("table", TABLE);
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** Feedback posted with Windows line endings: the row stays named, and the hidden marker never shows. */
-export const PostedWithCrLf: Story = {
+export const PostedWithCrLf = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -152,9 +149,9 @@ export const PostedWithCrLf: Story = {
 		await expect(canvas.getByRole("link", { name: /^Open feedback /u })).toBeVisible();
 		await expect(canvas.queryByText(/hephaestus:practice-review/u)).toBeNull();
 	},
-};
+});
 
-export const WithoutAPreview: Story = {
+export const WithoutAPreview = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -166,7 +163,7 @@ export const WithoutAPreview: Story = {
 		const link = canvas.getByRole("link", { name: /^Open feedback /u });
 		await expect(link.getAttribute("aria-label")).toContain(" for ");
 	},
-};
+});
 
 const githubItem = reviewFeedback.find((item) => item.location === "GITHUB")?.item ?? null;
 const gitlabItem = reviewFeedback.find((item) => item.location === "GITLAB")?.item ?? null;
@@ -177,7 +174,7 @@ const gitlabItem = reviewFeedback.find((item) => item.location === "GITLAB")?.it
  * Hephaestus, or a card on the developer's practice pages. Feedback for the conversation has the same
  * location label whether it was raised in the app or in Slack.
  */
-export const EveryLocation: Story = {
+export const EveryLocation = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -229,13 +226,13 @@ export const EveryLocation: Story = {
 		canvas.getByText("On the practice page");
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /**
  * Withdrawn feedback that was still ready reads as withdrawn on every destination, in the row and in
  * its accessible name. Feedback withdrawn after delivery keeps its receipt and gains the flag.
  */
-export const WithdrawnFeedback: Story = {
+export const WithdrawnFeedback = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -310,18 +307,18 @@ export const WithdrawnFeedback: Story = {
 			names.filter((name) => name.includes(", Delivered in conversation, withdrawn, ")),
 		).toHaveLength(1);
 	},
-};
+});
 
 /** The head stands and the rows wait in their shape, so nothing jumps when they arrive. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", TABLE)).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "empty", filtered: false } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
@@ -329,18 +326,18 @@ export const Empty: Story = {
 			within(canvas.getByRole("table", TABLE)).getByText("No feedback yet"),
 		).toBeVisible();
 	},
-};
+});
 
-export const FilteredToNothing: Story = {
+export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -354,19 +351,19 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},
-};
+});
 
 /** The delivery icons, the location marks and the day headings keep their contrast on dark. */
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("table", TABLE);
 	},
-};
+});
 
 /** Tracking one piece of feedback: its row is tinted and its Track pressed, read from the address. */
-export const Tracked: Story = {
+export const Tracked = meta.story({
 	parameters: {
 		router: {
 			initialUrl: `/?feedbackId=${firstFeedback.id}&reviewId=${firstFeedback.reviewId}&selected=true`,
@@ -377,4 +374,4 @@ export const Tracked: Story = {
 		await expect(tracked).toHaveAttribute("aria-pressed", "true");
 		await expect(tracked?.closest("tr")).toHaveAttribute("data-variant", "highlighted");
 	},
-};
+});

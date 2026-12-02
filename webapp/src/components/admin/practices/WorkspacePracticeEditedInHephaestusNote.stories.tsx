@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
 import { WorkspacePracticeEditedInHephaestusNote } from "./WorkspacePracticeEditedInHephaestusNote";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeEditedInHephaestusNote,
 	tags: ["autodocs"],
 	args: {
@@ -19,13 +19,10 @@ const meta = {
 		onMoveToRepository: fn(),
 	},
 	argTypes: { repository: { control: false } },
-} satisfies Meta<typeof WorkspacePracticeEditedInHephaestusNote>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The note only asks; `WorkspaceMoveToRepositoryDialog` confirms. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Edited in Hephaestus")).toBeVisible();
 		await expect(
@@ -34,10 +31,10 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Move to repository" }));
 		await expect(args.onMoveToRepository).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** An admin can set a practice repository, so the action stays, unavailable, with the way to it. */
-export const NoPracticeRepository: Story = {
+export const NoPracticeRepository = meta.story({
 	args: { repository: null },
 	play: async ({ args, canvas }) => {
 		const move = canvas.getByRole("button", { name: "Move to repository" });
@@ -55,10 +52,10 @@ export const NoPracticeRepository: Story = {
 			"/w/acme/admin/practices#practice-repository",
 		);
 	},
-};
+});
 
 /** The server reads the folder from a monitored repository, so one it stopped monitoring cannot serve. */
-export const NoLongerMonitored: Story = {
+export const NoLongerMonitored = meta.story({
 	args: { repository: { repositoryItemId: "7", directory: ".hephaestus/practices" } },
 	play: async ({ args, canvas }) => {
 		const move = canvas.getByRole("button", { name: "Move to repository" });
@@ -69,10 +66,10 @@ export const NoLongerMonitored: Story = {
 		await userEvent.click(move);
 		await expect(args.onMoveToRepository).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The folder is read at the head of the default branch, which a new repository may not name yet. */
-export const DefaultBranchUnknown: Story = {
+export const DefaultBranchUnknown = meta.story({
 	args: {
 		repository: {
 			repositoryItemId: "7",
@@ -87,12 +84,12 @@ export const DefaultBranchUnknown: Story = {
 			"The default branch of acme/practices is not known yet. Try again once the repository has synced.",
 		);
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

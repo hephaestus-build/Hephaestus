@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { UnsavedPracticeDraft } from "@/components/admin/practice-editor/unsaved-practice-draft";
 
 import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
@@ -16,7 +16,7 @@ const proposal = releaseProposal({
 	],
 });
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeReleaseReview,
 	args: {
 		proposal,
@@ -28,12 +28,9 @@ const meta = {
 	},
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeReleaseReview>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const ConflictingUpdate: Story = {
+export const ConflictingUpdate = meta.story({
 	play: async ({ args }) => {
 		const accept = screen.getByRole("button", { name: "Accept selected fields" });
 		await expect(accept).toBeDisabled();
@@ -50,17 +47,17 @@ export const ConflictingUpdate: Story = {
 			CRITERIA: "OFFERED",
 		});
 	},
-};
+});
 
-export const LineNotesInWords: Story = {
+export const LineNotesInWords = meta.story({
 	play: async () => {
 		await expect(screen.getByText("Summary only")).toBeVisible();
 		await expect(screen.getAllByText("Leaves line notes").length).toBeGreaterThan(0);
 		await expect(screen.queryByText(/lineNotes/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AdoptedVersionUnknown: Story = {
+export const AdoptedVersionUnknown = meta.story({
 	args: { proposal: { ...proposal, base: null } },
 	play: async ({ args }) => {
 		await expect(screen.getByText(/Choose a version for each changed field/u)).toBeVisible();
@@ -85,7 +82,7 @@ export const AdoptedVersionUnknown: Story = {
 			LINE_NOTES: "CURRENT",
 		});
 	},
-};
+});
 
 const readyProposal = {
 	...proposal,
@@ -95,7 +92,7 @@ const readyProposal = {
 		.map((field) => ({ ...field, changedLocally: false, conflict: false })),
 };
 
-export const Accepting: Story = {
+export const Accepting = meta.story({
 	args: { proposal: readyProposal, pending: "accept" },
 	play: async () => {
 		await expect(
@@ -106,13 +103,13 @@ export const Accepting: Story = {
 			await expect(choice).toHaveAttribute("aria-disabled", "true");
 		}
 	},
-};
+});
 
 /**
  * Accepting reloads the practice form around the review, so an unsaved draft there is discarded only
  * after the reader confirms. Without a draft, Accept acts at once.
  */
-export const UnsavedDraft: Story = {
+export const UnsavedDraft = meta.story({
 	args: { proposal: readyProposal },
 	decorators: [
 		(Story) => (
@@ -135,9 +132,9 @@ export const UnsavedDraft: Story = {
 			LINE_NOTES: "OFFERED",
 		});
 	},
-};
+});
 
-export const Declining: Story = {
+export const Declining = meta.story({
 	args: { proposal: readyProposal, pending: "decline" },
 	play: async () => {
 		await expect(screen.getByRole("button", { name: "Declining update…" })).toHaveAttribute(
@@ -150,10 +147,10 @@ export const Declining: Story = {
 			await expect(choice).toHaveAttribute("aria-disabled", "true");
 		}
 	},
-};
+});
 
 /** The caller says why this update cannot be accepted here; declining it still works. */
-export const AcceptUnavailable: Story = {
+export const AcceptUnavailable = meta.story({
 	args: {
 		proposal: readyProposal,
 		acceptUnavailable: "This practice is edited in the practice repository.",
@@ -169,9 +166,9 @@ export const AcceptUnavailable: Story = {
 		await expect(args.onDecline).toHaveBeenCalledOnce();
 		await expect(args.onAccept).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const NarrowComparison: Story = {
+export const NarrowComparison = meta.story({
 	args: {
 		proposal: {
 			...proposal,
@@ -198,13 +195,13 @@ export const NarrowComparison: Story = {
 			document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2),
 		).toBe(accept);
 	},
-};
+});
 
 /**
  * A visual or guide reads as the developer would see it, not as markup: each version's picture with
  * its description, and each guide's text with its figures.
  */
-export const GuidanceUpdate: Story = {
+export const GuidanceUpdate = meta.story({
 	args: {
 		proposal: {
 			...proposal,
@@ -238,9 +235,9 @@ export const GuidanceUpdate: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
 		await expect(args.onAccept).toHaveBeenCalledWith({ GUIDANCE: "CURRENT" });
 	},
-};
+});
 
-export const PracticeScriptUpdate: Story = {
+export const PracticeScriptUpdate = meta.story({
 	args: {
 		proposal: {
 			...proposal,
@@ -253,4 +250,4 @@ export const PracticeScriptUpdate: Story = {
 		await expect(screen.getByRole("rowheader", { name: /Practice script/u })).toBeVisible();
 		await expect(screen.getAllByText("Built-in").length).toBe(2);
 	},
-};
+});

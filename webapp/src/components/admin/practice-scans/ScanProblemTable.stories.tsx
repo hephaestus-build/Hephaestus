@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ScanReportProblem } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -35,7 +35,7 @@ const ready = (entries = TREE_ENTRIES) => ({
 	onLoadMore: fn(),
 });
 
-const meta = {
+const meta = preview.meta({
 	component: ScanProblemTable,
 	decorators: [withStandardPage],
 	args: {
@@ -63,12 +63,9 @@ const meta = {
 		</StatefulPatch>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ScanProblemTable>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const table = canvas.getByRole("table", { name: "Problems in this scan" });
 		await expect(within(table).getByText("New")).toBeVisible();
@@ -92,7 +89,7 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("radio", { name: "Absent (2)" }));
 		await expect(args.onFilterChange).toHaveBeenCalledWith("ABSENT");
 	},
-};
+});
 
 const [first] = TREE_ENTRIES;
 if (first === undefined) {
@@ -103,7 +100,7 @@ if (first === undefined) {
  * A code citation without a path of its own stands in the scanned file and keeps its real lines; a
  * citation into captured input names only the scanned file, with no file or line of that capture.
  */
-export const WhereEachProblemSits: Story = {
+export const WhereEachProblemSits = meta.story({
 	args: {
 		state: ready([
 			citedFrom(first, { path: null }),
@@ -125,19 +122,19 @@ export const WhereEachProblemSits: Story = {
 		await expect(within(table).queryByText(/result_history\.json/u)).not.toBeInTheDocument();
 		await expect(within(table).queryByText(/ScanService\.java:7/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoMatches: Story = {
+export const NoMatches = meta.story({
 	args: { state: ready([]), filter: "UPDATED" },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { name: "No problems match this filter" }),
 		).toBeVisible();
 	},
-};
+});
 
 // Withheld pairs prevent a scan with no problems from claiming that all practices were met.
-export const NoProblemsWithWithholding: Story = {
+export const NoProblemsWithWithholding = meta.story({
 	args: {
 		state: ready([]),
 		changes: { new: 0, unchanged: 0, updated: 0, absent: 0 },
@@ -153,14 +150,14 @@ export const NoProblemsWithWithholding: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * A scan that failed, was cancelled or closed partial, with no problem recorded. It covers only the work
  * it reached, which may be none or every file with some results withheld, so the state claims neither a
  * stop nor a clean result.
  */
-export const NoProblemsInTheWorkItReached: Story = {
+export const NoProblemsInTheWorkItReached = meta.story({
 	args: {
 		state: ready([]),
 		changes: { new: 0, unchanged: 0, updated: 0, absent: 0 },
@@ -177,9 +174,9 @@ export const NoProblemsInTheWorkItReached: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText("This scan recorded no problems")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NoProblemsYet: Story = {
+export const NoProblemsYet = meta.story({
 	args: {
 		state: ready([]),
 		changes: { new: 0, unchanged: 0, updated: 0, absent: 0 },
@@ -188,9 +185,9 @@ export const NoProblemsYet: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No problems recorded yet" })).toBeVisible();
 	},
-};
+});
 
-export const NotCompared: Story = {
+export const NotCompared = meta.story({
 	args: {
 		state: ready(PROBLEM_ENTRIES.slice(0, 2).map((entry) => ({ ...entry, baselineState: null }))),
 		changes: { new: 0, unchanged: 0, updated: 0, absent: 0 },
@@ -199,10 +196,10 @@ export const NotCompared: Story = {
 		await expect(canvas.getAllByText("Not compared")).toHaveLength(2);
 		await expect(canvas.queryByText("Now met")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: { state: { ...ready(), hasNext: true, loadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table", { name: "Problems in this scan" }));
@@ -211,9 +208,9 @@ export const LoadingMore: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Problems in this scan" })).toHaveAttribute(
@@ -221,11 +218,11 @@ export const Loading: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the problems")).toBeVisible();
 	},
-};
+});

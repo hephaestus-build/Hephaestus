@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withProvider, withStandardPage } from "@/stories/decorators";
 
@@ -10,7 +10,7 @@ import { ActionChips } from "./ActionChip";
  * number. `count` is the display of a total — a tile, a table cell, a legend — and `work` the
  * display of one pull request's row, where a merge or an approval reads by its label.
  */
-const meta = {
+const meta = preview.meta({
 	component: ActionChips,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -28,12 +28,9 @@ const meta = {
 			{ kind: "ISSUE_CLOSED", count: 0 },
 		],
 	},
-} satisfies Meta<typeof ActionChips>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		// A zero is not drawn; every chip that is says what it counts in words.
 		await expect(canvas.queryByText(/issues? closed/u)).not.toBeInTheDocument();
@@ -45,20 +42,20 @@ export const Default: Story = {
 		});
 		await expect(tooltip).toHaveAttribute("data-open");
 	},
-};
+});
 
 /** Where there is room — a tile, a chart's legend — each count says what it counts. */
-export const Labelled: Story = {
+export const Labelled = meta.story({
 	args: { display: "labelled" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("on code")).toBeVisible();
 		await expect(canvas.getByText("changes requested")).toBeVisible();
 		await expect(canvas.getByText("commented")).toBeVisible();
 	},
-};
+});
 
 /** One pull request's row: a lifecycle event by its label, a comment by its count. */
-export const OnOneWork: Story = {
+export const OnOneWork = meta.story({
 	args: {
 		display: "work",
 		actions: [
@@ -73,26 +70,26 @@ export const OnOneWork: Story = {
 		await expect(canvas.getByRole("img", { name: "Approved 2 times" })).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "40 comments on code" })).toBeVisible();
 	},
-};
+});
 
 /** GitLab's own icons and Pajamas colours, and its words: a merge request, not a pull request. */
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "3 merge requests merged" })).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const DarkGitLab: Story = {
+export const DarkGitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	globals: { theme: "dark" },
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});

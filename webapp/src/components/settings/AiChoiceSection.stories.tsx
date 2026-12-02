@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectGenuinelyDisabled } from "@/test/controls";
@@ -10,7 +10,7 @@ const IN_HOUSE = /^In-house /u;
 const CLOUD = /^Cloud /u;
 const NO_AI = /^No AI /u;
 
-const meta = {
+const meta = preview.meta({
 	component: AiChoiceSection,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -18,10 +18,7 @@ const meta = {
 		choice: undefined,
 		onSave: fn(),
 	},
-} satisfies Meta<typeof AiChoiceSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The card a radio sits in, which is what the grid lays out. */
 function cardOf(radio: HTMLElement) {
@@ -32,7 +29,7 @@ function cardOf(radio: HTMLElement) {
 	return card.getBoundingClientRect();
 }
 
-export const Unanswered: Story = {
+export const Unanswered = meta.story({
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
 		await expect(radios).toHaveLength(3);
@@ -61,9 +58,9 @@ export const Unanswered: Story = {
 			"Applies in all your workspaces. You can change your answer at any time.",
 		);
 	},
-};
+});
 
-export const Answered: Story = {
+export const Answered = meta.story({
 	args: { choice: "CLOUD" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
@@ -74,9 +71,9 @@ export const Answered: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(args.onSave).toHaveBeenCalledWith("NO_AI");
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { choice: "CLOUD", isSaving: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
@@ -85,18 +82,18 @@ export const Saving: Story = {
 		);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toBeDisabled();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
 		await expect(canvas.getByText("Loading…")).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		isError: true,
 		error: new globalThis.Error("Connection unavailable"),
@@ -107,9 +104,9 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	args: { choice: "IN_HOUSE_ONLY" },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -130,9 +127,9 @@ export const Narrow: Story = {
 			await expect(card.left).toBe(above.left);
 		}
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	args: { choice: "CLOUD" },
-};
+});

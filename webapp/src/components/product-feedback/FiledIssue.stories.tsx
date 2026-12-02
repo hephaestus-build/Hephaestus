@@ -1,24 +1,21 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { FiledIssue } from "./FiledIssue";
 
-const meta = {
+const meta = preview.meta({
 	component: FiledIssue,
 	args: {
 		title: "Practice page jumps to the top when the filter changes",
 		text: "## Problem\n\nChanging the team filter scrolls the page back to the top.\n\n## Expected result\n\nThe page keeps its position.",
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof FiledIssue>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Closed until the reader asks, so a list of reports stays short. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.queryByText("Expected result")).not.toBeInTheDocument();
 		await userEvent.click(
@@ -26,10 +23,10 @@ export const Default: Story = {
 		);
 		await expectSettledVisible(await canvas.findByText("Expected result"));
 	},
-};
+});
 
 /** A long unbroken string wraps inside the card at 320 pixels. */
-export const LongText: Story = {
+export const LongText = meta.story({
 	args: {
 		title:
 			"https://example.org/a/very/long/address/that/has/no/spaces/at/all/and/keeps/going/and/going",
@@ -48,4 +45,4 @@ export const LongText: Story = {
 		);
 		await expectSettledVisible(await canvas.findByText(/Seen on/u));
 	},
-};
+});

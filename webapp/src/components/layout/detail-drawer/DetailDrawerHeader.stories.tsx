@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
@@ -10,7 +10,7 @@ import { Stateful } from "@/stories/stateful";
 
 import { DetailDrawerHeader } from "./DetailDrawerHeader";
 
-const meta = {
+const meta = preview.meta({
 	component: DetailDrawerHeader,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -43,12 +43,9 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof DetailDrawerHeader>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const TopLevel: Story = {
+export const TopLevel = meta.story({
 	play: async () => {
 		// At the top of a stack, dismissing returns to the page, so the control says Close.
 		const close = await screen.findByRole("button", { name: "Close" });
@@ -61,13 +58,13 @@ export const TopLevel: Story = {
 			expect(document.querySelectorAll('[data-slot="drawer-content"]')).toHaveLength(0),
 		);
 	},
-};
+});
 
-export const Nested: Story = {
+export const Nested = meta.story({
 	args: { nested: true },
 	play: async () => {
 		// Below the top, dismissing returns to the drawer behind, so the control says Back.
 		await expectSettledVisible(await screen.findByRole("button", { name: "Back" }));
 		await expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
 	},
-};
+});
