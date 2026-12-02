@@ -704,7 +704,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /**
      * #5979: a person without an account is erased twice, the second time with one more identity, and neither erasure
      * has a settled fact. The first request waits for an administrator and holds only the first identity, so recovery
-     * erases the added identity in a request of its own, and startup goes on.
+     * erases the added identity in a request of its own, and startup goes on. The facts carry their journal times, so
+     * they replay in that order; recent times stay above the shared database's prune floor.
      */
     @Test
     void shouldEraseTheIdentitiesThatAWaitingRequestDoesNotHold() throws Exception {
@@ -726,10 +727,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.add(workspace, locator);
         String identity = """
                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}""";
-        String once = """
-                {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true}}""".formatted(identity.formatted(first));
-        String again = """
-                {"kind":"PERSON_ERASED","refs":{"identities":[%s,%s],"externalCopiesRemoved":true}}""".formatted(identity.formatted(first), identity.formatted(added));
+        Instant now = Instant.now();
+        String fact = """
+                {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true},"recordedAt":"%s"}""";
+        String once = fact.formatted(identity.formatted(first), now.minusSeconds(120));
+        String again = fact.formatted(identity.formatted(first) + "," + identity.formatted(added), now.minusSeconds(60));
 
         var events = recover(factsManifest(administratorId, once, again), service);
 
@@ -753,7 +755,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(
                         tuple(first, requests.get(0).get("id")),
                         tuple(added, requests.get(1).get("id")));
-        assertThat(waitingForAdministrator(events)).isEqualTo(2);
+        assertThat(waitingForAdministrator(events))
+                .as("each waiting request counts once, also when two facts name it")
+                .isEqualTo(2);
     }
 
     /**

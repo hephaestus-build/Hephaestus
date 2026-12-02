@@ -184,8 +184,9 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("person_data.recovery.facts.declared", declared.size())
                     .addKeyValue("person_data.recovery.facts.replayed", replays.size())
                     .addKeyValue(
-                            "person_data.recovery.erasures.waiting_for_administrator", people.waitingForAdministrator())
-                    .addKeyValue("person_data.recovery.erasures.unfinished", people.unfinished())
+                            "person_data.recovery.erasures.waiting_for_administrator",
+                            people.waitingForAdministrator().size())
+                    .addKeyValue("person_data.recovery.erasures.unfinished", people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
                     .log("Erasure recovery completed");
         } catch (IOException | RuntimeException failure) {
@@ -351,12 +352,19 @@ final class PersonDataRecovery implements SmartLifecycle {
         return people;
     }
 
-    /** The erasures that recovery finished, and the ones that it left with their hold. */
-    private record Erasures(int waitingForAdministrator, int unfinished) {
-        static final Erasures NONE = new Erasures(0, 0);
+    /**
+     * The requests that recovery left with their hold. Two facts can name one person, so the sets count each request
+     * once.
+     */
+    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> unfinished) {
+        static final Erasures NONE = new Erasures(Set.of(), Set.of());
 
         Erasures plus(Erasures other) {
-            return new Erasures(waitingForAdministrator + other.waitingForAdministrator, unfinished + other.unfinished);
+            Set<UUID> waiting = new HashSet<>(waitingForAdministrator);
+            waiting.addAll(other.waitingForAdministrator);
+            Set<UUID> stopped = new HashSet<>(unfinished);
+            stopped.addAll(other.unfinished);
+            return new Erasures(Set.copyOf(waiting), Set.copyOf(stopped));
         }
     }
 
@@ -429,10 +437,10 @@ final class PersonDataRecovery implements SmartLifecycle {
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
                 && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-            return new Erasures(1, 0);
+            return new Erasures(Set.of(id), Set.of());
         // A temporary store failure or a lock timeout leaves a request erasing, and a restart finishes it.
         if (named) throw new IllegalStateException("Erasure recovery has an unfinished request");
-        return new Erasures(0, 1);
+        return new Erasures(Set.of(), Set.of(id));
     }
 
     /**
@@ -455,7 +463,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
             service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
             var finished = finish(id, true, evidence);
-            if (finished.waitingForAdministrator() > 0)
+            if (!finished.waitingForAdministrator().isEmpty())
                 held.addAll(service.scope(service.get(id).request()).identities());
             outcome = outcome.plus(finished);
         }
