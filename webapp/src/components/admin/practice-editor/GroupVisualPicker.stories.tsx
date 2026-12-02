@@ -46,11 +46,33 @@ export const Default = meta.story({
 		await expect(amber).not.toHaveAttribute("data-pressed");
 		await expect(getComputedStyle(amber).backgroundColor).toBe(themeColor(amber, "group-amber"));
 		await userEvent.click(amber);
-		await expect(args.onChange).toHaveBeenCalledWith({ color: "amber" });
+		await expect(args.onChange).toHaveBeenNthCalledWith(1, { color: "amber" });
+		await expect(amber).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		await expect(amber).toHaveAttribute("data-pressed");
+		await expect(args.onChange).toHaveBeenCalledOnce();
 
-		await userEvent.click(await screen.findByLabelText("Git branch"));
-		await expect(args.onChange).toHaveBeenCalledWith({ icon: "GitBranch" });
+		await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
+		const emerald = screen.getByRole("button", { name: "emerald" });
+		await expect(emerald).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(screen.getByRole("button", { name: "teal" })).toHaveFocus();
+		await userEvent.keyboard("{ArrowLeft}");
+		await expect(emerald).toHaveFocus();
+		await expect(amber).toHaveAttribute("data-pressed");
+		await expect(args.onChange).toHaveBeenCalledOnce();
+
+		const gitBranch = await screen.findByRole("button", { name: "Git branch" });
+		await userEvent.click(gitBranch);
+		await expect(args.onChange).toHaveBeenNthCalledWith(2, { icon: "GitBranch" });
+		await expect(gitBranch).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(gitBranch).toHaveAttribute("data-pressed");
+		await expect(args.onChange).toHaveBeenCalledTimes(2);
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(screen.getByRole("button", { name: "Git merge" })).toHaveFocus();
+		await expect(gitBranch).toHaveAttribute("data-pressed");
+		await expect(args.onChange).toHaveBeenCalledTimes(2);
 	},
 });
 

@@ -92,14 +92,8 @@ export function GroupVisualPicker({
 							variant="chip"
 							disabled={disabled}
 							value={[activeColor]}
-							onValueChange={(value, details) => {
-								if (hasText(value[0])) {
-									onChange({ color: value[0] });
-								} else {
-									// A group always has a color: pressing the chosen one again keeps it.
-									details.cancel();
-								}
-							}}
+							deselectable={false}
+							onValueChange={([nextColor]) => onChange({ color: nextColor })}
 							spacing={1}
 							role="toolbar"
 							aria-labelledby={colorLabelId}
@@ -155,14 +149,8 @@ export function GroupVisualPicker({
 								variant="filled"
 								disabled={disabled}
 								value={[activeIcon]}
-								onValueChange={(value, details) => {
-									if (hasText(value[0])) {
-										onChange({ icon: value[0] });
-									} else {
-										// A group always has an icon: pressing the chosen one again keeps it.
-										details.cancel();
-									}
-								}}
+								deselectable={false}
+								onValueChange={([nextIcon]) => onChange({ icon: nextIcon })}
 								spacing={1}
 								role="toolbar"
 								aria-labelledby={iconLabelId}
