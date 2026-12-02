@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class TeamSetupTeamKindsMigrationTest {
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("team_setup_team_kinds");
-    private static final String CHANGELOG = "db/changelog/next/20261201231040-feat-team-setup-team-kinds.xml";
+    private static final String CHANGELOG = "db/changelog/next/20261202052857-feat-team-setup-team-kinds.xml";
     private static final Instant EARLIER = Instant.parse("2026-11-30T10:00:00Z");
 
     @Test
