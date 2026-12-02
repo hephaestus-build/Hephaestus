@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -123,6 +124,116 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var replacedAgain = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
         assertThat(replacedAgain).isFalse();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void shouldEndAQueuedEventReviewBeforeItsSandboxWhenTheSourcesOfEveryPracticeMoved() {
+        var scenario = data.scenario();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.QUEUED,
+                Instant.now().minusSeconds(60),
+                null);
+        long workspace = review.getWorkspaceId();
+        fingerprinted(scenario, review, "b".repeat(64));
+        double before = ended("cancelled", "sources_moved");
+
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+
+        assertThat(stopped).isEqualTo(ReviewStopReason.SOURCES_MOVED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("CANCELLED/SOURCES_MOVED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/SOURCES_MOVED");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/SOURCES_MOVED");
+        assertThat(ended("cancelled", "sources_moved")).isEqualTo(before + 1);
+        var again = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        assertThat(again).as("an ended review is never ended twice").isNull();
+        assertThat(ended("cancelled", "sources_moved")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void shouldKeepAQueuedEventReviewForItsRunWhenItsSourcesAreCurrent() {
+        var scenario = data.scenario();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.QUEUED,
+                Instant.now().minusSeconds(60),
+                null);
+        long workspace = review.getWorkspaceId();
+        fingerprinted(scenario, review, "a".repeat(64));
+
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+
+        assertThat(stopped).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("QUEUED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("LISTED");
+    }
+
+    @Test
+    void shouldNeverEndAPersonsRequestBeforeItsStartThoughItsSourcesMoved() {
+        var scenario = data.scenario();
+        long account = Objects.requireNonNull(scenario.account().getId());
+        var review = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), account);
+        long workspace = review.getWorkspaceId();
+        fingerprinted(scenario, review, "b".repeat(64));
+
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+
+        assertThat(stopped).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("QUEUED");
+    }
+
+    /** The review's practice read one source when it was captured, and that source now reads {@code current}. */
+    private void fingerprinted(ReviewIntegrationData.Scenario scenario, Review review, String current) {
+        long workspace = review.getWorkspaceId();
+        var ref = new ItemRef(
+                workspace,
+                review.getItemId(),
+                scenario.item().getKind(),
+                scenario.item().getSourceId(),
+                null,
+                null);
+        var source = new SourceKind("scm.pull-request.core");
+        jdbc.update(
+                "UPDATE review_practice SET capture_decision=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
+                "{\"sourceFingerprints\":{\"scm.pull-request.core\":\"" + "a".repeat(64) + "\"}}",
+                workspace,
+                review.getId());
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, current), null))
+                .when(productItems)
+                .read(ref, Set.of(source), null);
     }
 
     private double ended(String status, String reason) {

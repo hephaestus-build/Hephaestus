@@ -458,11 +458,50 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var cancelled = jobs.findById(job.getId()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.CANCELLED_BY_REQUESTER);
+        assertThat(cancelled.getCancellationReason())
+                .as("the server ended it for its review, no person cancelled it")
+                .isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
         assertThat(cancelled.getStartedAt()).isNull();
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
         assertThat(parentStatus(job)).isEqualTo("CANCELLED");
         assertThat(claimLeased(job)).isEmpty();
+    }
+
+    @Test
+    void shouldEndAQueuedEventReviewAtItsClaimWhenTheReviewSettingsChangedWhileItWaited() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        jdbc.update(
+                "UPDATE review SET origin='EVENT', rollout_revision=rollout_revision+1 WHERE workspace_id=? AND id=?",
+                job.getWorkspaceId(),
+                job.getReviewId());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.STALE_ROLLOUT_REVISION);
+        assertThat(cancelled.getStartedAt()).as("no sandbox was prepared").isNull();
+        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        job.getWorkspaceId(),
+                        job.getReviewId()))
+                .isEqualTo("CANCELLED/STALE_ROLLOUT_REVISION");
+    }
+
+    @Test
+    void shouldClaimARequestedReviewAlthoughTheReviewSettingsChangedWhileItWaited() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        jdbc.update(
+                "UPDATE review SET rollout_revision=rollout_revision+1 WHERE workspace_id=? AND id=?",
+                job.getWorkspaceId(),
+                job.getReviewId());
+
+        assertThat(claimLeased(job))
+                .as("a person's request is never ended at its claim")
+                .isPresent();
+        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
 
     @Test

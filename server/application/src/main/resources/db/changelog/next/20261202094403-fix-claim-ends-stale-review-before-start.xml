@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796201843000-1" author="hephaestus">
+        <comment>A review job may record that its claim ended its review before it started, and that its review had already ended.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review_job DROP CONSTRAINT ck_review_job_cancellation;
+ALTER TABLE review_job ADD CONSTRAINT ck_review_job_cancellation CHECK(cancellation_reason IS NULL OR cancellation_reason IN ('DRAIN_GRACEFUL','DRAIN_IMMEDIATE','BUDGET_EXHAUSTED','MODEL_UNAVAILABLE','MEMBER_AI_DECLINED','PERSON_DATA_ERASED','CANCELLED_BY_ADMIN','CANCELLED_BY_REQUESTER','CONTRACT_CHANGED','NO_SANDBOX_ROOM','REPLACED','TEAM_AI_NOT_PERMITTED','SOURCES_MOVED','STALE_ROLLOUT_REVISION','REVIEW_ENDED')) NOT VALID;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review_job DROP CONSTRAINT ck_review_job_cancellation;
+ALTER TABLE review_job ADD CONSTRAINT ck_review_job_cancellation CHECK(cancellation_reason IS NULL OR cancellation_reason IN ('DRAIN_GRACEFUL','DRAIN_IMMEDIATE','BUDGET_EXHAUSTED','MODEL_UNAVAILABLE','MEMBER_AI_DECLINED','PERSON_DATA_ERASED','CANCELLED_BY_ADMIN','CANCELLED_BY_REQUESTER','CONTRACT_CHANGED','NO_SANDBOX_ROOM','REPLACED','TEAM_AI_NOT_PERMITTED')) NOT VALID;
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796201843000-2" author="hephaestus">
+        <comment>Validate the check while ordinary row writes can continue. A rollback starts here, so it refuses before it changes anything while a job records a new reason.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review_job VALIDATE CONSTRAINT ck_review_job_cancellation;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM public.review_job WHERE cancellation_reason IN ('SOURCES_MOVED','STALE_ROLLOUT_REVISION','REVIEW_ENDED')) THEN
+  RAISE EXCEPTION 'Restore the verified pre-upgrade backup: review jobs record that their review ended before they started';
+ END IF;
+END $$;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
