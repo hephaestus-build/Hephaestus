@@ -145,7 +145,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                     new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.recheck(any(), any()))
-                .thenAnswer(call -> authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
+                .thenAnswer(
+                        call -> authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         var rules = new MessageKindRules(
