@@ -167,6 +167,10 @@ function DetailDrawerLevelView<TKind extends string>({
 				// `useUnsavedChanges` raises on the navigation, not a gesture this refuses.
 				const target = details.reason === "outside-press" ? pressedDepth(details.event) : depth;
 				if (guarded) {
+					// The navigation decides, and the prompt can keep the level open for as long as the
+					// reader takes. So the drawer refuses its own close: the level leaves when the
+					// navigation removes it from the stack.
+					details.cancel();
 					onClose(target);
 					return;
 				}
