@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
@@ -152,9 +153,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         effects = new MentorEffects(effectRows, actions, secrets, authorization);
+        // No personal admission is wired, so a prepare refuses the route and the question gets its fixed failure.
         var rules = new MessageKindRules(
                 authorization,
                 new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
+                new StaticListableBeanFactory().getBeanProvider(PersonalModelAdmission.class),
+                mock(PersonalTurnCommitments.class),
                 effects);
         intake = new MentorIntake(rows, fence, owners, authorization, effects);
         attempts =

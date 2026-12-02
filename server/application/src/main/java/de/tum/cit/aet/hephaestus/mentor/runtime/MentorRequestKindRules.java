@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -15,7 +17,13 @@ interface MentorRequestKindRules {
     RouteAdmission admit(MentorRequest request, MentorAttempt attempt);
 
     /** Why the request's owner may no longer have it answered, as the request's end, or empty when it may. */
-    Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request);
+    Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt);
+
+    /**
+     * The kind's own packet sections for a prepared attempt, read in the prepare's transaction, each with its basis edge
+     * recorded before the packet leaves. {@code []} when the kind has none.
+     */
+    List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt);
 
     /** Whether what the attempt read is still current for {@code outcome}, for the request's audience and scope. */
     boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome);

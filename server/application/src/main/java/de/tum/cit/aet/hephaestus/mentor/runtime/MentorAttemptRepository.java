@@ -383,7 +383,11 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     @Query(value = """
             UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
                 route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
-                route_connection_id = :#{#r.connectionId()}
+                route_connection_id = :#{#r.connectionId()},
+                route_tier = CAST(:#{#r.personal()?.tier()?.name()} AS varchar),
+                route_price_id = CAST(:#{#r.personal()?.priceId()} AS bigint),
+                route_context_window_tokens = CAST(:#{#r.personal()?.contextWindowTokens()} AS integer),
+                route_max_output_tokens = CAST(:#{#r.personal()?.maxOutputTokens()} AS integer)
             WHERE account_id = :#{#l.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#l.attemptId()}
                 AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
                 AND route_payer IS NULL

@@ -116,7 +116,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
-        route = new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 11L, 12L);
+        route = FrozenRoute.workspace(seeds.workspace(), 11L, 12L);
         admission = new RouteAdmission.Admitted(route);
         admissions = 0;
         ReviewRouteAdmission routes = (scope, review) -> {
@@ -143,7 +143,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheFrozenRouteForAReclaimAndCommitOnceWhenTheFirstHolderCrashed() {
         AttemptLease first = leased();
-        assertThat(prepare(first)).isEqualTo(new PrepareResult.Prepared(route));
+        assertThat(prepare(first)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(attempt(first))
                 .containsEntry("route_payer", "WORKSPACE")
                 .containsEntry("route_workspace_id", seeds.workspace())
@@ -153,9 +153,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         lapse(first);
         AttemptLease second = claim();
         assertThat(second.leaseEpoch()).isEqualTo(first.leaseEpoch() + 1);
-        admission =
-                new RouteAdmission.Admitted(new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 21L, 22L));
-        assertThat(prepare(second)).isEqualTo(new PrepareResult.Prepared(route));
+        admission = new RouteAdmission.Admitted(FrozenRoute.workspace(seeds.workspace(), 21L, 22L));
+        assertThat(prepare(second)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(admissions).isOne();
 
         assertThat(commit(second, SILENT))
@@ -232,8 +231,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         prepare(lease);
 
-        assertThat(current(
-                        credential(lease, new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 11L, 99L))))
+        assertThat(current(credential(lease, FrozenRoute.workspace(seeds.workspace(), 11L, 99L))))
                 .isFalse();
         lapse(lease);
         assertThat(current(credential(lease, route))).isFalse();
@@ -263,7 +261,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         MentorReviewFixture racing = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
         seeds = racing;
-        route = new FrozenRoute(FrozenRoute.Payer.WORKSPACE, racing.workspace(), 11L, 12L);
+        route = FrozenRoute.workspace(racing.workspace(), 11L, 12L);
         admission = new RouteAdmission.Admitted(route);
         AttemptLease lease = leased();
         prepare(lease);

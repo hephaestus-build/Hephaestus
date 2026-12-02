@@ -37,6 +37,10 @@ erDiagram
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
         UUID team_id FK,UK
         BIGINT workspace_id FK,UK
+        VARCHAR(16) route_tier
+        BIGINT route_price_id
+        INTEGER route_context_window_tokens
+        INTEGER route_max_output_tokens
     }
 
     MentorAttemptBasi {
