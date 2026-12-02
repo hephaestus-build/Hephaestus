@@ -323,7 +323,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         // it on the person data requests page: stopping every start on it would leave no way out.
         for (UUID id : erasures.unfinished(restorePoint)) {
             erasures.resume(id);
-            outcome = outcome.plus(finish(id, false));
+            outcome = outcome.plus(finish(id, false, false));
         }
         for (var subject : subjects) {
             Long accountId = subject.accountId();
@@ -352,7 +352,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                             subject.externalCopiesRemoved(),
                             subject.externalCopiesUnconfirmed());
             }
-            outcome = outcome.plus(finish(id, true));
+            outcome = outcome.plus(finish(
+                    id, true, subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed()));
         }
         return outcome;
     }
@@ -360,9 +361,11 @@ final class PersonDataRecovery implements SmartLifecycle {
     /**
      * @param named whether a replayed fact names the person: then an erasure that does not finish stops startup, as on
      *     main
+     * @param resolved whether a replayed fact resolved the person's copies outside Hephaestus. Without it, a reply that
+     *     the erasure froze for deletion and that is not gone waits for an administrator, as on main.
      */
-    private Erasures finish(UUID id, boolean named) {
-        service.runRecovery(id);
+    private Erasures finish(UUID id, boolean named, boolean resolved) {
+        service.runRecovery(id, resolved);
         var request = service.get(id).request();
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED

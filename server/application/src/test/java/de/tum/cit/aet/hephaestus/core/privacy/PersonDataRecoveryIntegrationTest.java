@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
@@ -13,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonEvidenceErasure;
@@ -58,6 +62,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -66,6 +71,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -383,6 +389,80 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(accounts.findById(accountId).orElseThrow().getStatus())
                     .as("no step ran before the missing administrator was found")
                     .isEqualTo(Account.Status.ACTIVE);
+    }
+
+    /**
+     * Recovery resumes a stopped erasure as Resume does (#5824): it rebuilds the selection first. A row that matched the
+     * person after the admission is erased too, and one that did not grow completes exactly as before.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRebuildAStoppedRestoredErasureBeforeItResumes(boolean grown) throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before admission", null);
+        var stopped = stoppedErasure(growing, "STORE_ERASURE_FAILED");
+        resumable.add(stopped.request());
+        if (grown) store.add("after admission", null);
+
+        var events = recover(noFacts(), growing);
+
+        assertThat(store.erased())
+                .extracting(row -> row.columns().get("key"))
+                .containsExactlyInAnyOrderElementsOf(
+                        grown ? List.of("before admission", "after admission") : List.of("before admission"));
+        assertStopped(stopped, "COMPLETE", null, false);
+        assertThat(waitingForAdministrator(events)).isEqualTo(0);
+    }
+
+    /** A named account whose frozen selection lacked data resumes with the rebuilt selection, as Resume does. */
+    @Test
+    void shouldResumeANamedAccountWhoseSelectionWasIncomplete() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before admission", null);
+        var stopped = stoppedErasure(growing, PersonDataSelectionIncomplete.FAILURE_CODE);
+        store.add("after admission", null);
+
+        // The request is newer than the recovery point, so only the fact reaches it, through the account's admission.
+        var events = recover(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
+                """.formatted(stopped.person())), growing);
+
+        assertThat(store.erased())
+                .extracting(row -> row.columns().get("key"))
+                .containsExactlyInAnyOrder("before admission", "after admission");
+        assertStopped(stopped, "COMPLETE", null, false);
+        assertThat(waitingForAdministrator(events)).isEqualTo(0);
+    }
+
+    /**
+     * Resume refuses a copy outside Hephaestus that the rebuild found, because no confirmation covers it. Recovery leaves
+     * the erasure waiting for an administrator with its hold and starts. A later start does not resume it either.
+     */
+    @Test
+    void shouldLeaveAnErasureWaitingWhenItsRebuildFindsAnUnlistedExternalCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before admission", null);
+        var stopped = stoppedErasure(growing, "STORE_ERASURE_FAILED");
+        resumable.add(stopped.request());
+        store.add("delivered after admission", "https://chat.example.test/copy/1");
+
+        var events = recover(noFacts(), growing);
+
+        assertThat(store.erased()).isEmpty();
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(growing.get(stopped.request()).externalDeliveries())
+                .as("the request lists the copy for the administrator's confirmation")
+                .extracting(PersonDataContributor.ExternalDelivery::locator)
+                .containsExactly("https://chat.example.test/copy/1");
+
+        recover(noFacts(), growing);
+        assertThat(store.erased()).isEmpty();
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
     }
 
     /**
@@ -1238,6 +1318,132 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var initialized = beans.getAutowireCapableBeanFactory()
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);
+    }
+
+    @PersonDataStores({"recovery_growing_store"})
+    private record GrowingStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
+
+    /** A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. */
+    private static final class GrowingStore implements PersonDataContributor {
+        private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
+        private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
+
+        void add(String key, @Nullable String locator) {
+            rows.add(new PersonDataSelection.RowKey(
+                    locator == null ? Map.of("key", key) : Map.of("key", key, "locator", locator)));
+        }
+
+        List<PersonDataSelection.RowKey> erased() {
+            return List.copyOf(erased);
+        }
+
+        @Override
+        public String store() {
+            return "recovery_growing_store";
+        }
+
+        @Override
+        public PersonDataSelection select(PersonScope person) {
+            return new PersonDataSelection(rows);
+        }
+
+        @Override
+        public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+            return List.of();
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            erased.addAll(selection.rows());
+            return selection.rows().size();
+        }
+
+        @Override
+        public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
+            return selection.rows().stream()
+                    .map(row -> row.columns().get("locator"))
+                    .filter(Objects::nonNull)
+                    .map(locator -> new ExternalDelivery(0, locator))
+                    .toList();
+        }
+    }
+
+    /** An erasure that the restored database holds stopped, of a person whose linked identity it holds. */
+    private record StoppedErasure(UUID request, long person, long provider, String subject) {}
+
+    private PersonDataService growingService(GrowingStore store) {
+        return advisedService(
+                new PersonDataRegistry(List.of(new GrowingStores(List.of(store)))), List.of(), (kind, refs) -> {});
+    }
+
+    private StoppedErasure stoppedErasure(PersonDataService stopping, String failureCode) {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = account("Person whose erasure stopped with " + failureCode);
+        long provider = githubProvider();
+        String subject = Long.toString(8_000_000 + person % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'MANUAL')",
+                person,
+                provider,
+                subject);
+        UUID request =
+                stopping.preview(administratorId, person, List.of()).request().getId();
+        stopping.requestErasure(request, administratorId, false, false);
+        jdbc.update(
+                "UPDATE person_data_request SET state = 'FAILED', failure_code = ? WHERE id = ?", failureCode, request);
+        return new StoppedErasure(request, person, provider, subject);
+    }
+
+    private Path noFacts() throws Exception {
+        return manifest("""
+                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
+                """.formatted(Instant.now()));
+    }
+
+    /** Starts recovery, which must let processing start, and returns its log events. */
+    private List<ILoggingEvent> recover(Path manifest, PersonDataService recoveryService) {
+        var logger = (Logger) LoggerFactory.getLogger(PersonDataRecovery.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing, recoveryService)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return List.copyOf(appender.list);
+    }
+
+    private static Object waitingForAdministrator(List<ILoggingEvent> events) {
+        return events.stream()
+                .filter(event -> event.getFormattedMessage().equals("Erasure recovery completed"))
+                .flatMap(event -> event.getKeyValuePairs().stream())
+                .filter(pair -> pair.key.equals("person_data.recovery.erasures.waiting_for_administrator"))
+                .map(pair -> pair.value)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** The request's state and code, and whether it still holds the person's identity. */
+    private void assertStopped(
+            StoppedErasure stopped, String state, @Nullable String failureCode, boolean holdsIdentity) {
+        var request =
+                jdbc.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", stopped.request());
+        assertThat(request.get("state")).isEqualTo(state);
+        assertThat(request.get("failure_code")).isEqualTo(failureCode);
+        var holder = jdbc.queryForList("""
+                SELECT active_request_id FROM identity_restriction
+                WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
+                """, UUID.class, stopped.provider(), stopped.subject());
+        assertThat(holder).hasSize(1);
+        if (holdsIdentity) assertThat(holder.getFirst()).isEqualTo(stopped.request());
+        else assertThat(holder.getFirst()).isNull();
     }
 
     @PersonDataStores({"recovery_failing_store"})

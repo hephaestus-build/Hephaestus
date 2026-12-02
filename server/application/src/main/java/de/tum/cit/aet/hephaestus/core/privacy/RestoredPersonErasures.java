@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
@@ -34,8 +35,13 @@ class RestoredPersonErasures {
     /** A delivered copy waits for an administrator to remove it. */
     static final String WAITING_FOR_ADMINISTRATOR = "EXTERNAL_COPIES_REQUIRE_REMOVAL";
 
-    /** A store failure stops the erasure; a temporary one keeps it erasing for the next pass. */
     private static final String STORE_FAILURE = "STORE_ERASURE_FAILED";
+
+    /**
+     * The stops that recovery resumes, as Resume would: a store failure, whose retry the restore lost, and a frozen
+     * selection that lacks data. A temporary store failure keeps the erasure erasing for the next pass.
+     */
+    private static final Set<String> RESUMABLE = Set.of(STORE_FAILURE, PersonDataSelectionIncomplete.FAILURE_CODE);
 
     private final PersonDataService service;
     private final PersonDataRequestRepository requests;
@@ -86,8 +92,7 @@ class RestoredPersonErasures {
 
     /**
      * Admits the erasure of the account again: the identity hold, the request, the account in {@code DELETING} and every
-     * token revoked. An unfinished request of the account is reused, and one that a store failure stopped resumes: the
-     * restore lost the retry that would have finished it.
+     * token revoked. An unfinished request of the account is reused, and a stopped one resumes as {@link #resume} says.
      *
      * @return the request, or null when the restored database has no such account, or its erasure finished
      */
@@ -98,7 +103,7 @@ class RestoredPersonErasures {
             PersonDataRequest admitted = service.admitAccountErasure(accountId);
             if (admitted == null) return null;
             PersonDataRequest request = requests.lock(admitted.getId()).orElseThrow();
-            resumeStoreFailure(request);
+            resumeStopped(request);
             if (jdbc.update("""
                             UPDATE account SET status = 'DELETING', deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP),
                                 version = version + 1
@@ -111,31 +116,44 @@ class RestoredPersonErasures {
     }
 
     /**
-     * The erasures that the restored database left unfinished: one still erasing, and one that a store failure stopped.
-     * Only a request created at or before the recovery point existed in the restored database.
+     * The erasures that the restored database left unfinished: one still erasing, and one stopped for a reason that
+     * {@link #resume} resumes. Only a request created at or before the recovery point existed in the restored database.
      */
     List<UUID> unfinished(Instant restorePoint) {
-        return jdbc.queryForList("""
+        return jdbc
+                .queryForList(
+                        """
                         SELECT id FROM person_data_request
-                        WHERE (state = 'ERASING' OR (state = 'FAILED' AND failure_code = 'STORE_ERASURE_FAILED'))
+                        WHERE (state = 'ERASING' OR (state = 'FAILED' AND failure_code IN (?, ?)))
                           AND created_at <= ?
                         ORDER BY created_at
-                        """, UUID.class, Timestamp.from(restorePoint)).stream()
+                        """,
+                        UUID.class,
+                        STORE_FAILURE,
+                        PersonDataSelectionIncomplete.FAILURE_CODE,
+                        Timestamp.from(restorePoint))
+                .stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }
 
-    /** Makes the erasure ready to run again: the restore lost the retry that would have finished it. */
+    /**
+     * Resumes a stopped erasure as Resume does, with the same rebuild ({@link PersonDataService#rebuildStopped}): data
+     * that matched the person after the admission is erased too. A copy outside Hephaestus that the rebuild found has no
+     * confirmation, so the erasure waits for an administrator with its hold. Its new code keeps a later start from
+     * resuming it without that confirmation.
+     */
     void resume(UUID id) {
         transactions.executeWithoutResult(
-                status -> resumeStoreFailure(requests.lock(id).orElseThrow()));
+                status -> resumeStopped(requests.lock(id).orElseThrow()));
     }
 
-    private void resumeStoreFailure(PersonDataRequest request) {
-        if (request.getState() == PersonDataRequest.State.FAILED && STORE_FAILURE.equals(request.getFailureCode())) {
-            request.startErasure(request.getAdministratorAccountId());
-            requests.saveAndFlush(request);
-        }
+    private void resumeStopped(PersonDataRequest request) {
+        String stop = request.getFailureCode();
+        if (request.getState() != PersonDataRequest.State.FAILED || stop == null || !RESUMABLE.contains(stop)) return;
+        if (service.rebuildStopped(request).isEmpty()) request.startErasure(request.getAdministratorAccountId());
+        else request.setFailureCode(WAITING_FOR_ADMINISTRATOR);
+        requests.saveAndFlush(request);
     }
 
     /**

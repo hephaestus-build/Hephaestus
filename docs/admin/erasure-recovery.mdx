@@ -221,6 +221,11 @@ What each fact does:
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
+- A stopped erasure in the restored database first finds the person's data again, as Resume does.
+  Data that matched the person after the erasure started is then erased too.
+  That search can find a copy outside Hephaestus that the erasure did not list.
+  Then the erasure waits for an administrator to remove it.
+  It keeps its hold, startup continues, and the completion record counts it as `erasures.waiting_for_administrator`.
 - An erasure that the restored database left unfinished finishes before start.
   Its selection can name a store that only a newer release knows.
   Then it keeps its hold, and that release finishes it.
