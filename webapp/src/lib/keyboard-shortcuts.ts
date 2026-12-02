@@ -120,13 +120,18 @@ export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
 	);
 }
 
-/** A modal dialog. A detail level is modal only to keep focus in it: it is a page of its own. */
-const MODAL_DIALOG = '[aria-modal="true"]:not([data-detail-depth])';
+/**
+ * A modal dialog in the middle of the page. A side panel, such as a detail level, the Ask Hephaestus
+ * panel or a sheet, is modal only to keep focus in it: it is a place of its own, and the search may
+ * cover it. UI SDK marks a drawer's content with its side, and a sheet sets its own. A positioned
+ * popup also has a side, so a popover made modal would not hold the shortcuts either.
+ */
+const MODAL_DIALOG = '[aria-modal="true"]:not([data-side])';
 
 /**
  * Whether a modal dialog holds the key press, such as the guided tour or the palette itself. A global
  * shortcut then does nothing, so no overlay opens over a dialog that the person must finish or close
- * first. A detail level does not hold one, and neither does a panel that is not modal, such as the
+ * first. A side panel does not hold one, and neither does a panel that is not modal, such as the
  * feedback panel. A press outside a dialog that keeps the page from use, such as the tour's dimmed
  * area, leaves focus on the body, so a press there is held while such a dialog is open.
  */

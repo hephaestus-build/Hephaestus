@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, assert, expect, it, vi } from "vitest";
@@ -41,6 +41,32 @@ function mockConversationPanel(preference: WorkspaceOnboarding) {
 	);
 	return conversations;
 }
+
+it("opens the search from the Ask Hephaestus panel, a side panel that the search may cover", async () => {
+	const user = userEvent.setup();
+	mockConversationPanel({
+		...workspaceOnboarding(),
+		aiChoice: "IN_HOUSE_ONLY",
+		aiOptions: [
+			{ choice: "IN_HOUSE_ONLY", conversationReady: true, practiceReviewsReady: true, models: [] },
+		],
+	});
+	renderRouteAtWithRouter("/w/acme/teams");
+	await user.click(
+		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
+	);
+	const composer = await screen.findByRole(
+		"textbox",
+		{ name: "Message Hephaestus" },
+		ROUTE_RENDER_WAIT,
+	);
+
+	act(() => {
+		fireEvent.keyDown(composer, { key: "k", code: "KeyK", ctrlKey: true });
+	});
+
+	await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
+});
 
 it("withholds the Ask Hephaestus button for No AI and after a failed preference refetch", async () => {
 	const user = userEvent.setup();
