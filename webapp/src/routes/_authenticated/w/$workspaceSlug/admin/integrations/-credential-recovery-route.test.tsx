@@ -1591,7 +1591,7 @@ const receiptJob = {
 	cancelRequested: false,
 } satisfies Wire<SyncJob>;
 const runningReceiptJob = { ...receiptJob, status: "RUNNING" } satisfies Wire<SyncJob>;
-const trackedRun = { name: /Tracked run/u };
+const followedRun = { name: /This run/u };
 const runStatus = { name: "Sync run status" };
 
 function serveScmRun(kind: "GITHUB" | "GITLAB" = "GITLAB") {
@@ -1635,9 +1635,13 @@ function serveScmRun(kind: "GITHUB" | "GITLAB" = "GITLAB") {
 			return HttpResponse.json(receiptJob, { status: 202 });
 		}),
 		http.patch(`${scmSyncApi}/jobs/:jobId`, async ({ params, request }) => {
-			state.cancels.push({ id: String(params.jobId), body: await request.json() });
+			const { job } = state;
+			if (job == null || String(job.id) !== params.jobId) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			state.cancels.push({ id: params.jobId, body: await request.json() });
 			await state.cancelReply;
-			state.job = { ...runningReceiptJob, cancelRequested: true };
+			state.job = { ...job, cancelRequested: true };
 			return HttpResponse.json(state.job, { status: 202 });
 		}),
 	);
@@ -1672,7 +1676,7 @@ describe("source-control sync receipt", () => {
 		);
 		state.job = receiptJob;
 		await refreshScmRun(queryClient);
-		const row = await screen.findByRole("row", trackedRun);
+		const row = await screen.findByRole("row", followedRun);
 		expect(row.dataset.jobId).toBe("51");
 		within(row).getByText("Pending");
 
@@ -1680,7 +1684,7 @@ describe("source-control sync receipt", () => {
 		await refreshScmRun(queryClient);
 		await screen.findByText("Sync in progress");
 		screen.getByText("Syncing acme/ledger");
-		within(screen.getByRole("row", trackedRun)).getByText("Running");
+		within(screen.getByRole("row", followedRun)).getByText("Running");
 	});
 
 	it("marks only the requested job and says when it is outside the current page", async () => {
@@ -1689,14 +1693,14 @@ describe("source-control sync receipt", () => {
 		renderRouteAt(scmUrl);
 		const user = userEvent.setup();
 		await startScmRun(user);
-		const row = await screen.findByRole("row", trackedRun);
+		const row = await screen.findByRole("row", followedRun);
 		expect(row.dataset.jobId).toBe("51");
 		screen.getByText("Failed");
 		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync queued");
 
 		await user.click(screen.getByRole("button", { name: "Go to next page" }));
 		await screen.findByText("This run is outside this page.");
-		expect(screen.queryByRole("row", trackedRun)).toBeNull();
+		expect(screen.queryByRole("row", followedRun)).toBeNull();
 		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync queued");
 	});
 
@@ -1709,7 +1713,7 @@ describe("source-control sync receipt", () => {
 		await refreshScmRun(queryClient);
 		await screen.findByText("Details could not load. Status unconfirmed.");
 		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync queued");
-		expect(screen.getByRole("row", trackedRun).dataset.jobId).toBe("51");
+		expect(screen.getByRole("row", followedRun).dataset.jobId).toBe("51");
 
 		state.statusUnavailable = false;
 		state.job = runningReceiptJob;
@@ -1753,7 +1757,7 @@ describe("source-control sync receipt", () => {
 		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
 		await switchConnection(7);
 		await screen.findByText("Succeeded");
-		expect(screen.queryByRole("row", trackedRun)).toBeNull();
+		expect(screen.queryByRole("row", followedRun)).toBeNull();
 		await startScmRun(user);
 
 		await act(async () =>
@@ -1812,7 +1816,7 @@ describe("source-control sync receipt", () => {
 				await refreshScmRun(queryClient);
 				const terminal = `Sync ${result.toLowerCase()}`;
 				await expect(screen.findByText(terminal)).resolves.toBe(live);
-				within(screen.getByRole("row", trackedRun)).getByText(result);
+				within(screen.getByRole("row", followedRun)).getByText(result);
 				expect(document.activeElement).toBe(cancel);
 				expect(cancel.getAttribute("aria-disabled")).toBe("true");
 				expect(cancel.getAttribute("tabindex")).toBe("-1");
@@ -1854,9 +1858,37 @@ describe("source-control sync receipt", () => {
 		state.job = { ...runningReceiptJob, status: "SUCCEEDED" };
 		await refreshScmRun(queryClient);
 		await screen.findByText("Sync succeeded");
-		const row = screen.getByRole("row", trackedRun);
+		const row = screen.getByRole("row", followedRun);
 		expect(row.dataset.jobId).toBe("51");
 		within(row).getByText("Succeeded");
+	});
+
+	it("shows the next active run after the followed run finishes and cancels that new run", async () => {
+		const { state } = serveScmRun();
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const user = userEvent.setup();
+		await startScmRun(user);
+
+		const finished = { ...receiptJob, status: "SUCCEEDED" };
+		state.job = finished;
+		await refreshScmRun(queryClient);
+		await screen.findByText("Sync succeeded");
+
+		state.previous = [finished];
+		state.job = {
+			...runningReceiptJob,
+			id: 52,
+			trigger: "SCHEDULED",
+			progress: { currentStep: "Syncing acme/next-repository" },
+		};
+		await refreshScmRun(queryClient);
+		await screen.findByText("Syncing acme/next-repository");
+		expect(screen.getByRole("status", runStatus).textContent).toBe("Sync in progress");
+		expect(screen.getByRole("row", followedRun).dataset.jobId).toBe("52");
+
+		await user.click(screen.getByRole("button", { name: "Cancel sync" }));
+		await screen.findByText("Still stopping; no new sync started");
+		expect(state.cancels).toStrictEqual([{ id: "52", body: { cancelRequested: true } }]);
 	});
 });
 

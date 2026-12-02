@@ -5,7 +5,7 @@ import { z } from "zod";
 import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import type { SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
 import { isActiveSyncJob } from "@/components/admin/integrations/sync-format";
 import { WorkspaceConnectionStateNotice } from "@/components/admin/integrations/WorkspaceConnectionStateNotice";
@@ -53,6 +53,30 @@ function latestJob(job: SyncJob, ...candidates: (SyncJob | undefined)[]) {
 	return latest;
 }
 
+function followSyncJob(
+	knownJob: SyncJob | undefined,
+	status: ConnectionSyncStatus | undefined,
+	history: SyncJob[],
+) {
+	const activeJob = status?.activeJob;
+	const latest =
+		knownJob &&
+		latestJob(
+			knownJob,
+			history.find((job) => job.id === knownJob.id),
+			status?.lastJob,
+			activeJob,
+		);
+	if (!activeJob || activeJob.id === latest?.id || (latest && isActiveSyncJob(latest))) {
+		return latest;
+	}
+	return latestJob(
+		activeJob,
+		history.find((job) => job.id === activeJob.id),
+		activeJob,
+	);
+}
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
 		repairConnection: z.number().int().positive().optional().catch(undefined),
@@ -87,14 +111,8 @@ function ScmIntegrationPage() {
 	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;
 	const canReadRun = !header.error || queryErrorIsRetryable(header.error.cause);
 	const status = header.error ? undefined : header.status;
-	// On return to this page, adopt the active run before it moves to history.
-	const knownJob =
-		(receipt.connectionId === connectionId ? receipt.job : undefined) ?? status?.activeJob;
-	const historyJob = history.jobs.find((job) => job.id === knownJob?.id);
-	const followedJob =
-		knownJob && canReadRun
-			? latestJob(knownJob, historyJob, status?.lastJob, status?.activeJob)
-			: undefined;
+	const knownJob = receipt.connectionId === connectionId ? receipt.job : undefined;
+	const followedJob = canReadRun ? followSyncJob(knownJob, status, history.jobs) : undefined;
 	if (receipt.connectionId !== connectionId || receipt.job !== followedJob) {
 		setReceipt({ connectionId, job: followedJob });
 	}
@@ -105,7 +123,11 @@ function ScmIntegrationPage() {
 			runDetails = "Details could not load. Status unconfirmed.";
 		} else if (history.isError || history.refreshFailure) {
 			runDetails = "Details could not load.";
-		} else if (!historyJob && !history.isLoading && !header.triggeringType) {
+		} else if (
+			!history.isLoading &&
+			!header.triggeringType &&
+			!history.jobs.some((job) => job.id === followedJob.id)
+		) {
 			runDetails = "This run is outside this page.";
 		}
 	}

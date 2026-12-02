@@ -429,9 +429,7 @@ export function WorkspaceSyncStatusHeader({
 
 			<ConnectionDiagnostics status={status} />
 
-			<WorkspaceActiveJobProgress
-				job={followedJob && activeJob?.id !== followedJob.id ? undefined : activeJob}
-			/>
+			<WorkspaceActiveJobProgress job={activeJob} />
 
 			{isConnectionActive && (!credentialsUnreadableSince || cancel != null) && (
 				<div className="flex flex-wrap items-center gap-2 pt-2">

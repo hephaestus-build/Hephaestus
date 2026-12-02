@@ -208,7 +208,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 				<Badge variant={definitionFor(STATUS_VARIANT, job.status, "outline")}>
 					{jobStatusLabel(job.status)}
 				</Badge>
-				{followed && <span className="ml-2 text-xs text-muted-foreground">Tracked run</span>}
+				{followed && <span className="ml-2 text-xs text-muted-foreground">This run</span>}
 			</TableCell>
 			{/* Type and trigger are one fact read as one phrase — "Reconciliation · scheduled" — not two
 			    columns, since the trigger would repeat the same word down every row of a scheduled connection. */}

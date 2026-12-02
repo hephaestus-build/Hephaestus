@@ -138,10 +138,10 @@ const meta = preview.meta({
 
 export const Default = meta.story({ args: { jobs } });
 
-export const TrackedRun: Story = {
+export const FollowedRun: Story = {
 	args: { jobs: allStatuses, followedJobId: 50 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("row", { name: /tracked run/iu })).toHaveTextContent("Running");
+		await expect(canvas.getByRole("row", { name: /this run/iu })).toHaveTextContent("Running");
 	},
 };
 
