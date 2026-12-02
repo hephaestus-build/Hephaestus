@@ -83,6 +83,16 @@ void test("a lost capability claim is refused without replay", async (t) => {
 	assert.equal(calls, 1);
 });
 
+void test("capability discovery refuses the uncompressed workspace protocol", async (t) => {
+	t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ protocolVersion: 3, workspaceByteBudget: 1024 }),
+	);
+	await assert.rejects(
+		discoverCapabilities("http://gateway.invalid/runtime", HEADERS, new AbortController().signal),
+		/Invalid gateway capabilities/u,
+	);
+});
+
 void test("Retry-After accepts seconds and an HTTP date", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
 	assert.equal(retryAfterMs(new Response(null, { headers: { "retry-after": "2" } })), 2000);
