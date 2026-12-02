@@ -400,7 +400,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("kind", "MENTOR_EFFECT")
                 .containsEntry("state", "ADMITTED")
                 .containsEntry("lane_key", "mentor-effect:" + binding + ":" + account)
-                .containsEntry("effect_id", Objects.requireNonNull(notice.get("id")).toString());
+                .containsEntry(
+                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
         assertThat(actionCount(key)).isOne();
     }
 
@@ -415,7 +416,10 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 new StaticListableBeanFactory(Map.of("authorization", refusing))
                         .getBeanProvider(MentorAuthorization.class));
         var unwired = new MentorEffects(
-                effectRows, actions, secrets, new StaticListableBeanFactory().getBeanProvider(MentorAuthorization.class));
+                effectRows,
+                actions,
+                secrets,
+                new StaticListableBeanFactory().getBeanProvider(MentorAuthorization.class));
 
         assertThat(unprompted(refused, "refused")).isEmpty();
         assertThat(unprompted(unwired, "unwired")).isEmpty();

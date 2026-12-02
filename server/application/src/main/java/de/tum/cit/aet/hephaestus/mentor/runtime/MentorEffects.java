@@ -208,7 +208,8 @@ class MentorEffects {
 
     /** A Slack message timestamp: seconds, a dot and six digits of microseconds. */
     static String slackTs(Instant at) {
-        return at.getEpochSecond() + "." + String.valueOf(1_000_000 + at.getNano() / 1_000).substring(1);
+        return at.getEpochSecond() + "."
+                + String.valueOf(1_000_000 + at.getNano() / 1_000).substring(1);
     }
 
     /** HMAC-SHA256 of the key under the instance's key, so a restore derives the same marker and never a new one. */
