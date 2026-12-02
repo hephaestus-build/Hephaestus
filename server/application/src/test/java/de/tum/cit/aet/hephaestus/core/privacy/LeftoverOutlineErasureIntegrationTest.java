@@ -303,7 +303,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                         .single())
                 .isEqualTo("COMPLETE");
 
-        // The query still lists the restriction, which is never deleted. A new preview shows that nothing is left.
+        // The query still lists the restriction, which is never deleted. A new preview shows only the rows that an
+        // erasure keeps, as the runbook's check says.
         assertThat(detected()).contains(provider + ":" + subject);
         var again =
                 counts(service.preview(admin, null, List.of(identity)).request().getCountsJson());
@@ -311,6 +312,12 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(again)
                     .as(store)
                     .hasEntrySatisfying(store, count -> assertThat(count).isZero());
+        assertThat(again.entrySet().stream()
+                        .filter(e -> e.getValue() != 0)
+                        .map(Map.Entry::getKey)
+                        .toList())
+                .as("Stores the new preview still lists: %s", again)
+                .isSubsetOf(AccountErasureIntegrationTest.RETAINED_AFTER_ERASURE);
     }
 
     /**

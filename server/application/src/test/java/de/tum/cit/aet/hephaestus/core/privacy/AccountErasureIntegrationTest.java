@@ -289,7 +289,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AttemptInputs attemptInputs;
 
-    private static final Set<String> RETAINED_AFTER_ERASURE = Set.of(
+    /** The stores that the personal-data map keeps rows in after an erasure. */
+    static final Set<String> RETAINED_AFTER_ERASURE = Set.of(
             "account",
             "user",
             "identity_restriction",
