@@ -67,6 +67,8 @@ These boundaries have their own guard:
   The application still logs the exception class and frames, and conflicts still record the SQLSTATE.
 - Tomcat's request parser, `org.apache.coyote.http11.Http11Processor`, logs at `WARN` and above only.
   At `INFO` and `DEBUG` it writes the raw target of a request that it cannot parse, query string included.
+- The Spring MVC request and response body processor stays at `INFO` when you set `org.springframework.web` to `DEBUG`.
+  This keeps its decoded body diagnostics out of the log. Route mappings are still visible at `DEBUG`.
 
 When the [database migration](./runtime-roles#database-migrations) stops because the changelog fails validation or a changeset precondition fails, its `APPLICATION FAILED TO START` record gives the reason in its message.
 An example is a database that does not run PostgreSQL 18.
@@ -102,7 +104,7 @@ The sweep goes on with its other rows and tries the failed row again on its next
 A transient failure stops the pass instead and logs `scheduled.job.failed`.
 
 Run production at `INFO`.
-`DEBUG` on framework, client or driver packages can write request content, provider responses and container settings that no guard above covers.
+Framework, client and driver logs at `DEBUG` can contain request content, provider responses and container settings.
 
 The startup event `runtime.roles.configured` records the `runtime.server.enabled` boolean.
 It is informational when the server is enabled and warns when it is disabled. A role configuration log is not a readiness probe.
