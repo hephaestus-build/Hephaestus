@@ -121,7 +121,9 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         // A completed scan with a judged file, its result and the job that produced the result.
         var scenario = scans.scenario();
         var scan = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(3600));
-        var result = scans.result(scenario, scan);
+        // The feedback below quotes the result, and a feedback basis names the result's own developer.
+        long developer = Objects.requireNonNull(scenario.owner().account().getId());
+        var result = scans.result(scenario, scan, developer);
         long workspaceId = scan.getWorkspaceId();
         String origin = "https://outline-" + UUID.randomUUID().toString().substring(0, 8) + ".example.test";
         long provider = Objects.requireNonNull(providers
@@ -158,7 +160,6 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 .update();
 
         // Delivered feedback that quotes the result.
-        long developer = Objects.requireNonNull(scenario.owner().account().getId());
         UUID feedback = UUID.randomUUID();
         jdbc.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
                         + "created_at,delivered_at)"
