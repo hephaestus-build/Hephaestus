@@ -76,8 +76,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         if (accountId == null && supplied.isEmpty()) {
             throw invalid("Supply an account id or at least one exact provider identity");
         }
-        if (supplied.size() > 32) {
-            throw invalid("Supply no more than 32 provider identities");
+        if (supplied.size() > MAX_SUPPLIED_IDENTITIES) {
+            throw invalid("Supply no more than " + MAX_SUPPLIED_IDENTITIES + " provider identities");
         }
         if (accountId != null && (accountId <= 0 || !accountExists(accountId))) {
             throw invalid("The account id does not exist");

@@ -85,7 +85,9 @@ public class PersonDataAdminController {
 
     public record PreviewRequestDTO(
             @Nullable @Positive Long accountId,
-            @NonNull @NotNull @Size(max = 32) List<@Valid IdentityDTO> identities) {}
+
+            @NonNull @NotNull @Size(max = PersonIdentityResolver.MAX_SUPPLIED_IDENTITIES)
+            List<@Valid IdentityDTO> identities) {}
 
     public record ErasureRequestDTO(
             @NonNull @NotNull Boolean externalCopiesRemoved,

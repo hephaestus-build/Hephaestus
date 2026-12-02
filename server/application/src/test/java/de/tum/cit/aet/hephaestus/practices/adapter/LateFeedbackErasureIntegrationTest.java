@@ -15,6 +15,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -66,8 +67,11 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID late = feedback(result);
         copy(late, "PLANNED", null);
 
-        eraseInOrder(frozen);
+        var erased = eraseInOrder(frozen);
 
+        assertThat(erased.get("result"))
+                .as("the result step counts the result and the late feedback that it deleted with it")
+                .isEqualTo(2L);
         assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", late))
@@ -191,12 +195,18 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    /** Erases each store in its order and in its own transaction, as the request's steps do. */
-    private void eraseInOrder(Map<String, PersonDataSelection> frozen) {
+    /**
+     * Erases each store in its order and in its own transaction, as the request's steps do. Returns each store's count.
+     */
+    private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen) {
+        Map<String, Long> erased = new HashMap<>();
         practices.contributors().stream()
                 .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
-                .forEach(store -> transactions.executeWithoutResult(
-                        status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)));
+                .forEach(store -> erased.put(
+                        store.store(),
+                        Objects.requireNonNull(transactions.execute(
+                                status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)))));
+        return erased;
     }
 
     private long count(String sql, Object argument) {
