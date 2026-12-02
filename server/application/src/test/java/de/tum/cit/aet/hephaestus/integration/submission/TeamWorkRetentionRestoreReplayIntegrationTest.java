@@ -190,6 +190,38 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         assertThat(records(course).getFirst().keepUntil()).isEqualTo(Instant.parse("2099-08-29T00:00:00Z"));
     }
 
+    /**
+     * With a changed keep period, the runbook sets the end dates from the smallest logged keep-until by SQL, after a
+     * preview of the same rows. The statements are the runbook's own: they shorten only the named workspace's available
+     * versions that end later, and they never set a later end.
+     */
+    @Test
+    void shouldShortenOnlyTheLaterVersionsOfTheWorkspaceWithTheRunbookStatements() {
+        put(course, today().plusDays(10));
+        Instant smallest = earliestKeepUntil(records(course));
+        UUID restored = restoreBackup();
+        UUID alreadyEarlier = version(course, item(course, team), student, smallest.minusSeconds(86_400));
+        Instant otherEnd = expiresAt(neighbourVersion);
+
+        List<UUID> preview = jdbc.queryForList(
+                "SELECT id FROM team_item_version WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?",
+                UUID.class,
+                id(course),
+                Timestamp.from(smallest));
+        int shortened = jdbc.update(
+                "UPDATE team_item_version SET expires_at = ?"
+                        + " WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?",
+                Timestamp.from(smallest),
+                id(course),
+                Timestamp.from(smallest));
+
+        assertThat(preview).contains(restored).doesNotContain(alreadyEarlier, neighbourVersion);
+        assertThat(shortened).isEqualTo(preview.size());
+        assertThat(expiresAt(restored)).isEqualTo(smallest);
+        assertThat(expiresAt(alreadyEarlier)).as("never a later end").isEqualTo(smallest.minusSeconds(86_400));
+        assertThat(expiresAt(neighbourVersion)).as("another workspace").isEqualTo(otherEnd);
+    }
+
     private void assertRestored(UUID restored, Instant earliest) {
         assertThat(stored(course)).isNull();
         assertThat(expiresAt(restored)).isEqualTo(earliest);

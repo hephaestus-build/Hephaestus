@@ -397,7 +397,16 @@ An instance admin among the recovery operators sends the requests, because an in
 
    If every record is a cleared course end, no `keepUntil` applies, and the restored end dates are correct.
 7. If the keep period changed or a request returned `404`, a replayed `PUT` computes other end dates.
-   Then set the end dates to the smallest `keepUntil` of the workspace's records in the database, as in sub-step 2:
+   Then set the end dates to the smallest `keepUntil` of the workspace's records in the database, as in sub-step 2.
+   First list the versions that the change shortens:
+
+   ```sql
+   SELECT id, expires_at FROM team_item_version
+    WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > '<smallest keepUntil>';
+   ```
+
+   Check the list, then shorten these versions. The statement changes only these rows, and it never sets a later end.
+   It reports the same number of rows as the list:
 
    ```sql
    UPDATE team_item_version SET expires_at = '<smallest keepUntil>'
