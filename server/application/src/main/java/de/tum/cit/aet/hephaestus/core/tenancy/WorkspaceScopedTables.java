@@ -80,6 +80,8 @@ public class WorkspaceScopedTables {
             "mentor_answer_vote",
             "mentor_message",
             "mentor_place",
+            // A person's contact settings: account-owned, with no workspace.
+            "mentor_contact_settings",
             // The personal mentor's intake rows: account-owned under row-level security.
             "mentor_attempt",
             "mentor_attempt_basis",

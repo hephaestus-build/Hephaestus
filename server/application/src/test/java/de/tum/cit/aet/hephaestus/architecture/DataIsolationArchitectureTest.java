@@ -176,6 +176,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorAttemptBasisEdge",
             "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
             "MentorCheckInOccurrence",
+            "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
             "MentorEffect",
             "MentorPlace", // A person's place and its messages: account-owned under row-level security
             "MentorMessage",

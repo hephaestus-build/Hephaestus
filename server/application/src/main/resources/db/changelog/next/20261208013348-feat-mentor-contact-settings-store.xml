@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796216098967-1" author="hephaestus">
+        <comment>A person's mentor contact settings: how often the mentor may start a notification, where it starts a contact, and whether the person paused it. One row per account, with no workspace. An empty setting follows the default. A person-data request lists and erases the row. Nothing writes it yet.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE TABLE public.mentor_contact_settings (
+    account_id BIGINT NOT NULL CONSTRAINT mentor_contact_settingsPK PRIMARY KEY,
+    -- Each setting is empty while it follows the ADR 0139 default, and a reset empties it again.
+    initiative VARCHAR(16),
+    preferred_route VARCHAR(16),
+    paused BOOLEAN,
+    revision BIGINT NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_contact_settings_initiative CHECK (initiative IN ('ONLY_WHEN_AGREED', 'SOMETIMES', 'OFTEN')),
+    CONSTRAINT ck_mentor_contact_settings_preferred_route CHECK (preferred_route IN ('APP', 'SLACK_DM')),
+    CONSTRAINT ck_mentor_contact_settings_revision CHECK (revision > 0),
+    CONSTRAINT sfk_mentor_contact_settings_account FOREIGN KEY (account_id) REFERENCES public.account (id)
+        ON DELETE CASCADE
+);
+
+ALTER TABLE public.mentor_contact_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_contact_settings_owner ON public.mentor_contact_settings TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.mentor_contact_settings IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_contact_settings) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the mentor contact settings store with rows.';
+    END IF;
+END
+$$;
+DROP TABLE public.mentor_contact_settings;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

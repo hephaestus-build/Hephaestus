@@ -108,6 +108,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "mentor_answer_vote",
                         "mentor_message",
                         "mentor_place",
+                        "mentor_contact_settings",
                         "mentor_attempt",
                         "mentor_attempt_basis",
                         "mentor_attempt_basis_edge",
