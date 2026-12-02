@@ -70,7 +70,7 @@ The package supplies the artifact to its consumers before their stages can start
 A path-filtered stage can be skipped.
 A selected stage shows its servers directly, including static names for skipped servers.
 The tooling gates and the two halves of the tooling tests remain three jobs.
-Each server keeps its isolated cancel callback, named `Stop the merge group early`.
+Each stage and each top-level job after `Changes` has one cancel callback, named `Stop the merge group early`.
 Each callback calls `merge-group-cancel.yml`, the one workflow that cancels a run.
 
 The removed placeholder entries allocated no runner. Combining workflow linters saves one runner job when lint is selected. Folding chart lint into the latest k3s server saves one runner job when Kubernetes is selected. The checks remain the same.
@@ -78,8 +78,6 @@ The removed placeholder entries allocated no runner. Combining workflow linters 
 GitHub displays every job of a [reused workflow](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations).
 A skipped job remains a [skipped check](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
 We use one stage workflow per group and [YAML step aliases](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases) to share server steps without a second workflow level.
-The cancel callbacks are the one exception.
-A skipped call shows as one entry, so the second level appears only in a group that already failed.
 The image signing steps stay in `reusable-docker-build.yml`, which is part of the signature identity.
 
 `CI Status Gate` keeps its required context name.
@@ -175,7 +173,7 @@ The build takes the per-arch digest from the lifecycle's own report, not from a 
 
 The quality servers in `ci-quality-gates.yml` share native YAML step aliases. Job-level conditions omit unchanged
 legs before a runner is allocated. In a pull request, selected legs do not cancel each other on failure.
-In a merge group, a failed leg cancels the run: [Fail fast in the merge queue](#fail-fast-in-the-merge-queue).
+In a merge group, a failed leg cancels the run when its stage ends: [Fail fast in the merge queue](#fail-fast-in-the-merge-queue).
 
 Each runs `vp run ci:<leg>`, then pipes `vp run --last-details` through `scripts/report-task-run.ts`.
 Each crossed task gets a notice: `unpassed, cause unavailable`, with its reproduction command.
@@ -595,17 +593,26 @@ Two rules end a failed merge group early and free its runners.
 Pull requests keep independent legs running after failure.
 The shared Security scan is a prerequisite on every event, so its failure blocks dependent work.
 
-**A failed server cancels the run.**
-Each build, test and quality server has a dependent cancel job that runs if the server fails in a merge group.
-That job needs only its server, so it starts without waiting for other servers in the workflow.
-Each server has a static name in its stage workflow.
-Shared step sequences use YAML aliases, so each skipped server still has a readable name.
+**A failed stage cancels the run.**
+Each stage and each top-level job of `cicd.yml` after `Changes` has a dependent cancel job.
+The cancel job runs if that stage or job fails in a merge group.
+That job needs only its stage, so it starts when the stage ends, without waiting for other stages.
+The servers of a failed stage run until the stage ends.
+Then the cancel job stops every other stage.
 
 Every cancel job is named `Stop the merge group early`.
-When it runs, its check is `<stage> / Stop the merge group early / Cancel this run`.
+When it runs, its check is `Stop the merge group early / Cancel this run`.
 
 - The gate waits for every stage, and none of its prerequisite lists include cancel jobs.
 - `Changesets` runs only in pull requests, so it has no cancel job.
+- A stage workflow has no cancel job.
+
+GitHub has no condition that starts a job when any one of its prerequisites fails.
+A job with `needs` waits for all of them.
+Thus, a cancel at the end of each server would need one cancel job for each server.
+When each server had one, the run had 55 cancel jobs, and a green merge group listed 50 of them as skipped checks.
+A cancel step at the end of each server would need the Actions write token in each server job, which runs third-party code.
+Native matrix `fail-fast` cancels only the other servers of one matrix, and a skipped matrix job shows its raw `${{ matrix.* }}` name.
 
 After the cancel, `cancelled()` is true for the whole run.
 Thus, `Report unsuccessful merge group` reads the gate's `verdict` output, not `cancelled()`.
@@ -634,9 +641,7 @@ Use only the graceful `gh run cancel` command in `merge-group-cancel.yml`.
 
 **Only the cancel jobs can write to Actions.**
 The `actions: write` permission also lets a job dispatch workflows, rerun runs and delete caches.
-Reusable-workflow callers forward this permission as a ceiling to their stage workflows.
-A call job sets a permission ceiling.
-Each build and test server sets its own narrower permissions.
+No stage call forwards this permission, so no server job can get it.
 
 The token goes to the one job of `merge-group-cancel.yml`.
 That job runs on `ubuntu-slim`, with no checkout and no action, so no other code holds the token.
@@ -650,14 +655,23 @@ The cancel job needs a runner, so a busy runner pool adds its wait to the evicti
 In the merge-queue experiment, the time from the first failed leg to the removal of the entry was 1 minute 27 seconds.
 With a busy runner pool it was 4 minutes 9 seconds, because the cancel job waited for a runner.
 Without the cancel jobs it was about 6 minutes, and on `main` the gate failed 13 to 19 minutes after the first failed leg.
-The time on `main` is not measured yet.
-Record it here from the first merge group that fails after this rule reached `main`.
+
+Each server used to have its own cancel job.
+In 14 merge groups that failed on 2026-12-01, the cancel came a median of about 50 seconds after the first failed leg.
+A cancel for each stage also waits for the rest of the failed stage.
+
+We measured this wait in 19 green merge groups, from the end of each server to the end of its stage.
+The typical wait was 5 minutes for `Quality` and 7 minutes for `Server tests`.
+The longest wait was 15 minutes: `Unit` ends while the integration shards still run.
+For 12 of the 14 failed merge groups, a cancel for each stage would have come as early.
+The failed job was a top-level job, a stage with one server, or the last integration shard.
 
 `scripts/ci-contract*.test.ts` holds each rule:
 
-- Each leg that runs in a merge group has its cancel job, for merge groups only.
+- Each stage and top-level job after `Changes` that runs in a merge group has its cancel job, for merge groups only.
   Each cancel job calls `merge-group-cancel.yml`.
-  The job's condition has `always()` and the leg's `failure` result.
+  The job's condition has `always()` and the stage's `failure` result.
+- A stage workflow has no cancel job and no `actions: write`.
 - No workflow, action or script force-cancels a run.
 - Only the cancel jobs, and the listed exceptions, have `actions: write`.
 - The heavy legs wait for the same `Security` scan in every event.
@@ -1397,6 +1411,14 @@ The immutable artifact ID and its SHA-256 digest bind the download to that run. 
 unavailable source evidence falls back to packaging. A corrupt download fails rather than being used.
 Main still runs its own validation and publishes its images under main-only tags.
 Release publication still generates fresh vulnerability evidence and signatures.
+
+### Network access in a merge group
+
+A merge-group job gets a dependency from a cache that a `main` run filled, or from a step that retries with backoff.
+Thus, a short outage of a registry, an advisory database or an API does not fail the merge group.
+A check whose verdict depends only on a third-party answer does not run in a merge group.
+An example is the [Scorecard ratchet](./supply-chain-security.mdx#scorecard-baseline).
+Review enforces this rule. No test checks it.
 
 ### Merge-queue image reuse
 

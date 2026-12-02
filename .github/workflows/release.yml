@@ -678,7 +678,7 @@ jobs:
     if: needs.release.outputs.released == 'true'
     uses: ./.github/workflows/ci-kubernetes.yml
     permissions:
-      actions: write
+      actions: read
       contents: read
       packages: read
     with:

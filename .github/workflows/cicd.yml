@@ -1202,7 +1202,6 @@ jobs:
     secrets:
       CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
     permissions:
-      actions: write
       checks: write
       contents: read
       pull-requests: write
@@ -1323,7 +1322,6 @@ jobs:
     # The explicit status function preserves a selected build when an ancestor was skipped.
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
     permissions:
-      actions: write
       contents: read
       checks: write
       packages: read
@@ -1350,7 +1348,6 @@ jobs:
       needs.detect-changes.outputs.should_skip != 'true' &&
       needs.detect-changes.outputs.server-tests == 'true'
     permissions:
-      actions: write
       contents: read
       checks: write
     with:
@@ -1369,7 +1366,6 @@ jobs:
     # The explicit status function preserves a selected build when an ancestor was skipped.
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
     permissions:
-      actions: write
       contents: read
       checks: write
       packages: read
@@ -1399,7 +1395,6 @@ jobs:
         (needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && (needs.server-package.result == 'success' || (needs.server-package.result == 'skipped' && needs.detect-changes.outputs.queue-images-complete == 'true')) && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true'))
       )
     permissions:
-      actions: write
       contents: read
       packages: write
       id-token: write
@@ -1449,7 +1444,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && inputs.eviction-drill))
     uses: ./.github/workflows/ci-kubernetes.yml
     permissions:
-      actions: write
+      actions: read
       contents: read
       packages: read
     with:

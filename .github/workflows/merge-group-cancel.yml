@@ -1,7 +1,8 @@
 # The one cancel job of a merge group. docs/contributor/ci-cd.mdx § Fail fast in the merge queue.
-# Each caller is a job named `Stop the merge group early` that needs only its own leg, so the cancel
-# starts when that leg fails. Only this job holds a token that can write to Actions: it runs no
-# checkout and no action, and it cancels gracefully, so the `always()` jobs still report.
+# Each caller is a job of cicd.yml named `Stop the merge group early` that needs only its own
+# stage, so the cancel starts when that stage fails. Only this job holds a token that can write to
+# Actions: it runs no checkout and no action, and it cancels gracefully, so the `always()` jobs
+# still report.
 name: CI / Stop the merge group early
 
 on:

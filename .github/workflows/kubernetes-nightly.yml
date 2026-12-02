@@ -43,7 +43,7 @@ jobs:
     needs: build
     uses: ./.github/workflows/ci-kubernetes.yml
     permissions:
-      actions: write
+      actions: read
       contents: read
       packages: read
     with:

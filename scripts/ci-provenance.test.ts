@@ -82,9 +82,8 @@ void test("artifact checks have no registry publishing permissions", async () =>
 	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const permissions = workflow.getIn(["jobs", "Build", "permissions"]);
 	assert.ok(isMap(permissions));
-	// This call forwards cancellation permission; the artifact workers keep their own narrow scopes.
+	// The stage's cancel job lives in cicd.yml, so this call forwards no Actions permission.
 	assert.deepEqual(permissions.toJSON(), {
-		actions: "write",
 		contents: "read",
 		checks: "write",
 		packages: "read",

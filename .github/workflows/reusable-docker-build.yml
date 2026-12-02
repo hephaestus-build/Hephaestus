@@ -923,27 +923,3 @@ jobs:
           [ "$APPLICATION_SERVER_CHANGED" = "true" ] || tag_image server
           [ "$AGENT_IMAGES_CHANGED" = "true" ] || tag_image agent
           [ "$POSTGRES_IMAGE_CHANGED" = "true" ] || tag_image postgres
-
-  fail-fast-build:
-    name: Stop the merge group early
-    needs: [build]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml
-
-  fail-fast-build-arm64:
-    name: Stop the merge group early
-    needs: [build-arm64]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml
-
-  fail-fast-merge:
-    name: Stop the merge group early
-    needs: [merge]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml
