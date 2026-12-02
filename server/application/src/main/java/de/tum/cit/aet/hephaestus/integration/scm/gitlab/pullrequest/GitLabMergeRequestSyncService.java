@@ -401,12 +401,11 @@ public class GitLabMergeRequestSyncService {
         int totalProcessed = 0;
         int minIid = Integer.MAX_VALUE;
         int maxIid = -1;
-        boolean hasMore = false;
         String currentCursor = cursor;
-        String previousBackfillCursor = null;
 
         try {
             int remaining = maxItems;
+            GitLabPageInfo lastPage = null;
 
             while (remaining > 0) {
                 graphQlClientProvider.acquirePermission();
@@ -436,18 +435,21 @@ public class GitLabMergeRequestSyncService {
                 }
                 graphQlClientProvider.recordSuccess();
 
+                var page = Objects.requireNonNull(response);
+                if (!responseHandler.isWholePage(page, "project.mergeRequests")) {
+                    log.warn("Incomplete historical merge request page: project={}", safeProjectPath);
+                    return BackfillBatchResult.abortedWithError();
+                }
+
                 // The nodes as GitLab sent them: decoding them into maps again would drop an explicit
                 // "headPipeline": null. A listing that is not a list of objects applies none of its nodes.
-                var nodesField = Objects.requireNonNull(response).field("project.mergeRequests.nodes");
+                var nodesField = page.field("project.mergeRequests.nodes");
                 Object listed = nodesField.getValue();
-                if (listed == null && nodesField.getErrors().isEmpty()) break;
                 if (!(listed instanceof List<?> mergeRequests)
                         || !mergeRequests.stream().allMatch(node -> node instanceof Map<?, ?>)) {
                     throw new GitLabSyncException("Unreadable historical merge request nodes");
                 }
                 List<Map<String, Object>> nodes = Objects.requireNonNull(nodesField.getValue());
-
-                if (nodes.isEmpty()) break;
 
                 for (int index = 0; index < nodes.size(); index++) {
                     Map<String, Object> mrNode = nodes.get(index);
@@ -461,7 +463,7 @@ public class GitLabMergeRequestSyncService {
                             maxIid = Math.max(maxIid, iid);
                         }
                         processMrNode(
-                                Objects.requireNonNull(response),
+                                page,
                                 "project.mergeRequests.nodes[" + index + "]",
                                 mrNode,
                                 repository,
@@ -482,25 +484,26 @@ public class GitLabMergeRequestSyncService {
 
                 remaining -= nodes.size();
 
-                GitLabPageInfo pageInfo = Objects.requireNonNull(response)
-                        .field("project.mergeRequests.pageInfo")
-                        .toEntity(GitLabPageInfo.class);
+                lastPage = Objects.requireNonNull(
+                        page.field("project.mergeRequests.pageInfo").toEntity(GitLabPageInfo.class));
+                if (!lastPage.hasNextPage()) break;
 
-                if (pageInfo == null || !pageInfo.hasNextPage()) break;
-
-                currentCursor = pageInfo.endCursor();
-                if (responseHandler.isPaginationLoop(
-                        currentCursor, previousBackfillCursor, "historical MRs for " + safeProjectPath, log)) {
+                String nextCursor = lastPage.endCursor();
+                if (nextCursor == null || nextCursor.isBlank()) {
+                    log.warn("Historical merge request page has no continuation cursor: project={}", safeProjectPath);
                     return BackfillBatchResult.abortedWithError();
                 }
-                previousBackfillCursor = currentCursor;
-                hasMore = true;
+                if (responseHandler.isPaginationLoop(
+                        nextCursor, currentCursor, "historical MRs for " + safeProjectPath, log)) {
+                    return BackfillBatchResult.abortedWithError();
+                }
+                currentCursor = nextCursor;
 
                 Thread.sleep(gitLabProperties.paginationThrottle().toMillis());
             }
 
-            boolean complete = !hasMore;
-            String resumeCursor = complete ? null : currentCursor;
+            boolean complete = lastPage != null && !lastPage.hasNextPage();
+            String resumeCursor = lastPage == null || complete ? null : currentCursor;
 
             if (totalProcessed > 0) {
                 log.info(

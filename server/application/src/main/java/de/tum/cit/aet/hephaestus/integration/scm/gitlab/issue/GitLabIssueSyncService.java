@@ -324,12 +324,11 @@ public class GitLabIssueSyncService {
         int totalProcessed = 0;
         int minIid = Integer.MAX_VALUE;
         int maxIid = -1;
-        boolean hasMore = false;
 
         try {
             int remaining = maxItems;
             String currentCursor = cursor;
-            String previousBackfillCursor = null;
+            GitLabPageInfo lastPage = null;
 
             while (remaining > 0) {
                 graphQlClientProvider.acquirePermission();
@@ -360,12 +359,15 @@ public class GitLabIssueSyncService {
                 }
                 graphQlClientProvider.recordSuccess();
 
-                @SuppressWarnings({"unchecked", "rawtypes"})
-                List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
-                        .field("project.issues.nodes")
-                        .toEntityList(Map.class);
+                var page = Objects.requireNonNull(response);
+                if (!responseHandler.isWholePage(page, "project.issues")) {
+                    log.warn("Incomplete historical issue page: project={}", safeProjectPath);
+                    return BackfillBatchResult.abortedWithError();
+                }
 
-                if (nodes == null || nodes.isEmpty()) break;
+                @SuppressWarnings({"unchecked", "rawtypes"})
+                List<Map<String, Object>> nodes =
+                        (List) page.field("project.issues.nodes").toEntityList(Map.class);
 
                 for (Map<String, Object> issueNode : nodes) {
                     try {
@@ -392,27 +394,25 @@ public class GitLabIssueSyncService {
 
                 remaining -= nodes.size();
 
-                GitLabPageInfo pageInfo = Objects.requireNonNull(response)
-                        .field("project.issues.pageInfo")
-                        .toEntity(GitLabPageInfo.class);
+                lastPage = Objects.requireNonNull(page.field("project.issues.pageInfo").toEntity(GitLabPageInfo.class));
+                if (!lastPage.hasNextPage()) break;
 
-                if (pageInfo == null || !pageInfo.hasNextPage()) break;
-
-                currentCursor = pageInfo.endCursor();
-                if (responseHandler.isPaginationLoop(
-                        currentCursor, previousBackfillCursor, "historical issues for " + safeProjectPath, log)) {
+                String nextCursor = lastPage.endCursor();
+                if (nextCursor == null || nextCursor.isBlank()) {
+                    log.warn("Historical issue page has no continuation cursor: project={}", safeProjectPath);
                     return BackfillBatchResult.abortedWithError();
                 }
-                previousBackfillCursor = currentCursor;
-                hasMore = true;
+                if (responseHandler.isPaginationLoop(
+                        nextCursor, currentCursor, "historical issues for " + safeProjectPath, log)) {
+                    return BackfillBatchResult.abortedWithError();
+                }
+                currentCursor = nextCursor;
 
                 Thread.sleep(gitLabProperties.paginationThrottle().toMillis());
             }
 
-            // currentCursor holds the endCursor from the last fetched page.
-            // If we stopped because of maxItems limit and there's more data, save it.
-            boolean complete = !hasMore;
-            String resumeCursor = complete ? null : currentCursor;
+            boolean complete = lastPage != null && !lastPage.hasNextPage();
+            String resumeCursor = lastPage == null || complete ? null : currentCursor;
 
             if (totalProcessed > 0) {
                 log.info(

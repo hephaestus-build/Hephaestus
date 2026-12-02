@@ -298,15 +298,9 @@ public class GitLabHistoricalBackfillService {
                     return false;
                 }
 
-                if (result.count() > 0) {
+                if (result.count() > 0 || result.complete() || result.nextCursor() != null) {
                     didWork = true;
                     admission.runWrite(read, () -> updateIssueBackfillState(target, result));
-                }
-
-                if (result.complete() && result.count() == 0 && !target.isIssueBackfillInitialized()) {
-                    // No issues at all — mark as complete
-                    admission.runWrite(
-                            read, () -> syncTargetProvider.updateIssueBackfillState(target.id(), 0, 0, null));
                 }
             } catch (Exception e) {
                 if (!admission.current(read)) return didWork;
@@ -342,14 +336,9 @@ public class GitLabHistoricalBackfillService {
                     return didWork;
                 }
 
-                if (result.count() > 0) {
+                if (result.count() > 0 || result.complete() || result.nextCursor() != null) {
                     didWork = true;
                     admission.runWrite(read, () -> updateMrBackfillState(target, result));
-                }
-
-                if (result.complete() && result.count() == 0 && !target.isPullRequestBackfillInitialized()) {
-                    admission.runWrite(
-                            read, () -> syncTargetProvider.updatePullRequestBackfillState(target.id(), 0, 0, null));
                 }
             } catch (Exception e) {
                 if (!admission.current(read)) return didWork;
@@ -395,41 +384,39 @@ public class GitLabHistoricalBackfillService {
     private void updateIssueBackfillState(SyncTarget target, BackfillBatchResult result) {
         // Initialize high water mark on first batch
         Integer highWaterMark = null;
-        if (!target.isIssueBackfillInitialized() && result.maxIid() > 0) {
-            highWaterMark = result.maxIid();
+        if (!target.isIssueBackfillInitialized() && (result.maxIid() > 0 || result.complete())) {
+            highWaterMark = Math.max(0, result.maxIid());
         }
 
         // Update checkpoint (lowest IID seen — backfill counts down)
         Integer checkpoint = result.minIid() > 0 ? result.minIid() : null;
 
         // If complete and no more pages, mark done
-        if (result.complete() && result.nextCursor() == null) {
+        if (result.complete()) {
             checkpoint = 0;
         }
 
         syncTargetProvider.updateIssueBackfillState(target.id(), highWaterMark, checkpoint, null);
 
         // Save cursor for pagination resumption
-        String cursor = (result.complete() && result.nextCursor() == null) ? null : result.nextCursor();
-        syncTargetProvider.updateSyncCursor(target.id(), SyncCursorKind.ISSUE, cursor);
+        syncTargetProvider.updateSyncCursor(target.id(), SyncCursorKind.ISSUE, result.nextCursor());
     }
 
     private void updateMrBackfillState(SyncTarget target, BackfillBatchResult result) {
         Integer highWaterMark = null;
-        if (!target.isPullRequestBackfillInitialized() && result.maxIid() > 0) {
-            highWaterMark = result.maxIid();
+        if (!target.isPullRequestBackfillInitialized() && (result.maxIid() > 0 || result.complete())) {
+            highWaterMark = Math.max(0, result.maxIid());
         }
 
         Integer checkpoint = result.minIid() > 0 ? result.minIid() : null;
 
-        if (result.complete() && result.nextCursor() == null) {
+        if (result.complete()) {
             checkpoint = 0;
         }
 
         syncTargetProvider.updatePullRequestBackfillState(target.id(), highWaterMark, checkpoint, null);
 
-        String cursor = (result.complete() && result.nextCursor() == null) ? null : result.nextCursor();
-        syncTargetProvider.updateSyncCursor(target.id(), SyncCursorKind.PULL_REQUEST, cursor);
+        syncTargetProvider.updateSyncCursor(target.id(), SyncCursorKind.PULL_REQUEST, result.nextCursor());
     }
 
     /**
