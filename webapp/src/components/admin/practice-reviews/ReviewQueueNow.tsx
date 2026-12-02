@@ -15,6 +15,14 @@ import {
 	reviewProgressWords,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
@@ -276,8 +284,8 @@ function QueueHold({
 }
 
 /** The heads of the queue's table, small and muted, so the rows carry the eye. */
-const QUEUE_HEAD = cn("pb-1 font-medium", OVERVIEW_TYPE.caption);
-const QUEUE_CELL = "py-0.5 align-middle";
+const QUEUE_HEAD = cn("h-auto px-0 pb-1", OVERVIEW_TYPE.caption);
+const QUEUE_CELL = "px-0 py-0.5";
 
 /**
  * The first reviews in line as a small table: the work, which opens the review, the state and how
@@ -287,26 +295,26 @@ const QUEUE_CELL = "py-0.5 align-middle";
  */
 function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly ReviewQueueItem[] }) {
 	return (
-		<table aria-label="First in the queue" className="w-full text-sm">
-			<thead>
-				<tr className="border-b text-left">
-					<th scope="col" className={cn(QUEUE_HEAD, "w-full pr-4")}>
+		<Table aria-label="First in the queue">
+			<TableHeader>
+				<TableRow variant="static">
+					<TableHead scope="col" className={cn(QUEUE_HEAD, "w-full pr-4")}>
 						Work
-					</th>
-					<th scope="col" className={cn(QUEUE_HEAD, "pr-4")}>
+					</TableHead>
+					<TableHead scope="col" className={cn(QUEUE_HEAD, "pr-4")}>
 						State
-					</th>
-					<th scope="col" className={cn(QUEUE_HEAD, "text-right whitespace-nowrap")}>
+					</TableHead>
+					<TableHead scope="col" className={cn(QUEUE_HEAD, "text-right")}>
 						Since / Waited
-					</th>
-				</tr>
-			</thead>
-			<tbody>
+					</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
 				{rows.map((item) => (
 					<QueueRow key={item.jobId} queue={queue} item={item} />
 				))}
-			</tbody>
-		</table>
+			</TableBody>
+		</Table>
 	);
 }
 
@@ -321,9 +329,9 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
 	const StateIcon = def.icon;
 	return (
-		<tr>
+		<TableRow variant="static" divider="none">
 			{/* `max-w-0` lets the cell shrink below its words, so the work truncates, not the row. */}
-			<td className={cn(QUEUE_CELL, "max-w-0 pr-4 whitespace-nowrap")}>
+			<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-4")}>
 				<InlineLink
 					className="inline-flex max-w-full items-center gap-1.5"
 					title={item.item.title ?? undefined}
@@ -332,8 +340,8 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 					<Icon className="size-3.5 shrink-0" />
 					<span className="truncate">{item.item.label}</span>
 				</InlineLink>
-			</td>
-			<td className={cn(QUEUE_CELL, "pr-4 whitespace-nowrap", OVERVIEW_TYPE.label)}>
+			</TableCell>
+			<TableCell className={cn(QUEUE_CELL, "pr-4", OVERVIEW_TYPE.label)}>
 				<span
 					className="inline-flex items-center gap-1.5"
 					title={progress === undefined ? def.label : `${def.label}: ${progress}`}
@@ -351,12 +359,10 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 						</span>
 					)}
 				</span>
-			</td>
-			<td
-				className={cn(QUEUE_CELL, "text-right whitespace-nowrap tabular-nums", OVERVIEW_TYPE.label)}
-			>
+			</TableCell>
+			<TableCell numeric className={cn(QUEUE_CELL, "text-right", OVERVIEW_TYPE.label)}>
 				{durationText(secondsUntilRead(queue, item.since))}
-			</td>
-		</tr>
+			</TableCell>
+		</TableRow>
 	);
 }

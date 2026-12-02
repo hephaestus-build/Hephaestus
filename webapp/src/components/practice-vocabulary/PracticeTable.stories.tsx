@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
 import { expectSettledVisible } from "@/stories/overlay";
 import { practicesByGroup } from "@/stories/practice-profile-story-mock-data";
+import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import {
@@ -136,18 +137,14 @@ export const SubjectInfo = meta.story({
 });
 
 export const MobileSort = meta.story({
-	decorators: [
-		(Story) => (
-			<div className="w-80 max-w-full">
-				<Story />
-			</div>
-		),
-	],
-	play: async ({ canvas }) => {
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, canvasElement }) => {
 		const button = canvas.getByRole("button", { name: "Standing" });
 		const bounds = button.getBoundingClientRect();
 		const table = canvas.getByRole("table");
 		const frame = table.getBoundingClientRect();
+		await expectNoPageOverflow();
+		await expectTablesScrollInPlace(canvasElement);
 		await expect(bounds.width).toBeGreaterThan(20);
 		await expect(bounds.left).toBeGreaterThanOrEqual(frame.left);
 		await expect(bounds.right).toBeLessThanOrEqual(frame.right);

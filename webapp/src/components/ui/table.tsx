@@ -110,17 +110,30 @@ function TableFooter({
 	);
 }
 
+const ROW_DIVIDER = {
+	after: "border-b",
+	before: "border-t",
+	both: "border-y",
+	none: "",
+};
+
 function TableRow({
 	className,
 	variant = "default",
+	divider = "after",
 	...props
-}: ComponentProps<"tr"> & { variant?: "default" | "static" | "highlighted" }) {
+}: ComponentProps<"tr"> & {
+	variant?: "default" | "static" | "highlighted";
+	divider?: keyof typeof ROW_DIVIDER;
+}) {
 	return (
 		<tr
 			data-slot="table-row"
 			data-variant={variant}
+			data-divider={divider}
 			className={cn(
-				"border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+				"transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+				ROW_DIVIDER[divider],
 				variant === "static" && "hover:bg-transparent",
 				variant === "highlighted" && "bg-accent dark:bg-accent/30 dark:hover:bg-accent/50",
 				className,
