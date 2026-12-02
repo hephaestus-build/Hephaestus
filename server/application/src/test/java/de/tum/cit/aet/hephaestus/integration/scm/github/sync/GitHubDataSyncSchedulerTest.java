@@ -13,6 +13,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
@@ -232,7 +233,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
     class NoActiveConnection {
 
         @Test
-        void noActiveGithubConnection_runsUnrecordedFallback() {
+        void shouldSkipSyncWhenConnectionDisappearsAfterEnumeration() {
             when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(Optional.empty());
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session()));
@@ -240,7 +241,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             scheduler.syncDataCron();
 
             verify(syncJobService, never()).run(any(), any());
-            verify(issueTypeSyncService).syncIssueTypesForScope(WORKSPACE_ID);
+            verifyNoInteractions(syncContextProvider, issueTypeSyncService, deletionSweepService);
         }
     }
 

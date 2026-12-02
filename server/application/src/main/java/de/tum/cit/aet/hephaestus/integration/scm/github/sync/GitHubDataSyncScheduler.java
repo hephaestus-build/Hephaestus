@@ -183,9 +183,8 @@ public class GitHubDataSyncScheduler {
     /**
      * Resolves the workspace's ACTIVE GitHub {@link ConnectionQueries.ConnectionSnapshot} (if any) and wraps the scope sync in
      * {@link SyncJobService#run} as a {@code RECONCILIATION}/{@code SCHEDULED} job row, so the daily
-     * cron shows up in the connection's job history. Workspaces without an ACTIVE
-     * GitHub connection (shouldn't normally reach here, since {@code getSyncSessions} already filters
-     * by active provider — defensive) run the sync unrecorded rather than skipping it outright.
+     * cron shows up in the connection's job history. The connection can disappear after the scheduler
+     * collects its sync sessions.
      *
      * <p>A {@link SyncJobConflictException} means a manual sync is already active for this
      * connection — the scheduled run is skipped for this tick rather than queued or run unrecorded,
@@ -195,7 +194,7 @@ public class GitHubDataSyncScheduler {
         Optional<ConnectionQueries.ConnectionSnapshot> connection =
                 connectionQueries.findActive(session.scopeId(), IntegrationKind.GITHUB);
         if (connection.isEmpty()) {
-            scopeSync.run(session, null, SyncJobType.RECONCILIATION);
+            log.info("Skipped scheduled GitHub sync, no active connection: scopeId={}", session.scopeId());
             return;
         }
 

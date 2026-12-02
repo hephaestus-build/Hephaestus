@@ -87,8 +87,7 @@ public class GitHubScopeSync {
     /**
      * Runs one scope's full sync. When invoked through a {@link SyncJobService} job the caller passes the
      * live {@link SyncExecutionHandle} so this body reports coarse repos-done/repos-total progress and honors a
-     * cooperative cancel between repositories — parity with the manual "Sync now" runner. The unrecorded
-     * fallback (no ACTIVE connection) passes {@code null} and simply runs to completion.
+     * cooperative cancel between repositories — parity with the manual "Sync now" runner.
      */
     void run(SyncSession session, @Nullable SyncExecutionHandle handle, SyncJobType type) {
         try {
