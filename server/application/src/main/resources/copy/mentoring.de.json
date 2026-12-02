@@ -43,6 +43,7 @@
   "problem.outline-rate-limited": "Outline begrenzt die Anfragen. Warte und versuche es dann noch einmal.",
   "problem.outline-unreachable": "Wir konnten Outline nicht erreichen. Versuche es noch einmal.",
   "problem.passkey-required": "Bestätige deine Identität mit deinem Passkey.",
+  "problem.retention-shortens": "Damit endet Teamarbeit früher als geplant, und das lässt sich nicht rückgängig machen. Prüfe die Daten und bestätige dann.",
   "problem.review-batch-conflict": "Ein Stapel von Prüfungen ist bereits offen. Prüfe seinen Status.",
   "problem.review-schedule-conflict": "Das passt nicht zum aktuellen Zeitplan für Prüfungen. Prüfe den Zeitplan und versuche es noch einmal.",
   "problem.step-up-required": "Melde dich noch einmal an, um das zu tun.",

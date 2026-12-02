@@ -767,6 +767,12 @@ erDiagram
         JSONB limitations "NOT NULL"
     }
 
+    TeamWorkRetention {
+        BIGINT workspace_id PK,FK
+        DATE course_ends_on "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     User {
         BIGINT id PK
         TIMESTAMPTZ created_at
@@ -809,6 +815,7 @@ erDiagram
     %% One-to-One relationships
     PullRequestReviewComment ||--|| PullRequestReviewThread : reviewed
     TeamItemVersion ||--|| TeamContext : has
+    Workspace ||--|| TeamWorkRetention : has
 
     %% One-to-Many relationships
     GitCommit ||--o{ CommitContributor : has

@@ -117,18 +117,26 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             long submittedBy,
             UUID requestKey,
             int retentionDays,
+            @Nullable Instant keepUntil,
             @Nullable String title) {}
 
+    /**
+     * Inserts the version, which ends at the keep-until or after the retention days, whichever is earlier. Empty when the
+     * keep-until has passed: the course keeps no new work. One statement, so one clock decides both.
+     */
     @NativeQuery("""
             INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,
                 request_key, state, expires_at, title)
-            VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.sequence()},
+            SELECT :#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.sequence()},
                 :#{#row.submittedBy()}, statement_timestamp(), :#{#row.requestKey()}, 'AVAILABLE',
-                statement_timestamp() + make_interval(days => :#{#row.retentionDays()}),
-                CAST(:#{#row.title()} AS text))
+                LEAST(statement_timestamp() + make_interval(days => :#{#row.retentionDays()}),
+                    COALESCE(CAST(:#{#row.keepUntil()} AS timestamptz), CAST('infinity' AS timestamptz))),
+                CAST(:#{#row.title()} AS text)
+             WHERE CAST(:#{#row.keepUntil()} AS timestamptz) IS NULL
+                OR CAST(:#{#row.keepUntil()} AS timestamptz) > statement_timestamp()
             RETURNING submitted_at, expires_at
             """)
-    VersionTimes insertVersion(@Param("row") NewVersion row);
+    Optional<VersionTimes> insertVersion(@Param("row") NewVersion row);
 
     /** The document as the member previewed it: its content is the normalized document that the tool made. */
     @SuppressWarnings("ArrayRecordComponent") // The parameters of one insert, never compared.

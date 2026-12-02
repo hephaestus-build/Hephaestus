@@ -7,11 +7,15 @@
         allowedDependencies = {
             "core",
             "core::auth-spi",
+            "core::config-audit-spi",
+            "core::exception",
             "core::person-data",
             "core::runtime",
             "integration.core::items",
             "integration.core::spi",
             "project::spi",
+            "workspace::authorization",
+            "workspace::context",
             "workspace::spi",
         })
 @org.jspecify.annotations.NullMarked

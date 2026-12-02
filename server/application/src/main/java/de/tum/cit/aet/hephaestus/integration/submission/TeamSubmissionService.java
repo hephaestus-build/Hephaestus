@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.submission;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.BUSY;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.ITEM_UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.REQUEST_KEY_REUSED;
+import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.RETENTION_ENDED;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
@@ -24,6 +25,7 @@ import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -46,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
  * Stores the work that a project team submits as immutable versions (ADR 0165).
  *
  * <p>A submission locks, in this order: the person-data copy fence, the workspace, the account, the team's key, the
- * member row, the team, the team's submissions, the item and its versions. Only the first wait has no bound, and it
+ * member row, the team, the workspace's course end (shared), the team's submissions, the item and its versions. Only the first wait has no bound, and it
  * holds nothing. An erasure, a leave and a removal that run beside a submission then wait for it and end what it stored,
  * or came first and refuse it.
  */
@@ -58,9 +60,8 @@ class TeamSubmissionService implements TeamSubmissions {
     private static final Logger log = LoggerFactory.getLogger(TeamSubmissionService.class);
 
     /**
-     * The latest date a version keeps its content: a ceiling, because a stored expiry date can only move earlier. Content
-     * stays until 6 months after the course ends. No course end date exists yet, and a course ends within 6 months of
-     * any submission to it.
+     * The latest date a version keeps its content, counted from its submission. A workspace's course end ends it earlier
+     * ({@link TeamWorkRetentionService}); without one, this ceiling holds.
      */
     static final int RETENTION_DAYS = 365;
 
@@ -82,6 +83,7 @@ class TeamSubmissionService implements TeamSubmissions {
     private final AccountDirectory accounts;
     private final ItemIndexService itemIndex;
     private final ObjectMapper mapper;
+    private final TeamWorkRetentionService retention;
 
     private record NewElement(
             String elementId,
@@ -125,15 +127,22 @@ class TeamSubmissionService implements TeamSubmissions {
     public Submitted submit(Sender sender, CaptureRoute route, Draft draft, UUID requestKey) {
         try {
             holdCurrentMember(sender);
+            @Nullable Instant keepUntil = retention.holdKeepUntilForSubmit(sender.workspaceId());
             var reading = reader.read(draft);
-            return store(sender, route, draft, reading, requestKey);
+            return store(sender, route, draft, reading, requestKey, keepUntil);
         } catch (RuntimeException failure) {
             if (lostToAnotherWriter(failure)) throw new TeamSubmissionRefusedException(BUSY, failure);
             throw failure;
         }
     }
 
-    private Submitted store(Sender sender, CaptureRoute route, Draft draft, Reading reading, UUID requestKey) {
+    private Submitted store(
+            Sender sender,
+            CaptureRoute route,
+            Draft draft,
+            Reading reading,
+            UUID requestKey,
+            @Nullable Instant keepUntil) {
         long workspaceId = sender.workspaceId();
         var document = draft.document();
         var digest = sha256(document);
@@ -169,14 +178,17 @@ class TeamSubmissionService implements TeamSubmissions {
 
         var versionId = UUID.randomUUID();
         var times = store.insertVersion(new TeamSubmissionRepository.NewVersion(
-                versionId,
-                workspaceId,
-                itemId,
-                sequence,
-                sender.accountId(),
-                requestKey,
-                RETENTION_DAYS,
-                reading.title()));
+                        versionId,
+                        workspaceId,
+                        itemId,
+                        sequence,
+                        sender.accountId(),
+                        requestKey,
+                        RETENTION_DAYS,
+                        keepUntil,
+                        reading.title()))
+                // The course end has passed by more than the keep period: the course keeps no new work.
+                .orElseThrow(() -> new TeamSubmissionRefusedException(RETENTION_ENDED));
         var snapshotId = UUID.randomUUID();
         @Nullable URI liveLink = reading.liveLink();
         store.insertSnapshot(new TeamSubmissionRepository.NewSnapshot(

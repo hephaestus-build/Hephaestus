@@ -228,6 +228,10 @@ The server could not reach Outline.
 
 The action needs a passkey verification.
 
+### retention-shortens
+
+The change would end submitted team work earlier than planned, which cannot be undone. `versionsShortened` counts the versions that it would shorten, `versionsEndedNow` counts those that it would end at once, and `keepUntil` is the new end. Send the request again with `confirm: true` to apply it.
+
 ### review-batch-conflict
 
 The request conflicts with a review batch that is already open.

@@ -43,6 +43,7 @@
   "problem.outline-rate-limited": "Outline is limiting requests. Wait, then try again.",
   "problem.outline-unreachable": "We could not reach Outline. Try again.",
   "problem.passkey-required": "Verify with your passkey to continue.",
+  "problem.retention-shortens": "This ends team work earlier than planned, and that cannot be undone. Check the dates, then confirm.",
   "problem.review-batch-conflict": "A review batch is already open. Check its status.",
   "problem.review-schedule-conflict": "This conflicts with the current review schedule. Check the schedule and try again.",
   "problem.step-up-required": "Sign in again to do this.",

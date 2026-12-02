@@ -829,6 +829,7 @@ export type ConfigAuditEntityType =
 	| "ACTIVITY_AUTOMATION"
 	| "WORKSPACE_FEATURES"
 	| "TEAM_PROJECT"
+	| "TEAM_WORK_RETENTION"
 	| "WORKSPACE_STATUS"
 	| "WORKSPACE_TOKEN"
 	| "WORKSPACE_VISIBILITY"
@@ -7433,6 +7434,17 @@ export type SetReviewScheduleEnabledRequest = {
 	enabled?: boolean;
 };
 
+export type SetTeamWorkRetentionRequest = {
+	/**
+	 * Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
+	 */
+	confirm?: boolean;
+	/**
+	 * The day the course ends.
+	 */
+	courseEndsOn: Date;
+};
+
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
 
 /**
@@ -8142,6 +8154,28 @@ export type TeamSummary = {
 	 * Privacy level of the team (SECRET or VISIBLE)
 	 */
 	privacy?: TeamPrivacy;
+};
+
+/**
+ * How long a workspace keeps its project teams' submitted work.
+ */
+export type TeamWorkRetention = {
+	/**
+	 * The course end. Absent while none is set: each version then ends 365 days after it was submitted.
+	 */
+	courseEndsOn?: Date;
+	/**
+	 * The earliest end of a version that members can still read. It can be earlier than keepUntil, because a stored end never moves later. Absent when no such version exists.
+	 */
+	earliestStoredEnd?: Date;
+	/**
+	 * How long the instance keeps work after the course end, as an ISO-8601 period.
+	 */
+	keepAfterCourseEnd: string;
+	/**
+	 * When the work ends: the start of the day after the course end plus the keep period, in UTC. Absent while no course end is set. A version never ends later than 365 days after it was submitted.
+	 */
+	keepUntil?: Date;
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
@@ -16802,6 +16836,134 @@ export type OfferTeamReviewSetupResponses = {
 
 export type OfferTeamReviewSetupResponse =
 	OfferTeamReviewSetupResponses[keyof OfferTeamReviewSetupResponses];
+
+export type ClearTeamWorkRetentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-work/retention";
+};
+
+export type ClearTeamWorkRetentionErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearTeamWorkRetentionError =
+	ClearTeamWorkRetentionErrors[keyof ClearTeamWorkRetentionErrors];
+
+export type ClearTeamWorkRetentionResponses = {
+	/**
+	 * The workspace has no course end
+	 */
+	204: void;
+};
+
+export type ClearTeamWorkRetentionResponse =
+	ClearTeamWorkRetentionResponses[keyof ClearTeamWorkRetentionResponses];
+
+export type GetTeamWorkRetentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-work/retention";
+};
+
+export type GetTeamWorkRetentionErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamWorkRetentionError =
+	GetTeamWorkRetentionErrors[keyof GetTeamWorkRetentionErrors];
+
+export type GetTeamWorkRetentionResponses = {
+	/**
+	 * The course end and when the team work it covers ends
+	 */
+	200: TeamWorkRetention;
+};
+
+export type GetTeamWorkRetentionResponse =
+	GetTeamWorkRetentionResponses[keyof GetTeamWorkRetentionResponses];
+
+export type SetTeamWorkRetentionData = {
+	body: SetTeamWorkRetentionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-work/retention";
+};
+
+export type SetTeamWorkRetentionErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetTeamWorkRetentionError =
+	SetTeamWorkRetentionErrors[keyof SetTeamWorkRetentionErrors];
+
+export type SetTeamWorkRetentionResponses = {
+	/**
+	 * The course end is set
+	 */
+	200: TeamWorkRetention;
+};
+
+export type SetTeamWorkRetentionResponse =
+	SetTeamWorkRetentionResponses[keyof SetTeamWorkRetentionResponses];
 
 export type ListWorkspaceConfigAuditEventsData = {
 	body?: never;

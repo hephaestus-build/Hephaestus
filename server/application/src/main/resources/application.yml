@@ -666,6 +666,12 @@ hephaestus:
     # The erasure is irreversible. docs/admin/data-retention.mdx.
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
 
+    # How long after a course ends its project teams' submitted work is kept: each version ends at the start of the day
+    # after the course end plus this period (UTC), and never later than 365 days after its submission.
+    # docs/admin/data-retention.mdx.
+    team-work:
+        keep-after-course-end: ${HEPHAESTUS_TEAM_WORK_KEEP_AFTER_COURSE_END:P6M}
+
     # ═══════════════════════════════════════════════════════════════════════════
     # REVIEW JOB QUEUE (PostgreSQL-backed)
     # ═══════════════════════════════════════════════════════════════════════════

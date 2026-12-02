@@ -333,6 +333,14 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
+5. Each course workspace has the course end that it had before the restore.
+   The journal does not hold a course end.
+   A backup from before a change brings back the earlier date and the later expiry dates of team work.
+   Find the `team_work.retention.changed` log records since the backup.
+   For each workspace, take the last record.
+   A workspace admin sets that course end again with `PUT /workspaces/{slug}/admin/team-work/retention`.
+   The request sends `confirm: true`.
+   For a record with `courseEndsOn=null`, the admin clears the course end again.
 
 ## Troubleshooting
 
