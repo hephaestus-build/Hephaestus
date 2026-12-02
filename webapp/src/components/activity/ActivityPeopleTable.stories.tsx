@@ -568,7 +568,7 @@ export const NarrowScrollNested: Story = {
 			</div>
 		),
 	],
-	parameters: { chromatic: { viewports: [320] } },
+	parameters: { layout: "fullscreen", chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	args: { state: busyPeople },
 	play: async (context) => {
