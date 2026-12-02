@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository
 import de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSituation;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -95,6 +97,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext beans;
+
+    @Autowired
+    private MeterRegistry metrics;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -501,14 +506,20 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The situation that the turn's first attempt gives its model: the turn is claimed, so its admission routes it on
-     * the person's choice now, and the build reads that admitted model.
+     * The situation that the turn's first attempt gives its model: the turn starts as on a worker, so its admission
+     * routes it on the person's choice now, and the build reads that admitted model.
      */
     private String build(long account, ConversationTurnService.Submission submitted) {
-        ConversationTurn claimed = claims.claimNext().orElseThrow();
-        assertThat(claimed.getId()).isEqualTo(submitted.turn().getId());
+        ConversationTurn started = ConversationTurnStarts.start(
+                        beans,
+                        ConversationTurnStarts.routing(beans, metrics),
+                        id(course),
+                        submitted.turn().getConversationId())
+                .orElseThrow()
+                .turn();
+        assertThat(started.getId()).isEqualTo(submitted.turn().getId());
         ConversationTurn running =
-                turnRows.findByIdAndWorkspaceId(claimed.getId(), id(course)).orElseThrow();
+                turnRows.findByIdAndWorkspaceId(started.getId(), id(course)).orElseThrow();
         var model = ConversationTurnAdmission.read(running.getAdmission())
                 .orElseThrow()
                 .route();
