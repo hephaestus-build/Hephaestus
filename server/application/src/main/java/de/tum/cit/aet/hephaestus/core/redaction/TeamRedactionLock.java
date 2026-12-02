@@ -38,7 +38,9 @@ public class TeamRedactionLock {
         /** A practice deletion, which cascades into the team guidance of the practice. */
         PRACTICE_DELETE,
         /** A writer of a team message that rests on another message, in shared mode. */
-        TEAM_MESSAGE_WRITER
+        TEAM_MESSAGE_WRITER,
+        /** The writer of a team guidance revision, in shared mode. */
+        TEAM_GUIDANCE_WRITER
     }
 
     private static final Duration LOGGED_WAIT = Duration.ofSeconds(1);

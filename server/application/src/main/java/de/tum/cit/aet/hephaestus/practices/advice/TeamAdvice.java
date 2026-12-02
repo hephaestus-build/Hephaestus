@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.advice;
 
-import de.tum.cit.aet.hephaestus.practices.spi.AdviceRetireReason;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites.RetireReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A project team's lasting guidance on one practice (ADR 0160, TEAM audience). The team is a plain id, because Practice
- * Review does not depend on the project module: the database checks it at insert and keeps it. Nothing writes it yet.
+ * Review does not depend on the project module: the database checks it at insert and keeps it. Only
+ * {@link TeamGuidanceWriter} writes it.
  */
 @Entity
 @Table(
@@ -55,7 +56,7 @@ public class TeamAdvice {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "retire_reason", length = 24)
-    private @Nullable AdviceRetireReason retireReason;
+    private @Nullable RetireReason retireReason;
 
     @Column(name = "retired_at")
     private @Nullable Instant retiredAt;

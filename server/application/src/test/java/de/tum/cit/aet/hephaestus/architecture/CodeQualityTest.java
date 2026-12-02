@@ -153,6 +153,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             Set<String> nativeSqlRepositoryMethods = Set.of(
                     "PracticeAdviceRevisionRepository.insertWritten",
                     "PracticeAdviceSourceRepository.insertSource",
+                    "TeamAdviceRevisionRepository.insertWritten",
+                    "TeamAdviceSourceRepository.insertSource",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",

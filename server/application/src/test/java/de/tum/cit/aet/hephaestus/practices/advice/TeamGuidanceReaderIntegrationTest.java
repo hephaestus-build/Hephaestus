@@ -286,6 +286,19 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReadAsUnavailableWhenASourceReviewHasNeitherASealNorAClose() {
+        UUID open = teams.openResult(
+                scenario, team, item, teams.version(course, board, a).toString());
+        teams.link(course, open, team);
+        UUID revision = guidance(open, NOW);
+
+        assertHidden(reads.revision(id(course), team, revision, a), State.UNAVAILABLE);
+        assertThat(reads.current(id(course), team, practice, a))
+                .hasValueSatisfying(read -> assertHidden(read, State.UNAVAILABLE));
+        assertThat(reads.currentForTeam(id(course), team)).isEmpty();
+    }
+
+    @Test
     void shouldFindNothingThroughAnotherWorkspace() {
         UUID revision = guidance(sealedResult(teams.version(course, board, a), SEALED), SEALED);
         long other = id(data.inAnotherWorkspace(scenario).workspace());

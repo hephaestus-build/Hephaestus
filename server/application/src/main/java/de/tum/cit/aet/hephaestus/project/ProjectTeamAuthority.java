@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamRecords;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -16,10 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ProjectTeamAuthority implements ProjectTeams {
+public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
     private final WorkspaceMemberships workspaceMembers;
     private final ProjectTeamMemberRepository members;
     private final ProjectTeamRepository projectTeams;
+    private final TeamDecisionRepository decisions;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -102,6 +106,16 @@ public class ProjectTeamAuthority implements ProjectTeams {
     public Set<UUID> currentTeams(long workspaceId, long accountId) {
         if (!isInWorkspace(workspaceId, accountId)) return Set.of();
         return Set.copyOf(members.findStandingTeamIdsOfMember(workspaceId, accountId));
+    }
+
+    @Override
+    public Set<UUID> latestDecisions(long workspaceId, UUID teamId, Collection<UUID> recordIds) {
+        if (recordIds.isEmpty()) return Set.of();
+        var wanted = Set.copyOf(recordIds);
+        var latest = new HashSet<UUID>();
+        for (var current : decisions.findCurrentOfTeam(workspaceId, teamId))
+            if (wanted.contains(current.id())) latest.add(current.id());
+        return latest;
     }
 
     private boolean isInWorkspace(long workspaceId, long accountId) {

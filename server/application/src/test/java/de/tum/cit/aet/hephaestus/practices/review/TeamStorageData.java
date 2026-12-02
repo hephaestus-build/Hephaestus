@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Project teams, their items and versions, and team results, written with SQL as the project and submission modules
- * and a team review would write them. Nothing writes team results or team guidance yet.
+ * and a team review would write them.
  */
 @TestComponent
 @RequiredArgsConstructor
@@ -123,7 +123,23 @@ public class TeamStorageData {
                 itemId,
                 itemVersion,
                 person,
-                recordedAt);
+                recordedAt,
+                false);
+    }
+
+    /** A team review's result on {@code itemVersion} whose review is still running: it has no seal and no close. */
+    public UUID openResult(ReviewIntegrationData.Scenario scenario, UUID team, long itemId, String itemVersion) {
+        return copy(
+                scenario,
+                ResultOutcome.DOES_NOT_APPLY,
+                "TEAM",
+                team,
+                "SUBMITTED_VERSION",
+                itemId,
+                itemVersion,
+                null,
+                Instant.now(),
+                true);
     }
 
     /**
@@ -149,7 +165,8 @@ public class TeamStorageData {
                 itemId,
                 itemVersion,
                 person,
-                recordedAt);
+                recordedAt,
+                false);
     }
 
     /** The one problem of a result. */
@@ -169,18 +186,21 @@ public class TeamStorageData {
             long itemId,
             String itemVersion,
             @Nullable Long person,
-            Instant recordedAt) {
+            Instant recordedAt,
+            boolean open) {
         Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
+        // A running review has neither a close nor a seal.
+        String running = open ? ", 'status', 'RUNNING', 'completed_at', NULL, 'sealed_at', NULL" : "";
         jdbc.sql("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', CAST(:review AS text), 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL,
                   'item_id', CAST(:item AS bigint), 'audience', CAST(:audience AS text),
-                  'audience_team_id', CAST(:team AS text), 'version_kind', CAST(:kind AS text)))).*
+                  'audience_team_id', CAST(:team AS text), 'version_kind', CAST(:kind AS text)%s))).*
                 FROM review v WHERE v.id = :base AND v.workspace_id = :ws
-                """)
+                """.formatted(running))
                 .param("review", review.toString())
                 .param("item", itemId)
                 .param("audience", audience)
