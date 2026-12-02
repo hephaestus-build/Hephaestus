@@ -4,6 +4,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import type { Dirent } from "node:fs";
 import { chmod, link, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -280,16 +281,30 @@ async function summarize(cwd: string, argv: string[], signal: AbortSignal): Prom
 		: Buffer.concat(chunks).subarray(0, SUMMARY_BYTES).toString("utf8").trim();
 }
 
+/**
+ * Each entry below `dir`, a directory before its entries. A link is an entry of its own and is never followed, so the
+ * walk stays in the tree: a loaded repository can hold a link to anywhere. `readdir`'s `recursive` follows links.
+ */
+async function* entriesBelow(dir: string): AsyncGenerator<{ absolute: string; entry: Dirent }> {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const absolute = path.join(dir, entry.name);
+		yield { absolute, entry };
+		if (entry.isDirectory()) {
+			yield* entriesBelow(absolute);
+		}
+	}
+}
+
 /** Makes a loaded tree read-only, so a command does not change it by accident; its owner can still undo that. */
 async function readOnly(dir: string): Promise<void> {
-	for (const entry of await readdir(dir, { recursive: true })) {
-		const absolute = path.join(dir, entry);
-		const stat = await lstat(absolute);
-		if (stat.isSymbolicLink()) {
-			continue;
+	for await (const { absolute, entry } of entriesBelow(dir)) {
+		if (entry.isDirectory()) {
+			await chmod(absolute, 0o555);
+		} else if (entry.isFile()) {
+			const { mode } = await lstat(absolute);
+			// oxlint-disable-next-line no-bitwise -- a file mode is a bit set
+			await chmod(absolute, (mode & 0o100) === 0 ? 0o444 : 0o555);
 		}
-		// oxlint-disable-next-line no-bitwise -- a file mode is a bit set
-		await chmod(absolute, stat.isDirectory() || (stat.mode & 0o100) !== 0 ? 0o555 : 0o444);
 	}
 	await chmod(dir, 0o555);
 }
@@ -297,17 +312,13 @@ async function readOnly(dir: string): Promise<void> {
 /** Makes a tree that `readOnly` made writable again, so it can be removed; a missing tree is no error. */
 async function writable(target: string): Promise<void> {
 	const stat = await lstat(target).catch(() => undefined);
-	if (stat === undefined || stat.isSymbolicLink()) {
+	if (stat?.isDirectory() !== true) {
 		return;
 	}
-	if (stat.isDirectory()) {
-		await chmod(target, 0o755);
-		for (const entry of await readdir(target, { recursive: true })) {
-			const absolute = path.join(target, entry);
-			const inner = await lstat(absolute);
-			if (inner.isDirectory()) {
-				await chmod(absolute, 0o755);
-			}
+	await chmod(target, 0o755);
+	for await (const { absolute, entry } of entriesBelow(target)) {
+		if (entry.isDirectory()) {
+			await chmod(absolute, 0o755);
 		}
 	}
 }
