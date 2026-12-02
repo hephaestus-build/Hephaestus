@@ -3,7 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type {
+	ConnectionDetail,
+	ConnectionSyncStatus,
+	GitLabRepositorySelection,
+	IntegrationCatalogEntry,
+	SyncResourceState,
+	Workspace,
+	WorkspaceOnboarding,
+} from "@/api/types.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -13,7 +21,12 @@ import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/settings", "/w/acme/teams", "/w/acme/conversation");
+	await loadRouteCode(
+		"/settings",
+		"/w/acme/teams",
+		"/w/acme/conversation",
+		"/w/acme/admin/integrations/scm",
+	);
 	await import("@/routes/-CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -42,15 +55,19 @@ function mockWorkspace({
 	role = "MEMBER",
 	onboarding = ANSWERS,
 	practicesEnabled = false,
+	providerType = "GITHUB",
 }: {
 	role?: "MEMBER" | "ADMIN";
 	onboarding?: WorkspaceOnboarding;
 	practicesEnabled?: boolean;
+	providerType?: "GITHUB" | "GITLAB";
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
 		http.get("*/workspaces", () =>
-			HttpResponse.json([workspaceListItem("acme", { displayName: "Acme", practicesEnabled })]),
+			HttpResponse.json([
+				workspaceListItem("acme", { displayName: "Acme", practicesEnabled, providerType }),
+			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
@@ -113,28 +130,134 @@ describe("practices by name", () => {
 		mockWorkspace({ role: "ADMIN" });
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json(["acme/api"])),
+			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		);
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/settings");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
-		await user.type(await openPalette(), "acme/api");
-		const repositories = await screen.findByRole(
-			"group",
-			{ name: "Repositories" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(within(repositories).getByRole("option", { name: "acme/api" })).not.toBeNull();
-
-		await user.clear(screen.getByRole("combobox", { name: "Search pages and actions" }));
-		await user.type(screen.getByRole("combobox", { name: "Search pages and actions" }), "ada");
+		await user.type(await openPalette(), "ada");
 		const members = screen.getByRole("group", { name: "Members" });
 		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
 		await user.click(within(members).getByRole("option", { name: "Search members for “ada”" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/members"));
 		expect(router.state.location.search).toMatchObject({ q: "ada" });
 	});
+});
+
+function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
+	const listed = workspaceListItem("acme", { displayName: "Acme", providerType: kind });
+	const workspace: Workspace = {
+		...listed,
+		kind,
+		updatedAt: listed.createdAt,
+		gitlabWebhookRegistered: kind === "GITLAB",
+		hasPersonalAccessToken: true,
+		hasSlackToken: false,
+		publicActivityEnabled: false,
+		practiceReviewEventEnabled: false,
+		practiceReviewRequestEnabled: false,
+		teamMentorEnabled: false,
+	};
+	const entry: IntegrationCatalogEntry = {
+		kind,
+		displayName: label,
+		connected: true,
+		connectable: true,
+		connectionId: 7,
+		connectionState: "ACTIVE",
+	};
+	const resources = ["acme/api", "acme/web"].map((name, index): SyncResourceState => ({
+		id: index + 1,
+		name,
+		externalId: name,
+		type: "REPOSITORY",
+		state: "SYNCED",
+		counts: [],
+	}));
+	server.use(
+		http.get("*/workspaces/acme", () => HttpResponse.json(workspace)),
+		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/repositories", () =>
+			HttpResponse.json(resources.map(({ name }) => name)),
+		),
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry])),
+		http.get("*/workspaces/acme/connections/7", () =>
+			HttpResponse.json({ id: 7, kind, state: "ACTIVE" } satisfies ConnectionDetail),
+		),
+		http.get("*/workspaces/acme/connections/7/sync", () =>
+			HttpResponse.json({
+				kind,
+				connectionId: 7,
+				connectionState: "ACTIVE",
+				health: "HEALTHY",
+				resourceCounts: { total: 2, errored: 0, pending: 0, stale: 0 },
+				backfillSupported: true,
+			} satisfies ConnectionSyncStatus),
+		),
+		http.get("*/workspaces/acme/connections/7/sync/resources", () => HttpResponse.json(resources)),
+		http.get("*/workspaces/acme/connections/7/sync/jobs", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/acme/repositories/selection", () =>
+			HttpResponse.json({ repositorySelection: "ALL" } satisfies GitLabRepositorySelection),
+		),
+		http.get("*/workspaces/acme/repositories/stopped", () => HttpResponse.json([])),
+	);
+}
+
+describe("repositories by name", () => {
+	it.each([
+		["GitHub", "GITHUB"],
+		["GitLab", "GITLAB"],
+	] as const)(
+		"opens each %s repository with Enter and restores the filter on Back",
+		async (label, kind) => {
+			mockWorkspace({ role: "ADMIN", providerType: kind });
+			serveRepositoryLedger(kind, label);
+			const user = userEvent.setup();
+			const { router } = renderRouteAtWithRouter("/settings");
+			await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+
+			for (const [repository, other] of [
+				["acme/api", "acme/web"],
+				["acme/web", "acme/api"],
+			] as const) {
+				await user.type(await openPalette(), repository);
+				await waitFor(() => expect(highlightedName()).toBe(repository));
+				await user.keyboard("{Enter}");
+
+				await waitFor(() =>
+					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
+				);
+				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
+					repository,
+				);
+				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
+				const search = await screen.findByRole(
+					"searchbox",
+					{ name: "Search repositories" },
+					ROUTE_RENDER_WAIT,
+				);
+				expect(search).toHaveProperty("value", repository);
+				expect(screen.getByRole("cell", { name: repository })).not.toBeNull();
+				expect(screen.queryByRole("cell", { name: other })).toBeNull();
+			}
+
+			await act(async () => router.history.back());
+			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
+			const search = screen.getByRole("searchbox", { name: "Search repositories" });
+			expect(search).toHaveProperty("value", "acme/api");
+			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
+			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();
+
+			await user.clear(search);
+			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
+			expect(search).toHaveProperty("value", "");
+			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
+			expect(screen.getByRole("cell", { name: "acme/web" })).not.toBeNull();
+		},
+	);
 });
 
 describe("recent pages", () => {
