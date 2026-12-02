@@ -131,11 +131,6 @@ it.each([
 		readiness: "CHOOSE_AI",
 		step: "Make your AI choice",
 	},
-	{
-		code: "conversation.refused.confirm-scope",
-		readiness: "CONFIRM_SCOPE",
-		step: "Review your AI choice",
-	},
 	{ code: "conversation.refused.no-ai", readiness: "AI_OFF", step: "Change your AI choice" },
 ] as const)(
 	"keeps the words, says why and offers the step when a send is refused with $code",
@@ -149,9 +144,15 @@ it.each([
 	},
 );
 
-it("keeps the words and says why, with no step, when no model is set up for the person", async () => {
-	await sendRefused("conversation.refused.not-set-up");
-	await screen.findByText(PERSONAL_READINESS_COPY.NOT_SET_UP.title);
-	expectWordsKept();
-	expect(screen.queryByRole("link", { name: /AI choice/u })).toBeNull();
-});
+it.each([
+	{ code: "conversation.refused.confirm-scope", readiness: "CONFIRM_SCOPE" },
+	{ code: "conversation.refused.not-set-up", readiness: "NOT_SET_UP" },
+] as const)(
+	"keeps the words and says why, with no step, when a send is refused with $code",
+	async ({ code, readiness }) => {
+		await sendRefused(code);
+		await screen.findByText(PERSONAL_READINESS_COPY[readiness].title);
+		expectWordsKept();
+		expect(screen.queryByRole("link", { name: /AI choice/u })).toBeNull();
+	},
+);

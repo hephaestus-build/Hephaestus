@@ -8,7 +8,7 @@ import { PersonalConversationNotice } from "./PersonalConversationNotice";
 /**
  * Why Hephaestus does not answer in the person's own place yet. The words come from
  * `PERSONAL_READINESS_COPY`, so a refusal at send and the notice before the first question say the
- * same thing and offer the same step: the AI choice in Settings.
+ * same thing and offer the same step, if there is one: the AI choice in Settings.
  */
 const meta = {
 	component: PersonalConversationNotice,
@@ -31,12 +31,12 @@ export const ChooseAi: Story = {
 	},
 };
 
-/** A choice made for workspace work: the step is to confirm it for the person's own questions. */
+/** A choice made for workspace work does not cover the person's own questions: nothing in Settings changes that yet, so no step shows. */
 export const ConfirmScope: Story = {
 	args: { readiness: "CONFIRM_SCOPE" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(PERSONAL_READINESS_COPY.CONFIRM_SCOPE.title)).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Review your AI choice" })).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 };
 

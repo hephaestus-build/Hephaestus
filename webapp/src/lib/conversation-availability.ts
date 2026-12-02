@@ -122,8 +122,8 @@ export function refusalReadiness(error: unknown): PersonalReadiness | undefined 
 }
 
 /**
- * The notice per readiness. A cause the person can change links to their AI choice in Settings; one
- * only the instance operator can change has no `cta`.
+ * The notice per readiness. A cause the person can change in their AI choice in Settings links
+ * there; a cause nothing in Settings changes yet has no `cta`.
  */
 export const PERSONAL_READINESS_COPY = {
 	CHOOSE_AI: {
@@ -133,10 +133,9 @@ export const PERSONAL_READINESS_COPY = {
 		cta: "Make your AI choice",
 	},
 	CONFIRM_SCOPE: {
-		title: "Confirm your AI choice for your own questions",
+		title: "Your AI choice does not cover your own questions yet",
 		description:
-			"You made your AI choice for work in a workspace. Confirm it for the questions you ask here, or choose again.",
-		cta: "Review your AI choice",
+			"You made your AI choice for work in a workspace. It does not cover the questions you ask here yet.",
 	},
 	AI_OFF: {
 		title: "Ask Hephaestus is off for you",
