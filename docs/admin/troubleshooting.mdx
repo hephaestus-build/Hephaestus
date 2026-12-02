@@ -356,7 +356,7 @@ A stopped Pod is not a failed release.
 1. List the stopped Pods with their phase, reason and owner:
 
    ```bash
-   kubectl --namespace <namespace> get pods --output custom-columns=NAME:.metadata.name,PHASE:.status.phase,REASON:.status.reason,OWNER:.metadata.ownerReferences[0].kind,CREATED:.metadata.creationTimestamp
+   kubectl --namespace <namespace> get pods --output 'custom-columns=NAME:.metadata.name,PHASE:.status.phase,REASON:.status.reason,OWNER:.metadata.ownerReferences[0].kind,CREATED:.metadata.creationTimestamp'
    ```
 
 2. Read the phase and the reason of each Pod:
@@ -368,12 +368,14 @@ A stopped Pod is not a failed release.
    Count the Pods that are `Running`, not the stopped ones.
 4. When Pods keep appearing, read the conditions and the events of the node.
    `DiskPressure`, `ImageGCFailed` and `FreeDiskSpaceFailed` mean that the disk is too full: use [A volume or a node disk is full](#a-volume-or-a-node-disk-is-full).
-5. After you have read them, delete the stopped Pods:
+5. After you have read them, delete the `Failed` Pods:
 
    ```bash
    kubectl --namespace <namespace> delete pods --field-selector=status.phase=Failed
-   kubectl --namespace <namespace> delete pods --field-selector=status.phase=Succeeded
    ```
+
+   Keep the `Succeeded` Pods of Jobs, such as a migration or a backup: their logs are the record of that run.
+   Delete a `Succeeded` Pod of a ReplicaSet by its name.
 
 **Check:** Each Deployment of the namespace is ready:
 
