@@ -34,6 +34,7 @@ class RepositorySourceBackfillMigrationTest {
     private static final long DOTTED = 979417;
     private static final long CHECKOUT = 979418;
     private static final long UNREADABLE = 979419;
+    private static final long PULLS = 979420;
 
     @Test
     void shouldBindTheRepositoriesThatAnEarlierAnswerLoadedOrFetchedAndTheWorkspaceStillHolds() throws Exception {
@@ -55,12 +56,14 @@ class RepositorySourceBackfillMigrationTest {
                       (979416,'aliased','acme/aliased',false,false,true,6,979401),
                       (979417,'dotted','acme/dotted',false,false,true,7,979401),
                       (979418,'checkout','acme/checkout',false,false,true,8,979401),
-                      (979419,'closed','acme/closed',false,false,true,9,979401);
+                      (979419,'closed','acme/closed',false,false,true,9,979401),
+                      (979420,'pulls','acme/pulls',false,false,true,10,979401);
                 INSERT INTO item(id,workspace_id,kind,source_id)
                 VALUES(979421,978001,'scm.repository',979411),(979422,978001,'scm.repository',979412),
                       (979424,978001,'scm.repository',979414),(979425,978001,'scm.repository',979415),
                       (979426,978001,'scm.repository',979416),(979427,978001,'scm.repository',979417),
-                      (979428,978001,'scm.repository',979418),(979429,978001,'scm.repository',979419);
+                      (979428,978001,'scm.repository',979418),(979429,978001,'scm.repository',979419),
+                      (979430,978001,'scm.repository',979420);
                 -- The developer's provider user, as a sign-in links it.
                 INSERT INTO "user"(id,native_id,provider_id,login,type) VALUES(979501,9001,979401,'dev','USER');
                 INSERT INTO identity(id,account_id,provider_id,provider_user_key,linked_via)
@@ -78,7 +81,8 @@ class RepositorySourceBackfillMigrationTest {
                       (979434,'ISSUE',3,0,false,34,979401,979416,979501),
                       (979435,'ISSUE',4,0,false,35,979401,979417,NULL),
                       (979436,'ISSUE',5,0,false,36,979401,979418,979501),
-                      (979437,'ISSUE',6,0,false,37,979401,979419,NULL);
+                      (979437,'ISSUE',6,0,false,37,979401,979419,NULL),
+                      (979438,'PULL_REQUEST',8,0,false,38,979401,979420,979501);
                 -- The developer is assigned to the dotted issue, and to nothing of the closed repository.
                 INSERT INTO issue_assignee(issue_id,user_id) VALUES(979435,979501);
                 """);
@@ -105,6 +109,7 @@ class RepositorySourceBackfillMigrationTest {
         answer(owner, 29, call("c9", "read", "inputs/context/notes/../issue/979435.json"));
         answer(owner, 30, call("c10", "read", "repos/github.example.test/acme/api/inputs/context/issue/979436.json"));
         answer(owner, 31, call("c11", "read", "inputs/context/issue/979437.json"));
+        answer(owner, 32, call("c12", "read", "inputs/context/merge_readiness/979438.json"));
 
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
@@ -119,15 +124,16 @@ class RepositorySourceBackfillMigrationTest {
                         SELECT source_id || ' ' || via || ' ' || turn_id FROM basis_source_edge
                         WHERE basis_id='%s' AND source_kind='REPOSITORY' ORDER BY source_id, via
                         """.formatted(BASIS)))
-                .as("the loaded repository on each host, the fetched issue with its parent's repository, and the issues"
-                        + " fetched through an absolute path and a dir/.. path")
+                .as("the loaded repository on each host, the fetched issue with its parent's repository, the issues"
+                        + " fetched through an absolute path and a dir/.. path, and the developer's pull request")
                 .containsExactly(
                         API + " FETCH " + TURN,
                         API + " LOAD " + TURN,
                         PLANNING + " FETCH " + TURN,
                         "979415 LOAD " + TURN,
                         ALIASED + " FETCH " + TURN,
-                        DOTTED + " FETCH " + TURN);
+                        DOTTED + " FETCH " + TURN,
+                        PULLS + " FETCH " + TURN);
         assertThat(PracticeMigrationFixture.column(
                         owner,
                         "SELECT count(*) FROM basis_source_edge WHERE source_id IN (" + RELEASED + "," + FAILED_LOAD

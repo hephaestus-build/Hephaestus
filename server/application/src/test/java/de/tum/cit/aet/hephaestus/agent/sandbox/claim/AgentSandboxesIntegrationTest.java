@@ -50,6 +50,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -1181,7 +1182,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldRetireASandboxThatCarriedASourceAndRequestANewUnmarkedOneOnce() {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
-        var carriers = carriers(repository, runs);
+        var carriers = carriers(repository, withTurns(null));
 
         carriers.retire(sandbox);
         carriers.retire(sandbox);
@@ -1207,7 +1208,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
 
-        carriers(repository, runs).retire(sandbox);
+        carriers(repository, withTurns(null)).retire(sandbox);
 
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
                 .isEmpty();
@@ -1229,22 +1230,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         ensure("conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
-        AgentRuns capped = spy(runs);
-        var limits = runs.capacity();
-        doReturn(new AgentCapacityProperties(
-                        limits.leaseTtl(),
-                        limits.turnLeaseTtl(),
-                        sandboxes.live(AgentSandboxKind.CONVERSATION) - 2,
-                        limits.leaseRenewal(),
-                        limits.reviewRetries(),
-                        limits.bandAging(),
-                        limits.permitAging(),
-                        limits.sandboxStart(),
-                        limits.sandboxIdle(),
-                        limits.conversationSandboxIdle(),
-                        limits.modelOutageWindow()))
-                .when(capped)
-                .capacity();
+        AgentRuns capped = withTurns(sandboxes.live(AgentSandboxKind.CONVERSATION) - 2);
 
         carriers(repository, capped).retire(sandbox);
 
@@ -1260,13 +1246,17 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldStillRetireTheSandboxWhenItsReplacementFails() {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
+        double failures = meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE).count();
         claims.failCreates = true;
         try {
-            carriers(repository, runs).retire(sandbox);
+            carriers(repository, withTurns(null)).retire(sandbox);
         } finally {
             claims.failCreates = false;
         }
 
+        assertThat(meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE).count())
+                .as("the failed request of the new sandbox is counted")
+                .isEqualTo(failures + 1);
         assertThat(sandboxes.isLive(sandbox)).isFalse();
         assertThat(runState(subject)).isEqualTo("QUEUED");
         assertThat(repository.findLive(workspace, subject)).isEmpty();
@@ -1290,6 +1280,44 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThat(sandboxes.isLive(sandbox)).isFalse();
         assertThat(runState(subject)).isEqualTo("QUEUED");
+    }
+
+    /**
+     * At most one sandbox of a subject is in deletion while its successor starts: when an earlier retired sandbox of the
+     * subject is still being deleted, the retirement requests no new one, and the next turn's dispatch does.
+     */
+    @Test
+    void shouldRequestNoNewSandboxWhileAnEarlierOneOfTheSubjectIsStillBeingDeleted() {
+        String subject = "conversation:" + UUID.randomUUID();
+        var earlier = ensure(subject, AgentSandboxKind.CONVERSATION);
+        transactions.executeWithoutResult(status -> sandboxes.revoke(earlier, AgentSandboxes.Revocation.CARRIES_SOURCE));
+        var sandbox = carrying(subject);
+
+        carriers(repository, withTurns(null)).retire(sandbox);
+
+        assertThat(repository.findDeleting(earlier.id(), workspace)).isPresent();
+        assertThat(repository.findLive(workspace, subject)).isEmpty();
+    }
+
+    /** The real runs, with this many conversation turns at once; null for no cap. */
+    private AgentRuns withTurns(@Nullable Integer turns) {
+        AgentRuns capped = spy(runs);
+        var limits = runs.capacity();
+        doReturn(new AgentCapacityProperties(
+                        limits.leaseTtl(),
+                        limits.turnLeaseTtl(),
+                        turns,
+                        limits.leaseRenewal(),
+                        limits.reviewRetries(),
+                        limits.bandAging(),
+                        limits.permitAging(),
+                        limits.sandboxStart(),
+                        limits.sandboxIdle(),
+                        limits.conversationSandboxIdle(),
+                        limits.modelOutageWindow()))
+                .when(capped)
+                .capacity();
+        return capped;
     }
 
     private SourceCarrierSandboxes carriers(AgentSandboxRepository rows, AgentRuns owned) {
