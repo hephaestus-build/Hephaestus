@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -51,6 +54,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -84,6 +88,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         when(catalogs.isSourceUsePermitted(SOURCE, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
+        lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
         return new CandidateEvidenceVerifier(files, catalogs, List.of(domain));
     }
 
@@ -181,6 +186,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         when(catalogs.isSourceUsePermitted(DIFF, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
+        lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
         when(files.readText(job, README_TEXT, digest(README))).thenReturn(Optional.of(README));
         when(files.readText(job, SMOKE_TEXT, digest(SMOKE))).thenReturn(Optional.of(SMOKE));
         when(files.readText(job, RANGE_TEXT, digest(RANGE))).thenReturn(Optional.of(RANGE));
@@ -386,6 +392,22 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCarryTheElementThatTheDomainNamesOnTheAdmittedCitationOnly() {
+        var verifier = verifier(TEXT);
+        when(files.verificationDirectory(job))
+                .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
+        var anchor = new ElementAnchor("version", "main", "1:1", "sticky", "Cup return");
+        when(domain.verify(any())).thenReturn(new CitationVerdict(List.of(), Map.of(0, anchor)));
+        var candidate = candidate();
+
+        var verified = verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured(true));
+
+        assertThat(verified.citations().getFirst().anchor()).isEqualTo(anchor);
+        assertThat(verified.citations().getFirst().verification()).isNotNull();
+        assertThat(candidate.citations().getFirst().anchor()).isNull();
+    }
+
+    @Test
     void shouldRefuseAnExampleAtTheProblemWhenDeclaredLinesHideTheOverlap() {
         var verifier = verifier(TEXT);
         var candidate = CandidateParser.parse(MAPPER.readTree("""
@@ -486,8 +508,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         when(files.verificationDirectory(job))
                 .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
         when(domain.verify(any()))
-                .thenReturn(List.of(
-                        new CitationRefusal(0, CandidateRefusal.BASIS_REVISION_UNSUPPORTED, "Another pinned version")));
+                .thenReturn(CitationVerdict.refused(List.of(new CitationRefusal(
+                        0, CandidateRefusal.BASIS_REVISION_UNSUPPORTED, "Another pinned version"))));
         assertThatThrownBy(
                         () -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
                 .isInstanceOfSatisfying(

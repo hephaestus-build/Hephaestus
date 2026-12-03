@@ -40,7 +40,7 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
 
     private static EvidenceCitation cited(String path) {
         return new EvidenceCitation(
-                DIFF, "inputs/sources/scm/diff.patch", path, CitationSide.NEW, "old-head", 3, 3, QUOTE, null);
+                DIFF, "inputs/sources/scm/diff.patch", path, CitationSide.NEW, "old-head", 3, 3, QUOTE, null, null);
     }
 
     /** A complete capture of the change, with {@code texts} as path and side to content. */
@@ -89,7 +89,16 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
         var probe = probe(
                 SourceCompleteness.COMPLETE, Map.of("old:src/User.java", QUOTE, "new:src/User.java", "class User {}"));
         var old = new EvidenceCitation(
-                DIFF, "inputs/sources/scm/diff.patch", "src/User.java", CitationSide.OLD, "base", 3, 3, QUOTE, null);
+                DIFF,
+                "inputs/sources/scm/diff.patch",
+                "src/User.java",
+                CitationSide.OLD,
+                "base",
+                3,
+                3,
+                QUOTE,
+                null,
+                null);
         assertThat(probe.presence(old)).isEqualTo(Presence.UNKNOWN);
     }
 
@@ -97,7 +106,16 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
     void shouldNotSayForAQuoteOfARecordOfTheChange() {
         var probe = probe(SourceCompleteness.COMPLETE, Map.of("new:src/User.java", "class User {}"));
         var record = new EvidenceCitation(
-                DIFF, "context/change.json", "context/change.json#/diff", CitationSide.NEW, null, 1, 1, QUOTE, null);
+                DIFF,
+                "context/change.json",
+                "context/change.json#/diff",
+                CitationSide.NEW,
+                null,
+                1,
+                1,
+                QUOTE,
+                null,
+                null);
         assertThat(probe.presence(record)).isEqualTo(Presence.UNKNOWN);
     }
 

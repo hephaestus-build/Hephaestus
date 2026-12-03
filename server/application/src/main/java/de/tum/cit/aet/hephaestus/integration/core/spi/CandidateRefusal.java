@@ -23,7 +23,8 @@ public enum CandidateRefusal {
     ABSENCE_NOT_SEARCHED("absence_not_searched"),
     ABSENCE_HITS_UNEXPLAINED("absence_hits_unexplained"),
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
-    UNFINISHED_RUN_CITED("unfinished_run_cited");
+    UNFINISHED_RUN_CITED("unfinished_run_cited"),
+    CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved");
 
     private final String wireValue;
 

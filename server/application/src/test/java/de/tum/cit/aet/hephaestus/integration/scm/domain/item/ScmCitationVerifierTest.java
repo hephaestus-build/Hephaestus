@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.integration.core.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
@@ -34,14 +35,14 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         range(BASE, HEAD);
         var before = citation(0, CitationSide.OLD, BASE);
         var after = citation(1, CitationSide.NEW, null);
-        assertThat(verifier.verify(check(List.of(before, after), List.of(new BasisToCheck(0, "worsened", 1, 0)))))
+        assertThat(refusals(check(List.of(before, after), List.of(new BasisToCheck(0, "worsened", 1, 0)))))
                 .isEmpty();
     }
 
     @Test
     void shouldRefuseChangedCapturedBaseAtTheSameHead() throws Exception {
         range("c".repeat(40), HEAD);
-        assertThat(verifier.verify(check(List.of(citation(0, CitationSide.NEW, HEAD)), List.of())))
+        assertThat(refusals(check(List.of(citation(0, CitationSide.NEW, HEAD)), List.of())))
                 .singleElement()
                 .satisfies(
                         refusal -> assertThat(refusal.reason()).isEqualTo(CandidateRefusal.BASIS_REVISION_UNSUPPORTED));
@@ -50,7 +51,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
     @Test
     void shouldRefuseAWorsenedBasisWhoseBaseWitnessIsAtTheHead() throws Exception {
         range(BASE, HEAD);
-        assertThat(verifier.verify(check(
+        assertThat(refusals(check(
                         List.of(citation(0, CitationSide.NEW, HEAD), citation(1, CitationSide.NEW, HEAD)),
                         List.of(new BasisToCheck(0, "worsened", 1, 0)))))
                 .singleElement()
@@ -61,7 +62,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
     void shouldRefuseAnotherRepositoryCommitInAFileScan() {
         var item = new ItemRef(1, 2, ScmItemEvents.FILE, null, 3L, "src/a.ts");
         var citation = new CitationToCheck(0, "scm.repository.tree", "src/a.ts", CitationSide.NEW, BASE, 1, 1, "words");
-        assertThat(verifier.verify(new CitationCheck(
+        assertThat(refusals(new CitationCheck(
                         1,
                         item,
                         new ItemVersion("scm.file:v1:" + "d".repeat(40) + ":" + "e".repeat(64), HEAD),
@@ -75,7 +76,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnExplicitDiffRevisionFromTheOtherSide() throws Exception {
         range(BASE, HEAD);
-        assertThat(verifier.verify(check(List.of(citation(0, CitationSide.NEW, BASE)), List.of())))
+        assertThat(refusals(check(List.of(citation(0, CitationSide.NEW, BASE)), List.of())))
                 .singleElement()
                 .satisfies(refusal -> assertThat(refusal.index()).isZero());
     }
@@ -83,7 +84,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnIntroducedBasisWhoseWitnessIsOnTheBaseSide() throws Exception {
         range(BASE, HEAD);
-        assertThat(verifier.verify(check(
+        assertThat(refusals(check(
                         List.of(citation(0, CitationSide.OLD, BASE)),
                         List.of(new BasisToCheck(0, "introduced", 0, null)))))
                 .singleElement()
@@ -102,7 +103,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
                 original.evidence(),
                 original.citations(),
                 original.bases());
-        assertThat(verifier.verify(conflict))
+        assertThat(refusals(conflict))
                 .singleElement()
                 .satisfies(refusal -> assertThat(refusal.message()).contains("base version contradicts"));
     }
@@ -113,7 +114,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         range(BASE, HEAD);
         var history = new CitationToCheck(
                 0, "scm.repository.tree", "src/a.ts", CitationSide.NEW, prefix.repeat(40), 1, 1, "words");
-        assertThat(verifier.verify(check(List.of(history), List.of(new BasisToCheck(0, "introduced", 0, null)))))
+        assertThat(refusals(check(List.of(history), List.of(new BasisToCheck(0, "introduced", 0, null)))))
                 .singleElement()
                 .satisfies(refusal -> assertThat(refusal.index()).isZero());
     }
@@ -124,14 +125,14 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         var before =
                 new CitationToCheck(0, "scm.repository.tree", "src/old.ts", CitationSide.NEW, BASE, 1, 1, "before");
         var after = new CitationToCheck(1, "scm.repository.tree", "src/new.ts", CitationSide.NEW, HEAD, 1, 1, "after");
-        assertThat(verifier.verify(check(List.of(before, after), List.of(new BasisToCheck(0, "worsened", 1, 0)))))
+        assertThat(refusals(check(List.of(before, after), List.of(new BasisToCheck(0, "worsened", 1, 0)))))
                 .isEmpty();
     }
 
     @Test
     void shouldRefuseASideOnATreeCitation() {
         var tree = new CitationToCheck(0, "scm.repository.tree", "src/a.ts", CitationSide.OLD, BASE, 1, 1, "words");
-        assertThat(verifier.verify(check(List.of(tree), List.of()))).hasSize(1);
+        assertThat(refusals(check(List.of(tree), List.of()))).hasSize(1);
     }
 
     @Test
@@ -140,7 +141,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         var review = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST_REVIEW, 3L, 4L, null);
         var version = ScmVersion.pullRequestReview(
                 BASE, HEAD, "Title", null, new ScmVersion.ReviewContent(HEAD, "Review", "COMMENTED"));
-        assertThat(verifier.verify(new CitationCheck(
+        assertThat(refusals(new CitationCheck(
                         1,
                         review,
                         version,
@@ -155,7 +156,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
     @ValueSource(strings = {"../outside.ts", "/outside.ts", "src/../a.ts", "src\\a.ts"})
     void shouldRefusePathsOutsideTheCapturedRepository(String path) {
         var citation = new CitationToCheck(0, "scm.pull-request.diff", path, CitationSide.NEW, HEAD, 1, 1, "words");
-        assertThat(verifier.verify(check(List.of(citation), List.of()))).hasSize(1);
+        assertThat(refusals(check(List.of(citation), List.of()))).hasSize(1);
     }
 
     @Test
@@ -169,12 +170,12 @@ class ScmCitationVerifierTest extends BaseUnitTest {
                 1,
                 1,
                 "Subject words");
-        assertThat(verifier.verify(check(List.of(record), List.of()))).isEmpty();
+        assertThat(refusals(check(List.of(record), List.of()))).isEmpty();
         var old = new CitationToCheck(0, record.source(), record.path(), CitationSide.OLD, null, 1, 1, record.quote());
-        assertThat(verifier.verify(check(List.of(old), List.of()))).hasSize(1);
+        assertThat(refusals(check(List.of(old), List.of()))).hasSize(1);
         var revision =
                 new CitationToCheck(0, record.source(), record.path(), CitationSide.NEW, HEAD, 1, 1, record.quote());
-        assertThat(verifier.verify(check(List.of(revision), List.of()))).hasSize(1);
+        assertThat(refusals(check(List.of(revision), List.of()))).hasSize(1);
     }
 
     @Test
@@ -182,7 +183,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         range(BASE, HEAD);
         var unchanged =
                 new CitationToCheck(0, "scm.pull-request.diff", "src/a.ts", CitationSide.NEW, HEAD, 2, 2, "unchanged");
-        assertThat(verifier.verify(check(List.of(unchanged), List.of(new BasisToCheck(0, "introduced", 0, null)))))
+        assertThat(refusals(check(List.of(unchanged), List.of(new BasisToCheck(0, "introduced", 0, null)))))
                 .singleElement()
                 .satisfies(refusal -> {
                     assertThat(refusal.reason()).isEqualTo(CandidateRefusal.BASIS_WITNESS_MISSING);
@@ -195,7 +196,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         range(BASE, HEAD);
         var unchanged =
                 new CitationToCheck(0, "scm.repository.tree", "src/a.ts", CitationSide.NEW, BASE, 2, 2, "unchanged");
-        assertThat(verifier.verify(check(
+        assertThat(refusals(check(
                         List.of(unchanged, citation(1, CitationSide.NEW, HEAD)),
                         List.of(new BasisToCheck(0, "worsened", 1, 0)))))
                 .isEmpty();
@@ -215,22 +216,22 @@ class ScmCitationVerifierTest extends BaseUnitTest {
                 "diff",
                 "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1,2 @@\n unsafe();\n+unsafe();\n");
         Files.writeString(root.resolve("context/change.json"), mapper.writeValueAsString(change));
-        assertThat(verifier.verify(check(List.of(base, added), basis))).isEmpty();
+        assertThat(refusals(check(List.of(base, added), basis))).isEmpty();
         var preexisting =
                 new CitationToCheck(1, added.source(), added.path(), CitationSide.NEW, HEAD, 1, 1, "unsafe();");
-        assertThat(verifier.verify(check(List.of(base, preexisting), basis)))
+        assertThat(refusals(check(List.of(base, preexisting), basis)))
                 .singleElement()
                 .satisfies(refusal -> assertThat(refusal.reason()).isEqualTo(CandidateRefusal.BASIS_WITNESS_MISSING));
         change.put(
                 "diff",
                 "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1 @@\n unsafe();\n-unsafe();\n");
         Files.writeString(root.resolve("context/change.json"), mapper.writeValueAsString(change));
-        assertThat(verifier.verify(check(List.of(base, preexisting), basis)))
+        assertThat(refusals(check(List.of(base, preexisting), basis)))
                 .singleElement()
                 .satisfies(refusal -> assertThat(refusal.reason()).isEqualTo(CandidateRefusal.BASIS_WITNESS_MISSING));
         var historical =
                 new CitationToCheck(0, base.source(), base.path(), CitationSide.OLD, "c".repeat(40), 1, 1, "unsafe();");
-        assertThat(verifier.verify(check(List.of(historical, added), basis))).isNotEmpty();
+        assertThat(refusals(check(List.of(historical, added), basis))).isNotEmpty();
     }
 
     @Test
@@ -238,7 +239,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         range(BASE, HEAD);
         var spanning = new CitationToCheck(
                 0, "scm.pull-request.diff", "src/a.ts", CitationSide.NEW, HEAD, 1, 2, "after\nunchanged");
-        assertThat(verifier.verify(check(List.of(spanning), List.of(new BasisToCheck(0, "introduced", 0, null)))))
+        assertThat(refusals(check(List.of(spanning), List.of(new BasisToCheck(0, "introduced", 0, null)))))
                 .isEmpty();
     }
 
@@ -247,7 +248,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         range(BASE, HEAD);
         Files.writeString(
                 root.resolve("context/change.json"), "{\"base_sha\":\"" + BASE + "\",\"head_sha\":\"" + HEAD + "\"}");
-        assertThat(verifier.verify(check(
+        assertThat(refusals(check(
                         List.of(citation(0, CitationSide.NEW, HEAD)),
                         List.of(new BasisToCheck(0, "introduced", 0, null)))))
                 .singleElement()
@@ -281,7 +282,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
                 1,
                 "failure");
 
-        assertThat(verifier.verify(check(List.of(running, ended), List.of())))
+        assertThat(refusals(check(List.of(running, ended), List.of())))
                 .singleElement()
                 .satisfies(refusal -> {
                     assertThat(refusal.index()).isZero();
@@ -307,7 +308,7 @@ class ScmCitationVerifierTest extends BaseUnitTest {
         int statusLine = lineOf(lines, "\"CLEAN\"");
         assertThat(List.of(running, failed, statusLine)).doesNotContain(0);
 
-        assertThat(verifier.verify(check(
+        assertThat(refusals(check(
                         List.of(
                                 wholeRecord(0, running, "in_progress"),
                                 wholeRecord(1, failed, "failure"),
@@ -369,5 +370,9 @@ class ScmCitationVerifierTest extends BaseUnitTest {
 
     private static CitationToCheck citation(int index, CitationSide side, @Nullable String revision) {
         return new CitationToCheck(index, "scm.pull-request.diff", "src/a.ts", side, revision, 1, 1, "words");
+    }
+
+    private List<CitationRefusal> refusals(CitationCheck check) {
+        return verifier.verify(check).refusals();
     }
 }

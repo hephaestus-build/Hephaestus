@@ -226,6 +226,7 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 3,
                 3,
                 quote,
+                null,
                 null);
     }
 }

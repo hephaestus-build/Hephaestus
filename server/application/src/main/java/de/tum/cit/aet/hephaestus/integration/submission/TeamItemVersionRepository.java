@@ -93,6 +93,45 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         Integer getLastLine();
     }
 
+    /**
+     * Every element of every snapshot of the version, while the version is available as {@link
+     * #findAvailableSequence} reads it. Elements never change, so a citation's element read here is the one that the
+     * review saw.
+     */
+    @Query(
+            value = "SELECT s.snapshot_key AS \"snapshotKey\", s.role AS \"role\", e.element_id AS \"elementId\","
+                    + " e.kind AS \"kind\", e.label AS \"label\","
+                    + " e.first_line AS \"firstLine\", e.last_line AS \"lastLine\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+                    + " JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.kind = :kind AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()",
+            nativeQuery = true)
+    List<ElementLines> findAvailableElements(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("kind") String kind,
+            @Param("versionId") UUID versionId);
+
+    interface ElementLines {
+        String getSnapshotKey();
+
+        String getRole();
+
+        String getElementId();
+
+        String getKind();
+
+        String getLabel();
+
+        int getFirstLine();
+
+        int getLastLine();
+    }
+
     /** Share-locks the version until the transaction ends; a missing one locks nothing. */
     @Query(
             value = "SELECT id FROM team_item_version WHERE workspace_id = :workspaceId AND id = :versionId FOR SHARE",
