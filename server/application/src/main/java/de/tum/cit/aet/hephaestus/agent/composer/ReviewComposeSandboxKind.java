@@ -158,7 +158,13 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
             return composing;
         }
         try {
-            custody.hold(identity, () -> continuation.restore(job).staged());
+            custody.hold(identity, () -> {
+                var restored = continuation.restore(job);
+                // The routes of the composition render from the inputs that the restore just verified.
+                var retained = restored.retained();
+                if (retained != null) custody.retain(identity, retained);
+                return restored.staged();
+            });
         } catch (ReviewCompositionContinuation.InputsUnavailableException unavailable) {
             var stop = unavailable.erased() ? CompositionStop.INPUTS_ERASED : CompositionStop.INPUTS_GONE;
             custody.hold(identity, () -> continuation.stageWithoutInputs(job).staged());

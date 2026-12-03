@@ -118,8 +118,8 @@ class DatabaseReaderDatabaseTest {
             // A composition basis whose paths and bytes name learner content: only class sizes may pass.
             statement.execute("""
                     INSERT INTO public.review_composition_basis (job_id, workspace_id, admission_attempt,
-                        basis_digest, basis_version, copy_id, expires_at, payload)
-                    VALUES ('%s', %d, 0, 'reader-probe', 1, gen_random_uuid(), now() + interval '1 day',
+                        basis_digest, basis_version, copy_id, expires_at, copies, tools, payload)
+                    VALUES ('%s', %d, 0, 'reader-probe', 1, gen_random_uuid(), now() + interval '1 day', '[]', '[]',
                         '{"meta": "LEARNER meta",
                           "files": {"INDEX.json": "QUJD", "INDEX.md": "QUJDRA==",
                                     "context/LEARNER-name.json": "TEVBUk5FUg==",

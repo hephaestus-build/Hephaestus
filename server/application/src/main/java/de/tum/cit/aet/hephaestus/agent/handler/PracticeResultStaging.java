@@ -321,6 +321,9 @@ public class PracticeResultStaging {
         var staged = payload.putObject("files");
         original.forEach((path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
         basis.setPayload(payload);
+        // New inputs of another attempt: what the earlier inputs staged and traced does not carry over.
+        basis.setCopies(mapper.createArrayNode());
+        basis.setTools(mapper.createArrayNode());
         bases.save(basis);
     }
 

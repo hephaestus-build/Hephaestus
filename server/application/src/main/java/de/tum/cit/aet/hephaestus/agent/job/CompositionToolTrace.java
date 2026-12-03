@@ -87,13 +87,19 @@ public class CompositionToolTrace {
         if (size(full) <= room) kept = full;
         else if (size(entry) <= room) kept = entry.put("cut", true);
         else return;
-        bases.appendTool(identity.workspaceId(), identity.jobId(), kept.toString());
+        // Retention can remove the row after the custody check: the call then answers that the inputs are gone, never
+        // that it was recorded.
+        if (bases.appendTool(identity.workspaceId(), identity.jobId(), kept.toString()) != 1) throw removed();
     }
 
-    /** The job's tool trace alone: the retained files beside it stay in the database. */
+    /** The job's tool trace alone: the retained files stay in the database. */
     private JsonNode trace(ResultAdmissionService.AdmissionIdentity identity) {
         return mapper.readTree(
-                bases.findTrace(identity.workspaceId(), identity.jobId()).orElseThrow());
+                bases.findTrace(identity.workspaceId(), identity.jobId()).orElseThrow(CompositionToolTrace::removed));
+    }
+
+    private static ReviewCompositionContinuation.InputsUnavailableException removed() {
+        return new ReviewCompositionContinuation.InputsUnavailableException("The original inputs were removed", false);
     }
 
     private static long size(JsonNode node) {

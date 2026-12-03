@@ -1219,8 +1219,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private void keepCompositionInputs(DerivedConversation derived) {
         jdbc.update("""
             INSERT INTO review_composition_basis(job_id,workspace_id,admission_attempt,admission_digest,
-                basis_version,basis_digest,copy_id,expires_at,payload)
-            VALUES (?,?,0,?,1,?,?,CURRENT_TIMESTAMP + INTERVAL '1 hour',
+                basis_version,basis_digest,copy_id,expires_at,copies,tools,payload)
+            VALUES (?,?,0,?,1,?,?,CURRENT_TIMESTAMP + INTERVAL '1 hour','[]'::jsonb,'[]'::jsonb,
                 '{"files":{"record":"ORIGINAL-BASIS-CANARY"}}'::jsonb)
             """, derived.jobId(), derived.workspaceId(), "a".repeat(64), "b".repeat(64), UUID.randomUUID());
     }

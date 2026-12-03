@@ -137,8 +137,8 @@ class WorkPlaceShadowComparisonTest {
     @Test
     void shouldDifferOnlyInNotReachedWhenAPracticeHasOnlyAPrivateResult() throws Exception {
         var basis = ComposerReplay.basis(MAPPER.readTree("""
-            {"scenario": "oversized", "copyCapabilities": ["SUMMARY", "LINE_NOTE", "PRACTICE_PAGE", "CONVERSATION"]}
-            """));
+                {"scenario": "oversized", "copyCapabilities": ["SUMMARY", "LINE_NOTE", "PRACTICE_PAGE", "CONVERSATION"]}
+                """));
         var server = new ComposerReplay.Server(basis);
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);

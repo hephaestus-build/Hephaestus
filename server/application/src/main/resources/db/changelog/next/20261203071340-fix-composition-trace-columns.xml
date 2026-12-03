@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796282020116-1" author="hephaestus">
+        <comment>A composition's custody check and its tool trace get columns of their own. Inside the payload, every check and every append of a trace entry read or rewrote all the retained files, so the work grew with the review. The default only fills the existing rows.</comment>
+        <addColumn tableName="review_composition_basis">
+            <column name="copies" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tools" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796282020116-2" author="hephaestus">
+        <comment>Each basis moves its staged captures and its tool trace out of the payload into the new columns, unchanged. The payload keeps only the files. A run again changes nothing, because no payload holds either key any more.</comment>
+        <sql><![CDATA[
+UPDATE public.review_composition_basis
+SET copies = COALESCE(payload -> 'copies', '[]'::jsonb),
+    tools = COALESCE(payload -> 'tools', '[]'::jsonb),
+    payload = payload - 'copies' - 'tools'
+WHERE jsonb_exists(payload, 'copies') OR jsonb_exists(payload, 'tools');
+        ]]></sql>
+        <rollback><sql><![CDATA[
+UPDATE public.review_composition_basis
+SET payload = payload || jsonb_build_object('copies', copies, 'tools', tools);
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1796282020116-3" author="hephaestus">
+        <comment>The defaults only filled the existing rows. Every new basis states both values itself.</comment>
+        <dropDefaultValue tableName="review_composition_basis" columnName="copies" columnDataType="JSONB"/>
+        <dropDefaultValue tableName="review_composition_basis" columnName="tools" columnDataType="JSONB"/>
+        <rollback>
+            <addDefaultValue tableName="review_composition_basis" columnName="copies" columnDataType="JSONB" defaultValueComputed="'[]'::jsonb"/>
+            <addDefaultValue tableName="review_composition_basis" columnName="tools" columnDataType="JSONB" defaultValueComputed="'[]'::jsonb"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

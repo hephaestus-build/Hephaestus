@@ -136,11 +136,16 @@ public class CompositionPlans {
     /**
      * The basis of the plan's attempt. Custody is checked on every call, so an erasure or an expiry stops the next
      * call; the retained files are read once for the attempt while they stay the same, because a composition renders
-     * from them on every route and each read decodes and verifies every retained file.
+     * from them on every route and each read decodes and verifies every retained file. Inputs released while they were
+     * read are not used: an erasure then answers as erased, and any other release as a claim that ended.
      */
     Basis basis(ReviewJob job, Plan plan) {
         String digest = continuation.requireRetained(job);
         var inputs = custody.retained(plan.identity(), digest, () -> read(job));
+        if (inputs == null) {
+            continuation.requireRetained(job);
+            throw new ResultAdmissionService.StaleAttemptException();
+        }
         var files = ComposerTurns.workspace(inputs, plan.requestBytes(), plan.state());
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, mapper).orElse(JSON.missingNode());
         JsonNode practiceIndex =
@@ -154,10 +159,10 @@ public class CompositionPlans {
                 ComposerTurns.notReached(practiceIndex, plan.state()));
     }
 
-    private Map<String, byte[]> read(ReviewJob job) {
+    private ReviewCompositionContinuation.Retained read(ReviewJob job) {
         var sample = Timer.start();
         try {
-            return continuation.retainedInputs(job);
+            return continuation.retained(job);
         } finally {
             sample.stop(inputReads);
         }

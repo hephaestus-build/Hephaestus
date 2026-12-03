@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -98,6 +99,38 @@ class CompositionToolTraceTest {
                         new CompositionToolTrace.Decision(FeedbackDestination.ON_WORK, "draft", null, false, null));
         verify(continuation, times(2)).requireRetained(job);
         verify(bases, never()).findByWorkspaceIdAndJobId(anyLong(), any());
+    }
+
+    @Test
+    void shouldAnswerThatTheInputsAreGoneWhenRetentionRemovedTheRowAfterTheCustodyCheck() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());
+        when(admission.ownedJob(identity)).thenReturn(job);
+        when(bases.findTrace(anyLong(), any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> trace.decisions(identity))
+                .isInstanceOfSatisfying(
+                        ReviewCompositionContinuation.InputsUnavailableException.class,
+                        gone -> assertThat(gone.erased()).isFalse());
+    }
+
+    @Test
+    void shouldNeverReportACallAsRecordedWhenItsTraceEntryFoundNoRow() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());
+        when(admission.ownedJob(identity)).thenReturn(job);
+        when(bases.appendTool(anyLong(), any(), anyString())).thenReturn(0);
+
+        assertThatThrownBy(() -> trace.record(
+                        identity,
+                        "publish",
+                        "publish_package",
+                        mapper.createObjectNode(),
+                        "accepted",
+                        new CompositionToolTrace.Decision(FeedbackDestination.ON_WORK, "draft", null, true, null)))
+                .isInstanceOfSatisfying(
+                        ReviewCompositionContinuation.InputsUnavailableException.class,
+                        gone -> assertThat(gone.erased()).isFalse());
     }
 
     /** A trace whose earlier calls left this many bytes of its budget. */

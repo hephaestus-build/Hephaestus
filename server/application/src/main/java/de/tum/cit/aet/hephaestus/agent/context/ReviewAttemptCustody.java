@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.context;
 
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
@@ -52,12 +53,22 @@ public class ReviewAttemptCustody {
     /**
      * The retained composition inputs of an attempt that this replica holds, read once while their digest stays the
      * same. A composition renders from them on every route, and each read decodes and verifies every retained file. The
-     * caller checks their custody before each use; a new digest reads them again. They go with the attempt's inputs, by
-     * the same releases. An attempt that this replica does not hold reads them every time.
+     * caller checks their custody before each use; inputs under another digest are read again, and kept under the digest
+     * that the read verified. They go with the attempt's inputs, by the same releases. An attempt that this replica does
+     * not hold reads them every time: that read checks their custody itself.
+     *
+     * @return null when the attempt's inputs were released before or while they were read: they must not be used
      */
-    public Map<String, byte[]> retained(AdmissionIdentity attempt, String digest, Supplier<Map<String, byte[]>> read) {
+    public @Nullable Map<String, byte[]> retained(
+            AdmissionIdentity attempt, String digest, Supplier<ReviewCompositionContinuation.Retained> read) {
         Held inputs = held.get(attempt);
-        return inputs == null ? read.get() : inputs.retained(digest, read);
+        return inputs == null ? read.get().files() : inputs.retained(digest, read);
+    }
+
+    /** Keeps the inputs that the attempt's restore verified, so its first composition route reads none again. */
+    public void retain(AdmissionIdentity attempt, ReviewCompositionContinuation.Retained inputs) {
+        Held kept = held.get(attempt);
+        if (kept != null) kept.retain(inputs);
     }
 
     /**
@@ -111,13 +122,10 @@ public class ReviewAttemptCustody {
         }
     }
 
-    /** The retained composition inputs of an attempt, under the digest they were read with. */
-    private record Retained(String digest, Map<String, byte[]> files) {}
-
     /** One attempt's inputs, prepared once. */
     private static final class Held {
         private @Nullable PreparedJobInputs inputs;
-        private @Nullable Retained retained;
+        private ReviewCompositionContinuation.@Nullable Retained retained;
         private boolean closed;
 
         private final ReentrantLock preparation = new ReentrantLock();
@@ -153,20 +161,32 @@ public class ReviewAttemptCustody {
             }
         }
 
-        /** The inputs read under {@code digest}. Two first calls may both read them; a released one keeps none. */
-        Map<String, byte[]> retained(String digest, Supplier<Map<String, byte[]>> read) {
+        /** The inputs kept under {@code digest}, or read now; null once released, also while they were read. */
+        @Nullable
+        Map<String, byte[]> retained(String digest, Supplier<ReviewCompositionContinuation.Retained> read) {
             state.lock();
             try {
-                Retained kept = retained;
+                if (closed) return null;
+                var kept = retained;
                 if (kept != null && kept.digest().equals(digest)) return kept.files();
             } finally {
                 state.unlock();
             }
-            var files = read.get();
+            var fresh = read.get();
             state.lock();
             try {
-                if (!closed) retained = new Retained(digest, files);
-                return files;
+                if (closed) return null;
+                retained = fresh;
+                return fresh.files();
+            } finally {
+                state.unlock();
+            }
+        }
+
+        void retain(ReviewCompositionContinuation.Retained inputs) {
+            state.lock();
+            try {
+                if (!closed) retained = inputs;
             } finally {
                 state.unlock();
             }

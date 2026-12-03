@@ -54,7 +54,7 @@ class ComposerReplayTest {
 
         ComposerReplay.node(state, ComposerReplay.replayed(replay), true);
 
-        verify(state.continuation, times(1)).retainedInputs(state.job);
+        verify(state.continuation, times(1)).retained(state.job);
         verify(state.continuation, atLeast(3)).requireRetained(state.job);
     }
 }

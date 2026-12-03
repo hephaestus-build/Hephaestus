@@ -238,9 +238,11 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         var files = payload.putObject("files");
         original.forEach((path, bytes) -> files.put(path, Base64.getEncoder().encodeToString(bytes)));
         UUID staged = UUID.randomUUID();
-        payload.putArray("copies").addObject().put("copyId", staged.toString()).put("attempt", 1);
+        var copies = objectMapper.createArrayNode();
+        copies.addObject().put("copyId", staged.toString()).put("attempt", 1);
         var kept = basis(job, Instant.now().plus(Duration.ofHours(1)));
         kept.setPayload(payload);
+        kept.setCopies(copies);
         kept.setBasisDigest(ReviewCompositionBasis.digest(original));
         basisRepository.save(kept);
         var persistence = Objects.requireNonNull(entityManager);
@@ -257,20 +259,20 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         var reloaded = basisRepository
                 .findByWorkspaceIdAndJobId(workspace.getId(), job.getId())
                 .orElseThrow();
-        assertThat(reloaded.getPayload().path("files")).isEqualTo(files);
-        assertThat(reloaded.getPayload().path("tools"))
+        assertThat(reloaded.getPayload()).isEqualTo(payload);
+        assertThat(reloaded.getTools())
                 .extracting(entry -> entry.path("callId").asString())
                 .containsExactly("check", "publish");
         assertThat(objectMapper.readTree(basisRepository
                         .findTrace(workspace.getId(), job.getId())
                         .orElseThrow()))
-                .isEqualTo(reloaded.getPayload().path("tools"));
+                .isEqualTo(reloaded.getTools());
         var custody =
                 basisRepository.findCustody(workspace.getId(), job.getId()).orElseThrow();
         assertThat(custody.getBasisDigest()).isEqualTo(kept.getBasisDigest());
         assertThat(custody.getCopyId()).isEqualTo(kept.getCopyId());
         assertThat(custody.getAdmissionDigest()).isEqualTo(kept.getAdmissionDigest());
-        assertThat(objectMapper.readTree(custody.getCopies())).isEqualTo(payload.path("copies"));
+        assertThat(objectMapper.readTree(custody.getCopies())).isEqualTo(copies);
     }
 
     @Test

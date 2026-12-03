@@ -346,7 +346,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
         when(continuation.stageWithoutInputs(any()))
                 .thenAnswer(call -> new ReviewCompositionContinuation.Restored(
                         new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null),
-                        Map.of()));
+                        null));
         return new ReviewComposeSandboxKind(
                 claims,
                 admission,
