@@ -28,7 +28,8 @@ import tools.jackson.databind.ObjectMapper;
  * Generates the export that {@link AccountExportRequested} owes. The event publication registry
  * delivers it at least once: a generation that a stopped process left open runs again, and a delivery
  * for a terminal export does nothing. A transient database failure leaves the publication open. A generation
- * that fails for another reason records FAILED and completes its publication.
+ * that fails for another reason records FAILED and completes its publication. If another delivery holds the
+ * generation lock by then, that delivery decides the export, and the failed one leaves its publication open.
  *
  * <p>An erasure can remove what the export holds: an answer in the account's conversations that used another person's
  * data, feedback to the account that was derived from it, or the account's own words in a team discussion. So the worker
