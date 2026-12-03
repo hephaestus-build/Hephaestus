@@ -177,21 +177,23 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         });
 
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first =
-                    jobs.submit(() -> worker(failing, registry, failingScope).generate(exportId, accountId));
-            rolledBack.get(30, TimeUnit.SECONDS);
-            var second =
-                    jobs.submit(() -> worker(succeeding, registry, ownerScope).generate(exportId, accountId));
+            // Executor close waits for both jobs, so every wait releases them on its way out.
             try {
+                var first = jobs.submit(
+                        () -> worker(failing, registry, failingScope).generate(exportId, accountId));
+                rolledBack.get(30, TimeUnit.SECONDS);
+                var second = jobs.submit(
+                        () -> worker(succeeding, registry, ownerScope).generate(exportId, accountId));
                 assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
                         .rootCause()
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("Export generation is already in progress.");
+                release.complete(null);
+                second.get(30, TimeUnit.SECONDS);
             } finally {
                 successorAssembling.complete(null);
                 release.complete(null);
             }
-            second.get(30, TimeUnit.SECONDS);
         }
 
         AccountExport export = readExport(exportId, accountId);

@@ -490,6 +490,8 @@ The [personal-data map](./dsms/personal-data-map.mdx) lists the erasure and rete
 For export generation, `success` and the affected count are published only after the export commits.
 A failed attempt reports `failure` even if the database is unavailable and cannot save the failed
 status. Consult the server log when an export remains queued or processing after a reported failure.
+An attempt that fails while another attempt for the same export holds its generation lock reports no outcome.
+The other attempt decides the export and reports its result.
 
 ## Transaction metrics
 
