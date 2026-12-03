@@ -78,6 +78,7 @@ final class OpportunityBundler {
                             new ItemKind(latest.item().kind()),
                             e.getKey(),
                             latest.review().getId(),
+                            latest.result().id(),
                             latest.result().recordedAt(),
                             outcomes,
                             TrendBundle.OLDER);

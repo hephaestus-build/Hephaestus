@@ -53,7 +53,11 @@ public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt,
                     continue;
                 }
                 Work work = new Work(
-                        opportunity.itemKind(), opportunity.itemId(), opportunity.reviewId(), opportunity.occurredAt());
+                        opportunity.itemKind(),
+                        opportunity.itemId(),
+                        opportunity.reviewId(),
+                        opportunity.resultId(),
+                        opportunity.occurredAt());
                 if (!opportunity.clean()) {
                     clean.clear();
                     problems.add(work);
@@ -71,12 +75,14 @@ public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt,
         }
     }
 
-    public record Work(ItemKind kind, long itemId, UUID reviewId, Instant at) {
+    /** @param resultId the selected row that decided this work, the observation a reader opens for it */
+    public record Work(ItemKind kind, long itemId, UUID reviewId, UUID resultId, Instant at) {
         public static Work of(ResultView view) {
             return new Work(
                     new ItemKind(view.item().kind()),
                     view.result().itemId(),
                     view.result().reviewId(),
+                    view.result().id(),
                     view.result().recordedAt());
         }
 

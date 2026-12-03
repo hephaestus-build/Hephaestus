@@ -1516,6 +1516,46 @@ describe("the feedback an observation gave", () => {
 		await within(back).findByText(completeObservation.explanation, undefined, SETTLE_WAIT);
 	});
 
+	it("opens the observation behind a card's clean work, and keeps its refusal", async () => {
+		const refused = "00000000-0000-4000-8000-000000000301";
+		const reads: string[] = [];
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
+				HttpResponse.json([
+					{
+						...pageCard,
+						cleanWork: [
+							{
+								resultId: refused,
+								reviewId: "00000000-0000-4000-8000-000000000302",
+								item: completeObservation.item,
+								recordedAt: new Date("2026-09-10T09:00:00Z"),
+							},
+						],
+					},
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", ({ params }) => {
+				reads.push(String(params.resultId));
+				return notFound();
+			}),
+		);
+		const { router } = renderRouteAtWithRouter(PAGE);
+		const open = await screen.findByRole(
+			"button",
+			{ name: /^Open the observation on /u },
+			ROUTE_RENDER_WAIT,
+		);
+		fireEvent.click(open);
+		// The own read refuses it as not found, and the level says so rather than showing anything of it.
+		await screen.findByText("We could not find this observation", undefined, SETTLE_WAIT);
+		expect(router.state.location.search.observation).toBe(refused);
+		expect(router.state.location.search.practiceTab).toBe("results");
+		expect(reads).toContain(refused);
+		assert(completeObservation.explanation !== null);
+		expect(screen.queryByText(completeObservation.explanation)).toBeNull();
+	});
+
 	it("links feedback raised in conversation to the conversation with Hephaestus", async () => {
 		withFeedback("CONVERSATION");
 		renderRouteAtWithRouter(observationPage());

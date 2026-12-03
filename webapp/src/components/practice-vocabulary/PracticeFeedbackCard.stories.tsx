@@ -1188,3 +1188,49 @@ export const UnverifiedHistory = meta.story({
 		);
 	},
 });
+
+/**
+ * Each piece of work opens the observation that recorded it from its marker, "Open the
+ * observation", and its number still opens the work itself.
+ */
+export const OpensItsObservation = meta.story({
+	args: {
+		card: {
+			...card,
+			state: "open",
+			reviewedWork: card.reviewedWork.map((piece, index) => ({
+				...piece,
+				observationId: `evidence-${index}`,
+			})),
+			cleanWork: twoClean.map((piece, index) => ({ ...piece, observationId: `clean-${index}` })),
+		},
+		onOpenObservation: fn(),
+	},
+	play: async ({ args, canvas }) => {
+		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
+		const open = timeline.getByRole("button", {
+			name: "Open the observation on #22, 11 September",
+		});
+		await expectTouchTarget(open);
+		await userEvent.click(open);
+		await expect(args.onOpenObservation).toHaveBeenCalledWith({
+			observationId: "clean-1",
+			ref: pullRequest(22),
+		});
+		await expect(timeline.getAllByRole("button")).toHaveLength(5);
+		await expect(timeline.getByRole("link", { name: /^#22/u })).toHaveAttribute(
+			"href",
+			pullRequest(22).url,
+		);
+	},
+});
+
+/** Work without an observation, as an example's, opens nothing from its marker. */
+export const WorkWithoutAnObservation = meta.story({
+	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenObservation: fn() },
+	play: async ({ canvas }) => {
+		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
+		await expect(timeline.queryByRole("button")).toBeNull();
+		await expect(timeline.getAllByRole("link")).toHaveLength(5);
+	},
+});
