@@ -150,13 +150,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.egress.OutboundEgressSuppressedException"),
                             "#5196: the reply cannot be sent")),
             Map.entry(
-                    "agent.job.ReviewJobCompletionService.cancel(practices.spi.ReviewCancellationRequested)",
-                    new Escape(
-                            Set.of(
-                                    "core.exception.EntityNotFoundException",
-                                    "agent.job.ReviewJobStateConflictException"),
-                            "#5196: the job is gone or in another state")),
-            Map.entry(
                     "integration.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(integration.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(

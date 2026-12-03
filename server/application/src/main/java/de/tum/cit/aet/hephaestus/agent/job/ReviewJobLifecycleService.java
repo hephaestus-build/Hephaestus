@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,8 +31,6 @@ public class ReviewJobLifecycleService {
         this.jobTelemetry = jobTelemetry;
     }
 
-    private record CancelOutcome(ReviewJob job, boolean stopContainer) {}
-
     /**
      * Idempotent when the job is already CANCELLED; throws 409 for any other terminal state.
      *
@@ -44,55 +43,32 @@ public class ReviewJobLifecycleService {
 
     /** As {@link #cancel(Long, UUID)}, for a cancel that the server decides and names. */
     public ReviewJob cancel(Long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
-        CancelOutcome outcome = transactionTemplate.execute(status -> cancelTransition(workspaceId, jobId, reason));
-
-        // The gateway refuses the cancelled attempt's next call at once, and its sandbox's driver stops the run at its
-        // next lease renewal.
-        return outcome.job();
+        return transactionTemplate.execute(status -> {
+            var job = cancelTransition(workspaceId, jobId, reason);
+            if (job == null) throw new EntityNotFoundException("ReviewJob", jobId.toString());
+            if (job.getStatus() != ReviewJobStatus.CANCELLED)
+                throw new ReviewJobStateConflictException("This review already finished. You cannot cancel it.");
+            return job;
+        });
     }
 
-    private ReviewJob requireJob(Long workspaceId, UUID jobId) {
-        return jobRepository
-                .findByIdAndWorkspaceId(jobId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("ReviewJob", jobId.toString()));
+    /** A cancellation publication has no work left for a job that disappeared or ended in the meantime. */
+    void cancelIfActive(long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
+        transactionTemplate.executeWithoutResult(status -> cancelTransition(workspaceId, jobId, reason));
     }
 
-    private int casToCancelled(UUID jobId, ReviewJobCancellationReason reason) {
-        return jobRepository.transitionToCancelled(jobId, Instant.now(), null, reason, ACTIVE_STATUSES);
-    }
-
-    private CancelOutcome cancelTransition(Long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
-        ReviewJob job = requireJob(workspaceId, jobId);
-
-        if (job.getStatus() == ReviewJobStatus.CANCELLED) {
-            return new CancelOutcome(job, false);
-        }
-
-        if (!ACTIVE_STATUSES.contains(job.getStatus())) {
-            throw new ReviewJobStateConflictException("This review already finished. You cannot cancel it.");
-        }
-
-        if (casToCancelled(jobId, reason) == 0) {
-            ReviewJob raced = requireJob(workspaceId, jobId);
-            if (!ACTIVE_STATUSES.contains(raced.getStatus())) {
-                throw new ReviewJobStateConflictException("This review finished before the server could cancel it.");
-            }
-            // Back inside the CAS window, so a concurrent claim moved it there; retry once and then
-            // report whatever state the loser observes rather than spinning against the executor.
-            if (casToCancelled(jobId, reason) == 0) {
-                ReviewJob racedAgain = requireJob(workspaceId, jobId);
-                if (racedAgain.getStatus() != ReviewJobStatus.CANCELLED) {
-                    throw new ReviewJobStateConflictException(
-                            "This review changed state while the server canceled it. Reload the review and try again.");
-                }
-                return new CancelOutcome(racedAgain, false);
-            }
-        }
-
-        ReviewJob fresh = requireJob(workspaceId, jobId);
+    private @Nullable ReviewJob cancelTransition(long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
+        // The job can end, disappear or move to another attempt after the listener reads it. Decide under its lock.
+        var job = jobRepository
+                .findByIdAndWorkspaceIdForUpdate(jobId, workspaceId)
+                .orElse(null);
+        if (job == null || !ACTIVE_STATUSES.contains(job.getStatus())) return job;
+        if (jobRepository.transitionToCancelled(jobId, Instant.now(), null, reason, ACTIVE_STATUSES) != 1)
+            throw new IllegalStateException("The locked review job could not be cancelled");
+        var fresh = jobRepository.findByIdAndWorkspaceId(jobId, workspaceId).orElseThrow();
         // The run ends with its job; its holder's next fenced write then changes nothing.
         runs.cancel(fresh.run());
         jobTelemetry.terminal(fresh, ReviewJobStatus.CANCELLED, ReviewJobTelemetry.age(fresh));
-        return new CancelOutcome(fresh, true);
+        return fresh;
     }
 }
