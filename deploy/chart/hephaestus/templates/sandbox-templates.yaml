@@ -65,6 +65,14 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+        {{- /* No group may open an ICMP echo socket, whatever default the node's runtime sets. gVisor
+        ignores this sysctl; the sandbox nodes drop the echo requests (docs/admin/sandboxes.mdx
+        § Sandbox prerequisites). */}}
+        {{- if ne $class "gvisor" }}
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "1 0"
+        {{- end }}
       containers:
         - name: agent
           image: {{ include "hephaestus.image" (dict "root" $ "name" "agent") | quote }}

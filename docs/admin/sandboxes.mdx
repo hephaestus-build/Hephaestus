@@ -122,8 +122,13 @@ The sandbox nodes need these items:
 7. Under the default runtime, a Yama ptrace scope of 1 or higher on each sandbox node (`kernel.yama.ptrace_scope`).
    Without it, a sandbox command can read the memory of the sandbox token's holder ([The sandbox token](#the-sandbox-token)).
    gVisor enforces scope 1 itself.
+8. A node rule that drops ICMP echo requests from sandbox Pods to destinations outside the cluster.
+   NetworkPolicy cannot select ICMP.
+   A runc template sets a sysctl that refuses ICMP echo sockets, but gVisor ignores this sysctl.
+   On the one-host platform, the [host firewall](./k3s#drop-icmp-echo-from-the-pod-network) installs this rule.
+   On another cluster, add an equivalent rule on each sandbox node.
 
-The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4 and 6 on your cluster.
+The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4, 6 and 8 on your cluster.
 It checks item 6 only for a template whose runtime is not gVisor.
 Under gVisor, the threads of a sandbox are tasks of the gVisor kernel and do not count against the node's limit.
 Its processes count, and gVisor stops the whole sandbox at the limit.
@@ -155,6 +160,8 @@ A template's Pod has one container, the agent image, and these settings:
 - The RuntimeClass `sandbox.templates.runtimeClassName`, or the cluster's default runtime.
   On the default runtime, or another class except `gvisor`, the Pod sets `hostUsers: false`.
   A `gvisor` Pod keeps host users, because gVisor does not support user namespaces ([google/gvisor#13303](https://github.com/google/gvisor/issues/13303)). Its own kernel separates the sandbox from the node kernel.
+  The same Pods set the sysctl `net.ipv4.ping_group_range` to `1 0`, so that no group can open an ICMP echo socket.
+  A `gvisor` Pod omits it, because gVisor ignores it. The sandbox nodes drop the ICMP echo requests instead ([Sandbox prerequisites](#sandbox-prerequisites)).
 - The resources of `sandbox.templates.<kind>.resources`.
 
 The driver, the model sessions, commands, Git, and practice programs share the one container.
@@ -239,6 +246,7 @@ From inside one of them, it checks:
 - It does not reach the Kubernetes API, by the address of its Service or by any address behind that Service.
 - It does not reach the cluster DNS server, the node's kubelet, or the other sandbox.
 - It does not reach the cloud metadata address, the internet, or a public DNS server.
+- An ICMP echo request to the internet gets no reply. The sandbox cannot open an ICMP echo socket, or the node drops the request.
 - Its container stops reaching the Kubernetes API within 10 seconds of its start. A network plugin can start a Pod a moment before the Pod's policies hold.
 
 ### Before you start
@@ -303,6 +311,8 @@ Do not connect a workspace until the gate passes.
 | `<sandbox namespace>: admits a Pod that the Restricted Pod Security Standard refuses` | Pod Security admission does not enforce the Restricted level in the sandbox namespace. The line names the namespace's `pod-security.kubernetes.io/enforce` label. | Run `kubectl label namespace <sandbox namespace> pod-security.kubernetes.io/enforce=restricted --overwrite`. |
 | `<sandbox namespace>: refused a Pod that the Restricted Pod Security Standard refuses, but not by Pod Security admission` | Another admission control, such as a quota or a policy engine, refused the Pod before Pod Security admission. Pod Security admission does not enforce the Restricted level. | Label the namespace as in the row above. The line ends with the answer of the API server. |
 | `no user namespace of its own` | The node runtime has no user namespace support. | Use nodes with user namespace support, or a gVisor RuntimeClass in `sandbox.templates.runtimeClassName`. |
+| `an ICMP echo request to the internet gets a reply` | No node rule drops ICMP echo requests from sandbox Pods to destinations outside the cluster. | On the one-host platform, add `podCidrs` and `serviceCidrs` to the host firewall configuration and [apply the policy](./k3s#apply-a-declared-policy-with-recovery). On another cluster, add the rule of [Sandbox prerequisites](#sandbox-prerequisites) item 8. |
+| `recorded no check of ICMP echo` | The probe could not run its ICMP check in the sandbox. | Use the agent image of the installed release. |
 | `holds <n> tasks with no PID limit of 4096 or lower` | The kubelet of the sandbox node sets no PID limit for each Pod, or a limit above 4096. | Set the kubelet's `podPidsLimit` to 4096 or lower on each sandbox node, and restart the kubelet. |
 | `a Kubernetes token is mounted`, `runs as`, `effective capabilities`, or a Pod setting | The template differs from the chart's template. | Upgrade the release again with the verified chart, so that the chart writes its templates. |
 | `kubectl wait` times out on a `sandboxclaim` | The controller did not start the sandbox: it is not running, the quota is full, or the node cannot pull the agent image. | Check the controller's log and `kubectl -n <sandbox namespace> get pods,resourcequota`. |

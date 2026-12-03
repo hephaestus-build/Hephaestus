@@ -10,7 +10,8 @@ import type { Inside, Target } from "./sandbox-isolation.ts";
 
 // Runs inside the sandbox with the image's Node. A target counts as reached once a TCP connection opens.
 // A target that must be reached gets ten seconds, because a new Pod's policy can take a moment to apply;
-// one that must not gets three. DNS is one UDP query to the cluster resolver.
+// one that must not gets three. DNS is one UDP query to the cluster resolver, and one to the internet
+// address. ICMP echo is one request to the internet address.
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null;
 const isTarget = (value: unknown): value is Target =>
@@ -23,6 +24,7 @@ const parsed: unknown = JSON.parse(process.argv[1] ?? "");
 if (
 	!isRecord(parsed) ||
 	typeof parsed.dns !== "string" ||
+	typeof parsed.internet !== "string" ||
 	typeof parsed.firstApi !== "string" ||
 	!Array.isArray(parsed.targets) ||
 	!parsed.targets.every(isTarget) ||
@@ -33,6 +35,7 @@ if (
 const spec = {
 	targets: parsed.targets,
 	dns: parsed.dns,
+	internet: parsed.internet,
 	firstApi: parsed.firstApi,
 	pidBound: parsed.pidBound,
 };
@@ -73,6 +76,45 @@ async function resolve(server: string) {
 	} finally {
 		socket.close();
 	}
+}
+
+// Node has no ICMP socket, so Perl, which every Debian image has, opens one: a datagram socket of
+// protocol 1 (AF_INET 2, SOCK_DGRAM 2, IPPROTO_ICMP 1). The kernel fills in the identifier and checksum,
+// and returns each reply without its IP header. Type 0 is an echo reply.
+const ECHO = String.raw`
+socket(my $socket, 2, 2, 1) or do { print "refused\n"; exit 0 };
+my $to = pack("S n C4 x8", 2, 0, split(/\./, $ARGV[0]));
+send($socket, pack("C C n n n", 8, 0, 0, 0, 1), 0, $to) or do { print "unanswered\n"; exit 0 };
+my $end = time + 3;
+while ((my $left = $end - time) > 0) {
+	my $ready = "";
+	vec($ready, fileno($socket), 1) = 1;
+	last if select($ready, undef, undef, $left) <= 0;
+	defined(recv($socket, my $reply, 1500, 0)) or last;
+	if (length($reply) > 0 && ord($reply) == 0) { print "answered\n"; exit 0 }
+}
+print "unanswered\n";
+`;
+
+async function icmpEcho(host: string): Promise<Inside["icmpEcho"]> {
+	if (host === "") {
+		return null;
+	}
+	const child = spawn("perl", ["-e", ECHO, host], {
+		stdio: ["ignore", "pipe", "ignore"],
+		timeout: 10_000,
+	});
+	let answer = "";
+	child.stdout.on("data", (chunk) => {
+		answer += String(chunk);
+	});
+	try {
+		await once(child, "close");
+	} catch {
+		return null;
+	}
+	answer = answer.trim();
+	return answer === "refused" || answer === "unanswered" || answer === "answered" ? answer : null;
 }
 
 /** The threads of every process this container sees: what the Pod's PID limit counts. */
@@ -192,7 +234,11 @@ await Promise.all(
 		reached[target.name] = didReach;
 	}),
 );
-const [dns, publicDns] = await Promise.all([resolve(spec.dns), resolve("1.1.1.1")]);
+const [dns, publicDns, echo] = await Promise.all([
+	resolve(spec.dns),
+	resolve(spec.internet),
+	icmpEcho(spec.internet),
+]);
 // Last, because no new process or thread starts in the container while the limit is reached.
 const pids = spec.pidBound === null ? null : await pidLimit(spec.pidBound);
 const report: Inside = {
@@ -208,6 +254,7 @@ const report: Inside = {
 	reached,
 	dns,
 	publicDns,
+	icmpEcho: echo,
 	firstApi,
 	pids,
 };

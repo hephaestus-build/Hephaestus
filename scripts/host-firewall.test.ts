@@ -22,6 +22,9 @@ import {
 	restoreUfw,
 	reversePathDrift,
 	rulesFor,
+	sandboxIcmpDrift,
+	sandboxIcmpScript,
+	sandboxIcmpTable,
 	savedDrift,
 	settingsDrift,
 	sshStartedAt,
@@ -31,6 +34,13 @@ import {
 const base = {
 	sshVpnCidrs: ["192.0.2.0/24", "2001:0DB8:1::/64"],
 	monitoringAddresses: ["198.51.100.4", "2001:db8:2::4"],
+};
+const k3sPolicy = {
+	...base,
+	k3s: true,
+	http3: false,
+	podCidrs: ["10.42.0.0/16"],
+	serviceCidrs: ["10.43.0.0/16"],
 };
 
 const shared = [
@@ -44,7 +54,7 @@ const shared = [
 
 void test("k3s hosts allow only web, restricted services, and the k3s networks", () => {
 	assert.deepEqual(
-		rulesFor({ ...base, k3s: true, http3: false }).map((rule) => ufwArgs(rule).join(" ")),
+		rulesFor(k3sPolicy).map((rule) => ufwArgs(rule).join(" ")),
 		[...shared, "allow in on cni0", "allow in on flannel.1"],
 	);
 });
@@ -174,7 +184,7 @@ void test("emergency recovery puts the VPN-only guard before existing accepts", 
 });
 
 void test("the rebuild guard admits declared traffic and leaves k3s forwarding to its network policies", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	for (const family of [4, 6] as const) {
 		const guard = recoveryFilter(family, rules, "");
 		const loopbackDrop = guard.indexOf(
@@ -312,6 +322,7 @@ function testFirewallState(
 		persistenceProblem: null,
 		bootGuardActive,
 		reversePath: reversePathFixture(),
+		sandboxIcmp: [],
 		filters: { 4: filters(4, k3sV4), 6: filters(6, k3sV6) },
 	};
 }
@@ -321,13 +332,14 @@ function rejectMutation(): never {
 }
 
 void test("apply refuses reverse-path drift before arming", () => {
-	const config = { ...base, k3s: true, http3: false };
+	const config = k3sPolicy;
 	const runtime = {
 		directory: "/unused",
 		pending: "/unused/pending",
 		confirmed: "/unused/confirmed",
 		config: "/unused/config",
 		bootGuard: "/unused/boot-guard",
+		sandboxIcmp: "/unused/sandbox-icmp.nft",
 		defaultsPath: "/unused/defaults",
 		execute: rejectMutation,
 		drift: rejectMutation,
@@ -423,7 +435,11 @@ for (const scenario of [
 				throw new Error("could not stop service");
 			}
 		};
-		const bootFilterAction = (target: string | undefined) => {
+		const bootFilterAction = (target: string | undefined, input: string | undefined) => {
+			// The sandbox ICMP table loads beside the boot guard and leaves it as it is.
+			if (/sandbox[-_]icmp/u.test(input ?? target ?? "")) {
+				return;
+			}
 			bootFilterLoaded = target === runtime.bootGuard;
 			if (bootFilterLoaded) {
 				assert.match(
@@ -455,6 +471,7 @@ for (const scenario of [
 			confirmed: path.join(directory, "confirmed.json"),
 			config: path.join(directory, "config.json"),
 			bootGuard: path.join(directory, "boot.nft"),
+			sandboxIcmp: path.join(directory, "sandbox-icmp.nft"),
 			defaultsPath: path.join(directory, "defaults"),
 			snapshotDrift: () => null,
 			reversePathDrift: reversePathFixture,
@@ -505,7 +522,7 @@ for (const scenario of [
 				} else if (args.includes("stop")) {
 					stop(args.at(-1));
 				} else if (command === "/usr/sbin/nft" && args[0] === "--file") {
-					bootFilterAction(args.at(-1));
+					bootFilterAction(args.at(-1), input);
 				}
 				return "";
 			},
@@ -804,7 +821,7 @@ const k3sV6 = [
 ];
 
 void test("the check reports unmanaged input rules and jumps around the UFW user rules", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	for (const [family, lines, exception] of [
 		[4, k3sV4, "-A INPUT -p tcp -m tcp --dport 6443 -j ACCEPT"],
 		[4, k3sV4, "-A INPUT -m mark --mark 0x10000/0x10000 -j ACCEPT"],
@@ -830,7 +847,7 @@ void test("the check reports unmanaged input rules and jumps around the UFW user
 });
 
 void test("reports altered UFW input helper chains", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	for (const [family, lines, rule] of [
 		[4, k3sV4, "-A ufw-not-local -p tcp -m tcp --dport 443 -j DROP"],
 		[4, k3sV4, "-A ufw-not-local -j ACCEPT"],
@@ -867,7 +884,7 @@ void test("the check reports disabled IPv6 even when the other UFW settings matc
 });
 
 void test("recognizes both live k3s rule sets and checks saved filter rules per family", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const saved = [
 		"-A ufw-user-input -p tcp --dport 22 -s 192.0.2.0/24 -j ACCEPT",
 		"-A ufw-user-input -p tcp --dport 9100 -s 198.51.100.4 -j ACCEPT",
@@ -969,7 +986,7 @@ void test("reads reverse-path settings for a dotted interface", () => {
 });
 
 void test("a loaded boot guard reports drift even when UFW matches the policy", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const state = testFirewallState(rules, true);
 	const problems = evaluateFirewall(state, rules);
 	assert.deepEqual(
@@ -988,7 +1005,7 @@ void test("a loaded boot guard reports drift even when UFW matches the policy", 
 });
 
 void test("reports denies before required input rules and allows stock invalid-packet drops", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const builtin = "-A INPUT -p tcp -m tcp --dport 443 -j DROP";
 	const before = "-A ufw6-before-input -p tcp -m tcp --dport 22 -j REJECT";
 	for (const deny of [builtin, before]) {
@@ -1013,7 +1030,7 @@ void test("reports denies before required input rules and allows stock invalid-p
 });
 
 void test("preserves scoped ingress denies for private platform ports", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const denies = [
 		'-A INPUT -i eth0 -p udp -m udp --dport 8472 -m comment --comment "protect overlay" -j DROP',
 		"-A INPUT -i eth0 -p tcp -m multiport --dports 6443,10250 -j DROP",
@@ -1033,7 +1050,7 @@ void test("preserves scoped ingress denies for private platform ports", () => {
 });
 
 void test("detects changed defaults, missing live hooks, and extra live rules", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const changed = k3sV6.filter(
 		(line) =>
 			!line.includes("-P INPUT") &&
@@ -1082,4 +1099,214 @@ void test("reports the verdict, a bounded set of drift reasons, and the check ti
 	);
 	assert.match(renderPolicyMetrics([], 124), /^host_firewall_policy_ok 1$/mu);
 	assert.doesNotMatch(renderPolicyMetrics([], 124), /^host_firewall_policy_drift\{/mu);
+});
+
+const dualStack = {
+	...k3sPolicy,
+	podCidrs: ["10.42.0.0/16", "fd00:10:42::/56"],
+	serviceCidrs: ["10.43.0.0/16", "fd00:10:43::/112"],
+};
+
+void test("the sandbox ICMP table drops echo requests from each Pod network to outside the cluster", () => {
+	assert.equal(
+		sandboxIcmpTable(dualStack),
+		[
+			"table inet hephaestus_sandbox_icmp {",
+			"\tchain prerouting {",
+			"\t\ttype filter hook prerouting priority raw; policy accept;",
+			"\t\tip saddr 10.42.0.0/16 ip daddr != 10.42.0.0/16 ip daddr != 10.43.0.0/16 icmp type echo-request drop",
+			"\t\tip6 saddr fd00:10:42::/56 ip6 daddr != fd00:10:42::/56 ip6 daddr != fd00:10:43::/112 icmpv6 type echo-request drop",
+			"\t}",
+			"}",
+			"",
+		].join("\n"),
+	);
+	assert.match(
+		sandboxIcmpScript(sandboxIcmpTable(k3sPolicy) ?? ""),
+		/^add table inet hephaestus_sandbox_icmp\ndelete table inet hephaestus_sandbox_icmp\ntable inet /u,
+	);
+	assert.equal(sandboxIcmpTable({ ...base, k3s: false, http3: false }), null);
+});
+
+void test("rejects a bad or misplaced Pod or Service network", () => {
+	for (const invalid of [
+		{ podCidrs: ["10.42.0.1/16"] },
+		{ podCidrs: ["0.0.0.0/0"] },
+		{ podCidrs: [] },
+		{ podCidrs: "10.42.0.0/16" },
+		{ podCidrs: ["10.42.0.0/16", "10.42.0.0/16"] },
+		{ serviceCidrs: ["10.43.0.0"] },
+		{ serviceCidrs: ["<service-range>"] },
+		{ serviceCidrs: ["fd00:10:43::/129"] },
+		{ podCidrs: undefined },
+	]) {
+		const config = { ...k3sPolicy, ...invalid };
+		assert.throws(() => rulesFor(config));
+		assert.throws(() => sandboxIcmpTable(config));
+		assert.deepEqual(
+			sandboxIcmpDrift(config, {
+				live: () => null,
+				saved: () => null,
+				unit: () => "enabled",
+			}).map(({ reason, message }) => [reason, message.startsWith("Could not verify")]),
+			[["sandbox_icmp", true]],
+		);
+	}
+	const { podCidrs: _pods, ...withoutPods } = k3sPolicy;
+	assert.throws(() => rulesFor(withoutPods), /podCidrs must be an array/u);
+	assert.throws(
+		() => rulesFor({ ...base, k3s: false, http3: false, podCidrs: ["10.42.0.0/16"] }),
+		/only on a k3s host/u,
+	);
+});
+
+void test("the check reports a missing, changed, unsaved or unloaded sandbox ICMP table", () => {
+	const table = sandboxIcmpTable(k3sPolicy) ?? "";
+	// nft lists with tabs; the comparison ignores indentation.
+	const listed = table.replaceAll("\t", "    ");
+	const host = { live: () => listed, saved: () => sandboxIcmpScript(table), unit: () => "enabled" };
+	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
+	const changed = table.replace("ip daddr != 10.43.0.0/16 ", "");
+	for (const [drifted, message] of [
+		[{ live: () => null }, /live sandbox ICMP table differs/u],
+		[{ live: () => changed }, /live sandbox ICMP table differs/u],
+		[{ saved: () => null }, /saved sandbox ICMP table/u],
+		[{ saved: () => sandboxIcmpScript(changed) }, /saved sandbox ICMP table/u],
+		[{ unit: () => "disabled" }, /does not load the sandbox ICMP table at boot/u],
+	] as const) {
+		const problems = sandboxIcmpDrift(k3sPolicy, { ...host, ...drifted });
+		assert.deepEqual(
+			problems.map(({ reason }) => reason),
+			["sandbox_icmp"],
+		);
+		assert.match(problems.map(({ message: text }) => text).join("\n"), message);
+	}
+	const plain = { ...base, k3s: false, http3: false };
+	assert.deepEqual(sandboxIcmpDrift(plain, { ...host, live: () => null, saved: () => null }), []);
+	assert.deepEqual(
+		sandboxIcmpDrift(plain, host).map(({ reason }) => reason),
+		["sandbox_icmp"],
+	);
+	const state = testFirewallState(rulesFor(k3sPolicy));
+	state.sandboxIcmp = sandboxIcmpDrift(k3sPolicy, { ...host, live: () => null });
+	const reasons = evaluateFirewall(state, rulesFor(k3sPolicy)).map(({ reason }) => reason);
+	assert.deepEqual(reasons, ["sandbox_icmp"]);
+	assert.match(
+		renderPolicyMetrics(reasons, 1),
+		/^host_firewall_policy_drift\{reason="sandbox_icmp"\} 1$/mu,
+	);
+});
+
+void test("apply installs and saves the sandbox ICMP table, a reapply changes nothing, and recovery restores it", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const guardLines =
+		"-P INPUT DROP\n-P FORWARD DROP\n-A INPUT -j HEPHAESTUS-RECOVERY\n-A FORWARD -j HEPHAESTUS-RECOVERY-FORWARD";
+	const guards = new Set<string>();
+	const mutations: string[] = [];
+	let live: string | null = null;
+	let waiting = false;
+	let sshAge = 90;
+	let unit = "enabled";
+	const runtime = {
+		directory: path.join(directory, "recovery"),
+		pending: path.join(directory, "pending.json"),
+		confirmed: path.join(directory, "confirmed.json"),
+		config: path.join(directory, "config.json"),
+		bootGuard: path.join(directory, "boot.nft"),
+		sandboxIcmp: path.join(directory, "sandbox-icmp.nft"),
+		defaultsPath: path.join(directory, "defaults"),
+		snapshotDrift: () => null,
+		reversePathDrift: () => [],
+		uptime: () => 100,
+		sshConnection: () => sshAge,
+		unitState(name: string, property: string) {
+			if (property === "SubState") {
+				return waiting ? "waiting" : "dead";
+			}
+			if (property === "UnitFileState") {
+				return name === "hephaestus-sandbox-icmp.service" ? unit : "enabled";
+			}
+			return "inactive";
+		},
+		execute(command: string, args: string[], input?: string) {
+			if (args.includes("-S")) {
+				return guards.has(command) ? guardLines : "";
+			}
+			mutations.push(`${command} ${args.join(" ")}`);
+			if (command === "/usr/bin/systemd-run") {
+				waiting = true;
+			} else if (command.endsWith("-restore")) {
+				guards.add(command.slice(0, -"-restore".length));
+			} else if (args.includes("-X") && args.at(-1) === "HEPHAESTUS-RECOVERY-FORWARD") {
+				guards.delete(command);
+			} else if (args.includes("stop") && args.at(-1)?.endsWith(".timer") === true) {
+				waiting = false;
+			} else if (command === "/usr/sbin/nft" && args[0] === "--file") {
+				const file = args[1] ?? "";
+				const script = file === "-" ? (input ?? "") : readFileSync(file, "utf8");
+				if (script.includes("hephaestus_sandbox_icmp")) {
+					const lines = script.split("\n");
+					const start = lines.findIndex((line) => line.startsWith("table inet "));
+					live = start === -1 ? null : lines.slice(start).join("\n");
+				}
+			}
+			return "";
+		},
+		drift(rules: ReturnType<typeof rulesFor>, guarded?: boolean, policy?: unknown) {
+			const state = testFirewallState(rules);
+			state.sandboxIcmp = sandboxIcmpDrift(policy, {
+				live: () => live,
+				saved: () =>
+					existsSync(runtime.sandboxIcmp) ? readFileSync(runtime.sandboxIcmp, "utf8") : null,
+				unit: () => unit,
+			});
+			return evaluateFirewall(state, rules, guarded);
+		},
+	};
+	writeFileSync(runtime.defaultsPath, "IPV6=yes\nMANAGE_BUILTINS=no\n");
+	writeFileSync(runtime.config, JSON.stringify(dualStack));
+	const rules = rulesFor(dualStack);
+	const table = sandboxIcmpTable(dualStack);
+	const applyAndConfirm = (policy: unknown) => {
+		apply(policy, rulesFor(policy), runtime);
+		sshAge = 110;
+		confirm(rulesFor(policy), runtime, policy);
+		sshAge = 90;
+	};
+
+	unit = "disabled";
+	assert.throws(() => apply(dualStack, rules, runtime), /Enable hephaestus-sandbox-icmp\.service/u);
+	assert.deepEqual(mutations, []);
+	unit = "enabled";
+
+	applyAndConfirm(dualStack);
+	assert.equal(live, table);
+	assert.equal(readFileSync(runtime.sandboxIcmp, "utf8"), sandboxIcmpScript(table ?? ""));
+	assert.deepEqual(readTestChange(runtime.confirmed).policy, dualStack);
+
+	mutations.length = 0;
+	apply(dualStack, rules, runtime);
+	assert.deepEqual(mutations, []);
+
+	// A reboot without the boot unit, for example: the next apply loads the table again.
+	live = null;
+	applyAndConfirm(dualStack);
+	assert.equal(live, table);
+
+	// An unconfirmed change to other networks: recovery restores the confirmed table and its file.
+	const moved = { ...dualStack, podCidrs: ["10.52.0.0/16"], serviceCidrs: ["10.53.0.0/16"] };
+	apply(moved, rules, runtime);
+	assert.equal(live, sandboxIcmpTable(moved));
+	waiting = false;
+	restoreUfw(runtime);
+	assert.equal(live, table);
+	assert.equal(readFileSync(runtime.sandboxIcmp, "utf8"), sandboxIcmpScript(table ?? ""));
+	assert.ok(!existsSync(runtime.pending));
+
+	// A host without k3s keeps neither the table nor its file.
+	const plain = { ...base, k3s: false, http3: false };
+	applyAndConfirm(plain);
+	assert.equal(live, null);
+	assert.ok(!existsSync(runtime.sandboxIcmp));
 });
