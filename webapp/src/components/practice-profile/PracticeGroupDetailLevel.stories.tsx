@@ -155,7 +155,7 @@ export const Standing = meta.story({
  * round.
  */
 export const Sorting = meta.story({
-	play: async () => {
+	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Practices in this group"));
 		await expect(practiceRows()).toHaveLength(5);
 		const standing = screen.getByRole("button", { name: "Standing" });
@@ -173,6 +173,12 @@ export const Sorting = meta.story({
 		await expect(practiceRows()[0]).toHaveTextContent("Going well");
 		await expect(practiceRows()[0]).toHaveTextContent("Mark the change ready and link its issue");
 		await expect(practiceRows()[4]).toHaveTextContent("Needs attention");
+		const nextPractice = screen.getByRole("button", {
+			name: `Open practice ${focusedChanges.name}`,
+		});
+		await expect(practiceRows()[4]).toContainElement(nextPractice);
+		await userEvent.click(nextPractice);
+		await expect(args.onOpenPractice).toHaveBeenCalledWith(focusedChanges.slug);
 	},
 });
 
