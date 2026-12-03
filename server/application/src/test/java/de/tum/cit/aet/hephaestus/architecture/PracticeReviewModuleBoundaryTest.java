@@ -29,6 +29,7 @@ class PracticeReviewModuleBoundaryTest {
                         "..integration.docs..",
                         "..integration.slack..",
                         "..integration.outline..",
+                        "..integration.apollon..",
                         "..integration.submission..")
                 .because("domain adapters resolve provider identity and evidence through neutral ports")
                 .check(classes);
