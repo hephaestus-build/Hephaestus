@@ -282,7 +282,9 @@ public class AgentSandboxes {
                                 .addKeyValue("sandbox.caller_address", address)
                                 .log("Sandbox token used from a different address"));
             });
-            return new Authentication(Optional.empty(), other.isPresent());
+            // An unbound sandbox is an upgrade's leftover, not a token from another address: a plain refusal.
+            return new Authentication(
+                    Optional.empty(), other.map(row -> row.getAddress() != null).orElse(false));
         }));
     }
 

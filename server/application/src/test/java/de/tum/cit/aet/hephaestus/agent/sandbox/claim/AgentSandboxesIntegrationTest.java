@@ -345,7 +345,9 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
         var unbound = sandboxes.authenticate(token(sandbox), ADDRESS);
         assertThat(unbound.sandbox()).isEmpty();
-        assertThat(unbound.foreignAddress()).isTrue();
+        assertThat(unbound.foreignAddress())
+                .as("an upgrade leftover is no foreign address")
+                .isFalse();
         assertThat(state(sandbox)).isEqualTo("DELETING");
     }
 
