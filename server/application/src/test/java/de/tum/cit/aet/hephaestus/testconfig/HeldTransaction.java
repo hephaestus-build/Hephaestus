@@ -60,8 +60,10 @@ public final class HeldTransaction {
 
     /** The statements currently waiting for this transaction's locks. */
     public List<String> blockedStatements() {
-        return jdbc.queryForList(
-                "SELECT query FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))", String.class, backendPid);
+        return jdbc.query(
+                "SELECT query FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                (row, number) -> Objects.requireNonNullElse(row.getString(1), ""),
+                backendPid);
     }
 
     /** Inspects another writer while it waits, then releases this transaction even if the inspection fails. */
