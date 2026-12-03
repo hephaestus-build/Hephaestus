@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -20,12 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
  * Turns one account's sealed reviews into mentor work (ADR 0160): each {@code PENDING} {@code REVIEW_SEALED} event
  * opens request v1 of kind {@code REVIEW} with one queued background attempt and becomes {@code OPENED}, or becomes
  * {@code RECORDED} with the reason it opened nothing. Database only. Where another pass or a workspace purge can hold
- * a row, it skips instead of waiting: the copy fence, the owner row, and each review with its event are try-locks, so a
- * held one leaves its work to the next pass. It waits only for the shared locks of the author's write fence and
+ * a row, it skips instead of waiting: the copy fence, the owner row, and each event with its workspace and review are
+ * try-locks, so a held one leaves its work to the next pass. It waits only for the shared locks of the author's write fence and
  * membership row, which an account or membership change holds for one short transaction.
  *
- * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's review,
- * then the authority's membership row, before the request and attempt inserts. The seal takes the review, then the
+ * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's workspace
+ * shared and its review, then the authority's membership row, before the request and attempt inserts. A workspace purge
+ * holds the workspace before it locks any mentor row, so a pass never opens a request between the purge's lock passes,
+ * and a purge that starts later waits until the pass commits (transactions.mdx § 6). The event of a workspace that is
+ * not active waits for a later pass. The seal takes the review, then the
  * fence shared; two share locks never wait on each other, so the seal never waits for this pass.
  */
 @Component
@@ -44,6 +48,7 @@ public class MentorReviewIntakePass {
     private final MentorReviewRepository rows;
     private final ReviewAuthority authority;
     private final ReviewKeyLock reviews;
+    private final WorkspaceLocks workspaces;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -67,8 +72,10 @@ public class MentorReviewIntakePass {
         var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
         int taken = 0;
         for (var event : pending) {
-            // A purge that holds the review waits for this event, so this pass must not wait for the review.
-            if (!reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
+            // A purge that holds the workspace or the review waits for this event, so this pass waits for neither. An
+            // inactive workspace takes no new work: its event waits for a later pass.
+            if (!workspaces.tryHoldActive(event.getWorkspaceId())
+                    || !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
             taken++;
             @Nullable Reason refused = admitted ? refusal(account, event) : Reason.OWNER_REFUSED;
             if (refused != null) {

@@ -70,6 +70,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     private MentorWorkspaceCleanup cleanup;
 
     @Autowired
+    private MentorReviewIntakePass intake;
+
+    @Autowired
     private List<PersonDataCatalog> catalogs;
 
     @Autowired
@@ -169,7 +172,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         assertGone("mentor_effect", lower, higher);
     }
 
-    /** A question and its answer: the request's deletion reached the answer first, the higher id. */
+    /** Case 5: a question and its answer. The request's deletion reached the answer first, the higher id. */
     @Test
     void shouldFinishAPurgeAndAMembersErasureOverAQuestionAndItsAnswer() {
         UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
@@ -183,7 +186,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         assertGone("mentor_message", question, answer);
     }
 
-    /** Case 5: the mentor step deletes a sealed review's rows itself, so the review's deletion cascades into none. */
+    /** Case 6: the mentor step deletes a sealed review's rows itself, so the review's deletion cascades into none. */
     @Test
     void shouldDeleteTheSealedReviewRowsOfEveryOwnerBeforeTheReviewsGo() {
         UUID team = UUID.randomUUID();
@@ -209,14 +212,21 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The helper runs as its caller. The chart lets the app execute it, but row security then limits it to the bound
-     * owner's rows, which the app may already lock: its passes need only the table rights that the app holds.
+     * Case 7: the helper runs as its caller. The chart lets the app execute it, but row security then limits it to the
+     * bound owner's rows, which the app may already lock: its passes need only the table rights that the app holds. A
+     * source and a sealed review's request, which has no source, stand for the helper's two kinds of predicate.
      */
     @Test
     void shouldLockOnlyTheBoundOwnersRowsWhenTheAppCallsTheLockHelper() {
-        UUID own = source(UUID.randomUUID(), person, "APP");
-        UUID foreign =
-                source(UUID.randomUUID(), ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE), "APP");
+        long other = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        var reviews = List.of(
+                fixture.sealed("MENTOR").review(), fixture.sealed("MENTOR").review());
+        var own = List.of(
+                new Row("mentor_source", source(UUID.randomUUID(), person, "APP")),
+                new Row("mentor_request", reviewRequest(UUID.randomUUID(), reviews.get(0), "PERSONAL", null)));
+        var foreign = List.of(
+                new Row("mentor_source", source(UUID.randomUUID(), other, "APP")),
+                new Row("mentor_request", reviewRequestOf(other, reviews.get(1))));
 
         assertThat(owner.queryForObject("""
                         SELECT NOT p.prosecdef
@@ -231,18 +241,57 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(person);
             jdbc.queryForList("SELECT public.mentor_lock_workspace_rows(?)", workspace);
 
-            assertThat(owner.queryForList(
-                            "SELECT id FROM mentor_source WHERE id = ? FOR UPDATE NOWAIT", UUID.class, foreign))
-                    .containsExactly(foreign);
-            assertThatThrownBy(() -> owner.queryForList(
-                            "SELECT id FROM mentor_source WHERE id = ? FOR UPDATE NOWAIT", UUID.class, own))
-                    .isInstanceOf(DataAccessException.class)
-                    .rootCause()
-                    .isInstanceOfSatisfying(
-                            SQLException.class,
-                            cause -> assertThat(cause.getSQLState()).isEqualTo("55P03"));
+            for (Row row : foreign) {
+                assertThat(owner.queryForList(
+                                "SELECT id FROM " + row.table() + " WHERE id = ? FOR UPDATE NOWAIT",
+                                UUID.class,
+                                row.id()))
+                        .as("another owner's %s", row.table())
+                        .containsExactly(row.id());
+            }
+            for (Row row : own) {
+                assertThatThrownBy(() -> owner.queryForList(
+                                "SELECT id FROM " + row.table() + " WHERE id = ? FOR UPDATE NOWAIT",
+                                UUID.class,
+                                row.id()))
+                        .as("the bound owner's %s", row.table())
+                        .isInstanceOf(DataAccessException.class)
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                cause -> assertThat(cause.getSQLState()).isEqualTo("55P03"));
+            }
         });
     }
+
+    /**
+     * Case 8: a purge holds the workspace before its first mentor lock pass. The review intake pass then skips the
+     * workspace's event instead of opening a request that the purge's passes would meet out of order.
+     */
+    @Test
+    void shouldLeaveASealedReviewToALaterPassWhileAPurgeHoldsTheWorkspace() {
+        UUID event = reviewEvent(UUID.randomUUID(), fixture.sealed("MENTOR").review());
+
+        int taken = Objects.requireNonNull(owner.execute((ConnectionCallback<Integer>) connection -> {
+            connection.setAutoCommit(false);
+            try (var hold = connection.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
+                hold.setLong(1, workspace);
+                hold.executeQuery().close();
+                return intake.admit(person, 10);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }));
+
+        assertThat(taken).isZero();
+        assertThat(owner.queryForObject("SELECT disposition FROM mentor_event WHERE id = ?", String.class, event))
+                .isEqualTo("PENDING");
+        assertThat(owner.queryForObject("SELECT count(*) FROM mentor_request WHERE event_id = ?", Integer.class, event))
+                .isZero();
+    }
+
+    private record Row(String table, UUID id) {}
 
     /**
      * The member's erasure step for {@code store} holds {@code prefix}, the step's own first locks. Then {@code other}
@@ -359,6 +408,17 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                     opened_at, deadline, owner_kind, team_id)
                 VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?, ?)
                 """, id, team == null ? person : null, UUID.randomUUID(), review, workspace, ownerKind, team);
+        return id;
+    }
+
+    /** A sealed review's request of another person, who has no account row: the request names no account key. */
+    private UUID reviewRequestOf(long account, UUID review) {
+        UUID id = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
+                    opened_at, deadline, owner_kind)
+                VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'PERSONAL')
+                """, id, account, UUID.randomUUID(), review, workspace);
         return id;
     }
 

@@ -21,8 +21,9 @@ import tools.jackson.databind.ObjectMapper;
  * workspace that the person left.
  *
  * <p>The stores are live: a message recorded between the preview and the erasure goes too. The messages go before
- * their places, so that each store counts its own rows. Each step locks the person's messages and then their places by
- * id before it deletes, in the order of every mentor eraser, so a workspace purge waits instead of deadlocking.
+ * their places, so that each store counts its own rows. Before it deletes, the message step locks the person's messages
+ * by id, and the place step their messages and then their places, in the order of every mentor eraser. A workspace
+ * purge then waits instead of deadlocking.
  */
 @Component
 @ConditionalOnServerRole

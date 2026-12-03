@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The purge runs this after the Slack content eraser and before it deletes the reviews and the project teams. It locks
  * every mentor row of the workspace in the order of every mentor eraser, as a member's erasure does, so the two wait
  * for each other instead of deadlocking (transactions.mdx § 6). The deletion of a review or a team then finds no mentor
- * row.
+ * request, event, attempt, effect or source. Only a team's ordering row ({@code mentor_team_owner}) goes with its team:
+ * it names no person, and no member's erasure locks it.
  */
 @Component
 @ConditionalOnServerRole
