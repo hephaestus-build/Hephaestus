@@ -19,7 +19,10 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 	// Both origins, or both OIDC issuers, are canonical on the server, so a registration on another
 	// instance of the same provider type — which would sign into a different account — never matches.
 	const linked = currentUser.data?.linkedProviders ?? [];
-	const retrying = readInFlight(instanceProviders) || readInFlight(currentUser);
+	// Retry reads again only what failed: a healthy read that also ran could finish last and hold
+	// the dialog between states after the failed one recovered.
+	const failed = [instanceProviders, currentUser].filter((query) => query.isError);
+	const retrying = failed.some(readInFlight);
 
 	return {
 		providers: (instanceProviders.data ?? []).filter(
@@ -39,8 +42,9 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 			if (retrying) {
 				return;
 			}
-			void instanceProviders.refetch({ cancelRefetch: false });
-			void currentUser.refetch({ cancelRefetch: false });
+			for (const query of failed) {
+				void query.refetch({ cancelRefetch: false });
+			}
 		},
 		signIn: (registrationId: string) => {
 			authClient.login(
