@@ -687,8 +687,8 @@ function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string
 			className={cn(
 				"flex border-y",
 				INNER_RULE,
-				tone === "open" && "bg-highlight/5 dark:bg-highlight/10",
-				tone === "resolved" && "bg-success/10 dark:bg-success/15",
+				tone === "open" && "bg-highlight-wash",
+				tone === "resolved" && "bg-success-wash",
 				tone === "closed" && "bg-sidebar",
 			)}
 		>
@@ -871,7 +871,6 @@ function Answer({
 							// A tooltip trigger stays reachable while it waits, so its sentence does too.
 							focusableWhenDisabled
 							aria-describedby={descriptionId}
-							className="bg-background"
 							onClick={onClick}
 						/>
 					}

@@ -3,6 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 
 import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add toggle` drops the following; re-apply them.
@@ -23,21 +24,25 @@ import { cn } from "cn";
  * 3. `tabIndex={0}`, which a caller can override, for the reason in `button.tsx`. In a group, the
  *    group's roving tab stop decides it.
  */
+const TOGGLE_BASE =
+	"inline-flex items-center justify-center gap-1 rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:z-10 data-pressed:border-primary data-pressed:font-semibold data-pressed:text-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+
 const toggleVariants = cva(
-	"group/toggle inline-flex items-center justify-center gap-1 rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:z-10 aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"group/toggle aria-disabled:pointer-events-none aria-disabled:opacity-50",
 	{
 		variants: {
 			variant: {
-				default: "bg-transparent",
-				outline: "border-input bg-transparent",
-				chip: "rounded-full p-0 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-1",
-				filled:
-					"p-0 text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary aria-pressed:hover:text-primary-foreground",
+				default: `${TOGGLE_BASE} bg-transparent`,
+				outline: `${TOGGLE_BASE} border-input bg-transparent`,
+				chip: `${TOGGLE_BASE} rounded-full p-0 data-pressed:ring-2 data-pressed:ring-primary data-pressed:ring-offset-1`,
+				filled: `${TOGGLE_BASE} p-0 text-muted-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:bg-primary data-pressed:hover:text-primary-foreground`,
+				action: buttonVariants({ variant: "action", size: null }),
 			},
 			size: {
 				default: "h-8 min-w-8 px-2",
 				sm: "h-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-1.5 text-xs",
 				lg: "h-9 min-w-9 px-2.5",
+				icon: "size-8",
 			},
 		},
 		defaultVariants: {

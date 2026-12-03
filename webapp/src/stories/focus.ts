@@ -16,6 +16,12 @@ export const paintedLayers = (shadow: string) =>
 		.split(/,(?![^(]*\))/u)
 		.filter((layer) => (layer.match(/-?\d*\.?\d+px/gu) ?? []).some((length) => px(length) !== 0));
 
+export async function expectFocusRing(element: HTMLElement) {
+	await expect(element).toHaveFocus();
+	await expect(element.matches(":focus-visible")).toBe(true);
+	await expect(paintedLayers(getComputedStyle(element).boxShadow).length).toBeGreaterThan(0);
+}
+
 /**
  * The edge colour of a keyboard-focused outline `Button`, the focus line every other control
  * matches. The specimen does not transition, so it reads the settled colour.

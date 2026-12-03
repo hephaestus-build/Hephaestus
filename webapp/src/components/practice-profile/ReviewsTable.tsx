@@ -29,6 +29,7 @@ import {
 	EmptyTitle,
 } from "@/components/ui/empty";
 import { TableCell } from "@/components/ui/table";
+import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDayTime, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
@@ -343,17 +344,16 @@ function ReviewRow({
 						// The admin lists' Track, the crosshair that narrows the list to this work, drawn as
 						// the button beside it is; pressed, it keeps the fill.
 						<RowActionTip label={track.pressed ? "Stop tracking this work" : TRACK_LABEL}>
-							<ActionButton
-								type="button"
+							<Toggle
+								variant="action"
 								size="icon"
-								className={TRACK_PRESSED}
 								// Each run of a work has its Track; `controlNames` tells them apart.
 								aria-label={`${TRACK_LABEL}: ${trackName}`}
-								aria-pressed={track.pressed}
-								onClick={() => track.onPressedChange(!track.pressed)}
+								pressed={track.pressed}
+								onPressedChange={track.onPressedChange}
 							>
 								<CrosshairIcon aria-hidden />
-							</ActionButton>
+							</Toggle>
 						</RowActionTip>
 					)}
 				</span>
@@ -395,7 +395,7 @@ export const LATEST_REVIEW = "Latest review";
  * `@2xl` the row is a grid and takes the room itself. Drawn by the table, as a row owns no color.
  */
 const LATEST_ROW = [
-	"[&_tr[data-latest]]:bg-highlight/5 dark:[&_tr[data-latest]]:bg-highlight/10",
+	"[&_tr[data-latest]]:bg-highlight-wash",
 	"[&_tr[data-latest]]:outline-1 [&_tr[data-latest]]:-outline-offset-1 [&_tr[data-latest]]:outline-highlight",
 	"@2xl:[&_tr[data-latest]>td]:pt-7 @max-2xl:[&_tr[data-latest]]:pt-7",
 ].join(" ");
@@ -403,13 +403,6 @@ const LATEST_ROW = [
 /** "Latest review", small in the row's top left corner, over the time cell's own content. */
 const LATEST_LABEL =
 	"absolute top-1.5 left-2 text-xs leading-none font-medium text-highlight @max-2xl:-top-5.5";
-
-/**
- * A pressed Track keeps the primary fill a press shows. The outline button's own
- * `dark:aria-pressed:bg-muted` outranks the plain state, so dark mode names it again.
- */
-const TRACK_PRESSED =
-	"aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground dark:aria-pressed:border-primary dark:aria-pressed:bg-primary";
 
 /** The words on a row's Track toggle. */
 export const TRACK_LABEL = "Track this work";

@@ -144,7 +144,6 @@ export const OutlineFocusEdgeIsTheRing = meta.story({
 	},
 });
 
-/** `dark:border-input` outranks a plain `focus-visible:border-ring`, so the dark theme needs its own. */
 export const OutlineFocusEdgeIsTheRingInDarkMode = meta.story({
 	...OutlineFocusEdgeIsTheRing.input,
 	globals: { theme: "dark" },

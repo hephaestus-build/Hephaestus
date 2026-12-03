@@ -73,13 +73,7 @@ export function ResponseCommentBand({
 				</p>
 			)}
 			<div className="flex flex-wrap items-center justify-end gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					disabled={isPending}
-					onClick={onSkip}
-					className="bg-background"
-				>
+				<Button type="button" variant="outline" disabled={isPending} onClick={onSkip}>
 					Skip
 				</Button>
 				<Button pending={sending} variant="highlight" type="submit" disabled={isPending}>
