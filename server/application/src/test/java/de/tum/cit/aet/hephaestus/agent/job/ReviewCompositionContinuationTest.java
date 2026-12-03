@@ -6,17 +6,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -130,5 +138,53 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                         ReviewCompositionContinuation.InputsUnavailableException.class,
                         unavailable -> assertThat(unavailable.erased()).isTrue());
         verify(bases, never()).findByWorkspaceIdAndJobId(anyLong(), any());
+    }
+
+    @Test
+    void shouldRefuseInputsWhoseCaptureAnErasureRevokedWhileTheyDecodedOnAReplicaThatHoldsNoAttempt() {
+        var mapper = new JsonMapper();
+        var snapshot = EvidenceSnapshotFixtures.snapshot(mapper);
+        EvidenceSnapshotFixtures.availableSource(snapshot, "scm.pull-request.core", null);
+        var retained = Map.of(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(snapshot.path("manifest")));
+        var bases = mock(ReviewCompositionBasisRepository.class);
+        var receipts = mock(AttemptCopyReceipts.class);
+        var job = RuntimeReviewTestData.job();
+        RuntimeJobTestData.attempt(job, 1);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("original");
+        var basis = new ReviewCompositionBasis();
+        basis.setJobId(job.getId());
+        basis.setWorkspaceId(1);
+        basis.setBasisVersion(ReviewCompositionBasis.VERSION);
+        basis.setExpiresAt(Instant.now().plusSeconds(60));
+        basis.setAdmissionDigest("original");
+        basis.setAdmissionAttempt(0);
+        basis.setCopyId(UUID.randomUUID());
+        basis.setBasisDigest(ReviewCompositionBasis.digest(retained));
+        var payload = mapper.createObjectNode();
+        retained.forEach((path, bytes) ->
+                payload.withObject("files").put(path, Base64.getEncoder().encodeToString(bytes)));
+        basis.setPayload(payload);
+        when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
+        // The receipt vouches when the read starts; an erasure commits while the files decode.
+        when(receipts.vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1, 0))
+                .thenReturn(true, false);
+        var continuation = new ReviewCompositionContinuation(
+                bases,
+                mock(JobEvidenceFiles.class),
+                receipts,
+                mapper,
+                mock(ReviewAssignmentStore.class),
+                mock(FeedbackRepair.class),
+                mock(AgentCapacityProperties.class),
+                mock(ReviewRunKind.class));
+        var noHold = new ReviewAttemptCustody(mock(AgentRuns.class));
+        var attempt = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, UUID.randomUUID());
+
+        assertThatThrownBy(() -> noHold.retained(attempt, basis.getBasisDigest(), () -> continuation.retained(job)))
+                .isInstanceOfSatisfying(
+                        ReviewCompositionContinuation.InputsUnavailableException.class,
+                        unavailable -> assertThat(unavailable.erased()).isTrue());
+        verify(receipts, times(2)).vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1, 0);
     }
 }

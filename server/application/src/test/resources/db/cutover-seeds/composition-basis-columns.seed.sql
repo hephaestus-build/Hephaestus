@@ -1,6 +1,7 @@
--- A composition basis of the previous release that keeps its staged captures and its tool trace in its payload. The
--- conversion moves both, unchanged, into columns of their own, and the payload keeps only its files. The basis names a
--- job that this seed does not write, so the seed writes it with the foreign keys off.
+-- Composition bases of the previous release that keep their staged captures and their tool trace in their payload: one
+-- with both, one with neither, one with only staged captures, and one whose payload has another key beside a trace. The
+-- conversion moves each list, unchanged, into its own column, and the payload keeps its files and every other key. The
+-- bases name jobs that this seed does not write, so the seed writes them with the foreign keys off.
 SET session_replication_role = replica;
 DO $$
 BEGIN
@@ -14,7 +15,19 @@ BEGIN
                 '{"files": {"INDEX.json": "e30="}}',
                 '[{"copyId": "00000000-0000-0000-0000-000000979522", "attempt": 1}]',
                 '[{"attempt": 1, "callId": "check", "tool": "check_package", "destination": "ON_WORK",
-                   "arguments": {"summary": "Grüße – a checked draft"}, "outcome": "checked", "draftId": "d1"}]');
+                   "arguments": {"summary": "Grüße – a checked draft"}, "outcome": "checked", "draftId": "d1"}]'),
+               ('00000000-0000-0000-0000-000000979512', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979523', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}}', '[]', '[]'),
+               ('00000000-0000-0000-0000-000000979513', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979524', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}}',
+                '[{"copyId": "00000000-0000-0000-0000-000000979525", "attempt": 0}]', '[]'),
+               ('00000000-0000-0000-0000-000000979514', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979526', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}, "meta": {"kept": true}}', '[]',
+                '[{"attempt": 2, "callId": "publish", "tool": "publish_package", "destination": "PRACTICE_PAGE",
+                   "published": true, "draftId": "d2", "cut": true}]');
     ELSE
         INSERT INTO review_composition_basis (job_id, workspace_id, admission_attempt, admission_digest, basis_digest,
                                               basis_version, copy_id, expires_at, payload)
@@ -24,7 +37,19 @@ BEGIN
                   "copies": [{"copyId": "00000000-0000-0000-0000-000000979522", "attempt": 1}],
                   "tools": [{"attempt": 1, "callId": "check", "tool": "check_package", "destination": "ON_WORK",
                              "arguments": {"summary": "Grüße – a checked draft"}, "outcome": "checked",
-                             "draftId": "d1"}]}');
+                             "draftId": "d1"}]}'),
+               ('00000000-0000-0000-0000-000000979512', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979523', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}}'),
+               ('00000000-0000-0000-0000-000000979513', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979524', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="},
+                  "copies": [{"copyId": "00000000-0000-0000-0000-000000979525", "attempt": 0}]}'),
+               ('00000000-0000-0000-0000-000000979514', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979526', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}, "meta": {"kept": true},
+                  "tools": [{"attempt": 2, "callId": "publish", "tool": "publish_package",
+                             "destination": "PRACTICE_PAGE", "published": true, "draftId": "d2", "cut": true}]}');
     END IF;
 END
 $$;

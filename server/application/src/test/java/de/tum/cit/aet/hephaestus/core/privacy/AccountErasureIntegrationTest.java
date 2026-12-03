@@ -1220,7 +1220,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
             INSERT INTO review_composition_basis(job_id,workspace_id,admission_attempt,admission_digest,
                 basis_version,basis_digest,copy_id,expires_at,copies,tools,payload)
-            VALUES (?,?,0,?,1,?,?,CURRENT_TIMESTAMP + INTERVAL '1 hour','[]'::jsonb,'[]'::jsonb,
+            VALUES (?,?,0,?,1,?,?,CURRENT_TIMESTAMP + INTERVAL '1 hour',
+                '[{"copyId":"00000000-0000-0000-0000-00000000c0b1","attempt":0,"note":"BASIS-COPIES-CANARY"}]'::jsonb,'[{"arguments":{"summary":"BASIS-TOOLS-CANARY"}}]'::jsonb,
                 '{"files":{"record":"ORIGINAL-BASIS-CANARY"}}'::jsonb)
             """, derived.jobId(), derived.workspaceId(), "a".repeat(64), "b".repeat(64), UUID.randomUUID());
     }
@@ -2186,7 +2187,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.get("result")).isEqualTo(2L);
         assertThat(counts.get("feedback")).isEqualTo(2L);
         assertThat(export.path("stores").path("review_composition_basis").toString())
-                .doesNotContain("ORIGINAL-BASIS-CANARY");
+                .doesNotContain("ORIGINAL-BASIS-CANARY", "BASIS-COPIES-CANARY", "BASIS-TOOLS-CANARY");
         assertThat(export.path("stores").path("work_place_handoff")).hasSize(2);
         assertThat(export.path("stores").path("work_place_handoff").toString())
                 .doesNotContain("WORK-PLACE-HANDOFF-CANARY");

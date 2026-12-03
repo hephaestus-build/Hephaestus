@@ -118,7 +118,8 @@ public class ReviewCompositionContinuation {
     public record Retained(String digest, Map<String, byte[]> files) {}
 
     private Retained verified(ReviewJob job, ReviewCompositionBasis basis) {
-        requireCustody(job, Custody.of(basis));
+        var custody = Custody.of(basis);
+        requireCustody(job, custody);
         var staged = new TreeMap<String, byte[]>();
         basis.getPayload()
                 .path("files")
@@ -137,6 +138,8 @@ public class ReviewCompositionContinuation {
                 throw gone("The original citable text is unavailable");
             }
         }
+        // An erasure can commit while the files decode: the receipts are checked again before anyone receives them.
+        requireCustody(job, custody);
         return new Retained(basis.getBasisDigest(), Collections.unmodifiableMap(staged));
     }
 
@@ -246,8 +249,9 @@ public class ReviewCompositionContinuation {
             reviewRuns.resumeComposition(job.getWorkspaceId(), job.getReviewId());
             return;
         }
-        var retained = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId());
-        if (retained.filter(basis -> !basis.getTools().isEmpty()).isPresent()) return;
+        if (bases.findTrace(job.getWorkspaceId(), job.getId())
+                .filter(trace -> !mapper.readTree(trace).isEmpty())
+                .isPresent()) return;
         bases.deleteForJob(job.getWorkspaceId(), job.getId());
     }
 

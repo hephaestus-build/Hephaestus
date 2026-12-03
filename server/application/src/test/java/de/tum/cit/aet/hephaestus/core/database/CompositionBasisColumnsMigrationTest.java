@@ -81,17 +81,38 @@ class CompositionBasisColumnsMigrationTest {
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
         }
 
-        assertThat(PracticeMigrationFixture.column(owner, """
-                        SELECT payload -> 'copies' = '[{"copyId": "00000000-0000-0000-0000-000000979522", "attempt": 1}]'::jsonb
-                           AND payload -> 'tools' -> 0 ->> 'draftId' = 'd1'
-                           AND payload -> 'files' = '{"INDEX.json": "e30="}'::jsonb
-                        FROM review_composition_basis WHERE job_id = '00000000-0000-0000-0000-000000979511'
-                        """)).containsExactly("t");
+        // Only a list that holds something goes back: the previous release keeps a basis whose payload has a trace.
+        assertThat(payloadIs(owner, "979511", """
+                        {"files": {"INDEX.json": "e30="},
+                         "copies": [{"copyId": "00000000-0000-0000-0000-000000979522", "attempt": 1}],
+                         "tools": [{"attempt": 1, "callId": "check", "tool": "check_package", "destination": "ON_WORK",
+                                    "arguments": {"summary": "Grüße – a checked draft"}, "outcome": "checked",
+                                    "draftId": "d1"}]}""")).isTrue();
+        assertThat(payloadIs(owner, "979512", """
+                        {"files": {"INDEX.json": "e30="}}""")).isTrue();
+        assertThat(payloadIs(owner, "979513", """
+                        {"files": {"INDEX.json": "e30="},
+                         "copies": [{"copyId": "00000000-0000-0000-0000-000000979525", "attempt": 0}]}""")).isTrue();
+        assertThat(payloadIs(owner, "979514", """
+                        {"files": {"INDEX.json": "e30="}, "meta": {"kept": true},
+                         "tools": [{"attempt": 2, "callId": "publish", "tool": "publish_package",
+                                    "destination": "PRACTICE_PAGE", "published": true, "draftId": "d2", "cut": true}]}""")).isTrue();
         assertThat(PracticeMigrationFixture.column(
                         owner,
                         "SELECT count(*) FROM information_schema.columns WHERE table_name = 'review_composition_basis'"
                                 + " AND column_name IN ('copies', 'tools')"))
                 .containsExactly("0");
+    }
+
+    /** Whether the seeded basis that ends in {@code job} holds exactly {@code json} as its payload. */
+    private static boolean payloadIs(TestDatabase database, String job, String json) {
+        return "t"
+                .equals(PracticeMigrationFixture.column(
+                                database,
+                                "SELECT payload = CAST('" + json.replace("'", "''") + "' AS jsonb)"
+                                        + " FROM review_composition_basis"
+                                        + " WHERE job_id = '00000000-0000-0000-0000-000000" + job + "'")
+                        .getFirst());
     }
 
     /** The same database as {@code database}, as the container's superuser. */
