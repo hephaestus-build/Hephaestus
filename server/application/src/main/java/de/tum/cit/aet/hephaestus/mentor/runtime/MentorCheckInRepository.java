@@ -34,14 +34,4 @@ public interface MentorCheckInRepository extends Repository<MentorCheckIn, UUID>
     Optional<MentorCheckIn> lockByAccountIdAndId(@Param("account") long account, @Param("id") UUID id);
 
     MentorCheckIn saveAndFlush(MentorCheckIn checkIn);
-
-    /** The terms of the account's check-in, or none when it does not exist or another account owns it. */
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository$Terms(c.state, c.timeZone)
-            FROM MentorCheckIn c WHERE c.accountId = :account AND c.id = :id
-            """)
-    Optional<Terms> findTerms(@Param("account") long account, @Param("id") UUID id);
-
-    /** Whether a check-in is in force, and the zone the person agreed it in. */
-    record Terms(MentorCheckIn.State state, String timeZone) {}
 }

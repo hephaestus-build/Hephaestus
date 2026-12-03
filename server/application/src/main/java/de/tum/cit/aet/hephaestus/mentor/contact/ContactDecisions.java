@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Routing;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Unprompted;
 import de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository.Notices;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -55,7 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ContactDecisions {
     private static final Budget NO_NOTICES = new Budget(0, null);
 
-    private final MentorCheckInRepository checkIns;
+    private final MentorCheckInTermsRepository checkIns;
     private final MentorNoticeRepository notices;
     private final OwnerScope owners;
     private final AccountDirectory accounts;
@@ -75,7 +74,7 @@ public class ContactDecisions {
     /** The occurrence of a check-in that is due at {@code dueAt}. A stopped or forgotten check-in gives silence. */
     public Decision checkIn(long account, UUID checkIn, Instant dueAt, Moment moment) {
         owners.ofJob(account);
-        Agreed agreed = checkIns.findTerms(account, checkIn)
+        Agreed agreed = checkIns.find(account, checkIn)
                 .map(terms -> new Agreed(
                         switch (terms.state()) {
                             case ACTIVE -> Agreement.IN_SCOPE;

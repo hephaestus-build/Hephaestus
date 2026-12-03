@@ -234,8 +234,10 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseASendDecisionThatNamesNoNotice() {
         long owner = person();
 
-        assertThatThrownBy(() -> as(owner, () -> decisions.unprompted(
-                        owner, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM), null)))
+        assertThatThrownBy(() -> as(
+                        owner,
+                        () -> decisions.unprompted(
+                                owner, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM), null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
