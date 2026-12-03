@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
@@ -38,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-public class MentorAttempts {
+public class MentorAttempts implements PersonalAttemptLeases {
     /** Running leases per account, across replicas. */
     static final int OWNER_LEASES = 2;
 
@@ -374,6 +376,24 @@ public class MentorAttempts {
                 .isEmpty()) return false;
         return attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR))
                 .orElse(false);
+    }
+
+    /**
+     * Whether a personal attempt's credential still holds its lease, in the caller's grant transaction: the same claim,
+     * a lease that has not lapsed by the database clock, and a live request at the attempt's version. It is false after
+     * a Stop, a reclaim, a lapsed lease or a settled request. It holds only the attempt row, so a reclaim waits for the
+     * grant; it writes nothing and calls no provider. The caller holds the account's fence first.
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean isCurrent(PersonalAttemptCredential credential) {
+        owners.ofJob(credential.accountId());
+        return attempts.shareCurrentLease(
+                        credential.accountId(),
+                        credential.attemptId(),
+                        credential.leaseEpoch(),
+                        credential.leaseToken())
+                .isPresent();
     }
 
     /**

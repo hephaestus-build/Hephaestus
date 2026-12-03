@@ -32,6 +32,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
@@ -39,6 +42,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -105,6 +109,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    /** The server's one lease bean, as the proxy reads it. */
+    @Autowired
+    private PersonalAttemptLeases personalLeases;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
@@ -502,6 +510,31 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
         assertThat(current(credential(lease))).isFalse();
         assertThat(renew(lease, LEASE)).isFalse();
+    }
+
+    /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
+    @Test
+    void shouldHoldAPersonalCredentialOnlyUntilItsLeaseLapsesIsReclaimedOrItsRequestStops() {
+        String message = message();
+        ask(message);
+        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(first))).isTrue();
+        assertThat(isCurrent(personal(first.accountId(), first, UUID.randomUUID())))
+                .as("another token")
+                .isFalse();
+        assertThat(isCurrent(personal(first.accountId() + 1, first, first.leaseToken())))
+                .as("another account")
+                .isFalse();
+
+        lapse(first);
+        assertThat(isCurrent(personal(first))).as("a lapsed lease").isFalse();
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(first))).as("the claim before a reclaim").isFalse();
+        assertThat(isCurrent(personal(second))).isTrue();
+
+        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+        assertThat(isCurrent(personal(second))).as("a stopped request").isFalse();
+        assertThat(attempt(second.requestId())).containsEntry("state", "LEASED");
     }
 
     /** An edit that authority refused keeps the version, so the admitted revision refuses until an admitted edit. */
@@ -1117,6 +1150,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 CONNECTION,
                 PayerKind.WORKSPACE,
                 workspace);
+    }
+
+    private PersonalAttemptCredential personal(AttemptLease lease) {
+        return personal(lease.accountId(), lease, lease.leaseToken());
+    }
+
+    private PersonalAttemptCredential personal(long account, AttemptLease lease, UUID token) {
+        return new PersonalAttemptCredential(
+                account,
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                token,
+                new PersonalRoute(account, MODEL, CONNECTION, DataHandlingTier.CLOUD, 1, 128_000, 4_096));
+    }
+
+    /** The lease check in its own transaction, as the proxy's grant runs it. */
+    private boolean isCurrent(PersonalAttemptCredential credential) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> personalLeases.isCurrent(credential)));
     }
 
     private boolean renew(AttemptLease lease, Duration duration) {
