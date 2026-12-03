@@ -83,6 +83,7 @@ public class FeedbackReviewController {
     }
 
     @GetMapping("/feedback/{feedbackId}")
+    @ApiResponse(responseCode = "200", description = "The feedback")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -96,6 +97,7 @@ public class FeedbackReviewController {
     }
 
     @GetMapping("/feedback/{feedbackId}/decisions")
+    @ApiResponse(responseCode = "200", description = "The feedback's decision history")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -164,6 +166,7 @@ public class FeedbackReviewController {
     }
 
     @GetMapping("/{reviewId}/feedback-checks")
+    @ApiResponse(responseCode = "200", description = "The review's feedback checks")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",

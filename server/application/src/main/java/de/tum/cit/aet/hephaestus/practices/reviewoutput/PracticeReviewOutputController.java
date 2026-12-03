@@ -69,6 +69,7 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/results/{resultId}")
+    @ApiResponse(responseCode = "200", description = "The result")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -96,6 +97,7 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/problems/{problemId}")
+    @ApiResponse(responseCode = "200", description = "The problem")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -109,6 +111,7 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/results/{resultId}/marks")
+    @ApiResponse(responseCode = "200", description = "The result's marks")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -158,6 +161,7 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/lineage")
+    @ApiResponse(responseCode = "200", description = "The lineage")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
