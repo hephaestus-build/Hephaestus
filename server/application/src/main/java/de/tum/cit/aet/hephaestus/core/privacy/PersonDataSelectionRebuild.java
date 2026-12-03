@@ -21,8 +21,9 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
  * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
- * request's selection also keeps its rows suppressed. A store whose frozen selection grew loses its receipt and runs
- * again; stores are idempotent. A merged selection describes no preview, so it carries no delivery revision.
+ * request's selection also keeps its rows suppressed. A store whose frozen selection grew and that has a receipt keeps
+ * it, and the selection names the added rows as unerased, so the next pass erases only those and adds their count. A
+ * merged selection describes no preview, so it carries no delivery revision.
  */
 final class PersonDataSelectionRebuild {
     private PersonDataSelectionRebuild() {}
@@ -52,22 +53,30 @@ final class PersonDataSelectionRebuild {
         // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
         // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);
-        var receipts = new TreeMap<>(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()));
+        var receipts = PersonDataStoreReceipt.read(mapper, request.getCompletedJson());
         for (var store : registry.stores()) {
             var now = fresh.get(store.store());
             if (now == null) continue;
             var before = frozen.get(store.store());
-            var after = before == null ? now : new PersonDataSelection(union(before.rows(), now.rows()));
-            merged.put(store.store(), after);
-            // A live store erases its current matches on every pass, so it keeps its receipt and its count.
-            if (store.selectionMustStayUnchanged()
-                    && (before == null || !new HashSet<>(before.rows()).containsAll(after.rows())))
-                receipts.remove(store.store());
+            if (before == null) {
+                merged.put(store.store(), now);
+                continue;
+            }
+            var rows = union(before.rows(), now.rows());
+            // A live store erases its current matches on every pass and has no unerased rows. A store without a receipt
+            // erases its whole selection. A store with a receipt erased its earlier rows in the receipt's transaction,
+            // so only rows that no receipt covers stay unerased: a second Resume never adds a row twice.
+            List<PersonDataSelection.RowKey> unerased = List.of();
+            if (store.selectionMustStayUnchanged() && receipts.containsKey(store.store())) {
+                var erased = new HashSet<>(before.rows());
+                erased.removeAll(before.unerased());
+                unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
+            }
+            merged.put(store.store(), new PersonDataSelection(rows, null, unerased));
         }
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(merged));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(merged)));
-        request.setCompletedJson(mapper.writeValueAsString(receipts));
         return merged;
     }
 

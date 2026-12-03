@@ -124,6 +124,7 @@ The receipt keeps the acting instance admin, the state, the times and the counts
 It keeps no erased content and no identity of the person.
 For the `result` store, **Erased** can be higher than **Rows**.
 That step also deletes the feedback written from those results after you confirmed the erasure.
+**Erased** counts every row that the request erased in a store, also across a resumed erasure.
 
 ## Check that it worked
 
@@ -147,17 +148,8 @@ If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires
 
 A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
 For example, an Outline document names the person after a sync, or feedback about the person was posted.
-
-An Outline erasure also stops with `Outline conversation copies have no recorded source`.
-That stop has the code `STORE_ERASURE_FAILED`.
-A conversation in a workspace of the erasure holds a tool result from before 1.0.0-rc.20 that can copy Outline content.
-Such a result does not record which Outline source it read.
-The erasure cannot tell whether it copied the person, so it does not continue.
-
-Keep the request open.
-The result is erased in the two weeks before it is 400 days old, with its conversation ([Data retention](./data-retention)).
-Then select **Resume erasure…**.
-[#5237](https://github.com/hephaestus-build/Hephaestus/issues/5237) replaces this wait: the erasure then redacts every such result.
+An upgrade that adds a store stops an erasure that started before it with the same code.
+The server log names the store in `person_data.store`.
 
 **Fix:**
 
@@ -198,7 +190,6 @@ Copies already posted on a provider stay there.
 3. If the preview lists only rows that the personal-data map keeps after an erasure, skip this identity.
    Otherwise, erase the rows as in [Erase the data](#erase-the-data).
    The current release selects the rows that the earlier erasure missed.
-4. If the erasure stops with `Outline conversation copies have no recorded source`, follow [An erasure stops](#an-erasure-stops).
 
 **Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
 The query still lists the person, because the person stays erased.

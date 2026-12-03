@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Reads, from each active request's frozen selection and scope, what its remaining conversation steps will redact in one
- * account's conversations: every step that {@link PersonDataStoreReceipt#stillRuns} (#5668).
+ * account's conversations: what each step still erases ({@link PersonDataStoreReceipt#stillErases}, #5668).
  */
 @Component
 @ConditionalOnServerRole
@@ -45,10 +45,10 @@ class PendingErasureConversationSeeds implements ActiveErasureConversationSeeds 
             var completed = PersonDataStoreReceipt.read(mapper, request.completed());
             for (var store : registry.stores()) {
                 var selection = selections.get(store.store());
-                if (store instanceof PersonConversationRedactionSeeds seeds
-                        && selection != null
-                        && PersonDataStoreReceipt.stillRuns(store, completed))
-                    seed = seed.and(seeds.pendingConversationRedaction(selection, scope, ownerAccountId));
+                var pending =
+                        selection == null ? null : PersonDataStoreReceipt.stillErases(store, completed, selection);
+                if (store instanceof PersonConversationRedactionSeeds seeds && pending != null)
+                    seed = seed.and(seeds.pendingConversationRedaction(pending, scope, ownerAccountId));
             }
         }
         return seed;
