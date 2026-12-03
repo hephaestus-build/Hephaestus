@@ -31,7 +31,7 @@ import {
 	ProjectScopeField,
 } from "@/components/create-workspace/ProjectScopeField";
 import { workspaceDetailsSchema } from "@/components/create-workspace/schemas";
-import { SelectGroupStep } from "@/components/create-workspace/SelectGroupStep";
+import { NoGroupsFound, SelectGroupStep } from "@/components/create-workspace/SelectGroupStep";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -43,7 +43,7 @@ import {
 	wizardReducer,
 } from "@/components/create-workspace/wizard-context";
 import { WizardStepIndicator } from "@/components/create-workspace/WizardStepIndicator";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -448,6 +448,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 
 			<div className="mt-6" role="region" aria-labelledby="wizard-heading">
 				<WizardContext value={wizardContextValue}>
+					{/* Mounted before step 2, so a token that reads no groups is announced after its heading. */}
+					<AlertRegion>
+						{state.step === 2 && state.groups.length === 0 && <NoGroupsFound />}
+					</AlertRegion>
 					{state.step === 1 && (
 						<ConnectGitLabStep
 							validating={preflight.isPending}
