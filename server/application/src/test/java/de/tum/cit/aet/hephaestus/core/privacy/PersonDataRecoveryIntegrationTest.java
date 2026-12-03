@@ -215,11 +215,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 false,[{"kind":"TEAM_REMOVED",
                  "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
                 false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_COURSE_END_CHANGED","refs":{"workspaceId":3,"cleared":true}}]""", """
-                false,[{"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"cleared":true}}]""", """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
                  "refs":{"workspaceId":3,"cleared":false}}]""", """
-                false,[{"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":false,"courseEndsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
                 false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
                  "recordedAt":"2999-01-01T00:00:00Z"}]"""})
     void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
@@ -1333,12 +1333,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
         recoverCourseEnds("""
-                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
                   "refs":{"workspaceId":%1$d,"cleared":true}},
-                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%4$s","recordedAt":"%5$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%6$d,"keepUntilDay":%7$d}},
-                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%10$d,"keepUntilDay":%11$d}}
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%4$s","recordedAt":"%5$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%6$d,"keepUntilDay":%7$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
                 """.formatted(
                         course,
                         UUID.randomUUID(),
@@ -1358,9 +1358,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
 
         recoverCourseEnds("""
-                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%5$d}},
-                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
                   "refs":{"workspaceId":%1$d,"cleared":true}}
                 """.formatted(
                         course,
@@ -1392,10 +1392,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         recoverCourseEnds("""
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
-                 {"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%5$d}},
-                 {"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%2$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%5$d}}
+                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%2$d,"cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
                 """.formatted(purged, absent, recordedAt, day, day + 1));
 
         assertThat(courseEnd(purged)).isNull();

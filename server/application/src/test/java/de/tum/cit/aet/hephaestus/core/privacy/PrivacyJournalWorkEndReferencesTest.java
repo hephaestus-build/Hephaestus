@@ -11,9 +11,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** What a fact about a changed course end may name: a set carries both days, and a clear carries neither. */
-class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
+class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
 
-    private static final PrivacyJournalKind KIND = PrivacyJournalKind.TEAM_COURSE_END_CHANGED;
+    private static final PrivacyJournalKind KIND = PrivacyJournalKind.TEAM_WORK_END_CHANGED;
 
     @Test
     void shouldAdmitASetWithBothDaysAndAClearWithNone() {
@@ -24,7 +24,7 @@ class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
                                 3L,
                                 "cleared",
                                 false,
-                                "courseEndsOnDay",
+                                "endsOnDay",
                                 20_877L,
                                 "keepUntilDay",
                                 21_062L)))
@@ -38,20 +38,20 @@ class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
         for (Map<String, Object> references : List.<Map<String, Object>>of(
                 Map.of("workspaceId", 3L),
                 Map.of("workspaceId", 3L, "cleared", false),
-                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L),
-                Map.of("workspaceId", 3L, "cleared", true, "courseEndsOnDay", 20_877L, "keepUntilDay", 21_062L),
-                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 0L, "keepUntilDay", 21_062L),
+                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 20_877L),
+                Map.of("workspaceId", 3L, "cleared", true, "endsOnDay", 20_877L, "keepUntilDay", 21_062L),
+                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 0L, "keepUntilDay", 21_062L),
                 Map.of("workspaceId", 3L, "cleared", "false"),
                 // Swapped days would end the work months early.
-                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 21_062L, "keepUntilDay", 20_877L),
-                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L, "keepUntilDay", 20_877L),
-                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 1L, "keepUntilDay", 200L),
+                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 21_062L, "keepUntilDay", 20_877L),
+                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 20_877L),
+                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 1L, "keepUntilDay", 200L),
                 Map.of(
                         "workspaceId",
                         3L,
                         "cleared",
                         false,
-                        "courseEndsOnDay",
+                        "endsOnDay",
                         20_877L,
                         "keepUntilDay",
                         1_000_000_000_000_000L))) {
@@ -63,7 +63,7 @@ class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
     @Test
     void shouldLogNoneOfTheDays() {
         assertThat(PrivacyJournalReferences.logTargetIds(Map.of(
-                        "workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L, "keepUntilDay", 21_062L)))
+                        "workspaceId", 3L, "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 21_062L)))
                 .containsOnlyKeys("workspaceId");
     }
 }

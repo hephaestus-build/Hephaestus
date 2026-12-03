@@ -44,29 +44,29 @@ class RecoveryOrderTest {
         var earlier = Instant.parse("2026-11-24T12:00:00Z");
         var set = new Replay(
                 UUID.fromString("00000000-0000-4000-8000-000000000007"),
-                PrivacyJournalKind.TEAM_COURSE_END_CHANGED,
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
                 Map.of(
                         "workspaceId",
                         3L,
                         "cleared",
                         false,
-                        "courseEndsOnDay",
+                        "endsOnDay",
                         LocalDate.of(2027, 2, 28).toEpochDay(),
                         "keepUntilDay",
                         LocalDate.of(2027, 8, 29).toEpochDay()),
                 earlier);
         var clear = new Replay(
                 UUID.fromString("00000000-0000-4000-8000-000000000008"),
-                PrivacyJournalKind.TEAM_COURSE_END_CHANGED,
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
                 Map.of("workspaceId", 3L, "cleared", true),
                 earlier.minusSeconds(1));
 
-        assertThat(RecoveryOrder.courseEndChanges(RecoveryOrder.sorted(List.of(set, clear))))
+        assertThat(RecoveryOrder.workEndChanges(RecoveryOrder.sorted(List.of(set, clear))))
                 .containsExactly(
-                        new PersonDataRecovery.CourseEndChange(3L, null, null),
-                        new PersonDataRecovery.CourseEndChange(
+                        new PersonDataRecovery.WorkEndChange(3L, null, null),
+                        new PersonDataRecovery.WorkEndChange(
                                 3L, LocalDate.of(2027, 2, 28), Instant.parse("2027-08-29T00:00:00Z")));
-        assertThat(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.TEAM_COURSE_END_CHANGED))
+        assertThat(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.TEAM_WORK_END_CHANGED))
                 .as("a purged workspace keeps no course end")
                 .isGreaterThan(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.WORKSPACE_PURGED));
     }
