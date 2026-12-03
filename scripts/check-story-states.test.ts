@@ -210,3 +210,95 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 		{ [`${COMPONENTS}/Panel.tsx`]: ["error", "empty"] },
 	);
 });
+
+const AUDIT_PANEL = {
+	[`${COMPONENTS}/AuditPanel.tsx`]:
+		"export function AuditPanel({ isLoading }: { isLoading: boolean }) { return null; }",
+};
+const auditStories = (body: string) => ({ [`${COMPONENTS}/AuditPanel.stories.tsx`]: body });
+
+/** A meta that defaults to loading, an optional story that inherits it, and one that overrides it. */
+const inheritedLoading = (inheriting: string) =>
+	auditStories(`
+const meta = preview.meta({ component: AuditPanel, args: { isLoading: true } });
+${inheriting}
+export const Ready = meta.story({ args: { isLoading: false } });
+`);
+
+await test("a meta default covers a state only through a story that lets it stand", async () => {
+	// Storybook resolves each story's args as the meta's, then the story's own by top-level key.
+	assert.deepEqual(
+		await missingOf({
+			...AUDIT_PANEL,
+			...inheritedLoading("export const Loading = meta.story();"),
+		}),
+		{},
+	);
+	assert.deepEqual(await missingOf({ ...AUDIT_PANEL, ...inheritedLoading("") }), {
+		[`${COMPONENTS}/AuditPanel.tsx`]: ["loading"],
+	});
+});
+
+await test("a CSF 3 story that overrides the meta default does not cover it", async () => {
+	assert.deepEqual(
+		await missingOf({
+			...AUDIT_PANEL,
+			...auditStories(`
+const meta = { component: AuditPanel, args: { isLoading: true } };
+export default meta;
+export const Ready = { args: { isLoading: false } };
+`),
+		}),
+		{ [`${COMPONENTS}/AuditPanel.tsx`]: ["loading"] },
+	);
+});
+
+await test("a later spread, key or extend replaces a prop the way Storybook merges args", async () => {
+	assert.deepEqual(
+		await missingOf({
+			...AUDIT_PANEL,
+			...auditStories(`
+const LOADING_ARGS = { isLoading: true };
+const meta = preview.meta({ component: AuditPanel });
+const Loading = meta.story({ args: LOADING_ARGS });
+export const Ready = Loading.extend({ args: { isLoading: false } });
+export const Settled = meta.story({ args: { ...LOADING_ARGS, isLoading: false } });
+export const Copied = meta.story({ args: { ...Loading.input.args, isLoading: false } });
+`),
+		}),
+		{ [`${COMPONENTS}/AuditPanel.tsx`]: ["loading"] },
+	);
+});
+
+await test("a story's state member replaces the meta's whole state", async () => {
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Panel.tsx`]: PANEL,
+			[`${COMPONENTS}/Panel.stories.tsx`]: `
+const meta = preview.meta({
+	component: Panel,
+	args: { state: { status: "error", error: new Error("x") } },
+});
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const Empty = meta.story({ args: { state: { status: "empty" } } });
+`,
+		}),
+		{ [`${COMPONENTS}/Panel.tsx`]: ["error"] },
+	);
+});
+
+await test("a story without its own render renders through the meta's", async () => {
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Panel.tsx`]: PANEL,
+			[`${COMPONENTS}/Panel.stories.tsx`]: `
+const meta = { render: () => <Panel state={{ status: "loading" }} /> };
+export default meta;
+export const Busy = {};
+export const Failed = { args: { state: { status: "error" } }, render: () => <Panel state={{ status: "error" }} /> };
+export const Empty = { args: { state: { status: "empty" } }, render: () => <Panel state={{ status: "empty" }} /> };
+`,
+		}),
+		{},
+	);
+});

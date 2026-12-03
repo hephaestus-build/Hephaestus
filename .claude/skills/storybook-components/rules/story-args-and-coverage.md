@@ -29,6 +29,8 @@ It requires a sibling story that sets each state that a component's props carry:
 - **Empty:** a `status` or `state` of `"empty"`.
 
 A story covers a state when its args set that state by the same rules.
+Its args are the meta's args with its own args on top, one top-level prop at a time, as Storybook resolves them.
+Thus, a meta default covers a state only through a story that does not override that prop.
 The props that its `render` passes to the component under test count too.
 Data for a child part, a control in `argTypes` and a `play` function set nothing.
 Its name decides nothing, so a story keeps the name of its domain state, such as `Checking` or `CheckRefused`.
