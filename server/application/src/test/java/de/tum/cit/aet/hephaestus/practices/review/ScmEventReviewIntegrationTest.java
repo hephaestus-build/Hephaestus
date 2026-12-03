@@ -13,12 +13,19 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewMethodVerifier;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewModelBindingsAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -140,6 +147,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -289,6 +297,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @Autowired
     ReviewService service;
+
+    @Autowired
+    ReviewMethodVerifier reviewMethods;
 
     @Autowired
     ReviewClosure closure;
@@ -2353,6 +2364,51 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var decided = events.findById(occasion.getId()).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(incompletePublications(occasion)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveAnOccasionOpenWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var occasion = waitingOccasion(prepared);
+        when(budget.canRequest(eq(prepared.item().workspaceId()), eq(ReviewKind.ITEM), isNull()))
+                .thenThrow(new EntityNotFoundException("Review dependency"));
+
+        offerAgain(prepared, occasion);
+
+        var waiting = events.findById(occasion.getId()).orElseThrow();
+        assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+        assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.BUDGET_EXHAUSTED);
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+    }
+
+    @Test
+    void shouldKeepAnOccasionWaitingWhenItsSelectedModelBecomesUnavailable() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        long workspaceId = prepared.item().workspaceId();
+        var occasion = waitingOccasion(prepared);
+        var connection = LlmCatalogTestFixtures.connection("unavailable");
+        var model = LlmCatalogTestFixtures.model(connection, "unavailable", "test-model");
+        connection.setEnabled(false);
+        var binding = new WorkspaceModelAssignment();
+        binding.setWorkspace(workspaces.findById(workspaceId).orElseThrow());
+        binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
+        binding.setInstanceModel(model);
+        var routing = mock(MemberAiRoutingAdapter.class);
+        when(routing.bindingForPeople(eq(workspaceId), eq(ModelPurpose.PRACTICE_REVIEW), anyList()))
+                .thenReturn(Optional.of(binding));
+        var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
+        when(models.models(eq(workspaceId), anyList()))
+                .thenAnswer(call -> bindings.models(workspaceId, call.getArgument(1)));
+
+        offerAgain(prepared, occasion);
+
+        var waiting = events.findById(occasion.getId()).orElseThrow();
+        assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+        assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.MODEL_UNAVAILABLE);
+        assertThat(waiting.getRetryAt()).isAfter(clock.instant());
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(incompletePublications(occasion)).isEmpty();
     }
@@ -5223,6 +5279,75 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @Nested
     @TestPropertySource(properties = "hephaestus.item-event-ledger.quiet-window=2m")
     class QuietWindow {
+        @Test
+        void shouldWithholdOnlyTheNewestOccasionWhenItsItemLeavesTheIndexDuringSelection() throws Exception {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            var item = prepared.item();
+            publish(prepared);
+            var older = event(prepared);
+            var newest = Objects.requireNonNull(transactions.execute(ignored -> itemEvents.record(new ItemEventInput(
+                    item.workspaceId(),
+                    item.itemId(),
+                    ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
+                    prepared.version().value(),
+                    null,
+                    older.getOccurredAt().plusSeconds(1),
+                    FoundBy.WEBHOOK,
+                    null,
+                    null,
+                    source.retain(item, prepared.version(), FoundBy.WEBHOOK)))));
+            jdbc.update(
+                    "UPDATE item_event SET decided_at = now() - interval '3 minutes' WHERE workspace_id=? AND id IN"
+                            + " (?,?)",
+                    item.workspaceId(),
+                    older.getId(),
+                    newest);
+
+            var missingItem = new AtomicReference<@Nullable EntityNotFoundException>();
+            doAnswer(call -> {
+                        try {
+                            return call.callRealMethod();
+                        } catch (EntityNotFoundException missing) {
+                            missingItem.set(missing);
+                            throw missing;
+                        }
+                    })
+                    .when(productItems)
+                    .require(item.workspaceId(), item.itemId());
+            var read = blockFirstFingerprintRead(item);
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                var offered = executor.submit(() -> offerAgain(prepared, older));
+                awaitLatch(read.reading());
+                // The window and first admission read the visible item. The second admission must read it again.
+                jdbc.update(
+                        "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                        item.itemId(),
+                        item.workspaceId());
+                read.release().countDown();
+                offered.get(30, TimeUnit.SECONDS);
+
+                assertThat(missingItem.get()).isNotNull();
+                var waiting = events.findById(older.getId()).orElseThrow();
+                assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+                assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
+                var decided = events.findById(newest).orElseThrow();
+                assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+                assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
+                assertThat(decided.getRetryAt()).isNull();
+                assertThat(itemReviews(prepared)).isEmpty();
+                assertThat(incompletePublications(older)).isEmpty();
+            } finally {
+                read.release().countDown();
+                executor.shutdownNow();
+            }
+        }
+
         @Test
         @ExtendWith(OutputCaptureExtension.class)
         void shouldReofferAFailedWindowWithoutWritingAPublication(CapturedOutput output) {

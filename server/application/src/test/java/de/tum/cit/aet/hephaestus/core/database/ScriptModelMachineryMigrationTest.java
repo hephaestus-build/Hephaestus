@@ -159,7 +159,7 @@ class ScriptModelMachineryMigrationTest {
     private static ReviewModelBindingsAdapter bindings() {
         var resolver = mock(LlmModelResolver.class);
         var binding = mock(WorkspaceModelAssignment.class);
-        when(resolver.resolve(binding))
+        when(resolver.resolveIfAvailable(binding))
                 .thenReturn(new ResolvedLlmModel(
                         "https://chat.example/v1", "openai-completions", "chat-1", 32000, 16000, null, false));
         when(resolver.connectionRef(binding))

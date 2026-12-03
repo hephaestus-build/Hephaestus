@@ -28,11 +28,23 @@ public class LlmModelResolver {
 
     @Transactional(readOnly = true)
     public ResolvedLlmModel resolve(ModelBindingSource config) {
+        var model = availableModel(config);
+        if (model == null) throw unavailable();
+        return model;
+    }
+
+    /** Resolves a selected binding whose model may have become unavailable since selection. */
+    @Transactional(readOnly = true)
+    public @Nullable ResolvedLlmModel resolveIfAvailable(ModelBindingSource config) {
+        return availableModel(config);
+    }
+
+    private @Nullable ResolvedLlmModel availableModel(ModelBindingSource config) {
         LlmModel instance = config.getInstanceModel();
         if (instance != null) {
             if (!isUsable(instance, config.getWorkspace().getId())
                     || !matchesTier(config, instance.getDataHandlingTier())) {
-                throw unavailable();
+                return null;
             }
             LlmConnection c = instance.getConnection();
             return new ResolvedLlmModel(
@@ -47,7 +59,7 @@ public class LlmModelResolver {
         WorkspaceLlmModel byo = config.getWorkspaceModel();
         if (byo != null) {
             if (!isUsable(byo, config.getWorkspace().getId()) || !matchesTier(config, byo.getDataHandlingTier())) {
-                throw unavailable();
+                return null;
             }
             WorkspaceLlmConnection c = byo.getConnection();
             return new ResolvedLlmModel(
