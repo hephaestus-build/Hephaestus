@@ -212,7 +212,10 @@ export function FeedbackWorkTimeline({
 	return (
 		<div
 			ref={scroller}
-			// When the timeline has no focusable control, it takes focus so the arrow keys can scroll it.
+			// When the timeline has no focusable control, it takes focus so the arrow keys can scroll it,
+			// and that Tab stop needs a name of its own (axe scrollable-region-focusable).
+			role={hasFocusableChild ? undefined : "group"}
+			aria-label={hasFocusableChild ? undefined : "Reviewed work timeline"}
 			tabIndex={hasFocusableChild ? undefined : 0}
 			className={cn(
 				"relative z-10 -mx-1 overflow-x-auto px-1 pt-0.5 pb-1",

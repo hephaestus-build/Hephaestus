@@ -763,14 +763,22 @@ export const FeedbackEmpty = meta.story({
 
 export const FeedbackOnTheWorkOnly = meta.story({
 	args: { tab: "feedback", feedbackCards: [] },
-	play: async () => {
+	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
-		await userEvent.click(screen.getByRole("tab", { name: "Observations 3" }));
-		await expect(screen.getByRole("tab", { name: "Observations 3" })).toHaveAttribute(
-			"aria-selected",
-			"true",
-		);
-		await expect(screen.getAllByText(newestSummary)).not.toHaveLength(0);
+		const tabs = within(screen.getByRole("tablist", { name: "Practice" }));
+		const feedback = tabs.getByRole("tab", { name: "Feedback 0" });
+		const observations = tabs.getByRole("tab", { name: "Observations 3" });
+		feedback.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		await waitFor(async () => expect(observations).toHaveFocus());
+		await expect(args.onTabChange).toHaveBeenLastCalledWith("results");
+		const panel = await screen.findByRole("tabpanel", { name: "Observations 3" });
+		await expect(within(panel).getAllByText(newestSummary)).not.toHaveLength(0);
+
+		await userEvent.keyboard("{ArrowLeft}");
+		await waitFor(async () => expect(feedback).toHaveFocus());
+		await expect(args.onTabChange).toHaveBeenLastCalledWith("feedback");
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: "Feedback 0" }));
 	},
 });
 

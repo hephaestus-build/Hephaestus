@@ -1,4 +1,4 @@
-import { expect, screen, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
@@ -105,7 +105,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const row = canvas.getByRole("button", { name: /The reasoning is recorded/u });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
 		await expect(canvas.getByText("Explain significant decisions")).toBeVisible();
@@ -136,6 +136,21 @@ export const Default = meta.story({
 			getComputedStyle(feedback.querySelector("[data-observation-feedback]") ?? feedback)
 				.backgroundColor,
 		).not.toBe("rgba(0, 0, 0, 0)");
+
+		await userEvent.tab();
+		await expect(row).toHaveFocus();
+		await userEvent.keyboard(" ");
+		await waitFor(async () => {
+			await expect(
+				canvas.queryByRole("list", { name: "Feedback from this observation" }),
+			).toBeNull();
+		});
+		await expect(row).toHaveAttribute("aria-expanded", "false");
+		await expect(row).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await canvas.findByRole("list", { name: "Feedback from this observation" });
+		await expect(row).toHaveAttribute("aria-expanded", "true");
+		await expect(row).toHaveFocus();
 	},
 });
 
@@ -271,6 +286,22 @@ export const OutcomeExplained = meta.story({
 		await expectSettledVisible(
 			await screen.findByText(/practice standard is met in the reviewed evidence/u),
 		);
+	},
+});
+
+export const OutcomeWithoutDetails = meta.story({
+	args: { result: listedResult(metWithExample) },
+	play: async ({ canvas, userEvent }) => {
+		const outcome = canvas.getByRole("button", { name: "Met" });
+		await userEvent.tab();
+		await expect(outcome).toHaveFocus();
+		const name = /practice standard is met in the reviewed evidence/u;
+		const explanation = await screen.findByRole("tooltip", { name });
+		await expectSettledVisible(explanation);
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("tooltip", { name })).toBeNull());
+		await expect(outcome).toHaveFocus();
 	},
 });
 
