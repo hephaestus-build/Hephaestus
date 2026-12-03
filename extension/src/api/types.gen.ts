@@ -17484,6 +17484,10 @@ export type ClearTeamWorkRetentionErrors = {
 	 */
 	409: ProblemDetail;
 	/**
+	 * The course end is cleared and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -17567,6 +17571,10 @@ export type SetTeamWorkRetentionErrors = {
 	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
 	 */
 	409: ProblemDetail;
+	/**
+	 * The course end is set and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

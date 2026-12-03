@@ -8450,6 +8450,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The course end is cleared and its recovery record is pending
+            (journal-pending)
         "5XX":
           content:
             application/problem+json:
@@ -8548,6 +8555,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The course end is set and its recovery record is pending (journal-pending)
         "5XX":
           content:
             application/problem+json:
