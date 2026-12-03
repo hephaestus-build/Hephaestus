@@ -286,3 +286,19 @@ export const Empty = meta.story({ args: { state: { status: "empty" } } });
 		{ [`${COMPONENTS}/Panel.tsx`]: ["error"] },
 	);
 });
+
+await test("a story without its own render renders through the meta's", async () => {
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Panel.tsx`]: PANEL,
+			[`${COMPONENTS}/Panel.stories.tsx`]: `
+const meta = { render: () => <Panel state={{ status: "loading" }} /> };
+export default meta;
+export const Busy = {};
+export const Failed = { args: { state: { status: "error" } }, render: () => <Panel state={{ status: "error" }} /> };
+export const Empty = { args: { state: { status: "empty" } }, render: () => <Panel state={{ status: "empty" }} /> };
+`,
+		}),
+		{},
+	);
+});

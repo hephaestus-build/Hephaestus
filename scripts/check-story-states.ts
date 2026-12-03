@@ -469,8 +469,9 @@ function declarations(body: readonly Node[]) {
 /**
  * The states that each exported story of one story file renders the component with, resolved as
  * Storybook resolves them: the meta's args, then the story's own by top-level key (`prepareStory`),
- * and `extend` merges the same way. So a meta default counts only for a story that lets it stand. A
- * story's name, its `play`, its `argTypes` and the data it passes to child parts decide nothing.
+ * the story's `render` or else the meta's, and `extend` merges the same way. So a meta default counts
+ * only for a story that lets it stand. A story's name, its `play`, its `argTypes` and the data it
+ * passes to child parts decide nothing.
  */
 function exportedStoryStates(
 	body: readonly Node[],
@@ -633,11 +634,12 @@ function exportedStoryStates(
 		return found;
 	};
 
-	const metaArgs = meta === undefined ? undefined : story(meta).args;
+	// A story without its own `render` renders through the meta's (`story.render || meta.render`).
+	const base = meta === undefined ? NO_STORY : story(meta);
 	return exported.map((name) => {
 		const { args, render } = story(name);
-		const states = new Set(render);
-		addAll(states, ...mergeArgs(metaArgs, args).values());
+		const states = new Set(render ?? base.render);
+		addAll(states, ...mergeArgs(base.args, args).values());
 		return states;
 	});
 }
