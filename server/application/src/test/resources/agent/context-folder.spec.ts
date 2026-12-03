@@ -403,3 +403,39 @@ await test("a load through a link among its parent folders is refused and change
 		rmSync(outside, { recursive: true, force: true });
 	}
 });
+
+await test("a context folder that a link replaced is not emptied through the link, and no load goes through it", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	try {
+		writeFileSync(path.join(outside, "notes.txt"), "mine\n");
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async (requested) => loaded({ "README.md": "api\n" }, { path: requested })),
+		);
+		try {
+			// Before the first preparation.
+			rmSync(root, { recursive: true });
+			symlinkSync(outside, root);
+			const first = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+			assert.ok(first.ok);
+			assert.equal(lstatSync(root).isDirectory(), true);
+			assert.equal(readFileSync(path.join(outside, "notes.txt"), "utf8"), "mine\n");
+
+			// After it.
+			execFileSync("chmod", ["-R", "u+w", root]);
+			rmSync(root, { recursive: true });
+			symlinkSync(outside, root);
+			const second = await folder.load({ path: "repos/github.com/acme/web" }, signal);
+			assert.equal(second.ok, false);
+			assert.equal(readFileSync(path.join(outside, "notes.txt"), "utf8"), "mine\n");
+			assert.equal(existsSync(path.join(outside, "repos")), false);
+		} finally {
+			if (lstatSync(root).isSymbolicLink()) {
+				rmSync(root);
+				mkdirSync(root);
+			}
+			close();
+		}
+	} finally {
+		rmSync(outside, { recursive: true, force: true });
+	}
+});

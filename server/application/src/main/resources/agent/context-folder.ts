@@ -83,6 +83,11 @@ export class ContextFolder {
 	}
 
 	async #prepare(signal: AbortSignal): Promise<SandboxRefusal | undefined> {
+		// A root that is no real folder, such as a link, goes as a whole: emptying it would empty where it leads.
+		const root = await lstat(this.root).catch(() => undefined);
+		if (root !== undefined && !root.isDirectory()) {
+			await rm(this.root, { force: true });
+		}
 		await mkdir(this.root, { recursive: true });
 		const entries = await readdir(this.root);
 		await Promise.all(
@@ -191,11 +196,15 @@ export class ContextFolder {
 }
 
 /**
- * Whether each folder between the root and `dir` that exists is a real folder. `within` reads only the path's spelling,
+ * Whether the root and each folder between it and `dir` that exists is a real folder. `within` reads only the path's spelling,
  * so a link among them would take the removal and the extraction of `dir` out of the folder. The folders that do not
  * exist yet are made as real folders.
  */
 async function realFoldersTo(root: string, dir: string): Promise<boolean> {
+	const top = await lstat(root).catch(() => undefined);
+	if (top?.isDirectory() !== true) {
+		return false;
+	}
 	let current = root;
 	for (const part of path.relative(root, path.dirname(dir)).split(path.sep)) {
 		if (part === "") {
