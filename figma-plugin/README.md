@@ -25,4 +25,10 @@ The manifest allows only `https://hephaestus.build`, and `https://staging.hephae
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
 
+## Generated client
+
+`src/api/**` is generated from `server/openapi.yaml` and holds only the host API: the operations with the `Host` tag (ADR 0166).
+`vp run generate:api:client` regenerates it with the webapp's and the extension's clients.
+Never edit it by hand.
+
 Tests run with the tooling suite: `vp run test:tooling`.
