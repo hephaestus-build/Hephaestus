@@ -491,6 +491,74 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldAdmitNeitherToTheWorkspaceNorToTheTeamAJoinThatWaitedForTheLinksRevoke() throws Exception {
+        long newcomer = newcomer();
+        String token = link();
+        var held = hold(() -> teamProjects.revokeJoinLink(workspace, team));
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, newcomer, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+        assertThat(memberships(newcomer)).isZero();
+    }
+
+    @Test
+    void shouldRevokeALinkAfterAJoinThatAdmittedAPersonWhoWasNotAMember() throws Exception {
+        long newcomer = newcomer();
+        String token = link();
+        var held = hold(() -> teamProjects.join(workspace, newcomer, token));
+
+        var revoking = CompletableFuture.runAsync(() -> teamProjects.revokeJoinLink(workspace, team));
+        held.commitAfter(revoking, () -> assertThat(revoking).isNotDone());
+        revoking.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).containsExactlyInAnyOrder(student, newcomer);
+        assertThat(memberships(newcomer)).isOne();
+    }
+
+    @Test
+    void shouldAdmitNoOneThroughAJoinThatWaitedForTheWorkspacesSuspension() throws Exception {
+        long newcomer = newcomer();
+        String token = link();
+        var held = hold(() -> lifecycle.suspendWorkspace(course.getWorkspaceSlug()));
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, newcomer, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+        assertThat(memberships(newcomer)).isZero();
+    }
+
+    @Test
+    void shouldAdmitAPersonOnceWhenTheirTwoJoinsRunBesideEachOther() throws Exception {
+        long newcomer = newcomer();
+        String token = link();
+        var held = hold(() -> teamProjects.join(workspace, newcomer, token));
+
+        var again = CompletableFuture.supplyAsync(() -> teamProjects.join(workspace, newcomer, token));
+        held.commitAfter(again, () -> assertThat(again).isNotDone());
+
+        assertThat(again.get(20, TimeUnit.SECONDS).joinedAt()).isEqualTo(rows.joinedAt(team, newcomer));
+        assertThat(rows.members(team)).containsExactlyInAnyOrder(student, newcomer);
+        assertThat(memberships(newcomer)).isOne();
+    }
+
+    @Test
+    void shouldAdmitNoOneThroughAJoinThatWaitedForThePersonsErasure() throws Exception {
+        long newcomer = newcomer();
+        String token = link();
+        PersonIdentity identity = identity(newcomer);
+        var held = hold(() -> {
+            fence.holdForErasure(List.of(identity));
+            jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", newcomer);
+        });
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, newcomer, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+        assertThat(memberships(newcomer)).isZero();
+    }
+
+    @Test
     void shouldLetAMemberLeaveAfterASubmissionThatCameBefore() throws Exception {
         var held = hold(() -> rows.version(workspace, board, 1, student, "30 days"));
 
@@ -524,7 +592,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     /** The team's join link, made in its own transaction as an admin's call does. */
     private String link() {
-        return teamProjects.createJoinLink(workspace, team).link().token();
+        return teamProjects.createJoinLink(workspace, team, null).link().token();
     }
 
     private HeldTransaction hold(Runnable work) throws InterruptedException {
@@ -537,6 +605,20 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
                         .getId());
         memberships.createMembership(course, classmate, WorkspaceRole.MEMBER);
         return classmate;
+    }
+
+    /** An active account with no membership of the course. */
+    private long newcomer() {
+        return Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Newcomer", Account.Status.ACTIVE))
+                .getId());
+    }
+
+    private long memberships(long account) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM membership WHERE workspace_id = ? AND account_id = ?",
+                Long.class,
+                workspace,
+                account));
     }
 
     private PersonIdentity identity(long account) {
