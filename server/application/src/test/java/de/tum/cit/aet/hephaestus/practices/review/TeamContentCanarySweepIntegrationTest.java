@@ -230,6 +230,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/user/exports/{id}",
                     "ExportStatusDTO: an export's status and times; the download is probed apart."),
             Map.entry("/user/features", "FeatureFlagsDTO: two flags."),
+            Map.entry(
+                    "/user/host-grants",
+                    "HostGrantDTO: the account's open editor grants, with team and workspace names."),
             Map.entry("/user/identities", "IdentityViewDTO: the account's provider identities."),
             Map.entry(
                     "/user/person-data-deliveries",
