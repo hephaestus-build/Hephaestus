@@ -43,7 +43,7 @@ public class ResultMarkService {
                 ended -> results.findReadable(resultId, workspaceId, content.teamsParameter(), ended),
                 "Result",
                 resultId);
-        return listOfReadableResult(workspaceId, resultId);
+        return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
     }
 
     /** The caller already checked that the reader can read the result. */

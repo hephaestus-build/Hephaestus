@@ -673,7 +673,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertGone(String path) {
-        get(path).expectStatus().isEqualTo(HttpStatus.GONE).expectBody().jsonPath("$.detail").isEqualTo("Evidence no longer available");
+        get(path)
+                .expectStatus()
+                .isEqualTo(HttpStatus.GONE)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Evidence no longer available");
     }
 
     /** The admin routes answer a member who is neither staff nor in the team as before: they are for admins only. */
