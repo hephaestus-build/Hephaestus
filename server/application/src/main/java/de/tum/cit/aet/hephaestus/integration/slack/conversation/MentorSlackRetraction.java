@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,7 +21,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.beans.factory.ObjectProvider;
+import java.util.function.Function;
 
 /** Removes the post of an earlier mentor effect from its pinned Slack DM route, for a retraction effect. */
 final class MentorSlackRetraction {
@@ -29,12 +30,13 @@ final class MentorSlackRetraction {
     private static final Duration RETRACT_WAIT = Duration.ofMinutes(1);
     private static final Duration SILENCED_WAIT = Duration.ofMinutes(5);
 
-    private final ObjectProvider<SlackMessageService> messages;
+    private final Function<Route, Optional<SlackMessageService.BoundRoute>> bind;
     private final Clock clock;
     private final MentorSlackWire wire;
 
-    MentorSlackRetraction(ObjectProvider<SlackMessageService> messages, Clock clock, MentorSlackWire wire) {
-        this.messages = messages;
+    MentorSlackRetraction(
+            Function<Route, Optional<SlackMessageService.BoundRoute>> bind, Clock clock, MentorSlackWire wire) {
+        this.bind = bind;
         this.clock = clock;
         this.wire = wire;
     }
@@ -59,10 +61,9 @@ final class MentorSlackRetraction {
             }
             var ts = retract.originalProviderRef();
             if (ts != null && tooOld(retract.reason(), ts)) return kept(attempt, DeleteRefusal.TOO_OLD);
-            var slack = messages.getIfAvailable();
             Optional<SlackMessageService.BoundRoute> binding;
             try {
-                binding = slack == null ? Optional.empty() : slack.bind(route);
+                binding = bind.apply(route);
             } catch (MissingCredentialKeyException missing) {
                 // An operator restores the key, and the same token reads again.
                 return waitFor(attempt, allowed.intent().deadline(), SILENCED_WAIT, ActionStopReason.NOT_CONFIGURED);
@@ -127,9 +128,13 @@ final class MentorSlackRetraction {
             // Slack can also throttle without an HTTP 429.
             if (failure.isOutcomeUnknown() || "ratelimited".equals(code) || "rate_limited".equals(code)) {
                 if (!wire.canWait(deadline, MentorSlackWire.RETRY_DELAY)) {
-                    return mayHaveWritten ? MentorSlackWire.unconfirmed() : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
+                    return mayHaveWritten
+                            ? MentorSlackWire.unconfirmed()
+                            : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
                 }
-                return mayHaveWritten ? new ActionResult.Reread(MentorSlackWire.RETRY_DELAY) : new ActionResult.Retry(MentorSlackWire.RETRY_DELAY);
+                return mayHaveWritten
+                        ? new ActionResult.Reread(MentorSlackWire.RETRY_DELAY)
+                        : new ActionResult.Retry(MentorSlackWire.RETRY_DELAY);
             }
             return new ActionResult.Cancelled(ActionStopReason.REJECTED, DeleteRefusal.of(code));
         }

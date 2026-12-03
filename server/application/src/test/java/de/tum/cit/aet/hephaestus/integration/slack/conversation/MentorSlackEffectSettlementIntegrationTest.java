@@ -225,8 +225,8 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
-                .thenAnswer(call ->
-                        Optional.of(new ObservationTarget(ref, route, EffectKind.RETRACT, epoch(action), 5L)));
+                .thenAnswer(
+                        call -> Optional.of(new ObservationTarget(ref, route, EffectKind.RETRACT, epoch(action), 5L)));
         if (removal == Removal.REFUSED_BY_THE_PROOF) {
             when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
         } else {
@@ -237,8 +237,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         doAnswer(call -> {
                     boolean admitted = call.<BooleanSupplier>getArgument(1).getAsBoolean();
                     if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
-                    if (removal == Removal.ABSENT)
-                        throw new SlackSendException(WORKSPACE, "D1", "message_not_found");
+                    if (removal == Removal.ABSENT) throw new SlackSendException(WORKSPACE, "D1", "message_not_found");
                     if (removal == Removal.EXPIRED)
                         throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
                     if (removal == Removal.REFUSED_BY_SLACK)

@@ -420,8 +420,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
             case "partial" -> found(true);
             case "twice" -> found(false, OLD, RECENT);
             default ->
-                when(bound.readPost(ORIGINAL_MARKER, 3))
-                        .thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
+                when(bound.readPost(ORIGINAL_MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
         }
 
         assertThat(adapter.execute(attempt(false)))
@@ -435,15 +434,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         retraction(RetractReason.ERASURE, RECENT);
         failsAfterAdmission(new SlackSendException(7L, "D1", "message_not_found"));
 
-        assertThat(adapter.execute(attempt(false)))
-                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "cant_delete_message, CANT_DELETE_MESSAGE",
-        "missing_scope, MISSING_SCOPE",
-        "a_code_slack_added, OTHER"
+    @CsvSource({"cant_delete_message, CANT_DELETE_MESSAGE", "missing_scope, MISSING_SCOPE", "a_code_slack_added, OTHER"
     })
     void shouldRecordWhySlackRefusedTheDelete(String slackError, String code) {
         var adapter = connected();
@@ -481,10 +476,10 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldNotDeleteWhenTheProofRefusesAtTheWriteFence() {
         var adapter = connected();
         var allowed = effect(EffectKind.RETRACT, retract(RetractReason.ERASURE, RECENT));
-        when(runtime.check(REF, NO_READERS))
-                .thenReturn(allowed, new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
+        when(runtime.check(REF, NO_READERS)).thenReturn(allowed, new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
         doAnswer(call -> {
-                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean()).isFalse();
+                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                            .isFalse();
                     throw new SlackSendException(7L, "D1", "not_admitted");
                 })
                 .when(bound)
@@ -780,7 +775,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     private void deletes(String ts) {
         doAnswer(call -> {
-                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean()).isTrue();
+                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                            .isTrue();
                     return null;
                 })
                 .when(bound)
@@ -789,7 +785,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     private void failsAfterAdmission(SlackSendException failure) {
         doAnswer(call -> {
-                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean()).isTrue();
+                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                            .isTrue();
                     throw failure;
                 })
                 .when(bound)

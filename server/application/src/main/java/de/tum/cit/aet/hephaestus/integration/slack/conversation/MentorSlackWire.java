@@ -69,7 +69,8 @@ final class MentorSlackWire {
         return then.apply(allowed);
     }
 
-    Fence fence(ActionAttempt attempt, MentorEffectProof proof, ProviderObservation observation, Proof.Allowed allowed) {
+    Fence fence(
+            ActionAttempt attempt, MentorEffectProof proof, ProviderObservation observation, Proof.Allowed allowed) {
         return new Fence(attempt, proof, observation, allowed);
     }
 
@@ -136,7 +137,9 @@ final class MentorSlackWire {
         private final Proof.Allowed allowed;
         boolean admitted;
         boolean contended;
-        @Nullable ProofRefusal refusal;
+
+        @Nullable
+        ProofRefusal refusal;
 
         private Fence(
                 ActionAttempt attempt,

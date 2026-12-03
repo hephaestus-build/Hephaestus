@@ -89,7 +89,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         this.mapper = mapper;
         this.clock = clock;
         this.wire = new MentorSlackWire(clock, transactions);
-        this.retraction = new MentorSlackRetraction(messages, clock, wire);
+        this.retraction = new MentorSlackRetraction(this::bind, clock, wire);
     }
 
     record Payload(UUID effectId) {}
@@ -126,8 +126,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (target.kind() == EffectKind.RETRACT) return retraction.retract(attempt, proof, target);
 
         Instant observedAt = clock.instant();
-        var slack = messages.getIfAvailable();
-        var bound = slack == null ? null : slack.bind(route).orElse(null);
+        var bound = bind(route).orElse(null);
         if (bound == null || !bound.observesAskerInDm()) {
             return MentorSlackWire.refused(attempt, ProofRefusal.READERS_UNPROVEN);
         }
@@ -139,7 +138,18 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 target.readerEpoch(),
                 observedAt);
         return wire.proved(
-                attempt, proof, target, observed, MentorSlackWire.RETRY_DELAY, allowed -> post(attempt, proof, bound, observed, allowed));
+                attempt,
+                proof,
+                target,
+                observed,
+                MentorSlackWire.RETRY_DELAY,
+                allowed -> post(attempt, proof, bound, observed, allowed));
+    }
+
+    /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */
+    private Optional<SlackMessageService.BoundRoute> bind(Route route) {
+        var slack = messages.getIfAvailable();
+        return slack == null ? Optional.empty() : slack.bind(route);
     }
 
     private ActionResult post(
@@ -166,7 +176,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                     ? new ActionResult.Defer(MentorSlackWire.RETRY_DELAY)
                     : new ActionResult.Cancelled(ActionStopReason.ABSENT);
         }
-        if (allowed.render().kind() != intent.kind()) return MentorSlackWire.refused(attempt, ProofRefusal.OBSERVATION_MISMATCH);
+        if (allowed.render().kind() != intent.kind())
+            return MentorSlackWire.refused(attempt, ProofRefusal.OBSERVATION_MISMATCH);
         var rendered = render(intent, allowed.render()).orElse(null);
         if (rendered == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         return write(
@@ -267,9 +278,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 if (!wire.canWait(deadline, after)) {
                     return new ActionResult.Cancelled(ActionStopReason.EXPIRED);
                 }
-                return fence.admitted
-                        ? new ActionResult.Retry(after)
-                        : new ActionResult.Defer(after);
+                return fence.admitted ? new ActionResult.Retry(after) : new ActionResult.Defer(after);
             }
             if (!failure.isOutcomeUnknown()) return new ActionResult.Failed(ActionStopReason.REJECTED);
             boolean canRetry = wire.canWait(deadline, MentorSlackWire.RETRY_DELAY);
