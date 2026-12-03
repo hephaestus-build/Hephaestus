@@ -242,7 +242,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"attempt", "membership"})
     void shouldRefuseReviewDispatchWhenTheLeaseLapsesDuringTheWaitForARow(String held) throws Exception {
         AttemptLease lease = leased();
-        assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route));
+        assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         AttemptCredential credential = credential(lease, route);
         assertThat(current(credential)).isTrue();
 
