@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { toast } from "@/lib/toast";
 
 import {
@@ -13,12 +13,14 @@ import {
 import { returnedJobMessage, syncPollInterval } from "@/components/admin/integrations/sync-format";
 import { WorkspaceIntegrationOverviewCard } from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLivePushUnavailable } from "@/hooks/use-sync-liveness";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { useReadRetry } from "@/runtime/tanstack-query/use-read-retry";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/")({
 	head: workspaceAdminHead("Integrations"),
@@ -32,24 +34,27 @@ function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
 
 	const catalogQuery = useQuery(getIntegrationCatalogOptions({ path: { workspaceSlug: slug } }));
+	const readError = useReadRetry(catalogQuery, slug);
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
 
 	let catalog: ReactNode;
-	if (catalogQuery.isLoading) {
+	if (readError !== undefined) {
+		catalog = (
+			<QueryErrorAlert
+				error={readError.error}
+				title="We could not load the integration catalog"
+				onRetry={readError.onRetry}
+				pending={readError.pending}
+				retryRef={retryRef}
+			/>
+		);
+	} else if (catalogQuery.isLoading) {
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
 				<Skeleton className="h-40 w-full" />
 				<Skeleton className="h-40 w-full" />
 			</div>
-		);
-	} else if (catalogQuery.isError) {
-		catalog = (
-			<QueryErrorAlert
-				error={catalogQuery.error}
-				title="We could not load the integration catalog"
-				onRetry={() => {
-					void catalogQuery.refetch();
-				}}
-			/>
 		);
 	} else {
 		catalog = (
@@ -67,6 +72,7 @@ function IntegrationsOverview() {
 				icon={<PlugZap />}
 				title="Integrations"
 				description="Check the health and sync activity of each connection, and start a sync."
+				headingId={catalogQuery.isSuccess ? headingId : undefined}
 			/>
 
 			{catalog}

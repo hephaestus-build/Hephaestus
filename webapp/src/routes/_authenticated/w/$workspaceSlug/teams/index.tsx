@@ -11,6 +11,7 @@ import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
+import { useReadRetry } from "@/runtime/tanstack-query/use-read-retry";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/teams/")({
 	head: pageHead("Teams"),
@@ -34,6 +35,7 @@ function TeamsContainer() {
 		...options,
 		enabled: Boolean(workspaceSlug),
 	});
+	const readError = useReadRetry(teamsQuery, workspaceSlug);
 
 	useEffect(() => {
 		if (
@@ -63,7 +65,7 @@ function TeamsContainer() {
 						},
 					},
 				}
-			: queryLoadState(teamsQuery);
+			: (readError ?? queryLoadState(teamsQuery));
 
 	return <TeamsPage teams={teamsQuery.data ?? []} state={state} />;
 }

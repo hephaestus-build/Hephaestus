@@ -8,7 +8,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
  */
 export type PanelState<TReady> =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; onRetry: () => void; pending?: boolean }
 	| ({ status: "ready" } & TReady);
 
 /** One query's state, with `settled` shaping its data into the ready branch. */

@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { testReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const SLUG = "intro-course";
@@ -57,6 +58,18 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 	);
 	return { connects };
 }
+
+testReadRetry({
+	path: OVERVIEW_PAGE,
+	endpoint: "*/workspaces/:workspaceSlug/connections/catalog",
+	heading: "Integrations",
+	loaded: { role: "heading", name: "Outline" },
+	refusalTitle: "You do not have access to the integration catalog",
+	prepare: () => {
+		serveWorkspace([]);
+	},
+	success: () => HttpResponse.json([entry("OUTLINE", "Outline", true)]),
+});
 
 describe("an integration this instance has not enabled", () => {
 	it("offers no Outline connect form, and says the instance has not enabled Outline", async () => {
