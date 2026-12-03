@@ -9,12 +9,19 @@ import java.util.Objects;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
- * The audience predicates for result and feedback reads (ADR 0167 decision 3). The readable fragments exclude a team
- * review when its team is outside {@code :readableTeams} or its id is in {@code :endedReviews}. Both parameters come from
- * {@link TeamContentReader}. The fragments for personal reads exclude every team review.
+ * The one spelling of "not the content of a {@code TEAM} review", for every route, job and export that exists today
+ * (ADR 0167 decision 3). The readers that the content audience guard admits, the team's members and its workspace's
+ * staff, read a team's content: the shared readers bind {@link #RESULT_READABLE} and {@link #FEEDBACK_READABLE} through
+ * {@link TeamContentReader}. Those fragments also drop a team review in {@code :endedReviews}, whose submitted version
+ * ended: nothing derived from a version outlives it (ADR 0165), and the version's state belongs to another module, so
+ * the read asks for it once and binds the answer. Every other reader leaves a team's content out with the fragments
+ * below.
  *
- * <p>A result predicate uses alias {@code r} and a feedback predicate uses alias {@code f}. The correlated
- * {@code NOT EXISTS} looks up the review by its key.
+ * <p>Each fragment drops only {@code TEAM}: a review of every other audience is shown as before. The fragments are
+ * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name the row it guards, so
+ * {@link #RESULT} reads result alias {@code r} and {@link #FEEDBACK} reads feedback alias {@code f}; a statement with
+ * another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
+ * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.
  *
  * <p>Where two reviews meet (reuse, the previous result, history, the baseline), the rule is the team boundary instead,
  * written inline: {@code a.audience_team_id IS NOT DISTINCT FROM b.audience_team_id}.

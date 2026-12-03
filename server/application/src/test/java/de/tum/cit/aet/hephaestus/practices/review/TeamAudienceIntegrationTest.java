@@ -190,7 +190,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindSubmittedTeamReviewsWithResultsThroughThePartialIndex() {
+    void shouldFindSubmittedTeamReviewsWithResultsThroughTheAudienceTeamIndex() {
         new TeamReviewRows(jdbc).audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
         var teams = TeamReaders.parameter(Set.of(team));
         var candidates = reads.measure(() -> reviews.findSubmittedTeamReviewsWithResults(ws, teams));
@@ -207,8 +207,8 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
                     .list();
         });
         assertThat(plan)
-                .anyMatch(line -> line.contains("Index Scan using idx_review_submitted_team")
-                        || line.contains("Index Only Scan using idx_review_submitted_team"));
+                .anyMatch(line -> line.contains("Index Scan using idx_review_audience_team")
+                        || line.contains("Index Only Scan using idx_review_audience_team"));
     }
 
     private UUID feedbackOn(UUID review, Result basis) {
