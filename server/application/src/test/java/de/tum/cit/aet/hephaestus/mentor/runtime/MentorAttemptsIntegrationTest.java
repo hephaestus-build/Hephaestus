@@ -32,6 +32,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
@@ -39,6 +42,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -105,6 +109,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    /** The server's one lease bean, as the proxy reads it. */
+    @Autowired
+    private PersonalAttemptLeases personalLeases;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
@@ -502,6 +510,96 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
         assertThat(current(credential(lease))).isFalse();
         assertThat(renew(lease, LEASE)).isFalse();
+    }
+
+    /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
+    @Test
+    void shouldHoldAPersonalCredentialOnlyUntilItsLeaseLapsesIsReclaimedOrItsRequestStops() {
+        String message = message();
+        ask(message);
+        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(first))).isTrue();
+        assertThat(isCurrent(personal(first.accountId(), first, UUID.randomUUID())))
+                .as("another token")
+                .isFalse();
+        assertThat(isCurrent(personal(first.accountId() + 1, first, first.leaseToken())))
+                .as("another account")
+                .isFalse();
+
+        lapse(first);
+        assertThat(isCurrent(personal(first))).as("a lapsed lease").isFalse();
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(first))).as("the claim before a reclaim").isFalse();
+        assertThat(isCurrent(personal(second))).isTrue();
+
+        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+        assertThat(isCurrent(personal(second))).as("a stopped request").isFalse();
+        assertThat(attempt(second.requestId())).containsEntry("state", "LEASED");
+    }
+
+    /** A settled request, a newer version of the question, or an expired request ends a personal credential too. */
+    @Test
+    void shouldRefuseAPersonalCredentialWhoseRequestSettledMovedOnOrExpired() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(lease))).isTrue();
+
+        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).as("a settled request").isFalse();
+        owner.update("UPDATE mentor_request SET state = 'RUNNING' WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).isTrue();
+
+        owner.update("UPDATE mentor_request SET version = version + 1 WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease)))
+                .as("the old version of an edited question")
+                .isFalse();
+        owner.update("UPDATE mentor_request SET version = version - 1 WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).isTrue();
+
+        owner.update(
+                "UPDATE mentor_request SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).as("an expired request").isFalse();
+    }
+
+    /**
+     * A lease that lapses while the check waits for the attempt row is not current. Another transaction holds the row and
+     * then ends without changing it, as a prepare that finds the lease lapsed does. PostgreSQL rechecks a row lock's
+     * conditions only on a row that changed while it waited, so the check must read the time after the lock.
+     */
+    @Test
+    void shouldRefuseAPersonalCredentialWhoseLeaseLapsedWhileTheCheckWaitedForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        owner.update(
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 seconds' WHERE id = ?",
+                lease.attemptId());
+        var administrator = PostgreSQLTestContainer.administrator();
+        try (var holder = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
+            holder.setAutoCommit(false);
+            var hold = new JdbcTemplate(new SingleConnectionDataSource(holder, true));
+            hold.execute("SET LOCAL search_path TO " + owner.queryForObject("SELECT current_schema()", String.class));
+            hold.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", lease.attemptId());
+
+            CompletableFuture<Boolean> check = CompletableFuture.supplyAsync(() -> isCurrent(personal(lease)));
+            // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject("""
+                    SELECT count(*) > 0 FROM pg_locks w
+                    JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
+                    WHERE NOT w.granted
+                    """, Boolean.class)));
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject(
+                            "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
+                            Boolean.class,
+                            lease.attemptId())));
+            holder.commit();
+
+            assertThat(check.get(30, TimeUnit.SECONDS)).isFalse();
+        }
     }
 
     /** An edit that authority refused keeps the version, so the admitted revision refuses until an admitted edit. */
@@ -1121,6 +1219,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 CONNECTION,
                 PayerKind.WORKSPACE,
                 workspace);
+    }
+
+    private PersonalAttemptCredential personal(AttemptLease lease) {
+        return personal(lease.accountId(), lease, lease.leaseToken());
+    }
+
+    private PersonalAttemptCredential personal(long account, AttemptLease lease, UUID token) {
+        return new PersonalAttemptCredential(
+                account,
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                token,
+                new PersonalRoute(account, MODEL, CONNECTION, DataHandlingTier.CLOUD, 1, 128_000, 4_096));
+    }
+
+    /** The lease check in its own transaction, as the proxy's grant runs it. */
+    private boolean isCurrent(PersonalAttemptCredential credential) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> personalLeases.isCurrent(credential)));
     }
 
     private boolean renew(AttemptLease lease, Duration duration) {

@@ -138,6 +138,10 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A busy fence rolls the commit back for a retry, so an eraser never selects its rows before an answer that cites them commits.
   A Slack workspace erasure holds that fence exclusively, writes the conversation rows, and then deletes the mentor rows.
   The commit takes conversation rows only while it holds the fence in share mode, and it tries the fence without a wait, so the two never wait on each other.
+  A personal attempt's lease check (`PersonalAttemptLeases.isCurrent`) runs inside the model proxy's grant, after the grant's fence and account.
+  It takes only the attempt row `FOR SHARE`, so a claim skips the attempt until the grant ends, and a commit waits for it.
+  It reads the lease time and the request only after it holds the row.
+  A row lock rechecks its conditions only on a row that changed while the lock waited.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
 - An erasure and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
