@@ -362,15 +362,17 @@ An instance admin among the recovery operators sends the requests, because an in
    Compare such a record with the restored course end from sub-step 2.
    If they match, keep the record, because its replay changes nothing.
 
-   If they differ, show the workspace admin the record and the restored course end, or that the restored workspace has none.
-   Ask which came later: that change, or the restored state.
-   If the change came later, the restore misses it, so keep the record.
-   If the restored state came later, the restore holds the change. Remove the record from every later sub-step.
-   If the admin does not know, remove the record.
+   If they differ, show the workspace admin the record and the time of the recovery point.
+   Ask whether they made that change after the recovery point.
+   If so, keep the record, because the restore misses it.
+   If not, remove the record from every later sub-step, because the restore holds it.
+   If the admin does not know, remove the record from every later sub-step.
+   If that record has a date, tell the admin that its end dates were not applied.
 
-   If you removed the last record of a workspace, no later sub-step sets its course end.
-   Then the workspace admin sets or clears the course end, as the live installation had it, before you remove the address limit.
-   For a removed record with a date, also tell the admin that its end dates were not applied.
+   If you removed every record of a workspace, no later sub-step sets its course end.
+   Then ask the workspace admin which course end the live installation had.
+   Send its `PUT`, or `DELETE` for none, as in sub-step 4, before you remove the address limit.
+   If it returns `404`, ask the admin to set it once the workspace is available again.
 2. Find the slug and the restored course end of each workspace in the bundled database:
 
    ```bash
@@ -484,8 +486,8 @@ An instance admin among the recovery operators sends the requests, because an in
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each course workspace with a replayed record passed the check of sub-step 6 or 7 of [Replay the course-end changes](#replay-the-course-end-changes).
-   Otherwise, a workspace has its restored course end, or the one that its admin set in sub-step 1.
+5. Each workspace with a kept record passed the check of sub-step 6 or 7 of [Replay the course-end changes](#replay-the-course-end-changes).
+   Each other course workspace has its restored course end, or the one that its admin gave in sub-step 1.
 
 ## Troubleshooting
 
