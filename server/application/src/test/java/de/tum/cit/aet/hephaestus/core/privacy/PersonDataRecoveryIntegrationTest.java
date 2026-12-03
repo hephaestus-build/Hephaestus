@@ -1393,10 +1393,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         recoverCourseEnds("""
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
                  {"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%4$d}},
+                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%5$d}},
                  {"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%2$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%4$d}}
-                """.formatted(purged, absent, recordedAt, day));
+                  "refs":{"workspaceId":%2$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%5$d}}
+                """.formatted(purged, absent, recordedAt, day, day + 1));
 
         assertThat(courseEnd(purged)).isNull();
         assertThat(courseEnd(absent)).isNull();

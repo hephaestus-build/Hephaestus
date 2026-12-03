@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,9 @@ final class PrivacyJournalReferences {
 
     private static final Pattern NATIVE_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    // The range of a course end and the longest keep period, as TeamWorkRetentionService and its properties accept them.
+    private static final long EARLIEST_COURSE_END_DAY = LocalDate.of(2000, 1, 1).toEpochDay();
+    private static final long LATEST_COURSE_END_DAY = LocalDate.of(2100, 12, 31).toEpochDay();
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
             "bindingId",
@@ -189,11 +193,22 @@ final class PrivacyJournalReferences {
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
     }
 
-    /** A set carries both days and a clear neither: a fact that lost its days must not read as a clear. */
+    /**
+     * A set carries both days and a clear neither: a fact that lost its days must not read as a clear. The course end
+     * lies in the range that a change accepts, and the keep-until follows it by at least a day and at most the longest
+     * keep period. So two swapped days, which would end the work months early, refuse the fact.
+     */
     private static boolean validCourseEndChange(Map<String, Object> refs) {
-        boolean days = refs.containsKey("courseEndsOnDay") && refs.containsKey("keepUntilDay");
-        boolean noDays = !refs.containsKey("courseEndsOnDay") && !refs.containsKey("keepUntilDay");
-        return Boolean.TRUE.equals(refs.get("cleared")) ? noDays : days;
+        if (Boolean.TRUE.equals(refs.get("cleared")))
+            return !refs.containsKey("courseEndsOnDay") && !refs.containsKey("keepUntilDay");
+        if (!(refs.get("courseEndsOnDay") instanceof Number courseEnd)
+                || !(refs.get("keepUntilDay") instanceof Number keepUntil)) return false;
+        long day = courseEnd.longValue();
+        long until = keepUntil.longValue();
+        return day >= EARLIEST_COURSE_END_DAY
+                && day <= LATEST_COURSE_END_DAY
+                && until > day
+                && until <= LocalDate.ofEpochDay(day).plusYears(10).plusDays(1).toEpochDay();
     }
 
     private static boolean validRevocation(Map<String, Object> refs) {

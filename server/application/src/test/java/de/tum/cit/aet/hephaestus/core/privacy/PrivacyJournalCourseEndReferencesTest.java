@@ -41,7 +41,20 @@ class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
                 Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L),
                 Map.of("workspaceId", 3L, "cleared", true, "courseEndsOnDay", 20_877L, "keepUntilDay", 21_062L),
                 Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 0L, "keepUntilDay", 21_062L),
-                Map.of("workspaceId", 3L, "cleared", "false"))) {
+                Map.of("workspaceId", 3L, "cleared", "false"),
+                // Swapped days would end the work months early.
+                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 21_062L, "keepUntilDay", 20_877L),
+                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L, "keepUntilDay", 20_877L),
+                Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 1L, "keepUntilDay", 200L),
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "cleared",
+                        false,
+                        "courseEndsOnDay",
+                        20_877L,
+                        "keepUntilDay",
+                        1_000_000_000_000_000L))) {
             assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, references))
                     .isInstanceOf(IllegalArgumentException.class);
         }

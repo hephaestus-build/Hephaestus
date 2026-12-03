@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -114,6 +115,16 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
                 (row, index) -> row.getObject(1, UUID.class),
                 id());
         assertThat(lines).hasSize(2);
+        // These fields only: the fact names no person, and nothing else belongs in the line.
+        assertThat(lines.get(0))
+                .containsOnlyKeys(
+                        "event.name",
+                        "privacy.journal.entry.id",
+                        StructuredLogKeys.WORKSPACE_ID,
+                        "team_work.cleared",
+                        "team_work.course_ends_on_day",
+                        "team_work.keep_until_day",
+                        "team_work.versions_shortened");
         assertThat(lines.get(0))
                 .containsEntry("privacy.journal.entry.id", entryIds.get(0))
                 .containsEntry("team_work.cleared", false)

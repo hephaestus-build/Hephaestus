@@ -44,6 +44,7 @@ A fact has the shape of a journal object: its kind, its references and, if known
 Take each fact from its `privacy.journal.recorded` event, and cross-check it with the restricted incident record.
 The event gives the kind as `privacy.journal.kind` and the entry ID as `privacy.journal.entry.id`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
+Its `privacy.journal.recorded.at` field gives the recording time.
 Use the incident record for provider identities and research subject links.
 
 Keep any research subject links in protected recovery records for the backup retention period.
