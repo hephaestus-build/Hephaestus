@@ -368,10 +368,6 @@ void test("a next answered 410 stops the driver, which asks no more", async () =
 });
 
 /**
- * The pauses between three `next` calls that each answer no run after `holdMs`, as a gateway holds a waiting `next`,
- * in milliseconds from one answer to the following call.
- */
-/**
  * The gaps between the `next` calls of a driver whose gateway answers no run after `holdMs`: from each answer to the
  * next call, and from each call to the next call. The idle wait is the least time from one call to the next, so a slow
  * answer shortens the gap after it.
@@ -432,9 +428,10 @@ void test("a next that answers no run at once is asked again only after the idle
 
 		assert.equal(sinceCall.length, 2);
 		for (const pause of sinceCall) {
-			// A timer fires no earlier than its delay, which Node counts in whole milliseconds.
+			// Node truncates a timer's delay to whole milliseconds and schedules it on a millisecond loop clock, so it
+			// can fire up to about 2 ms before the exact fractional wait.
 			assert.ok(
-				pause >= 199,
+				pause >= 198,
 				`asked again ${String(pause)} ms after the call (answer held ${holdMs} ms)`,
 			);
 		}
