@@ -193,7 +193,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 
 | Change | Edit | Then run | Owning doc |
 |---|---|---|---|
-| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and both clients. | `server/AGENTS.md` § API and security conventions |
+| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the three clients. | `server/AGENTS.md` § API and security conventions |
 | Entity or column | The entity | `vp run db:draft-changelog`, which also refreshes the ERD | `docs/contributor/database-migration.mdx` |
 | Configuration property | The properties class | `vp run generate:configuration-reference` | `docs/admin/configuration-reference.mdx` |
 | Route | `webapp/src/routes/**` | `vp run dev:webapp` regenerates the route tree | `webapp/AGENTS.md` § Routing |

@@ -68,13 +68,13 @@ The build and generators use the rebased worktree's code and dependencies.
 
 The command fetches `main` and records its commit.
 It rebases onto that commit and restores the original branch if a handwritten file conflicts.
-It resolves conflicts only in `server/openapi.yaml`, both generated API client directories, and the configuration reference.
+It resolves conflicts only in `server/openapi.yaml`, the three generated API client directories, and the configuration reference.
 
 It also moves this branch's migrations after the newest migration on `main` and in the merge queue, as `vp run db:reorder` does.
 The rename is staged beside the regenerated files.
 
 Then it reconciles dependencies with a frozen install and builds one fresh server JAR.
-That JAR supplies the spec and configuration metadata, and both clients are regenerated from the spec.
+That JAR supplies the spec and configuration metadata, and the three clients are regenerated from the spec.
 The command does not push or change the merge queue.
 
 Review the regenerated diff and compare the commits with `git range-diff`.
