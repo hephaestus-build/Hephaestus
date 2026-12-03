@@ -4545,7 +4545,13 @@ export const listCheckIns = <ThrowOnError extends boolean = false>(
 	options?: Options<ListCheckInsData, ThrowOnError>,
 ): RequestResult<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/check-ins",
 		...options,
 	});
@@ -4557,7 +4563,13 @@ export const createCheckIn = <ThrowOnError extends boolean = false>(
 	options: Options<CreateCheckInData, ThrowOnError>,
 ): RequestResult<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/check-ins",
 		...options,
 		headers: {
@@ -4573,7 +4585,13 @@ export const updateCheckIn = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateCheckInData, ThrowOnError>,
 ): RequestResult<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/check-ins/{checkInId}",
 		...options,
 		headers: {

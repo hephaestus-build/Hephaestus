@@ -14,7 +14,13 @@ export const listCheckIns = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError>({
 		responseTransformer: listCheckInsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/check-ins",
 		...options,
 	});
