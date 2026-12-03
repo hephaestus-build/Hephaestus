@@ -44,6 +44,17 @@ export function readInFlight(query: { fetchStatus?: UseQueryResult["fetchStatus"
 	return query.fetchStatus === "fetching" || query.fetchStatus === "paused";
 }
 
+/**
+ * A failed read that reads again. The query cache keeps a failed read's error while it refetches,
+ * so a Retry that covers several reads stays pending until every failed one it started settles.
+ */
+export function failedReadInFlight(query: {
+	isError: boolean;
+	fetchStatus?: UseQueryResult["fetchStatus"];
+}): boolean {
+	return query.isError && readInFlight(query);
+}
+
 /** A query that has not settled: failed, with its retry, or still loading. */
 function unsettled(query: QueryLike): PanelState<never> {
 	if (!query.isError) {

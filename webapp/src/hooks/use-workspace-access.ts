@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatch } from "@tanstack/react-router";
 
 import { getWorkspaceOptions, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
-import { readInFlight } from "@/components/common/panel-state";
+import { failedReadInFlight } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -61,10 +61,10 @@ export function useWorkspaceAccess() {
 	const role = membership?.role;
 	const provider = chromeWorkspace?.providerType;
 	const accessQuery = administrationTarget === undefined ? membershipQuery : administrationQuery;
+	// Pending while any failed read that Retry starts runs, whichever error shows meanwhile.
 	const retryPending =
-		administrationTarget === undefined && workspacesError !== null
-			? workspacesRetryPending
-			: readInFlight(accessQuery);
+		failedReadInFlight(accessQuery) ||
+		(administrationTarget === undefined && workspacesError !== null && workspacesRetryPending);
 
 	return {
 		chromeWorkspaceSlug,
