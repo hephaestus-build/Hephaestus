@@ -108,8 +108,7 @@ class MyReportsService {
         if (!request.allowPublic() || !request.mention()) {
             // Locked: a claim that takes a held row at this moment must not be overwritten by this flush.
             for (ProductFeedbackFiling filing : filings.lockAllByAccount(accountId)) {
-                // Also a row that is filing: when its write did not reach GitHub, it is rendered again.
-                if (!request.mention() && !isOnGitHub(filing)) filing.setMentionLogin(null);
+                if (!request.mention() && !mayBeOnGitHub(filing)) filing.setMentionLogin(null);
                 if (request.allowPublic() || !filing.isAllowPublic()) continue;
                 if (!isOnGitHub(filing)) keepPrivate(filing, now);
                 else if (filing.getRoute() == FilingRoute.PRIVATE) filing.setAllowPublic(false);
@@ -185,7 +184,7 @@ class MyReportsService {
     private void keepPrivate(ProductFeedbackFiling filing, Instant now) {
         filing.setAllowPublic(false);
         filing.setFiledAfter(null);
-        filing.setMentionLogin(null);
+        if (!mayBeOnGitHub(filing)) filing.setMentionLogin(null);
         if (filing.getState() == FilingState.HELD) {
             ProductFeedbackDestination destination = destinations.current();
             filing.setRoute(destination.getPrivateRepository() != null ? FilingRoute.PRIVATE : FilingRoute.ADMINS);
@@ -313,6 +312,16 @@ class MyReportsService {
 
     private static boolean isOnGitHub(ProductFeedbackFiling filing) {
         return filing.getState() == FilingState.FILED;
+    }
+
+    /**
+     * Whether GitHub may hold an issue written from this row. Its stored mention then stays, as the record of what that
+     * issue names; before a new write, {@link FilingService} applies the person's choice again.
+     */
+    private static boolean mayBeOnGitHub(ProductFeedbackFiling filing) {
+        return isOnGitHub(filing)
+                || filing.getState() == FilingState.FILING
+                || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null);
     }
 
     MyProductFeedbackDTO dto(ProductFeedback report, @Nullable ProductFeedbackFiling filing) {

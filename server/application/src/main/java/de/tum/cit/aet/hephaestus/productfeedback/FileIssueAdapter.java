@@ -109,6 +109,9 @@ class FileIssueAdapter implements ActionAdapter {
             // An erasure, a purge or a newer hand-over may have taken the report since this action was enqueued.
             if (!filing.current(payload.feedbackId(), payload.generation()))
                 return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            // The body was rendered at the hand-over. Nothing is on GitHub here, so the report is rendered again.
+            if (filing.mentionWithdrawn(payload.feedbackId()))
+                return new ActionResult.Cancelled(ActionStopReason.ABSENT);
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             fenced = true;
             return done(issues.create(repository, issue.title(), issue.body(), type));
