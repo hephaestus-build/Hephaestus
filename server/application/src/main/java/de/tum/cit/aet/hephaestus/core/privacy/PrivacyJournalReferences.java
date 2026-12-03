@@ -21,6 +21,7 @@ final class PrivacyJournalReferences {
     // The range of a course end and the longest keep period, as TeamWorkRetentionService and its properties accept them.
     private static final long EARLIEST_COURSE_END_DAY = LocalDate.of(2000, 1, 1).toEpochDay();
     private static final long LATEST_COURSE_END_DAY = LocalDate.of(2100, 12, 31).toEpochDay();
+    private static final long LONGEST_KEEP_DAYS = 3660;
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
             "bindingId",
@@ -77,6 +78,7 @@ final class PrivacyJournalReferences {
             "reason",
             "closure",
             "change",
+            "endScope",
             "policy",
             "collectionId",
             "channelId",
@@ -194,9 +196,9 @@ final class PrivacyJournalReferences {
     }
 
     /**
-     * A set carries both days and a clear neither: a fact that lost its days must not read as a clear. The course end
-     * lies in the range that a change accepts, and the keep-until follows it by at least a day and at most the longest
-     * keep period. So two swapped days, which would end the work months early, refuse the fact.
+     * A set carries both days and a clear neither: a fact that lost its days must not read as a clear. The end lies in
+     * the range that a change accepts, and the keep-until follows it by at least a day and at most the longest keep
+     * period (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
      */
     private static boolean validWorkEndChange(Map<String, Object> refs) {
         if (Boolean.TRUE.equals(refs.get("cleared")))
@@ -207,8 +209,8 @@ final class PrivacyJournalReferences {
         long until = keepUntil.longValue();
         return day >= EARLIEST_COURSE_END_DAY
                 && day <= LATEST_COURSE_END_DAY
-                && until > day
-                && until <= LocalDate.ofEpochDay(day).plusYears(10).plusDays(1).toEpochDay();
+                && until - day >= 1
+                && until - day <= LONGEST_KEEP_DAYS + 1;
     }
 
     private static boolean validRevocation(Map<String, Object> refs) {
@@ -264,6 +266,9 @@ final class PrivacyJournalReferences {
                         };
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
+            // This release applies a workspace's end only. A team project's end comes with its storage and stops
+            // recovery here rather than apply as a change of the whole workspace.
+            case "endScope" -> "WORKSPACE".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
             case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();

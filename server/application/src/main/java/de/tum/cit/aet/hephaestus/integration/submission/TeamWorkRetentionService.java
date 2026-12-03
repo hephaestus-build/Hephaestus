@@ -49,6 +49,9 @@ public class TeamWorkRetentionService {
 
     private static final LocalDate LATEST_COURSE_END = LocalDate.of(2100, 12, 31);
 
+    /** The course end is the workspace's default and ceiling for its team projects' work. */
+    private static final String WORKSPACE = "WORKSPACE";
+
     private final TeamWorkRetentionRepository retention;
     private final TeamWorkRetentionProperties properties;
     private final WorkspaceLocks workspaceLocks;
@@ -106,7 +109,8 @@ public class TeamWorkRetentionService {
         if (before == null || retention.delete(workspaceId) == 0) {
             // A repeated request answers only once the first one's recovery record is stored.
             journal.confirmPending(
-                    PrivacyJournalKind.TEAM_WORK_END_CHANGED, Map.of("workspaceId", workspaceId, "cleared", true));
+                    PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                    Map.of("workspaceId", workspaceId, "endScope", WORKSPACE, "cleared", true));
             return;
         }
         audit.record(ConfigAuditEntry.deleted(
@@ -135,10 +139,12 @@ public class TeamWorkRetentionService {
                 entryId,
                 PrivacyJournalKind.TEAM_WORK_END_CHANGED,
                 endsOnDay == null || keepUntilDay == null
-                        ? Map.of("workspaceId", workspaceId, "cleared", true)
+                        ? Map.of("workspaceId", workspaceId, "endScope", WORKSPACE, "cleared", true)
                         : Map.of(
                                 "workspaceId",
                                 workspaceId,
+                                "endScope",
+                                WORKSPACE,
                                 "cleared",
                                 false,
                                 "endsOnDay",
@@ -149,6 +155,7 @@ public class TeamWorkRetentionService {
                 .addKeyValue("event.name", "team_work.retention.changed")
                 .addKeyValue("privacy.journal.entry.id", entryId)
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
+                .addKeyValue("team_work.end_scope", WORKSPACE)
                 .addKeyValue("team_work.cleared", courseEndsOn == null)
                 .addKeyValue("team_work.ends_on_day", endsOnDay)
                 .addKeyValue("team_work.keep_until_day", keepUntilDay)
