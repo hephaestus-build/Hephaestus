@@ -12,8 +12,9 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * The order in which a purge runs its cleanup owners. Only {@link WorkspacePurgeContributor#getOrder()} sets it, so the
- * order of the injected beans and their {@code @Order} change nothing.
+ * The order in which a purge runs its cleanup owners. {@link WorkspacePurgeContributor#getOrder()} sets it, and the
+ * injected order, which {@code @Order} sets, only breaks ties. So the mentor cleanup's place does not depend on the
+ * bean order.
  */
 class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
     @Autowired

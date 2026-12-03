@@ -26,8 +26,9 @@ public interface WorkspaceLocks {
     void holdForErasure(Collection<Long> workspaceIds);
 
     /**
-     * As {@link #holdActive}, but it does not wait: {@link Hold#BUSY} while another transaction, such as a purge, holds
-     * the workspace. Otherwise the workspace stays share-locked, and the result says whether it is active.
+     * As {@link #holdActive}, but it does not wait. {@link Hold#BUSY} when another transaction holds a row lock that
+     * conflicts with a share lock, such as a purge's, or when the workspace does not exist. Otherwise the workspace stays
+     * share-locked until the caller's transaction ends, and the result says whether it is active.
      */
     Hold tryHold(long workspaceId);
 
