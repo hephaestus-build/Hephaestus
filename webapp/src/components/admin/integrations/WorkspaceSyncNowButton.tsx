@@ -16,6 +16,9 @@ export interface WorkspaceSyncNowButtonProps {
 	 */
 	triggeringType?: SyncTriggerType | null;
 	activeJob?: SyncJob | null;
+	disabled?: boolean;
+	/** The connection header can announce the run itself. */
+	announce?: boolean;
 	/**
 	 * Requests the stopping job's own type again. Offered only where the caller can send that type; the
 	 * server decides whether the old run is gone, so a still-running job comes back unchanged.
@@ -31,12 +34,14 @@ export function WorkspaceSyncNowButton({
 	onClick,
 	triggeringType = null,
 	activeJob,
+	disabled = false,
+	announce = true,
 	onRecover,
 }: WorkspaceSyncNowButtonProps) {
 	const stopping = activeJob?.cancelRequested === true;
 	const canRecover =
 		stopping && activeJob.type !== "INITIAL" && onRecover != null && triggeringType == null;
-	const disabled = !canRecover && (triggeringType != null || activeJob != null);
+	const busy = !canRecover && (triggeringType != null || activeJob != null);
 	let text = "Sync now";
 	let announcement = "";
 	if (activeJob != null && stopping) {
@@ -60,7 +65,9 @@ export function WorkspaceSyncNowButton({
 	return (
 		<>
 			<Button
-				pending={disabled}
+				pending={busy}
+				disabled={disabled}
+				focusableWhenDisabled={disabled}
 				variant="outline"
 				size="sm"
 				onClick={canRecover ? onRecover : onClick}
@@ -72,9 +79,11 @@ export function WorkspaceSyncNowButton({
 			announced. Empty when idle, so nothing is spoken before a run begins. Once the server has a job,
 			the announcement names *that* job rather than the trigger's intent — a backfill request that
 			landed behind a running reconciliation must not report the reconciliation as a backfill. */}
-			<span role="status" aria-live="polite" className="sr-only">
-				{announcement}
-			</span>
+			{announce && (
+				<span role="status" aria-live="polite" className="sr-only">
+					{announcement}
+				</span>
+			)}
 		</>
 	);
 }

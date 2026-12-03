@@ -31,7 +31,7 @@ import type { WorkspaceScmTokenSettings } from "@/components/admin/integrations/
 import type { WorkspaceStoppedGitLabProjects } from "@/components/admin/integrations/WorkspaceStoppedGitLabProjects";
 import { SCM_CLASS_KEYS } from "@/components/admin/integrations/WorkspaceSyncResourcesTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useConnectionSync } from "@/hooks/use-connection-sync";
+import { type ConnectionSyncOptions, useConnectionSync } from "@/hooks/use-connection-sync";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { scmProviderOf } from "@/lib/scm-provider";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -55,7 +55,10 @@ function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
 	return entry?.kind === "GITLAB" && entry.connectionState === "UNINSTALLED";
 }
 
-export function useScmIntegration(workspaceSlug: string) {
+export function useScmIntegration(
+	workspaceSlug: string,
+	onJobReceived?: ConnectionSyncOptions["onJobReceived"],
+) {
 	const queryClient = useQueryClient();
 
 	const workspaceQueryOptions = getWorkspaceOptions({ path: { workspaceSlug } });
@@ -104,6 +107,7 @@ export function useScmIntegration(workspaceSlug: string) {
 		resourceNounPlural: "repositories",
 		expectedClassKeys: SCM_CLASS_KEYS,
 		cancelsAfter: "step",
+		onJobReceived,
 	});
 
 	const repositoriesQueryOptions = getRepositoriesToMonitorOptions({ path: { workspaceSlug } });

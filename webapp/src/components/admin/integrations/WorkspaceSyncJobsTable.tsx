@@ -50,6 +50,7 @@ export const STATUS_VARIANT = {
 
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
+	followedJobId?: number;
 	isLoading?: boolean;
 	isError?: boolean;
 	error?: unknown;
@@ -184,7 +185,7 @@ const SKELETON_COLUMNS = [null, "w-16", "w-32", "w-20", "w-12", "w-14", null];
  * header — and it is the same idiom the resources table uses, rather than a second hand-rolled
  * `useState<Set>` re-implementing the ARIA wiring the primitive already ships.
  */
-function JobRow({ job }: { job: SyncJob }) {
+function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 	const started = asDate(job.startedAt) ?? asDate(job.createdAt);
 	const progress = jobProgress(job);
 	const canExpand = hasProgressDetail(progress);
@@ -207,6 +208,7 @@ function JobRow({ job }: { job: SyncJob }) {
 				<Badge variant={definitionFor(STATUS_VARIANT, job.status, "outline")}>
 					{jobStatusLabel(job.status)}
 				</Badge>
+				{followed && <span className="ml-2 text-xs text-muted-foreground">This run</span>}
 			</TableCell>
 			{/* Type and trigger are one fact read as one phrase — "Reconciliation · scheduled" — not two
 			    columns, since the trigger would repeat the same word down every row of a scheduled connection. */}
@@ -263,6 +265,7 @@ function JobRow({ job }: { job: SyncJob }) {
 
 export function WorkspaceSyncJobsTable({
 	jobs,
+	followedJobId,
 	isLoading = false,
 	isError = false,
 	error,
@@ -316,7 +319,7 @@ export function WorkspaceSyncJobsTable({
 			<Table aria-label="Sync jobs">
 				<JobsTableHeader />
 				{jobs.map((job) => (
-					<JobRow key={job.id} job={job} />
+					<JobRow key={job.id} job={job} followed={job.id === followedJobId} />
 				))}
 			</Table>
 
