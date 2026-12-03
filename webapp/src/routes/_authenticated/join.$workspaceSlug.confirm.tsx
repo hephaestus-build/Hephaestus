@@ -29,9 +29,9 @@ const refuses = (error: unknown) => {
  */
 export const Route = createFileRoute("/_authenticated/join/$workspaceSlug/confirm")({
 	staticData: { surface: "auth" },
-	// When the link's entry stored its token: a second link to the same workspace is a new arrival.
-	validateSearch: (search): { arrival?: number } => ({
-		arrival: typeof search.arrival === "number" ? search.arrival : undefined,
+	// Which opening of a link stored the token: a second link to the same workspace is a new arrival.
+	validateSearch: (search): { arrival?: string } => ({
+		arrival: typeof search.arrival === "string" ? search.arrival : undefined,
 	}),
 	head: () => ({
 		meta: [
@@ -60,7 +60,7 @@ function TeamProjectJoinFlow({
 	arrival,
 }: {
 	workspaceSlug: string;
-	arrival: number | undefined;
+	arrival: string | undefined;
 }) {
 	const queryClient = useQueryClient();
 	// Read once per arrival: forgetting the token after the join must not change what this arrival shows.

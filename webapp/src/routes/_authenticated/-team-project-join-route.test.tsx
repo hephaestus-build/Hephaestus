@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
@@ -13,6 +13,7 @@ const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx";
 const OTHER = "b3RoZXJvdGhlcm90aGVyb3RoZXJvdGhlcm90aGVyb3R";
 const LINK = `/join/acme#${TOKEN}`;
 const PAGE = "/join/acme/confirm";
+const OLD_ARRIVAL = "0b5e7f3c-6a3d-4c1e-9f42-7d2a8e6b1c90";
 
 const team = {
 	teamId: "6f1c2a40-7d1e-4b6a-9a51-3c2d1e0f9a8b",
@@ -139,7 +140,9 @@ describe("team project join token", () => {
 
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/login");
-		expect(router.state.location.search.returnTo).toMatch(/^\/join\/acme\/confirm\?arrival=\d+$/u);
+		expect(router.state.location.search.returnTo).toMatch(
+			/^\/join\/acme\/confirm\?arrival=[0-9a-f-]{36}$/u,
+		);
 		expect(urls.filter((url) => url.includes(TOKEN))).toStrictEqual([]);
 		// Session storage belongs to this tab and this origin; local storage and cookies do not.
 		expect(stored(sessionStorage)).toContain(TOKEN);
@@ -206,10 +209,10 @@ describe("team project join token", () => {
 	it("is not used once it is older than its lifetime", async () => {
 		sessionStorage.setItem(
 			"hephaestus-team-join:acme",
-			JSON.stringify({ token: TOKEN, storedAt: 0 }),
+			JSON.stringify({ token: TOKEN, arrival: OLD_ARRIVAL, storedAt: 0 }),
 		);
 		const calls = serveJoin();
-		renderRouteAtWithRouter(`${PAGE}?arrival=0`);
+		renderRouteAtWithRouter(`${PAGE}?arrival=${OLD_ARRIVAL}`);
 
 		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
 		expect(calls.preview).toStrictEqual([]);
@@ -244,7 +247,7 @@ describe("team project join token", () => {
 				{ once: true },
 			),
 		);
-		const { router } = renderRouteAtWithRouter(LINK);
+		const { router, queryClient } = renderRouteAtWithRouter(LINK);
 		await waitFor(() => expect(router.state.location.pathname).toBe(PAGE), ROUTE_RENDER_WAIT);
 		await router.navigate({ href: `/join/acme#${OTHER}` });
 		await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
@@ -252,7 +255,26 @@ describe("team project join token", () => {
 
 		late.resolve();
 
-		await waitFor(() => expect(stored(sessionStorage)).not.toContain(`"token":"${TOKEN}"`));
+		// The older preview has settled, and its refusal has run, once no mutation is in flight.
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 		expect(readJoinToken("acme", arrival)).toBe(OTHER);
+	});
+
+	it("keeps two links opened in the same millisecond apart", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		serveJoin();
+		const { router } = renderRouteAtWithRouter(LINK);
+		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
+		const first = router.state.location.search.arrival;
+		await router.navigate({ href: `/join/acme#${OTHER}` });
+		await screen.findByRole("button", { name: "Join" });
+		const second = router.state.location.search.arrival;
+
+		expect(first).not.toBe(second);
+		expect(readJoinToken("acme", first)).toBeUndefined();
+		expect(readJoinToken("acme", second)).toBe(OTHER);
 	});
 });

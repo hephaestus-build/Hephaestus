@@ -15,26 +15,30 @@ export const JOIN_TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 
 const storedSchema = z.object({
 	token: z.string().regex(JOIN_TOKEN),
+	/** Which opening of a link stored the token. Two links opened in one millisecond are still two arrivals. */
+	arrival: z.uuid(),
+	/** For the lifetime only. */
 	storedAt: z.number().nonnegative(),
 });
 
-/** The token that a link brought to this tab, and when. */
+/** The token that a link brought to this tab, the arrival that brought it, and when. */
 export type StoredJoinToken = z.infer<typeof storedSchema>;
 
 const keyOf = (workspaceSlug: string) => `${KEY_PREFIX}${workspaceSlug}`;
 
 /**
- * Keeps a link's token for its workspace, and answers when: each arrival is a new one. A link without a valid token
- * forgets the one that waited.
+ * Keeps a link's token for its workspace, and answers this arrival's id. A link without a valid token forgets the one
+ * that waited.
  */
-export function storeJoinToken(workspaceSlug: string, fragment: string): number {
+export function storeJoinToken(workspaceSlug: string, fragment: string): string {
+	const arrival = crypto.randomUUID();
 	// oxlint-disable-next-line no-restricted-properties -- The token expires in wall-clock time, across sign-in.
 	const storedAt = Date.now();
 	try {
 		if (JOIN_TOKEN.test(fragment)) {
 			sessionStorage.setItem(
 				keyOf(workspaceSlug),
-				JSON.stringify({ token: fragment, storedAt } satisfies StoredJoinToken),
+				JSON.stringify({ token: fragment, arrival, storedAt } satisfies StoredJoinToken),
 			);
 		} else {
 			sessionStorage.removeItem(keyOf(workspaceSlug));
@@ -42,7 +46,7 @@ export function storeJoinToken(workspaceSlug: string, fragment: string): number 
 	} catch {
 		// Storage can be unavailable. Then the join page finds no token and says the link does not work.
 	}
-	return storedAt;
+	return arrival;
 }
 
 function stored(workspaceSlug: string): StoredJoinToken | undefined {
@@ -61,10 +65,10 @@ function stored(workspaceSlug: string): StoredJoinToken | undefined {
  */
 export function readJoinToken(
 	workspaceSlug: string,
-	arrival: number | undefined,
+	arrival: string | undefined,
 ): string | undefined {
 	const held = stored(workspaceSlug);
-	if (held === undefined || held.storedAt !== arrival) {
+	if (held === undefined || held.arrival !== arrival) {
 		return undefined;
 	}
 	// oxlint-disable-next-line no-restricted-properties -- The token expires in wall-clock time, across sign-in.
@@ -81,8 +85,8 @@ export function readJoinToken(
  * Forgets this arrival's token once the person joined or the server refused it. A late answer for an older arrival
  * leaves a newer link's token alone.
  */
-export function forgetJoinToken(workspaceSlug: string, arrival: number | undefined): void {
-	if (stored(workspaceSlug)?.storedAt !== arrival) {
+export function forgetJoinToken(workspaceSlug: string, arrival: string | undefined): void {
+	if (stored(workspaceSlug)?.arrival !== arrival) {
 		return;
 	}
 	try {
