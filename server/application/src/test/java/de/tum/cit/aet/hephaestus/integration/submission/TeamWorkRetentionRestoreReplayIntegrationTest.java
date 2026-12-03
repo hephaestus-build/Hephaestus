@@ -17,6 +17,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,6 +34,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The course-end replay of the erasure recovery runbook (docs/admin/erasure-recovery.mdx, § Replay the course-end
@@ -56,6 +61,12 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private TeamItemVersionRepository versions;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
 
@@ -208,24 +219,64 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         Instant withdrawnEnd = expiresAt(withdrawn);
         Instant otherEnd = expiresAt(neighbourVersion);
 
-        List<UUID> preview = jdbc.query(
-                "SELECT id FROM team_item_version WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?",
-                (rs, row) -> rs.getObject(1, UUID.class),
-                id(course),
-                Timestamp.from(smallest));
-        int shortened = jdbc.update(
-                "UPDATE team_item_version SET expires_at = ?"
-                        + " WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?",
-                Timestamp.from(smallest),
-                id(course),
-                Timestamp.from(smallest));
+        List<UUID> preview = shortenAsTheRunbookSays(smallest, () -> {});
 
         assertThat(preview).contains(restored).doesNotContain(alreadyEarlier, withdrawn, neighbourVersion);
-        assertThat(shortened).isEqualTo(preview.size());
         assertThat(expiresAt(restored)).isEqualTo(smallest);
         assertThat(expiresAt(alreadyEarlier)).as("never a later end").isEqualTo(smallest.minusSeconds(86_400));
         assertThat(expiresAt(withdrawn)).as("an ended version").isEqualTo(withdrawnEnd);
         assertThat(expiresAt(neighbourVersion)).as("another workspace").isEqualTo(otherEnd);
+    }
+
+    /**
+     * A logged keep-until can lie in the past, so a listed version can be due already. The expiry job runs on the normal
+     * server during the recovery, but it skips the rows that the runbook's transaction holds. So the update still
+     * reports the rows of the list, and the version ends at the keep-until; a later expiry run then ends it.
+     */
+    @Test
+    void shouldKeepTheExpiryJobOffTheListedVersionsUntilTheRunbookCommits() {
+        Instant smallest = Instant.now().minusSeconds(2 * 86_400).truncatedTo(ChronoUnit.SECONDS);
+        UUID due = version(course, item(course, team), student, smallest.plusSeconds(86_400));
+
+        List<UUID> preview = shortenAsTheRunbookSays(smallest, () -> new TransactionTemplate(
+                        transactions, new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW))
+                .executeWithoutResult(status -> versions.expireDue(1_000)));
+
+        assertThat(preview).contains(due);
+        assertThat(state(due)).as("the expiry job skipped the listed version").isEqualTo("AVAILABLE");
+        assertThat(expiresAt(due)).isEqualTo(smallest);
+        versions.expireDue(1_000);
+        assertThat(state(due)).isEqualTo("EXPIRED");
+    }
+
+    /**
+     * The sub-step 7 statements as the runbook runs them: one transaction that locks and lists the versions, then
+     * shortens them, and commits only when the update reports the rows of the list. {@code meanwhile} runs between the
+     * two statements.
+     */
+    private List<UUID> shortenAsTheRunbookSays(Instant keepUntil, Runnable meanwhile) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            List<UUID> listed = jdbc.query(
+                    "SELECT id FROM team_item_version WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?"
+                            + " ORDER BY id FOR NO KEY UPDATE",
+                    (rs, row) -> rs.getObject(1, UUID.class),
+                    id(course),
+                    Timestamp.from(keepUntil));
+            meanwhile.run();
+            int shortened = jdbc.update(
+                    "UPDATE team_item_version SET expires_at = ?"
+                            + " WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?",
+                    Timestamp.from(keepUntil),
+                    id(course),
+                    Timestamp.from(keepUntil));
+            assertThat(shortened).as("the update reports the rows of the list").isEqualTo(listed.size());
+            return listed;
+        }));
+    }
+
+    private String state(UUID id) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT state FROM team_item_version WHERE id = ?", String.class, id));
     }
 
     private void assertRestored(UUID restored, Instant earliest) {

@@ -355,12 +355,20 @@ An instance admin among the recovery operators sends the requests, because an in
    Each record names `workspaceId`, `courseEndsOn` and `keepUntil`.
    A record with `courseEndsOn=null` is a cleared course end.
    If no record is in this window, skip the other sub-steps.
-2. Find the slug of each workspace in the bundled database:
+
+   Each change logs its record just after its commit.
+   So a record less than one second after the recovery point can be a change that the restored database already holds.
+   Compare such a record with the restored course end from sub-step 2.
+   If they match, keep the record, because its replay changes nothing.
+   If they differ, leave the record out of sub-steps 4 and 5, and ask the workspace admin which course end applies.
+2. Find the slug and the restored course end of each workspace in the bundled database:
 
    ```bash
    kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
      sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-   SELECT id, slug FROM workspace WHERE id IN (<workspace IDs from the records>);
+   SELECT w.id, w.slug, r.course_ends_on FROM workspace w
+     LEFT JOIN team_work_retention r ON r.workspace_id = w.id
+    WHERE w.id IN (<workspace IDs from the records>);
    SQL
    ```
 
@@ -399,21 +407,33 @@ An instance admin among the recovery operators sends the requests, because an in
    If every record is a cleared course end, no `keepUntil` applies, and the restored end dates are correct.
 7. If the keep period changed or a request returned `404`, a replayed `PUT` cannot restore the end dates.
    If no record of the workspace has a date, skip the two statements.
-   Otherwise, set the end dates to the smallest `keepUntil` of the workspace's records in the database, as in sub-step 2.
-   First list the versions that the change shortens:
+   Otherwise, set the end dates to the smallest `keepUntil` of the workspace's records in the database.
+   Run the statements in one transaction, in an interactive session:
 
-   ```sql
-   SELECT id, expires_at FROM team_item_version
-    WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > '<smallest keepUntil>';
+   ```bash
+   kubectl --namespace <release namespace> exec -it <release>-postgresql-0 -c postgresql -- \
+     sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
    ```
 
-   Check the list, then shorten these versions. The statement changes only these rows, and it never sets a later end.
-   It reports the same number of rows as the list:
+   First lock and list the versions that the change shortens:
+
+   ```sql
+   BEGIN;
+   SELECT id, expires_at FROM team_item_version
+    WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > '<smallest keepUntil>'
+    ORDER BY id FOR NO KEY UPDATE;
+   ```
+
+   Check the list. Until the transaction ends, the expiry job and other writers do not change these rows.
+   Then shorten them. The statement changes only rows that match the list, and it never sets a later end:
 
    ```sql
    UPDATE team_item_version SET expires_at = '<smallest keepUntil>'
     WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > '<smallest keepUntil>';
    ```
+
+   If it reports the same number of rows as the list, send `COMMIT;`.
+   Otherwise, send `ROLLBACK;` and start again.
 
    The server records nothing for this change.
    Write the workspace, the `keepUntil` and the row count in the incident record.
