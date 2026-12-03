@@ -426,20 +426,24 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
     /**
      * Whether a personal attempt's credential still holds its lease, in the caller's grant transaction: the same claim,
-     * a lease that has not lapsed by the database clock, and a live request at the attempt's version. It is false after
-     * a Stop, a reclaim, a lapsed lease or a settled request. It holds only the attempt row, so a claim skips the attempt
-     * until the grant ends, and a commit waits for it. It reads the time only after the lock, so a lease that lapsed while
-     * the lock waited is not current. It writes nothing and calls no provider. The caller holds the account's fence first.
+     * a lease that has not lapsed by the database clock, a live request at the attempt's version, and the attempt's frozen
+     * personal route, term for term. It is false after a Stop, a reclaim, a lapsed lease or a settled request, and for an
+     * attempt that a workspace pays for or that froze another route, so the person's purse pays only for its own route.
+     * It holds only the attempt row, so a claim skips the attempt until the grant ends, and a commit waits for it. It
+     * reads the time and the route only after the lock, so a lease that lapsed while the lock waited is not current. It
+     * writes nothing and calls no provider. The caller holds the account's fence first.
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean isCurrent(PersonalAttemptCredential credential) {
         long account = credential.accountId();
+        if (credential.route().accountId() != account) return false;
         owners.ofJob(account);
         return attempts.shareHeldLease(
                                 account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
                         .isPresent()
-                && attempts.leaseLive(account, credential.attemptId());
+                && attempts.leaseLive(account, credential.attemptId())
+                && attempts.heldOnPersonalRoute(credential.attemptId(), credential.route());
     }
 
     /**

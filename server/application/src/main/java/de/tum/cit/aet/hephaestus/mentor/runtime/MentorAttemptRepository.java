@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -228,6 +229,24 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                     AND r.deadline > clock_timestamp())
             """, nativeQuery = true)
     boolean leaseLive(@Param("account") long account, @Param("attempt") UUID attempt);
+
+    /**
+     * Whether the held personal attempt runs on exactly this personal route: the person's purse pays, and the model,
+     * connection, tier, price row and limits that admission froze are the route's, so a credential never bills the purse
+     * for a workspace's attempt or for a route that admission did not freeze here. The frozen columns never change after
+     * the freeze, so this reads them without a lock, after {@link #shareHeldLease}.
+     */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM mentor_attempt
+                WHERE account_id = :#{#r.accountId()} AND owner_kind = 'PERSONAL' AND id = :attempt
+                    AND route_payer = 'PERSONAL_PURSE' AND route_model_id = :#{#r.modelId()}
+                    AND route_connection_id = :#{#r.connectionId()} AND route_tier = :#{#r.tier().name()}
+                    AND route_price_id = :#{#r.priceId()}
+                    AND route_context_window_tokens = :#{#r.contextWindowTokens()}
+                    AND route_max_output_tokens = :#{#r.maxOutputTokens()})
+            """, nativeQuery = true)
+    boolean heldOnPersonalRoute(@Param("attempt") UUID attempt, @Param("r") PersonalRoute route);
 
     /** Extends a running lease, never past the work deadline. */
     @Modifying
