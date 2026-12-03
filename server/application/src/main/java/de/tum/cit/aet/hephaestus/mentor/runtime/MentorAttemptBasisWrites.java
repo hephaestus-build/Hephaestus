@@ -34,6 +34,13 @@ public class MentorAttemptBasisWrites implements AttemptBasisWrites {
     private final MentorAttempts attempts;
     private final MentorAttemptBasisRecorder recorder;
 
+    /**
+     * The one caller is the personal commitments reader, inside {@link MentorAttempts#prepare}: before it reads, the
+     * prepare locks the attempt FOR UPDATE and proves that the caller's own lease, by epoch and token, holds it. No
+     * reclaim can change the lease before this transaction ends, so the lease that the attempt names here is the
+     * caller's, and {@link MentorAttempts#shareLivePersonal} needs no credential. A caller outside that prepare would
+     * break this: {@code AccountOwnedWriteAdmissionArchitectureTest} fails the build for any other caller.
+     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(long accountId, UUID attemptId, List<BasisEdgeRef> edges) {

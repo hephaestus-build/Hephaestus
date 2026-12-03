@@ -267,7 +267,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * basis writes require.
      */
     Optional<MentorAttempt> shareLivePersonal(long account, UUID attempt) {
-        @Nullable MentorAttempt held =
+        @Nullable
+        MentorAttempt held =
                 attempts.attemptOf(account, OwnerKind.PERSONAL, attempt).orElse(null);
         @Nullable UUID token = held == null ? null : held.getLeaseToken();
         if (held == null
