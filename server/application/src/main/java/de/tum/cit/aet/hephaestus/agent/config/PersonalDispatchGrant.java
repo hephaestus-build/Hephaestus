@@ -88,10 +88,10 @@ class PersonalDispatchGrant {
                         caps == null ? null : caps.getShared(),
                         caps == null ? null : caps.getAccount())) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
 
-        BigDecimal bound =
-                boundUsd == null ? null : boundUsd.setScale(LlmPriceSnapshot.LEDGER_SCALE, RoundingMode.CEILING);
-        if (bound == null || bound.signum() < 0 || bound.compareTo(LlmPriceSnapshot.MAX_COST) > 0)
-            return refused(PersonalGrant.Reason.UNBOUNDED);
+        // The sign before the rounding: a negative fraction of a microdollar rounds up to zero.
+        if (boundUsd == null || boundUsd.signum() < 0) return refused(PersonalGrant.Reason.UNBOUNDED);
+        BigDecimal bound = boundUsd.setScale(LlmPriceSnapshot.LEDGER_SCALE, RoundingMode.CEILING);
+        if (bound.compareTo(LlmPriceSnapshot.MAX_COST) > 0) return refused(PersonalGrant.Reason.UNBOUNDED);
         LlmUsageEvent reused = null;
         if (reuseCallId != null) {
             reused = usage.lockCall(reuseCallId, null)
@@ -103,11 +103,20 @@ class PersonalDispatchGrant {
         // One clock, after every lock: it sets the month, the reuse rule's month and the row's date. now() is the
         // transaction's start, which can lie before midnight while the locks waited.
         Instant at = usage.databaseClock();
-        MonthWindow month = MonthWindow.of(YearMonth.from(at.atOffset(ZoneOffset.UTC)));
-        if (reused != null && !reused.getOccurredAt().isBefore(month.to()))
+        YearMonth thisMonth = YearMonth.from(at.atOffset(ZoneOffset.UTC));
+        MonthWindow month = MonthWindow.of(thisMonth);
+        // The reuse rule reaches back one month: a row of this month is reused, a row of last month is ended and held
+        // again, and any other row names no send that this resend repeats.
+        if (reused != null
+                && (!reused.getOccurredAt().isBefore(month.to())
+                        || reused.getOccurredAt()
+                                .isBefore(
+                                        MonthWindow.of(thisMonth.minusMonths(1)).from())))
             return refused(PersonalGrant.Reason.UNBOUNDED);
         var spend = usage.personalSpend(account, month.from(), month.to());
-        // Nobody knows what such a call cost, so nothing bounds this month's spend until the next month.
+        // Nobody knows what such a call cost, so nothing bounds this month's spend until a trusted measurement prices
+        // it
+        // or the month ends.
         if (spend.getUnknown()) return refused(PersonalGrant.Reason.UNBOUNDED);
         LlmUsageEvent sameMonth = reused != null && !reused.getOccurredAt().isBefore(month.from()) ? reused : null;
         // A resend in the same month counts once: only what its bound adds to the held one.

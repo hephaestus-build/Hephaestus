@@ -309,6 +309,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 "shared cap cleared",
                 "account share paused",
                 "rate lost",
+                "context window lost",
                 "output limit lost"
             })
     void operatorChangeStopsTheGrant(String change) {
@@ -328,12 +329,26 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL");
             case "account share paused" ->
                 jdbc.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 0");
-            case "rate lost" ->
+            // A new current price without the cache write rate; the frozen price keeps every rate.
+            case "rate lost" -> {
+                Instant repriced = Instant.now();
                 jdbc.update(
-                        "UPDATE llm_model_price SET per_1m_cache_write_usd = NULL WHERE model_id = ?", cloud.getId());
+                        "UPDATE llm_model_price SET effective_to = ? WHERE model_id = ? AND effective_to IS NULL",
+                        Timestamp.from(repriced),
+                        cloud.getId());
+                price(cloud, BigDecimal.ONE, repriced);
+                jdbc.update(
+                        "UPDATE llm_model_price SET per_1m_cache_write_usd = NULL WHERE model_id = ? AND effective_to"
+                                + " IS NULL",
+                        cloud.getId());
+            }
+            // The output limit stays known.
+            case "context window lost" ->
+                jdbc.update("UPDATE llm_model SET context_window = NULL WHERE id = ?", cloud.getId());
+            // The window stays known, but too small to derive an output limit from.
             case "output limit lost" ->
                 jdbc.update(
-                        "UPDATE llm_model SET context_window = NULL, max_output_tokens = NULL WHERE id = ?",
+                        "UPDATE llm_model SET context_window = 3, max_output_tokens = NULL WHERE id = ?",
                         cloud.getId());
             default -> throw new IllegalArgumentException(change);
         }
@@ -369,6 +384,9 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(grant(credential, null, null)).isEqualTo(refused(PersonalGrant.Reason.UNBOUNDED));
         assertThat(grant(credential, new BigDecimal("-0.01"), null)).isEqualTo(refused(PersonalGrant.Reason.UNBOUNDED));
+        assertThat(grant(credential, new BigDecimal("-0.0000001"), null))
+                .as("a negative fraction of a microdollar, which rounds up to zero")
+                .isEqualTo(refused(PersonalGrant.Reason.UNBOUNDED));
         assertThat(grant(credential, new BigDecimal("1000000000"), null))
                 .isEqualTo(refused(PersonalGrant.Reason.UNBOUNDED));
         assertThat(callsOf(credential)).isZero();
@@ -518,6 +536,37 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(grant(credential(account), new BigDecimal("0.01"), null))
                 .as("the resend holds this month's whole share")
                 .isEqualTo(refused(PersonalGrant.Reason.CAPACITY));
+    }
+
+    /** Decision 9 reaches back one month: an older row names no send that this resend repeats. */
+    @Test
+    void reuseOlderThanLastMonthRefuses() {
+        var credential = credential(account);
+        UUID older = granted(grant(credential, ONE, null));
+        jdbc.update(
+                "UPDATE llm_usage_event SET occurred_at = (date_trunc('month', timezone('UTC', now())) - interval '1"
+                        + " month' - interval '1 hour') AT TIME ZONE 'UTC', started_at = (date_trunc('month',"
+                        + " timezone('UTC', now())) - interval '1 month' - interval '1 hour') AT TIME ZONE 'UTC'"
+                        + " WHERE id = ?",
+                older);
+
+        assertThat(grant(credential, ONE, older)).isEqualTo(refused(PersonalGrant.Reason.UNBOUNDED));
+        assertThat(row(older)).as("left to the sweeper").containsEntry("call_state", "OPEN");
+        assertThat(callsOf(credential)).isEqualTo(1);
+    }
+
+    /** A month's caps count only that month's spend: last month's full share leaves this month's whole. */
+    @Test
+    void lastMonthSpendDoesNotCount() {
+        caps("1", "1");
+        UUID lastMonth = granted(grant(credential(account), ONE, null));
+        jdbc.update(
+                "UPDATE llm_usage_event SET occurred_at = (date_trunc('month', timezone('UTC', now())) - interval '1"
+                        + " hour') AT TIME ZONE 'UTC', started_at = (date_trunc('month', timezone('UTC', now()))"
+                        + " - interval '1 hour') AT TIME ZONE 'UTC' WHERE id = ?",
+                lastMonth);
+
+        assertThat(grant(credential(account), ONE, null)).isInstanceOf(PersonalGrant.Granted.class);
     }
 
     // Interleavings: two real transactions.

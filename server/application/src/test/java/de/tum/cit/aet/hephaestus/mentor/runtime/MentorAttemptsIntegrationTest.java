@@ -10,6 +10,14 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -37,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalGrant;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalResultAuthority;
@@ -47,8 +56,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -124,6 +135,19 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** The server's one lease bean, as the proxy reads it. */
     @Autowired
     private PersonalAttemptLeases personalLeases;
+
+    /** The server's personal admission, whose grant checks a credential through {@link #personalLeases}. */
+    @Autowired
+    private PersonalModelAdmission serverAdmission;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
@@ -645,6 +669,60 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(isCurrent(personal(lease, frozen)))
                 .as("the same terms, paid by a workspace")
                 .isFalse();
+    }
+
+    /** The real grant on a real lease: the attempt's own frozen personal route is granted, and one call is held. */
+    @Test
+    void shouldGrantAPersonalCallOnTheAttemptsOwnFrozenPersonalRoute() {
+        PersonalRoute admitted = personalPurseReady();
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezeOn(lease, admitted);
+
+        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .isInstanceOf(PersonalGrant.Granted.class);
+        assertThat(personalCalls(lease)).isEqualTo(1);
+    }
+
+    /**
+     * A Slack DM attempt is the person's own, but a workspace pays for it: a credential that names a personal route for
+     * it is refused before the purse holds anything.
+     */
+    @Test
+    void shouldRefuseAPersonalGrantForAnAttemptThatAWorkspacePaysFor() {
+        PersonalRoute admitted = personalPurseReady();
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezeOn(lease, admitted);
+        owner.update(
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                workspace,
+                lease.attemptId());
+
+        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.STALE_ATTEMPT));
+        assertThat(personalCalls(lease)).isZero();
+    }
+
+    /**
+     * After a reassignment, a route admitted for the new model is not the attempt's frozen route, so it is refused; the
+     * frozen route itself stops at the operator's change.
+     */
+    @Test
+    void shouldRefuseAPersonalGrantOnAReassignedRoute() {
+        PersonalRoute admitted = personalPurseReady();
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezeOn(lease, admitted);
+        assignCloud(personalModel());
+        PersonalRoute reassigned = admitted();
+        assertThat(reassigned.modelId()).isNotEqualTo(admitted.modelId());
+
+        assertThat(serverAdmission.grant(personal(lease, reassigned), BigDecimal.ONE, null))
+                .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.STALE_ATTEMPT));
+        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.OPERATOR_STOPPED));
+        assertThat(personalCalls(lease)).isZero();
     }
 
     /**
@@ -1471,6 +1549,82 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     route_context_window_tokens = 128000, route_max_output_tokens = 4096
                 WHERE id = ?
                 """, MODEL, CONNECTION, lease.attemptId());
+    }
+
+    /**
+     * The instance as personal AI needs it, for this test's account: a cloud model in the cloud slot, both caps, and the
+     * account's confirmed cloud choice. Earlier tests can leave personal calls of an unknown cost, which would stop
+     * every grant of this month, so the purse starts empty.
+     *
+     * @return the route that admission freezes now
+     */
+    private PersonalRoute personalPurseReady() {
+        owner.update("DELETE FROM llm_usage_event WHERE source_type = 'PERSONAL_CONVERSATION'");
+        owner.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
+                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 50) ON CONFLICT (id) DO UPDATE SET"
+                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 50");
+        owner.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
+                        + " ai_personal_scope_at = now() WHERE id = ?",
+                account);
+        assignCloud(personalModel());
+        return admitted();
+    }
+
+    private PersonalRoute admitted() {
+        var admission = new TransactionTemplate(transactions).execute(status -> serverAdmission.admit(account));
+        return ((PersonalAdmission.Admitted) Objects.requireNonNull(admission)).route();
+    }
+
+    /** A priced cloud model with known limits on its own connection. */
+    private LlmModel personalModel() {
+        var connection = connections.save(LlmCatalogTestFixtures.connection("mentor-personal-" + System.nanoTime()));
+        LlmModel model = LlmCatalogTestFixtures.model(connection, "mentor-personal-" + System.nanoTime(), "mentor");
+        model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
+        model.setContextWindow(100_000);
+        model.setMaxOutputTokens(4_000);
+        model = models.save(model);
+        LlmModelPrice price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(BigDecimal.ONE);
+        price.setPer1mOutputUsd(BigDecimal.ONE);
+        price.setPer1mCacheReadUsd(BigDecimal.ONE);
+        price.setPer1mCacheWriteUsd(BigDecimal.ONE);
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
+        return model;
+    }
+
+    private void assignCloud(LlmModel model) {
+        owner.update(
+                "INSERT INTO personal_model_assignment (tier, llm_model_id, changed_at) VALUES ('CLOUD', ?, now())"
+                        + " ON CONFLICT (tier) DO UPDATE SET llm_model_id = EXCLUDED.llm_model_id,"
+                        + " changed_at = EXCLUDED.changed_at",
+                model.getId());
+    }
+
+    /** What personal admission freezes on the held attempt: the purse pays, on {@code route}'s terms. */
+    private void freezeOn(AttemptLease lease, PersonalRoute route) {
+        owner.update(
+                """
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                    route_connection_id = ?, route_tier = ?, route_price_id = ?, route_context_window_tokens = ?,
+                    route_max_output_tokens = ?
+                WHERE id = ?
+                """,
+                route.modelId(),
+                route.connectionId(),
+                route.tier().name(),
+                route.priceId(),
+                route.contextWindowTokens(),
+                route.maxOutputTokens(),
+                lease.attemptId());
+    }
+
+    private long personalCalls(AttemptLease lease) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM llm_usage_event WHERE source_id = ?", Long.class, lease.attemptId()));
     }
 
     /** The lease check in its own transaction, as the proxy's grant runs it. */
