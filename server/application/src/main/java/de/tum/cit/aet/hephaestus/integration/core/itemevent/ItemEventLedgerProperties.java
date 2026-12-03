@@ -18,9 +18,9 @@ import org.springframework.validation.annotation.Validated;
  *     PENDING_DEADLINE_EXCEEDED. The age counts from when the event occurred.
  * @param sweepBatchSize Most item events that each step of the ledger sweep handles. The sweep runs every 15 minutes.
  * @param quietWindow How long an item's quiet window stays open after its newest occasion before its practices run.
- *     Zero lets each occasion reach its readiness edge at once.
+ *     The default is 30 minutes. Zero lets each occasion reach its readiness edge at once.
  * @param quietWindowCap Longest an item's quiet window stays open, counted from its first occasion, so a busy item
- *     still gets a review.
+ *     still gets a review. The default is 60 minutes.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.item-event-ledger")
@@ -29,5 +29,5 @@ public record ItemEventLedgerProperties(
         @DurationMin(nanos = 1) @DefaultValue("P7D") Duration pendingLapseAfter,
         @Min(1) @DefaultValue("200") int sweepBatchSize,
         @DurationMin(nanos = 1) @DefaultValue("P30D") Duration retainFor,
-        @DurationMin(nanos = 0) @DefaultValue("PT2M") Duration quietWindow,
-        @DurationMin(nanos = 1) @DefaultValue("PT10M") Duration quietWindowCap) {}
+        @DurationMin(nanos = 0) @DefaultValue("PT30M") Duration quietWindow,
+        @DurationMin(nanos = 1) @DefaultValue("PT60M") Duration quietWindowCap) {}

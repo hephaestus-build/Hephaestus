@@ -159,8 +159,11 @@ The composer correction loop is not shipped yet.
 
 An item event joins its item's quiet window, unless its item kind marks it as immediate.
 These events are immediate: merged, closed, a submitted pull request review, a closed or deleted issue, and an archived document.
+Requests from a comment or the web app go directly to review admission.
+
 While the window is open, the event waits with `QUIET_WINDOW`.
-Each newer event of the item extends the window, up to the cap from the first event.
+The window closes when the wait after the newest occasion ends or the cap from the first occasion expires, whichever comes first.
+The [operations guide](../admin/practice-review-operations#quiet-window) gives the defaults.
 `QuietWindowCloser` offers each closed window to `ItemEventReviewListener`.
 
 At the [readiness edge](practice-review-glossary#review-terms), one review runs at the newest event of the window.

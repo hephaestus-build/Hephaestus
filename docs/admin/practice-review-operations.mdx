@@ -34,7 +34,6 @@ Each one explains a review that starts late, is refused, or stops early.
 
 | Setting | Fixed value |
 | --- | --- |
-| Quiet window | 2 minutes after the newest event, and at most 10 minutes after the first event |
 | Reviews that one person can request by hand | 5 for each workspace in one hour |
 | Model calls for each practice | 36 |
 | Output tokens for each practice | 48,000 |
@@ -56,6 +55,7 @@ A workspace admin can also change two defaults for the workspace.
 ### Quiet window
 
 Events on the same work wait in one quiet window, so that one review covers a burst of pushes and edits.
+By default, the window closes 30 minutes after the newest event or 60 minutes after the first event, whichever comes first.
 A merge, a close, a submitted pull request review, a closed or deleted issue, and an archived document do not wait.
 
 The item event records why an event waits or does not start a review:

@@ -31,29 +31,32 @@ class QuietWindowTest extends BaseUnitTest {
                     Duration.ofDays(7),
                     200,
                     Duration.ofDays(30),
-                    Duration.ofMinutes(2),
-                    Duration.ofMinutes(10)));
+                    Duration.ofMinutes(30),
+                    Duration.ofMinutes(60)));
 
     @Test
     void shouldCloseOneWindowAfterAnOccasionThatJustJoined() {
         assertThat(events.windowCloses(List.of(recorded())))
-                .isEqualTo(clock.instant().plus(Duration.ofMinutes(2)));
+                .isEqualTo(clock.instant().plus(Duration.ofMinutes(30)));
     }
 
     @Test
     void shouldMoveTheCloseWithEachNewerOccasionUpToTheCapFromTheFirst() {
         Instant first = clock.instant();
-        var waiting = waiting(first);
-        clock.advance(Duration.ofMinutes(1));
-        assertThat(events.windowCloses(List.of(waiting, recorded()))).isEqualTo(first.plus(Duration.ofMinutes(3)));
-        clock.advance(Duration.ofMinutes(8));
-        assertThat(events.windowCloses(List.of(waiting, recorded()))).isEqualTo(first.plus(Duration.ofMinutes(10)));
+        var firstOccasion = waiting(first);
+        clock.advance(Duration.ofMinutes(25));
+        assertThat(events.windowCloses(List.of(firstOccasion, recorded())))
+                .isEqualTo(first.plus(Duration.ofMinutes(55)));
+        var secondOccasion = waiting(clock.instant());
+        clock.advance(Duration.ofMinutes(25));
+        assertThat(events.windowCloses(List.of(firstOccasion, secondOccasion, recorded())))
+                .isEqualTo(first.plus(Duration.ofMinutes(60)));
     }
 
     @Test
     void shouldCloseAWindowWhoseOccasionsAllWaitedLongEnough() {
         var waiting = waiting(clock.instant());
-        clock.advance(Duration.ofMinutes(2));
+        clock.advance(Duration.ofMinutes(30));
         assertThat(events.windowCloses(List.of(waiting))).isEqualTo(clock.instant());
     }
 
@@ -69,7 +72,7 @@ class QuietWindowTest extends BaseUnitTest {
                 clock.instant());
         clock.advance(Duration.ofHours(1));
         assertThat(events.windowCloses(List.of(refused, recorded())))
-                .isEqualTo(clock.instant().plus(Duration.ofMinutes(2)));
+                .isEqualTo(clock.instant().plus(Duration.ofMinutes(30)));
     }
 
     private ItemEventService.Open recorded() {
