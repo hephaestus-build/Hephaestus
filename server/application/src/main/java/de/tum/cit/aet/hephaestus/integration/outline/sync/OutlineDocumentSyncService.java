@@ -133,15 +133,6 @@ public class OutlineDocumentSyncService {
      * inside it. A failed offer never fails the sync — the ledger row already written is what a later
      * pass re-offers.
      */
-    private void recordAndOffer(
-            long workspaceId,
-            @Nullable OutlineDocumentSnapshot document,
-            String eventName,
-            Instant occurredAt,
-            FoundBy foundBy) {
-        eventRecorder.record(workspaceId, document, eventName, occurredAt, foundBy);
-    }
-
     /**
      * Full reconcile of the workspace's mirror against upstream Outline. A no-op when the workspace has
      * no ACTIVE Outline Connection, no server URL, no resolvable token — or no registered collections.
@@ -456,7 +447,7 @@ public class OutlineDocumentSyncService {
                 Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
                         ? archivedAt
                         : DeliveryInbox.receivedAtOr(Instant.now());
-                recordAndOffer(workspaceId, document, eventName, occurredAt, FoundBy.WEBHOOK);
+                eventRecorder.record(workspaceId, document, eventName, occurredAt, FoundBy.WEBHOOK);
             });
             return;
         }
@@ -472,8 +463,12 @@ public class OutlineDocumentSyncService {
             if (recordReconciledUpdate
                     && documentId.equals(prefetchedMeta.getId())
                     && document.collectionId().equals(prefetchedMeta.getCollectionId())
-                    && enabledCollection(ctx, document.collectionId()).isPresent()) {
-                recordAndOffer(
+                    && collectionRepository
+                            .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                                    workspaceId, ctx.connectionId(), document.collectionId())
+                            .filter(OutlineCollection::isEnabled)
+                            .isPresent()) {
+                eventRecorder.record(
                         workspaceId, document, eventName, DeliveryInbox.receivedAtOr(Instant.now()), FoundBy.WEBHOOK);
                 return;
             }
@@ -497,7 +492,7 @@ public class OutlineDocumentSyncService {
                             doc.setArchivedAt(archivedAt);
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
                         });
-                recordAndOffer(workspaceId, archived, eventName, archivedAt, FoundBy.WEBHOOK);
+                eventRecorder.record(workspaceId, archived, eventName, archivedAt, FoundBy.WEBHOOK);
             });
             return;
         }
@@ -519,8 +514,10 @@ public class OutlineDocumentSyncService {
             if (meta.getCollectionId() == null) {
                 return;
             }
-            Optional<OutlineCollection> collection = enabledCollection(ctx, meta.getCollectionId());
-            if (collection.isEmpty()) {
+            Optional<OutlineCollection> collection =
+                    collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
+                            workspaceId, ctx.connectionId(), meta.getCollectionId());
+            if (collection.isEmpty() || !collection.get().isEnabled()) {
                 return; // the document lives outside the mirrored collections — not ours to ingest
             }
             Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
@@ -531,16 +528,10 @@ public class OutlineDocumentSyncService {
             // the document's hash, and this event records a content change.
             documentRepository
                     .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                    .ifPresent(refreshed -> recordAndOffer(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
+                    .ifPresent(refreshed -> eventRecorder.record(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
         } catch (OutlineRateLimitedException e) {
             logRateLimited(workspaceId, e);
         }
-    }
-
-    private Optional<OutlineCollection> enabledCollection(SyncContext ctx, String collectionId) {
-        return collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(ctx.workspaceId(), ctx.connectionId(), collectionId)
-                .filter(OutlineCollection::isEnabled);
     }
 
     /**
