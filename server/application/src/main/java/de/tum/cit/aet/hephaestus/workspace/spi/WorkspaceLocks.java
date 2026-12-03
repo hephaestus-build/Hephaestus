@@ -25,13 +25,6 @@ public interface WorkspaceLocks {
      */
     void holdForErasure(Collection<Long> workspaceIds);
 
-    /**
-     * As {@link #holdActive}, but the lock is exclusive: for a caller that adds to the workspace's roster, which every
-     * roster change does under the exclusive lock. A caller that took the shared lock first would deadlock with a
-     * second such caller, so this comes first.
-     */
-    boolean lockActive(long workspaceId);
-
     /** As {@link #holdActive}, but it does not wait: false also while another transaction holds the workspace. */
     boolean tryHoldActive(long workspaceId);
 

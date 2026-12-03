@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @ConditionalOnServerRole
 public class TeamProjectJoinController {
 
+    private final TeamProjectJoinService joins;
     private final TeamProjectService teamProjects;
 
     @PostMapping("/join-preview")
@@ -65,7 +66,7 @@ public class TeamProjectJoinController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public TeamProjectJoinPreviewDTO previewJoin(
             WorkspaceContext workspace, @Valid @RequestBody TeamProjectJoinRequestDTO request) {
-        return teamProjects.previewJoin(workspace.id(), CurrentAccount.requireId(), request.token());
+        return joins.previewJoin(workspace.id(), CurrentAccount.requireId(), request.token());
     }
 
     @PostMapping("/joins")
@@ -94,7 +95,7 @@ public class TeamProjectJoinController {
             description = "Another change got in the way (problem type concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public TeamProjectJoinDTO join(WorkspaceContext workspace, @Valid @RequestBody TeamProjectJoinRequestDTO request) {
-        return teamProjects.join(workspace.id(), CurrentAccount.requireId(), request.token());
+        return joins.join(workspace.id(), CurrentAccount.requireId(), request.token());
     }
 
     @DeleteMapping("/{teamId}/members/me")
