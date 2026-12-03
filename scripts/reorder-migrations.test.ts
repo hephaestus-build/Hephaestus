@@ -234,6 +234,29 @@ void test("a stacked branch moves only its own migration after the latest on mai
 	assert.equal(reorderIn(cwd, "--check", "--base", base).status, 0);
 });
 
+void test("a stacked branch that merged main treats main's migrations as main's, not its own", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	git("merge", "--quiet", "--no-edit", "main");
+	const before = reorderIn(cwd, "--check", "--base", base);
+	assert.equal(before.status, 1, before.stdout + before.stderr);
+	assert.match(before.stderr, /20261102000000-mine\.xml/u);
+	assert.doesNotMatch(before.stderr, /^ {2}20261103000000-merged\.xml$/mu);
+	const run = reorderIn(cwd, "--base", base);
+	assert.equal(run.status, 0, run.stderr);
+	const [renamed = ""] = git("ls-files", "--", `${NEXT_CHANGELOG_DIRECTORY}/*-mine.xml`).split(
+		"\n",
+	);
+	assert.equal(
+		git("diff", "--cached", "--name-status", "-M"),
+		`R100\t${next("20261102000000-mine.xml")}\t${renamed}`,
+	);
+	assert.equal(reorderIn(cwd, "--check", "--base", base).status, 0);
+});
+
 void test("the command refuses to rename a file that main or a release has, whatever base it is given", async (t) => {
 	const { cwd, git } = await fixture();
 	t.after(async () => {
@@ -248,8 +271,9 @@ void test("the command refuses to rename a file that main or a release has, what
 	git("commit", "--quiet", "--message", "hotfix");
 	git("tag", "v1.0.1");
 	git("push", "--quiet", "origin", "v1.0.1");
-	// A base without main's history, whose newest file sorts after all of them: from there, the
-	// released file and main's merged file look like the branch's own. Neither may move.
+	// A base without main's history, whose newest file sorts after all of them. Main's released and
+	// merged files are main's, never the branch's own, so they are not candidates; the hotfix, which
+	// only a release tag has, looks like the branch's own and is refused. Nothing moves.
 	git("checkout", "--quiet", "--orphan", "elsewhere");
 	git("rm", "--quiet", "-r", "--cached", ".");
 	await rm(path.join(cwd, NEXT_CHANGELOG_DIRECTORY), { recursive: true });
@@ -265,8 +289,8 @@ void test("the command refuses to rename a file that main or a release has, what
 	const fromRoot = reorderIn(cwd, "--base", "elsewhere");
 	assert.equal(fromRoot.status, 1);
 	assert.match(fromRoot.stderr, /Refusing to rename/u);
-	assert.match(fromRoot.stderr, /20261101000000-released\.xml/u);
-	assert.match(fromRoot.stderr, /20261103000000-merged\.xml/u);
+	assert.doesNotMatch(fromRoot.stderr, /20261101000000-released\.xml/u);
+	assert.doesNotMatch(fromRoot.stderr, /20261103000000-merged\.xml/u);
 	assert.match(fromRoot.stderr, /20261101120000-hotfix\.xml/u);
 	assert.doesNotMatch(fromRoot.stderr, /20261102000000-mine\.xml/u);
 	assert.equal(git("ls-files", "--", `${NEXT_CHANGELOG_DIRECTORY}/`), before);
