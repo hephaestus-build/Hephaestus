@@ -2677,6 +2677,10 @@ export const zPersonDataRequest = z.object({
 	waitingFor: zPersonDataWaitingFor.optional(),
 });
 
+export const zPersonalAiScopeRequest = z.object({
+	aiChoice: zAiChoice,
+});
+
 export const zPersonalAiState = z.enum([
 	"CHOOSE_AI",
 	"AI_OFF",

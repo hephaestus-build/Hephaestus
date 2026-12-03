@@ -13,7 +13,7 @@ import type {
 /**
  * Confirm that your AI choice also covers personal AI conversations
  *
- * Records nothing while you have no AI choice or chose no AI. A confirmed scope stays as it is. A new AI choice clears it.
+ * Confirms the AI choice that you saw. Records nothing when you chose no AI. A confirmed scope stays as it is. A new AI choice clears it.
  */
 export const confirmPersonalAiScopeMutation = (
 	options?: Partial<Options<ConfirmPersonalAiScopeData>>,

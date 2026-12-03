@@ -5391,12 +5391,12 @@ export const withdrawPersonalAiScope = <ThrowOnError extends boolean = false>(
 /**
  * Confirm that your AI choice also covers personal AI conversations
  *
- * Records nothing while you have no AI choice or chose no AI. A confirmed scope stays as it is. A new AI choice clears it.
+ * Confirms the AI choice that you saw. Records nothing when you chose no AI. A confirmed scope stays as it is. A new AI choice clears it.
  */
 export const confirmPersonalAiScope = <ThrowOnError extends boolean = false>(
-	options?: Options<ConfirmPersonalAiScopeData, ThrowOnError>,
+	options: Options<ConfirmPersonalAiScopeData, ThrowOnError>,
 ): RequestResult<ConfirmPersonalAiScopeResponses, ConfirmPersonalAiScopeErrors, ThrowOnError> =>
-	(options?.client ?? client).put<
+	(options.client ?? client).put<
 		ConfirmPersonalAiScopeResponses,
 		ConfirmPersonalAiScopeErrors,
 		ThrowOnError
@@ -5410,6 +5410,10 @@ export const confirmPersonalAiScope = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/personal-ai/scope",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
