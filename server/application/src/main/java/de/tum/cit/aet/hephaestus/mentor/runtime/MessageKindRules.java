@@ -37,6 +37,7 @@ class MessageKindRules implements MentorRequestKindRules {
     private final ObjectProvider<PersonalModelAdmission> admissions;
     private final PersonalTurnCommitments commitments;
     private final MentorEffects effects;
+    private final MentorAnswers answers;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -94,7 +95,7 @@ class MessageKindRules implements MentorRequestKindRules {
     /** An answer needs the basis it was written from, proven for this attempt at its lease epoch. */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        if (!(outcome instanceof Outcome.Answered(@Nullable BasisRef basis)) || basis == null) return false;
+        if (!(outcome instanceof Outcome.Answered(@Nullable BasisRef basis, var _)) || basis == null) return false;
         @Nullable MentorEvidenceBasis port = bases.getIfAvailable();
         return port != null
                 && port.isCurrentForAttempt(
@@ -114,17 +115,18 @@ class MessageKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * A settled question gets its one terminal effect. The answer's words stay out of it: it holds the basis only, and
-     * only an answer has one. An answer that the commit turned into a failure, such as after a stale basis, does not.
+     * A settled question gets its one terminal effect. An answer's words go into the request's answer message first,
+     * in the same transaction, and the effect holds only the basis: its proof renders the message. An answer that the
+     * commit turned into a failure, such as after a stale basis, stores no words and gets the fixed failure.
      */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
-        @Nullable
-        UUID basis = state == MentorRequest.State.ANSWERED
-                        && outcome instanceof Outcome.Answered(@Nullable BasisRef ref)
-                        && ref != null
-                ? ref.id()
-                : null;
+        @Nullable UUID basis = null;
+        if (state == MentorRequest.State.ANSWERED
+                && outcome instanceof Outcome.Answered(@Nullable BasisRef ref, String text)) {
+            answers.write(request, text);
+            basis = ref == null ? null : ref.id();
+        }
         effects.settled(request, state, basis);
     }
 

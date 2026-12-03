@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
@@ -51,7 +53,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +76,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * B3: a person's effect intents. Intake writes a question's receipt and, once per person and binding, the notice; the
  * commit writes the one terminal effect; an eligible contact decision writes an unprompted notice. Each intent is one
- * effect row and one outbox action keyed by the effect key, and a replay adds neither.
+ * effect row and one outbox action keyed by the effect key, and a replay adds neither. B1b: an answer's words go into
+ * the request's answer message, in the person's Slack place, in the same transaction as its effect.
  */
 class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
@@ -103,6 +113,13 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
+    private MentorAnswers answers;
+
+    /** The application role, so row-level security applies to the binding of the caller's transaction. */
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -124,6 +141,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts attempts;
     /** The writer, with the same authorization port as intake and the commit. */
     private MentorEffects effects;
+    private MentorAuthorization authorization;
+    private MentorEvidenceBasis basis;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
     /** Whether a writer holds an authority guard through every read of a recheck. */
@@ -135,7 +154,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-intents-" + UUID.randomUUID()))
                 .getId());
         account = linkedAccount();
-        MentorAuthorization authorization = mock(MentorAuthorization.class);
+        authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
@@ -150,16 +169,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> busy
                         ? MentorAuthorization.Recheck.BUSY
                         : authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
-        MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
+        basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         effects = new MentorEffects(effectRows, actions, secrets, authorization);
-        // No personal admission is wired, so a prepare refuses the route and the question gets its fixed failure.
-        var rules = new MessageKindRules(
-                authorization,
-                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
-                new StaticListableBeanFactory().getBeanProvider(PersonalModelAdmission.class),
-                mock(PersonalTurnCommitments.class),
-                effects);
         intake = new MentorIntake(
                 rows,
                 fence,
@@ -169,8 +181,20 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
                 effects);
-        attempts =
-                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+        attempts = wiring(effects);
+    }
+
+    /** The runtime whose question rules write effects through {@code writer}. */
+    private MentorAttempts wiring(MentorEffects writer) {
+        // No personal admission is wired, so a prepare refuses the route and the question gets its fixed failure.
+        var rules = new MessageKindRules(
+                authorization,
+                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
+                new StaticListableBeanFactory().getBeanProvider(PersonalModelAdmission.class),
+                mock(PersonalTurnCommitments.class),
+                writer,
+                answers);
+        return new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
     }
 
     @Test
@@ -313,7 +337,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         UUID request = ask(message());
         var basis = new BasisRef(UUID.randomUUID());
 
-        assertThat(answer(request, new Outcome.Answered(basis)))
+        assertThat(answer(request, new Outcome.Answered(basis, "The answer")))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
 
         String key = "request:" + request + ":terminal";
@@ -337,12 +361,115 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(actionCount(key)).isEqualTo(1);
     }
 
+    /** B1b: the answer, its place and its effect commit together, and the effect's proof finds the answer by request. */
     @Test
-    void shouldSuppressAnUnsentReceiptWhenTheAnswerCommits() {
-        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+    void shouldStoreTheAnswerInThePersonsDmPlaceWithItsEffectWhenAnAnswerCommits() {
         UUID request = ask(message());
 
-        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        assertThat(answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Start with one goal.")))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        var answer = answerOf(request);
+        assertThat(answer)
+                .containsEntry("account_id", account)
+                .containsEntry("text", "Start with one goal.")
+                .containsEntry("parent_message_id", null)
+                .containsEntry("seq", 1L)
+                .containsEntry("native_id", Objects.requireNonNull(answer.get("id")).toString());
+        assertThat(owner.queryForMap("SELECT * FROM mentor_place WHERE id = ?", answer.get("place_id")))
+                .containsEntry("account_id", account)
+                .containsEntry("kind", "SLACK_DM")
+                .containsEntry("workspace_id", workspace)
+                .containsEntry("binding_id", binding)
+                .containsEntry("container_id", "D" + binding)
+                .containsEntry("thread_root", null)
+                .containsEntry("last_seq", 1L);
+        assertThat(effect("request:" + request + ":terminal")).containsEntry("kind", "ANSWER");
+    }
+
+    /** B1b: a question in a DM thread is answered in the thread's place, and a later answer there is numbered next. */
+    @Test
+    void shouldStoreEachAnswerInTheDmThreadsPlaceInOrder() {
+        String root = "1700000000.000100";
+        UUID first = askInThread(message(), root);
+        answer(first, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "First"));
+        UUID second = askInThread(message(), root);
+        answer(second, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Second"));
+
+        var place = answerOf(first).get("place_id");
+        assertThat(answerOf(second)).containsEntry("place_id", place).containsEntry("seq", 2L);
+        assertThat(owner.queryForMap("SELECT * FROM mentor_place WHERE id = ?", place))
+                .containsEntry("kind", "SLACK_DM_THREAD")
+                .containsEntry("container_id", "D" + binding)
+                .containsEntry("thread_root", root);
+    }
+
+    /** B1b: a commit that fails after the answer was written keeps no answer, no place and no effect. */
+    @Test
+    void shouldKeepNoAnswerPlaceOrEffectWhenTheCommitRollsBackAfterTheAnswer() {
+        UUID request = ask(message());
+        AttemptLease lease = held();
+        MentorEffects failing = spy(effects);
+        AtomicInteger written = new AtomicInteger(-1);
+        doAnswer(call -> {
+                    // In the commit's transaction, after the answer and before the effect.
+                    written.set(Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT count(*) FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'",
+                            Integer.class,
+                            request)));
+                    throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+                })
+                .when(failing)
+                .settled(any(), any(), any());
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+                        .execute(status -> wiring(failing)
+                                .commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Lost"))))
+                .isInstanceOf(CannotAcquireLockException.class);
+
+        assertThat(written).hasValue(1);
+        assertThat(answerCount(request)).isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_place WHERE account_id = ? AND binding_id = ?",
+                        Integer.class,
+                        account,
+                        binding))
+                .isZero();
+        assertThat(effectCount("request:" + request + ":terminal")).isZero();
+    }
+
+    /** B1b: two answers that race to create the person's DM place both land in the one place, numbered apart. */
+    @Test
+    void shouldPutTwoAnswersThatRaceForANewPlaceInTheSamePlace() throws Exception {
+        List<UUID> requests = List.of(ask(message()), ask(message()));
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            List<Future<?>> writes = requests.stream()
+                    .<Future<?>>map(request -> pool.submit(
+                            () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                                owners.ofJob(account);
+                                var row = attemptRows
+                                        .requestOf(account, OwnerKind.PERSONAL, request)
+                                        .orElseThrow();
+                                await(barrier);
+                                answers.write(row, "Raced");
+                            })))
+                    .toList();
+            for (var write : writes) write.get(30, TimeUnit.SECONDS);
+        }
+
+        var first = answerOf(requests.get(0));
+        var second = answerOf(requests.get(1));
+        assertThat(second.get("place_id")).isEqualTo(first.get("place_id"));
+        assertThat(List.of(first.get("seq"), second.get("seq"))).containsExactlyInAnyOrder(1L, 2L);
+    }
+
+    @Test
+    void shouldSuppressAnUnsentReceiptWhenTheAnswerCommits() {
+        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
+        UUID request = ask(message());
+
+        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
 
         assertThat(effect("request:" + request + ":receipt"))
                 .containsEntry("outcome", "REFUSED")
@@ -351,12 +478,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAReceiptWhoseActionAlreadyRanWhenTheAnswerCommits() {
-        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
         UUID request = ask(message());
         String key = "request:" + request + ":receipt";
         owner.update("UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", key);
 
-        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
 
         assertThat(effect(key)).containsEntry("outcome", null);
         assertThat(effect("request:" + request + ":terminal")).containsEntry("kind", "ANSWER");
@@ -366,7 +493,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     void shouldAddNothingWhenTheCommitIsReplayed() {
         UUID request = ask(message());
         AttemptLease lease = held();
-        var answered = new Outcome.Answered(new BasisRef(UUID.randomUUID()));
+        var answered = new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer");
         commit(lease, answered);
         String key = "request:" + request + ":terminal";
         Object first = effect(key).get("id");
@@ -396,8 +523,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = held();
         admit(IngressKind.CONTROL_STOP, "s" + message, message);
 
-        assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+        assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
+        assertThat(answerCount(request)).isZero();
         assertThat(actionCount("request:" + request + ":terminal")).isZero();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND effect_key = ?",
@@ -409,12 +537,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWriteNoTerminalEffectButSuppressTheReceiptWhenTheAskerLostTheirAuthority() {
-        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
         UUID request = ask(message());
         AttemptLease lease = held();
         authorized = false;
 
-        assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+        assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
                 .isEqualTo(new CommitResult.Settled(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
         assertThat(effectCount("request:" + request + ":terminal")).isZero();
@@ -579,19 +707,27 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID ask(String message) {
-        var admission = admit(IngressKind.MESSAGE, "e" + message, message);
+        return askInThread(message, null);
+    }
+
+    private UUID askInThread(String message, @Nullable String root) {
+        var admission = admit(IngressKind.MESSAGE, "e" + message, message, root);
         return Objects.requireNonNull(((Admission.Admitted) admission).request())
                 .requestId();
     }
 
     private Admission admit(IngressKind kind, String event, String message) {
+        return admit(kind, event, message, null);
+    }
+
+    private Admission admit(IngressKind kind, String event, String message, @Nullable String root) {
         Instant now = Instant.now();
         var envelope = new IngressEnvelope(
                 kind,
                 new ProviderEventKey(binding, event),
                 new VerifiedActor("U" + account, account),
                 new Binding(workspace, binding, "T" + binding),
-                new Audience(Transport.SLACK, binding, "D" + binding, null),
+                new Audience(Transport.SLACK, binding, "D" + binding, root),
                 new MessageRef(message, "1700000000.000100"),
                 "provider-event:1",
                 now,
@@ -632,6 +768,26 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private int control() {
         return Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> attempts.control(account, MentorRequest.Kind.MESSAGE, 10)));
+    }
+
+    private Map<String, @Nullable Object> answerOf(UUID request) {
+        return owner.queryForMap("SELECT * FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", request);
+    }
+
+    private int answerCount(UUID request) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", Integer.class, request));
+    }
+
+    private static void await(CyclicBarrier barrier) {
+        try {
+            barrier.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (BrokenBarrierException | TimeoutException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private int effectCount(String key) {

@@ -67,13 +67,6 @@ public interface MentorAppQuestionRepository extends Repository<MentorMessage, U
             """, nativeQuery = true)
     int insertPlace(@Param("id") UUID id, @Param("account") long account, @Param("workspace") @Nullable Long workspace);
 
-    /** Takes the place's next message number under its row lock, which the place's other writers wait for. */
-    @Query(value = """
-            UPDATE mentor_place SET last_seq = last_seq + 1 WHERE account_id = :account AND id = :place
-            RETURNING last_seq
-            """, nativeQuery = true)
-    long nextSeq(@Param("account") long account, @Param("place") UUID place);
-
     /** Whether the parent is a top-level question of the place, which a thread question may reply to. */
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM mentor_message WHERE account_id = :account AND place_id = :place AND id = :parent

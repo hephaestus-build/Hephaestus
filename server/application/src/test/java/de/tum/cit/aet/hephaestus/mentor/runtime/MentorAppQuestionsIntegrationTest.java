@@ -74,6 +74,12 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
+    private MentorAttemptRepository attempts;
+
+    @Autowired
+    private MentorAnswers answers;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -172,6 +178,30 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         assertThat(row("SELECT * FROM mentor_request WHERE id = ?", first.requestId()))
                 .containsEntry("scope_authority", "WORKSPACE")
                 .containsEntry("scope_workspace_id", workspaceId);
+    }
+
+    /** B1b: the mentor's answer to an app question goes into the question's place, numbered after it, with no parent. */
+    @Test
+    void shouldStoreTheAnswerToAnAppQuestionInItsPlaceAfterTheQuestion() {
+        Ask.Asked asked = asked(questions.ask(question(null, "How do I start?")));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            answers.write(
+                    attempts.requestOf(owner, OwnerKind.PERSONAL, asked.requestId())
+                            .orElseThrow(),
+                    "Start with one goal.");
+        });
+
+        var answer = row(
+                "SELECT * FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", asked.requestId());
+        assertThat(answer)
+                .containsEntry("place_id", asked.placeId())
+                .containsEntry("seq", 2L)
+                .containsEntry("parent_message_id", null)
+                .containsEntry("text", "Start with one goal.");
+        assertThat(row("SELECT * FROM mentor_place WHERE id = ?", asked.placeId()))
+                .containsEntry("last_seq", 2L);
     }
 
     @Test

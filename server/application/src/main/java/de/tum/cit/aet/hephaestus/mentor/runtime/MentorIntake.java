@@ -378,7 +378,7 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         if (existing.isEmpty()) {
             var _ = questions.insertPlace(place, account, mount);
         }
-        long seq = questions.nextSeq(account, place);
+        long seq = places.nextSeq(account, place);
         UUID source = UUID.randomUUID();
         UUID request = UUID.randomUUID();
         UUID message = UUID.randomUUID();

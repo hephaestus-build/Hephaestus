@@ -21,8 +21,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * One post that the mentor will write: a request's receipt or terminal effect, or a notice to a person, which is the
  * retention notice on a binding or an unprompted notice. Its key, route, scope stamp and marker are fixed when it is
- * admitted, and its outcome is set once. It holds references only, never text: an answer's words stay in the runtime's
- * answer record. A notice has no request.
+ * admitted, and its outcome is set once. It holds references only, never text: an answer's words stay in the request's
+ * answer message, which the commit writes with the effect. A notice has no request.
  */
 @Entity
 @PersonOwned
