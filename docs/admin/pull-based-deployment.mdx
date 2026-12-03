@@ -372,7 +372,8 @@ The reconciler checks both its applied record and the installed chart version.
 For a major transition, it requires `server.stopped: true` in the installed values and no remaining writer workloads.
 For a source chart without `server.stopped`, such as `1.0.0-rc.8`, it requires zero server replicas instead.
 That case occurs when you install newer tooling on such a host, as [Install newer reconciler tooling](#install-newer-reconciler-tooling) describes.
-The step from a release candidate to the first stable release of its major is a major transition too.
+A candidate of the first stable release of a major is part of that release.
+A step from such a candidate to that stable release, or to a later one, is a major transition too.
 
 After that check, the reconciler applies the verified target chart with `server.stopped=false`.
 The target starts the server count of your site values.
@@ -445,8 +446,11 @@ Set `namespace` to its namespace.
 
 A signed rollback request never restores the database.
 The reconciler refuses a channel with an older major release than the host runs.
+It also refuses a return to a candidate of the first stable release of a major, such as `v1.0.0-rc.28`.
+This applies if either the installed chart or the applied record names that stable release or a later one, such as `v1.0.0` or `v1.0.1-rc.1`.
 When the host runs a release, it also refuses an older commit, even with **allow-rollback**.
 Restore the database with the steps above first.
+
 When the host runs a commit, a signed rollback request can apply an older commit.
 Otherwise, a commit channel must descend from the recorded release source.
 
