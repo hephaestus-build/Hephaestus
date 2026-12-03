@@ -35,6 +35,11 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
 
     Optional<PullRequestReviewComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    /** Deletes one shared mirror row. The foreign keys clear its optional links from the thread and surviving replies. */
+    @Modifying
+    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.provider.id = :providerId")
+    int deleteByNativeIdAndProviderId(@Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.provider.id = :providerId")
