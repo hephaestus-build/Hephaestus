@@ -56,6 +56,7 @@ export function RepositoryLabelsToggle({
 								key={`${label.id}-${label.name}`}
 								pressed={active !== undefined}
 								disabled={pending}
+								focusableWhenDisabled
 								aria-busy={pending}
 								onPressedChange={(_pressed, details) => {
 									details.cancel();
