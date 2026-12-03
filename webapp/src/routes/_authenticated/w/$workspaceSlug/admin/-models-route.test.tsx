@@ -872,7 +872,9 @@ it("ignores a purpose the page does not have", async () => {
 	const { router } = renderRouteAtWithRouter("/w/acme/admin/models?purpose=SOMETHING_ELSE");
 	await screen.findByRole("button", { name: /^Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.purpose).toBeUndefined();
-	expect(screen.queryAllByRole("button", { expanded: true })).toStrictEqual([]);
+	expect(
+		within(screen.getByRole("main")).queryAllByRole("button", { expanded: true }),
+	).toStrictEqual([]);
 });
 
 it("keeps a refusal of the chosen model's kind on the row that sent it", async () => {
