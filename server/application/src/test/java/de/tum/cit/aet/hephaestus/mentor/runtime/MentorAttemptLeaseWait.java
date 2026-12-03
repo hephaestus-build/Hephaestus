@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -19,7 +20,6 @@ import org.awaitility.Awaitility;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 final class MentorAttemptLeaseWait {
@@ -81,46 +81,43 @@ final class MentorAttemptLeaseWait {
     }
 
     /**
-     * A renew of the attempt's last claim extends its lease before the lease lapses, and commits only after a control
-     * pass read the lapse without a lock. {@code control} runs the pass on a repository that {@link #watched} wraps
-     * with the given {@link Seen}, and returns what the pass settled.
-     *
-     * <p>The lapse runs on the database clock: the renew's update needs the lease to still run, and while the renew
-     * holds the row, no other writer can move the committed expiry. So the 4-second window, as in {@link
-     * #assertRefused(JdbcTemplate, UUID, String, Runnable, Supplier)}, starts in the renew's own transaction, just
-     * before the renew, and a slow start of that transaction cannot use it up.
+     * The attempt's last claim has a lease that already lapsed, and a held fixture transaction stands in for a renew's
+     * write: it holds the request and then the attempt, as a claim, a renew and a commit take them, and extends the
+     * lease without a commit. {@code control} runs a control pass on a repository that {@link #watched} wraps with the
+     * given {@link Seen}, and returns what the pass settled. The fixture commits right after the pass's {@code overdue}
+     * read, so the pass reads the lapse without a lock and takes the request only after the extension committed. The
+     * control pass is under test, not the renew, so the lapse is set, not waited for.
      */
-    static Controlled controlAfterRenew(
-            JdbcTemplate owner,
-            PlatformTransactionManager transactions,
-            UUID attempt,
-            Supplier<Boolean> renew,
-            Function<Seen, Integer> control)
-            throws Exception {
-        var renewing = HeldTransaction.holdIn(new TransactionTemplate(transactions), owner, () -> {
-            // The owner's own connection commits this at once, before the renew holds the row.
-            owner.update("""
-                    UPDATE mentor_attempt SET claims = ?, leased_until = clock_timestamp() + interval '4 seconds'
-                    WHERE id = ?
-                    """, MentorAttempt.MAX_CLAIMS, attempt);
-            assertThat(renew.get()).as("the renew before the lapse").isTrue();
-        });
+    static Controlled controlAfterExtension(
+            JdbcTemplate owner, UUID request, UUID attempt, Function<Seen, Integer> control) throws Exception {
+        owner.update("""
+                UPDATE mentor_attempt SET claims = ?, leased_until = clock_timestamp() - interval '1 second'
+                WHERE id = ?
+                """, MentorAttempt.MAX_CLAIMS, attempt);
+        var extendedUntil = new AtomicReference<Timestamp>();
+        var extending = HeldTransaction.holdIn(
+                new TransactionTemplate(
+                        new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource()))),
+                owner,
+                () -> {
+                    owner.queryForList("SELECT id FROM mentor_request WHERE id = ? FOR SHARE", request);
+                    owner.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR NO KEY UPDATE", attempt);
+                    extendedUntil.set(Objects.requireNonNull(owner.queryForObject("""
+                            UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 minutes'
+                            WHERE id = ? RETURNING leased_until
+                            """, Timestamp.class, attempt)));
+                });
         try {
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> Boolean.TRUE.equals(owner.queryForObject(
-                            "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
-                            Boolean.class,
-                            attempt)));
-            var seen = new Seen(() -> commit(renewing));
-            return new Controlled(control.apply(seen), seen);
+            var seen = new Seen(() -> commit(extending));
+            int settled = control.apply(seen);
+            return new Controlled(settled, seen, Objects.requireNonNull(extendedUntil.get()));
         } finally {
-            commit(renewing);
+            commit(extending);
         }
     }
 
-    /** What a control pass settled, and what it read through {@link #watched}. */
-    record Controlled(int settled, Seen seen) {}
+    /** What a control pass settled, what it read through {@link #watched}, and the lease that the fixture extended. */
+    record Controlled(int settled, Seen seen, Timestamp extendedUntil) {}
 
     /**
      * What a control pass read through {@link #watched}: the candidates of its {@code overdue} read, and how often it

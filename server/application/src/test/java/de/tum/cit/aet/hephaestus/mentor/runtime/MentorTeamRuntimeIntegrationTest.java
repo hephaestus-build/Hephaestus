@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -208,27 +209,26 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A renew of the last claim extends the lease before it lapses and commits after the control pass read the lapse
-     * without a lock. The pass reads the request's rule again under the request lock, so the renewed lease runs on.
+     * A renew-shaped write extends the last claim's lapsed lease and commits after the control pass read the lapse
+     * without a lock. The pass reads the request's rule again under the request lock, so the extended lease runs on.
      */
     @Test
-    void shouldKeepATeamLeaseThatARenewExtendedWhileTheControlPassReadItsLapse() throws Exception {
+    void shouldKeepATeamLeaseThatWasExtendedWhileTheControlPassReadItsLapse() throws Exception {
         var review = request(team, "now() + interval '1 hour'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        var lease = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        assertThat(attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)).hasSize(1);
 
-        var controlled = MentorAttemptLeaseWait.controlAfterRenew(
-                owner, transactions, attempt, () -> attempts.renew(lease, LEASE), seen -> {
-                    var pass = new MentorTeamAttempts(
-                            MentorAttemptLeaseWait.watched(MentorTeamAttemptRepository.class, attemptRows, seen),
-                            workspaceLocks,
-                            copies,
-                            owners,
-                            teamFeedback,
-                            endings);
-                    return Objects.requireNonNull(new TransactionTemplate(transactions)
-                            .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
-                });
+        var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, review.request(), attempt, seen -> {
+            var pass = new MentorTeamAttempts(
+                    MentorAttemptLeaseWait.watched(MentorTeamAttemptRepository.class, attemptRows, seen),
+                    workspaceLocks,
+                    copies,
+                    owners,
+                    teamFeedback,
+                    endings);
+            return Objects.requireNonNull(new TransactionTemplate(transactions)
+                    .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
+        });
 
         assertThat(controlled.seen().candidates(MentorTeamAttemptRepository.Overdue.class))
                 .as("the pass read the lapse without a lock")
@@ -241,11 +241,9 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(controlled.settled()).isZero();
         assertThat(row("mentor_attempt", attempt)).containsEntry("state", "LEASED");
         assertThat(owner.queryForObject(
-                        "SELECT leased_until > now() + interval '1 minute' FROM mentor_attempt WHERE id = ?",
-                        Boolean.class,
-                        attempt))
-                .as("the renewed lease")
-                .isTrue();
+                        "SELECT leased_until FROM mentor_attempt WHERE id = ?", Timestamp.class, attempt))
+                .as("the extended lease")
+                .isEqualTo(controlled.extendedUntil());
         assertThat(row("mentor_request", review.request())).containsEntry("state", "RUNNING");
         assertThat(feedback(review)).isEmpty();
     }
