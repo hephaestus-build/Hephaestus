@@ -5894,7 +5894,7 @@ export const zTeamProjectRef = z.object({
 });
 
 /**
- * A current member of a team project, by name. Without a known name, the name is a login at one of the workspace's providers
+ * A current member of a team project, by the name the workspace shows for them: the account's display name, which can be a provider login or a generated name, or a placeholder when none is known
  */
 export const zTeamProjectViewMember = z.object({
 	displayName: z.string(),
