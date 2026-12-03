@@ -75,7 +75,8 @@ public class WorkspaceScopedTables {
             // A person's agreed check-ins and their occurrences: account-owned, with no workspace.
             "mentor_check_in",
             "mentor_check_in_occurrence",
-            // A person's places and their messages: account-owned under row-level security; the purge erases them.
+            // A person's places and their messages: account-owned under row-level security. A purge erases only the
+            // Slack places.
             "mentor_message",
             "mentor_place",
             // The personal mentor's intake rows: account-owned under row-level security.

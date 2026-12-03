@@ -17,7 +17,10 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
-    /** Every owner's rows of the workspace, effects too, locking the sources first as intake does. Returns the sources erased. */
+    /**
+     * The workspace's own rows: its teams' questions and every Slack question, with every effect of the workspace,
+     * locking the sources first as intake does. A person's app questions stay. Returns the sources erased.
+     */
     @Query(value = "SELECT public.mentor_erase_workspace(:workspaceId)", nativeQuery = true)
     int eraseWorkspace(@Param("workspaceId") long workspaceId);
 
@@ -54,6 +57,24 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int insertSource(@Param("s") NewSource s);
+
+    /**
+     * An app question's source: no binding, and the workspace of its conversation, or none in the person's own. Its
+     * container is the place, and its message id the client event id.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO mentor_source(id, account_id, transport, binding_id, workspace_id, container_id,
+                native_message_id, producer, revision, state)
+            VALUES (:id, :account, 'APP', NULL, :workspace, :container, :event, 'MENTOR', :revision, 'LIVE')
+            """, nativeQuery = true)
+    int insertAppSource(
+            @Param("id") UUID id,
+            @Param("account") long account,
+            @Param("workspace") @Nullable Long workspace,
+            @Param("container") String container,
+            @Param("event") String clientEventId,
+            @Param("revision") String revision);
 
     @Query(value = """
             SELECT s.id AS id, s.producer AS producer, s.state AS state, s.revision AS revision

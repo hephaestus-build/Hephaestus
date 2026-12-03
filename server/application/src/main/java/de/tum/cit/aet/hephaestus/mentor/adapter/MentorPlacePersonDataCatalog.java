@@ -36,7 +36,7 @@ public class MentorPlacePersonDataCatalog implements PersonDataCatalog {
                         "mentor_message",
                         "mentor_message",
                         "t.account_id = :account",
-                        "id,place_id,kind,native_id,request_id,parent_message_id,text,created_at",
+                        "id,place_id,seq,kind,native_id,request_id,parent_message_id,text,page_context,created_at",
                         "id",
                         "",
                         387),

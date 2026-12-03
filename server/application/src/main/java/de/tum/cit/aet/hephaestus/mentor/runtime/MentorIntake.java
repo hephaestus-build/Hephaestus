@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest.DeliveryFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository.OpenedRequest;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
+import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
@@ -15,6 +16,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
@@ -23,6 +26,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,9 +39,16 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Admits verified provider events in the transport's receive transaction: database only, and the only writer of the
- * mentor's sources, events and requests. A message's owner is the account of its verified author, pinned on its
- * source; an edit or a delete binds that stored owner.
+ * Admits verified provider events in the transport's receive transaction, and the app's questions in a transaction of
+ * their own: database only, and the only writer of the mentor's sources, events and requests. A message's owner is the
+ * account of its verified author, pinned on its source; an edit or a delete binds that stored owner.
+ *
+ * <p>An app question is dark until B10b wires the app routes: nothing answers an app request before the personal
+ * message commit (B1). Its order: the person-data write fence, then personal-model readiness, which locks the account
+ * before any mentor row, then the authority guards of the capture, then the account's owner row, which serializes the
+ * person's asks and deletes, then the new rows. So a refused or busy ask writes nothing. A retry is found twice: before
+ * readiness, so that another question with its id is refused and settled work is answered from its receipt whatever
+ * the model can do now, and again under the owner row, which a concurrent first ask holds.
  *
  * <p>Inserts use {@code ON CONFLICT DO NOTHING}: a concurrent duplicate waits for the first admission and then changes
  * nothing, where a JPA insert would abort the caller's transaction. Lock order: the account's owner row, the source, its
@@ -52,14 +64,19 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-public class MentorIntake implements MentorIngress {
+public class MentorIntake implements MentorIngress, AppQuestions {
     static final Duration ANSWER_DEADLINE = Duration.ofHours(1);
     private static final double BUDGET_SECONDS = MentorAttempt.INTERACTIVE_BUDGET.toSeconds();
+    /** An app question has no provider revision: it is never edited. */
+    static final String APP_REVISION = "1";
 
     private final MentorSourceRepository rows;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
+    private final MentorAppQuestionRepository questions;
+    private final MentorPlaceRepository places;
+    private final PersonalModelAdmission personalModel;
     private final MentorEffects effects;
 
     /**
@@ -304,6 +321,180 @@ public class MentorIntake implements MentorIngress {
                 envelope.receivedAt().plus(ANSWER_DEADLINE),
                 envelope.message().revision(),
                 envelope.sourceRef());
+    }
+
+    @Override
+    @Transactional
+    public Ask ask(Question question) {
+        long account = question.verifiedAccountId();
+        @Nullable Long mount = question.mount();
+        // The person's own conversation has no threads in 1.0.
+        if (mount == null && question.parentQuestionId() != null)
+            return new Ask.Rejected(Rejection.NOT_A_THREAD_PARENT);
+        if (!fence.holdForAccountWrite(account)) return new Ask.Rejected(Rejection.PERSON_ERASED);
+        owners.ofJob(account);
+        String event = question.clientEventId().toString();
+        Optional<MentorAppQuestionRepository.Asked> earlier = questions.asked(account, event);
+        if (earlier.isPresent()) {
+            // Another question with this id is refused, and settled work answers from its receipt, whatever the model
+            // can do now. Only the same question, still running, needs the personal model below.
+            Ask replayed = replay(earlier.get(), question);
+            if (replayed instanceof Ask.Rejected || settled(earlier.get())) return replayed;
+        }
+        if (mount == null) {
+            PersonalReadiness readiness = personalModel.status(account);
+            if (readiness != PersonalReadiness.READY) return new Ask.Refused(readiness);
+        }
+        @Nullable UUID parent = question.parentQuestionId();
+        Optional<UUID> existing = place(account, mount);
+        if (parent != null && (existing.isEmpty() || !questions.isThreadParent(account, existing.get(), parent))) {
+            return new Ask.Rejected(Rejection.NOT_A_THREAD_PARENT);
+        }
+        // The capture comes before the first write, so a refused or busy ask stores nothing, not even the owner row.
+        ScopeStamp stamp;
+        switch (authorization.captureApp(account, audience(existing.orElseGet(UUID::randomUUID), parent), mount)) {
+            case MentorAuthorization.Capture.Busy _ -> {
+                return new Ask.Busy();
+            }
+            case MentorAuthorization.Capture.Refused _ -> {
+                return new Ask.Unavailable();
+            }
+            case MentorAuthorization.Capture.Stamped(var stamped) -> {
+                if (stamped.accountId() != account || !names(stamped.authority(), mount)) return new Ask.Unavailable();
+                stamp = stamped;
+            }
+        }
+        var _ = rows.insertOwner(account);
+        var _ = rows.lockOwner(account);
+        // A concurrent first ask with this id, or of this place, may have committed while the owner row was free.
+        earlier = questions.asked(account, event);
+        if (earlier.isPresent()) return replay(earlier.get(), question);
+        existing = place(account, mount);
+        if (parent != null && (existing.isEmpty() || !questions.isThreadParent(account, existing.get(), parent))) {
+            return new Ask.Rejected(Rejection.NOT_A_THREAD_PARENT);
+        }
+        UUID place = existing.orElseGet(UUID::randomUUID);
+        Audience audience = audience(place, parent);
+        if (existing.isEmpty()) {
+            var _ = questions.insertPlace(place, account, mount);
+        }
+        long seq = questions.nextSeq(account, place);
+        UUID source = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        UUID message = UUID.randomUUID();
+        var _ = rows.insertAppSource(source, account, mount, place.toString(), event, APP_REVISION);
+        Instant now = Instant.now();
+        var _ = rows.openRequest(openedFromApp(request, account, source, audience, stamp, now, event));
+        var _ = questions.insertQuestion(new MentorAppQuestionRepository.NewQuestion(
+                message, account, place, event, request, parent, seq, question.text(), question.pageContext()));
+        queueAttempt(account, request);
+        return new Ask.Asked(request, message, place, false);
+    }
+
+    @Override
+    @Transactional
+    public boolean delete(long verifiedAccountId, @Nullable Long mount, UUID questionId) {
+        long account = verifiedAccountId;
+        if (!fence.holdForAccountWrite(account)) return false;
+        owners.ofJob(account);
+        if (rows.lockOwner(account).isEmpty()) return false;
+        Optional<MentorAppQuestionRepository.Found> found = questions.find(account, questionId);
+        if (found.isEmpty()
+                || !found.get().kind().equals(MentorMessage.Kind.QUESTION.name())
+                || !found.get().placeKind().equals(MentorPlace.Kind.APP.name())
+                || !Objects.equals(found.get().placeWorkspace(), mount)) return false;
+        List<MentorAppQuestionRepository.Withdrawn> withdrawn = questions.withdrawn(account, questionId);
+        for (var question : withdrawn) {
+            // The tombstone keeps a retry of the same client event id from asking again.
+            var _ = rows.markDeleted(question.sourceId(), account);
+            var _ = rows.stop(question.requestId(), account, DeliveryFence.SOURCE_DELETED.name());
+        }
+        var _ = questions.deleteMessages(
+                account,
+                withdrawn.stream()
+                        .map(MentorAppQuestionRepository.Withdrawn::requestId)
+                        .toList());
+        return true;
+    }
+
+    private Optional<UUID> place(long account, @Nullable Long mount) {
+        return mount == null ? places.findPersonal(account) : places.findInWorkspace(account, mount);
+    }
+
+    /** The app audience names the person's place, and a thread question its top-level question. */
+    private static Audience audience(UUID place, @Nullable UUID parent) {
+        return new Audience(Transport.APP, null, place.toString(), parent == null ? null : parent.toString());
+    }
+
+    /** Whether the stamp's scope is the mount's: the person's own scope, or the mount's workspace. */
+    private static boolean names(AuthorityScope scope, @Nullable Long mount) {
+        return switch (scope) {
+            case AuthorityScope.Personal() -> mount == null;
+            case AuthorityScope.Workspace(long workspace, long _) -> mount != null && workspace == mount;
+            case AuthorityScope.Slack _ -> false;
+        };
+    }
+
+    /** An earlier ask with this id: its question, unless it was another question or was deleted. */
+    private static Ask replay(MentorAppQuestionRepository.Asked earlier, Question question) {
+        @Nullable UUID request = earlier.requestId();
+        @Nullable UUID asked = earlier.questionId();
+        @Nullable UUID place = earlier.placeId();
+        if (request == null
+                || asked == null
+                || place == null
+                || earlier.sourceState().equals(MentorSource.State.DELETED.name())
+                || !Objects.equals(earlier.placeWorkspace(), question.mount())
+                || !question.text().equals(earlier.text())
+                || !Objects.equals(earlier.parentId(), question.parentQuestionId())) {
+            return new Ask.Rejected(Rejection.REQUEST_ID_REUSED);
+        }
+        return new Ask.Asked(request, asked, place, true);
+    }
+
+    /** Work that needs no model now: a settled request, a deleted question, or an id with no request. */
+    private static boolean settled(MentorAppQuestionRepository.Asked earlier) {
+        @Nullable String state = earlier.requestState();
+        return state == null
+                || earlier.sourceState().equals(MentorSource.State.DELETED.name())
+                || MentorRequest.State.valueOf(state).settled();
+    }
+
+    private static OpenedRequest openedFromApp(
+            UUID id, long account, UUID source, Audience audience, ScopeStamp stamp, Instant now, String event) {
+        @Nullable Long workspace = null;
+        @Nullable Long generation = null;
+        String authority;
+        switch (stamp.authority()) {
+            case AuthorityScope.Personal() -> authority = "PERSONAL";
+            case AuthorityScope.Workspace(long scoped, long scopedGeneration) -> {
+                authority = "WORKSPACE";
+                workspace = scoped;
+                generation = scopedGeneration;
+            }
+            case AuthorityScope.Slack _ -> throw new IllegalStateException("An app capture stamps no Slack scope");
+        }
+        return new OpenedRequest(
+                id,
+                account,
+                source,
+                audience.transport().name(),
+                null,
+                audience.containerId(),
+                audience.threadRoot(),
+                stamp.accountGeneration(),
+                stamp.readerEpoch(),
+                stamp.consentEpoch(),
+                authority,
+                workspace,
+                generation,
+                null,
+                null,
+                null,
+                now,
+                now.plus(ANSWER_DEADLINE),
+                APP_REVISION,
+                event);
     }
 
     /** A provider revision is applied only when it is newer than the stored one. Slack revisions are decimal stamps. */
