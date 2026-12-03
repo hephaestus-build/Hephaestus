@@ -131,9 +131,14 @@ class MentorEffects {
 
     /**
      * The terminal effect of a settled question: an answer, the app pointer or the fixed failure, pinned to the version
-     * and the delivery generation that the commit read under the request lock. A Stop, a delete and a superseded or
+     * and the delivery generation that the caller read under the request lock. A Stop, a delete and a superseded or
      * expired request write none: their fence already ends every unsent effect. It also suppresses the receipt when its
      * action has not started; one that runs is refused by the wire proof against the settled request.
+     *
+     * <p>The terminal effect is written only while the asker's authority holds, under the guards that its recheck
+     * takes. The Slack disconnect takes the binding guard before it erases the outbox, so no action is written after
+     * that erasure. An asker who lost their authority gets no post, as the wire proof would refuse it. A busy guard
+     * fails the caller's transaction for a retry.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void settled(MentorRequest request, MentorRequest.State state, @Nullable UUID basis) {
@@ -151,6 +156,13 @@ class MentorEffects {
         if (kind == null || receipt == null) return;
         if (receipt.getOutcome() == null && unsent(receipt, receiptKey(request.getId()))) {
             var _ = effects.suppress(receipt.getId(), account);
+        }
+        switch (authorization.recheck(request.scopeStamp(), request.audience())) {
+            case CURRENT -> {}
+            case STALE -> {
+                return;
+            }
+            case BUSY -> throw new CannotAcquireLockException("A writer holds a mentor authority guard");
         }
         Route route = new Route(
                 Transport.valueOf(receipt.getTransport()),

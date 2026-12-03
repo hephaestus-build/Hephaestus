@@ -79,9 +79,6 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorSourceEvidence sourceEvidence;
 
     @Autowired
-    private MentorEffects effects;
-
-    @Autowired
     private MentorEffectRepository effectRows;
 
     @Autowired
@@ -122,10 +119,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private long account;
     private MentorIntake intake;
     private MentorAttempts attempts;
-    /** The writer with the person's Slack authority, for the unprompted notice. */
-    private MentorEffects notices;
+    /** The writer, with the same authorization port as intake and the commit. */
+    private MentorEffects effects;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
+    /** Whether a writer holds an authority guard through every read of a recheck. */
+    private volatile boolean busy;
 
     @BeforeEach
     void setUp() {
@@ -145,16 +144,17 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                     new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.recheck(any(), any()))
-                .thenAnswer(
-                        call -> authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
+                .thenAnswer(call -> busy
+                        ? MentorAuthorization.Recheck.BUSY
+                        : authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
+        effects = new MentorEffects(effectRows, actions, secrets, authorization);
         var rules = new MessageKindRules(
                 authorization,
                 new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
                 effects);
         intake = new MentorIntake(rows, fence, owners, authorization, effects);
-        notices = new MentorEffects(effectRows, actions, secrets, authorization);
         attempts =
                 new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
     }
@@ -353,23 +353,70 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWriteTheFixedFailureWhenTheAskerLostTheirAuthority() {
+    void shouldWriteNoTerminalEffectButSuppressTheReceiptWhenTheAskerLostTheirAuthority() {
+        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID())));
         UUID request = ask(message());
+        AttemptLease lease = held();
         authorized = false;
 
-        assertThat(answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+        assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
                 .isEqualTo(new CommitResult.Settled(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
+        assertThat(effectCount("request:" + request + ":terminal")).isZero();
+        assertThat(actionCount("request:" + request + ":terminal")).isZero();
+        assertThat(effect("request:" + request + ":receipt"))
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("outcome_reason", "SUPPRESSED");
+    }
+
+    @Test
+    void shouldWriteTheFixedFailureWhenTheControlPassEndsAQuestionThatRanOutOfWorkTime() {
+        UUID request = ask(message());
+        AttemptLease lease = held();
+        owner.update(
+                "UPDATE mentor_attempt SET deadline = now() - interval '1 second' WHERE id = ?", lease.attemptId());
+        String key = "request:" + request + ":terminal";
+        busy = true;
+
+        assertThatThrownBy(this::control)
+                .as("a busy guard fails the pass for a retry, and is no refusal")
+                .isInstanceOf(CannotAcquireLockException.class);
+        assertThat(effectCount(key)).isZero();
+        busy = false;
+
+        assertThat(control()).isOne();
+        assertThat(effect(key))
+                .containsEntry("kind", "TERMINAL_FAILURE")
+                .containsEntry("basis_id", null)
+                .containsEntry("outcome", null);
+        assertThat(action(key)).containsEntry("lane_key", "mentor-effect:" + binding + ":" + account);
+        assertThat(actionCount(key)).isOne();
+    }
+
+    @Test
+    void shouldWriteTheFixedFailureWhenPrepareRefusesTheQuestionsRoute() {
+        UUID request = ask(message());
+        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+        AttemptLease lease = leases.getFirst();
+
+        var prepared = new TransactionTemplate(transactions).execute(status -> attempts.prepare(lease));
+
+        assertThat(prepared)
+                .isInstanceOfSatisfying(
+                        PrepareResult.Refused.class,
+                        refused -> assertThat(refused.request()).isEqualTo(MentorRequest.State.FAILED));
         assertThat(effect("request:" + request + ":terminal"))
                 .containsEntry("kind", "TERMINAL_FAILURE")
                 .containsEntry("basis_id", null);
+        assertThat(actionCount("request:" + request + ":terminal")).isOne();
     }
 
     /** Claims the question's attempt, freezes its route and binds an observation, then commits {@code outcome}. */
     @Test
     void shouldWriteOneUnpromptedNoticeAndItsActionForADecisionAndNothingOnItsRetry() {
-        Optional<UUID> written = unprompted(notices, "decision-1");
-        Optional<UUID> retried = unprompted(notices, "decision-1");
+        Optional<UUID> written = unprompted(effects, "decision-1");
+        Optional<UUID> retried = unprompted(effects, "decision-1");
 
         String key = "unprompted:" + account + ":decision-1";
         var notice = effect(key);
@@ -510,6 +557,19 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 SELECT id, kind, state, lane_key, next_attempt_at, payload ->> 'effectId' AS effect_id
                   FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?
                 """, workspace, key);
+    }
+
+    private int control() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.control(account, MentorRequest.Kind.MESSAGE, 10)));
+    }
+
+    private int effectCount(String key) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND effect_key = ?",
+                Integer.class,
+                account,
+                key));
     }
 
     private int actionCount(String key) {

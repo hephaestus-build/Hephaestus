@@ -26,4 +26,10 @@ interface MentorRequestKindRules {
      * leaves as another writer settled it. Throwing rolls the whole commit back.
      */
     void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state);
+
+    /**
+     * Writes what a request carries when it settled with no outcome: the control pass ended it, or its prepare was
+     * refused. It runs in that transaction, after its writes. Throwing rolls the whole transaction back.
+     */
+    void settled(MentorRequest request, MentorRequest.State state);
 }

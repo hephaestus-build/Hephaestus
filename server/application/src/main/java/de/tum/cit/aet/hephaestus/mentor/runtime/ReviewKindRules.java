@@ -58,6 +58,10 @@ class ReviewKindRules implements MentorRequestKindRules {
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {}
 
+    /** A review that settled with no outcome records it as not run, which the settlement writes. */
+    @Override
+    public void settled(MentorRequest request, MentorRequest.State state) {}
+
     private @Nullable SealedReviewRef sealed(MentorRequest request) {
         if (!(request.owner() instanceof ReviewScope.Personal(long account))) {
             return null;
