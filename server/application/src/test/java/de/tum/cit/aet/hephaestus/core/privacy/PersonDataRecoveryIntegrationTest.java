@@ -806,12 +806,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         var events = recover(factsManifest(administratorId, first, settled, again), service);
 
-        assertThat(jdbc.queryForList(
-                        "SELECT state FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
-                        String.class,
+        // A completed request keeps no scope, so the account's erasure shows as no unfinished request and an erased
+        // account reply.
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                        Long.class,
                         Long.toString(person)))
                 .as("the account's erasure completes with its settled fact")
-                .containsExactly("COMPLETE");
+                .isZero();
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
         UUID holder = jdbc.queryForObject("""
                 SELECT active_request_id FROM identity_restriction
                 WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
