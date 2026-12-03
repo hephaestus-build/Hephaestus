@@ -5,18 +5,25 @@ import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser, startGateReads } from "@/runtime/auth/guard";
+import { takeReturnFragment } from "@/runtime/auth/return-fragment";
 import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
 
 import { BrowserPageTools } from "./_authenticated/-BrowserPageTools";
 
 export const Route = createFileRoute("/_authenticated")({
-	beforeLoad: async ({ context, location, matches }) => {
+	beforeLoad: async ({ context, location, matches, preload }) => {
 		const user = await resolveCurrentUser(context.queryClient);
 		if (!user) {
 			throw redirect({
 				to: "/login",
 				search: { returnTo: location.href },
 			});
+		}
+		// Sign-in returned the browser to the path; the fragment waited in this tab.
+		const fragment =
+			!preload && location.hash === "" ? takeReturnFragment(location.href) : undefined;
+		if (fragment !== undefined) {
+			throw redirect({ href: `${location.href}#${fragment}`, replace: true });
 		}
 		if (await consentIsPending(context.queryClient)) {
 			throw redirect({

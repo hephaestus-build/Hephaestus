@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/join.$workspaceSlug.tsx?tsr-split=component",
+			"gzipBytes": 4484,
+			"acceptedBy": "branch feat/team-project-join-route",
+			"reason": "The page that a team project join link opens: the preview, the join, and the refused state"
+		}
+	]
+}

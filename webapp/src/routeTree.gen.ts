@@ -42,6 +42,7 @@ import { Route as AuthenticatedAdminSupportSharesRouteImport } from './routes/_a
 import { Route as AuthenticatedAdminUsageRouteImport } from './routes/_authenticated/admin.usage'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
 import { Route as AuthenticatedAdminWorkspacesRouteImport } from './routes/_authenticated/admin.workspaces'
+import { Route as AuthenticatedJoinWorkspaceSlugRouteImport } from './routes/_authenticated/join.$workspaceSlug'
 import { Route as AuthenticatedMcpAuthorizeRouteImport } from './routes/_authenticated/mcp.authorize'
 import { Route as AuthenticatedWWorkspaceSlugRouteRouteImport } from './routes/_authenticated/w/$workspaceSlug/route'
 import { Route as WWorkspaceSlugIndexRouteImport } from './routes/w.$workspaceSlug.index'
@@ -265,6 +266,12 @@ const AuthenticatedAdminWorkspacesRoute =
     id: '/workspaces',
     path: '/workspaces',
     getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedJoinWorkspaceSlugRoute =
+  AuthenticatedJoinWorkspaceSlugRouteImport.update({
+    id: '/join/$workspaceSlug',
+    path: '/join/$workspaceSlug',
+    getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedMcpAuthorizeRoute =
   AuthenticatedMcpAuthorizeRouteImport.update({
@@ -568,6 +575,7 @@ export interface FileRoutesByFullPath {
   '/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
+  '/join/$workspaceSlug': typeof AuthenticatedJoinWorkspaceSlugRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -645,6 +653,7 @@ export interface FileRoutesByTo {
   '/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
+  '/join/$workspaceSlug': typeof AuthenticatedJoinWorkspaceSlugRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -720,6 +729,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
   '/_authenticated/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
+  '/_authenticated/join/$workspaceSlug': typeof AuthenticatedJoinWorkspaceSlugRoute
   '/_authenticated/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -801,6 +811,7 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin/users'
     | '/admin/workspaces'
+    | '/join/$workspaceSlug'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/admin/'
@@ -878,6 +889,7 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin/users'
     | '/admin/workspaces'
+    | '/join/$workspaceSlug'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/admin'
@@ -952,6 +964,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/usage'
     | '/_authenticated/admin/users'
     | '/_authenticated/admin/workspaces'
+    | '/_authenticated/join/$workspaceSlug'
     | '/_authenticated/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/_authenticated/admin/'
@@ -1249,6 +1262,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/workspaces'
       preLoaderRoute: typeof AuthenticatedAdminWorkspacesRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/join/$workspaceSlug': {
+      id: '/_authenticated/join/$workspaceSlug'
+      path: '/join/$workspaceSlug'
+      fullPath: '/join/$workspaceSlug'
+      preLoaderRoute: typeof AuthenticatedJoinWorkspaceSlugRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/mcp/authorize': {
       id: '/_authenticated/mcp/authorize'
@@ -1811,6 +1831,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedVerifyPasskeyRoute: typeof AuthenticatedVerifyPasskeyRoute
   AuthenticatedWWorkspaceSlugRouteRoute: typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
+  AuthenticatedJoinWorkspaceSlugRoute: typeof AuthenticatedJoinWorkspaceSlugRoute
   AuthenticatedMcpAuthorizeRoute: typeof AuthenticatedMcpAuthorizeRoute
   AuthenticatedWorkspacesNewGithubRoute: typeof AuthenticatedWorkspacesNewGithubRoute
   AuthenticatedWorkspacesNewGitlabRoute: typeof AuthenticatedWorkspacesNewGitlabRoute
@@ -1826,6 +1847,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedVerifyPasskeyRoute: AuthenticatedVerifyPasskeyRoute,
   AuthenticatedWWorkspaceSlugRouteRoute:
     AuthenticatedWWorkspaceSlugRouteRouteWithChildren,
+  AuthenticatedJoinWorkspaceSlugRoute: AuthenticatedJoinWorkspaceSlugRoute,
   AuthenticatedMcpAuthorizeRoute: AuthenticatedMcpAuthorizeRoute,
   AuthenticatedWorkspacesNewGithubRoute: AuthenticatedWorkspacesNewGithubRoute,
   AuthenticatedWorkspacesNewGitlabRoute: AuthenticatedWorkspacesNewGitlabRoute,
