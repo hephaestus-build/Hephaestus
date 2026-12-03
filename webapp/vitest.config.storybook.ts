@@ -37,7 +37,7 @@ export default defineConfig({
 					dependency !== "@shadcn/react" &&
 					dependency !== "@ui-sdk/react",
 			),
-			"@shadcn/react/questionnaire",
+			"@shadcn/react/message-scroller",
 			...uiSdkParts,
 			// Recharts imports React's shim; it is not an app dependency.
 			"recharts > use-sync-external-store/shim/with-selector",

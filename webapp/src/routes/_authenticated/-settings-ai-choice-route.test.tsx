@@ -31,7 +31,7 @@ describe("the account AI choice on the settings page", () => {
 
 		await waitFor(() => expect(bodies).toStrictEqual([{ choice: "NO_AI" }]));
 		await waitFor(() => {
-			expect(screen.getByRole<HTMLInputElement>("radio", { name: NO_AI }).checked).toBe(true);
+			expect(screen.getByRole("radio", { name: NO_AI }).getAttribute("aria-checked")).toBe("true");
 			// Saved: nothing is left to submit until the answer changes again.
 			expect(
 				screen.getByRole<HTMLButtonElement>("button", { name: "Save AI choice" }).disabled,

@@ -66,9 +66,7 @@ const slack = {
 } satisfies WorkspaceOnboardingLink;
 
 const checked = (name: string | RegExp, role: "radio" | "switch" = "radio") =>
-	role === "radio"
-		? screen.getByRole<HTMLInputElement>(role, { name }).checked
-		: screen.getByRole(role, { name }).getAttribute("aria-checked") === "true";
+	screen.getByRole(role, { name }).getAttribute("aria-checked") === "true";
 const checkedBox = (name: string) =>
 	screen.getByRole("checkbox", { name }).getAttribute("aria-checked") === "true";
 const ASK_ON_FIRST_VISIT = "Ask members to set up on their first visit";
@@ -103,9 +101,16 @@ describe("workspace member onboarding route", () => {
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/onboarding");
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
+		const save = screen.getByRole("button", { name: "Save AI choice" });
+		fireEvent.click(save);
+		const message = "Choose an AI option before saving.";
+		await screen.findByRole("radiogroup", { description: new RegExp(message, "u") });
+		expect(choices).toStrictEqual([]);
+		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
+
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		expect(choices).toStrictEqual([]);
-		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+		fireEvent.click(save);
 		await waitFor(() => expect(choices).toStrictEqual([{ choice: "NO_AI" }]));
 		await screen.findByText(
 			"Your AI choice is set and holds in all your workspaces. Connect Slack and you’re in.",
@@ -164,7 +169,8 @@ describe("workspace member onboarding route", () => {
 			});
 		});
 		await waitFor(() => expect(checked(/^No AI /u)).toBe(true));
-		fireEvent.click(screen.getByRole("radio", { name: CLOUD }));
+		const cloud = screen.getByRole("radio", { name: CLOUD });
+		fireEvent.click(cloud);
 		server.use(
 			http.get("*/workspaces/acme/onboarding/me", () =>
 				HttpResponse.json({ ...firstVisit, aiChoice: "IN_HOUSE_ONLY", aiOptions }),
@@ -175,6 +181,7 @@ describe("workspace member onboarding route", () => {
 				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
 			});
 		});
+		expect(screen.getByRole("radio", { name: CLOUD })).toBe(cloud);
 		expect(checked(CLOUD)).toBe(true);
 		expect(disabled("Save AI choice")).toBe(false);
 	});

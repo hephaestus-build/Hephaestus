@@ -20,15 +20,6 @@ const meta = preview.meta({
 	},
 });
 
-/** The card a radio sits in, which is what the grid lays out. */
-function cardOf(radio: HTMLElement) {
-	const card = radio.closest("label");
-	if (!card) {
-		throw new Error("Expected the radio inside its card");
-	}
-	return card.getBoundingClientRect();
-}
-
 export const Unanswered = meta.story({
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
@@ -36,10 +27,10 @@ export const Unanswered = meta.story({
 		for (const name of [IN_HOUSE, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
 		}
-		for (const header of canvas
-			.getAllByRole("radio")
-			.map((radio) => radio.closest("label")?.querySelector('[data-slot="ai-choice-header"]'))) {
-			await expect(header?.querySelector("img")).toBeNull();
+		const group = canvas.getByRole("radiogroup", { name: "Which AI may handle your work?" });
+		await expect(group).toHaveAttribute("data-agent-hidden");
+		for (const radio of radios) {
+			await expect(radio.querySelector('[data-slot="ai-choice-header"] img')).toBeNull();
 		}
 		// Each answer says which models it permits and where requests may go, and ranks none of them.
 		await expect(canvas.getByRole("radio", { name: IN_HOUSE })).toHaveAccessibleName(
@@ -65,8 +56,12 @@ export const Answered = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
-		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
-		await expect(canvas.getByRole("radio", { name: NO_AI })).toBeChecked();
+		const noAi = canvas.getByRole("radio", { name: NO_AI });
+		await userEvent.click(noAi);
+		await expect(noAi).toBeChecked();
+		await expect(noAi).not.toHaveTextContent("Current");
+		await expect(canvas.getByRole("radio", { name: CLOUD })).not.toBeChecked();
+		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveTextContent("Current");
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(args.onSave).toHaveBeenCalledWith("NO_AI");
@@ -80,7 +75,9 @@ export const Saving = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("radio", { name: NO_AI })).toBeDisabled();
+		const noAi = canvas.getByRole("radio", { name: NO_AI });
+		await expect(noAi).toHaveAttribute("aria-disabled", "true");
+		await expect(noAi).toHaveAttribute("tabindex", "-1");
 	},
 });
 
@@ -116,7 +113,7 @@ export const Narrow = meta.story({
 		await expect(window.innerWidth).toBe(320);
 		await expectNoPageOverflow();
 		// One column: every card starts below the one before it.
-		const cards = canvas.getAllByRole("radio").map(cardOf);
+		const cards = canvas.getAllByRole("radio").map((radio) => radio.getBoundingClientRect());
 		for (let index = 1; index < cards.length; index += 1) {
 			const above = cards[index - 1];
 			const card = cards[index];
