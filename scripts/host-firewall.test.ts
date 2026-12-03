@@ -1223,13 +1223,19 @@ void test("a boot unit whose file differs from the release's is drift, though it
 	const table = sandboxIcmpTable(k3sPolicy) ?? "";
 	const host = { live: () => table, saved: () => sandboxIcmpScript(table), unit: unitOf() };
 	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
-	// The file on disk is the release's, but systemd still runs the unit it loaded before.
-	assert.deepEqual(
-		sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ NeedDaemonReload: "yes" }) }).map(
-			({ reason }) => reason,
-		),
-		["sandbox_icmp"],
-	);
+	// The file on disk is the release's, but systemd still runs a unit that it loaded before.
+	const stale: Record<string, string>[] = [
+		{ NeedDaemonReload: "yes" },
+		{ ExecStop: "{ path=/usr/sbin/nft ; argv[]=/usr/sbin/nft flush ruleset ; }" },
+		{ ExecStartPre: "{ path=/bin/true ; argv[]=/bin/true ; }" },
+	];
+	for (const loaded of stale) {
+		assert.deepEqual(
+			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf(loaded) }).map(({ reason }) => reason),
+			["sandbox_icmp"],
+			JSON.stringify(loaded),
+		);
+	}
 	for (const fragment of [edited, path.join(directory, "missing.service"), ""]) {
 		assert.deepEqual(
 			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ FragmentPath: fragment }) }).map(

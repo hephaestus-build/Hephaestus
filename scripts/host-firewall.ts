@@ -310,6 +310,11 @@ type UnitProperty =
 	| "ActiveState"
 	| "DropInPaths"
 	| "ExecStart"
+	| "ExecReload"
+	| "ExecStartPost"
+	| "ExecStartPre"
+	| "ExecStop"
+	| "ExecStopPost"
 	| "FragmentPath"
 	| "NeedDaemonReload"
 	| "LoadState"
@@ -362,14 +367,24 @@ ExecStart=/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft
 WantedBy=sysinit.target
 `;
 
+/** Commands that the release's unit does not have. systemd shows what it loaded, whatever the file holds now. */
+const sandboxIcmpOtherCommands = [
+	"ExecStartPre",
+	"ExecStartPost",
+	"ExecReload",
+	"ExecStop",
+	"ExecStopPost",
+] as const;
+
 function fileText(file: string) {
 	return file !== "" && existsSync(file) ? readFileSync(file, "utf8") : null;
 }
 
 /**
  * The boot unit is the release's: its unit file holds the release's text, systemd has loaded that file
- * (no daemon reload pending, so the unit that runs is the file on disk), and it runs one ExecStart that
- * loads the saved file, with no drop-in.
+ * (no daemon reload pending), and the loaded unit runs only one ExecStart that loads the saved file, with
+ * no drop-in. A loaded unit that differs from its file in another way lasts until the next boot, which
+ * loads the file; the live table check covers the time until then.
  */
 function sandboxIcmpUnitDefinitionDrift(unit: SandboxIcmpHost["unit"]): Problem[] {
 	const command = unit("ExecStart");
@@ -377,6 +392,7 @@ function sandboxIcmpUnitDefinitionDrift(unit: SandboxIcmpHost["unit"]): Problem[
 		command.split("argv[]=").length === 2 &&
 		unit("DropInPaths") === "" &&
 		unit("NeedDaemonReload") === "no" &&
+		sandboxIcmpOtherCommands.every((property) => unit(property) === "") &&
 		fileText(unit("FragmentPath")) === sandboxIcmpUnitText
 		? []
 		: [
