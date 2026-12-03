@@ -358,9 +358,14 @@ An instance admin among the recovery operators sends the requests, because an in
 
    Each change logs its record just after its commit.
    So a record less than one second after the recovery point can be a change that the restored database already holds.
+   This bound is an assumption, because a paused server can log later.
    Compare such a record with the restored course end from sub-step 2.
    If they match, keep the record, because its replay changes nothing.
-   If they differ, leave the record out of sub-steps 4 and 5, and ask the workspace admin which course end applies.
+
+   If they differ, ask the workspace admin whether they made that change after the restored course end was set or cleared.
+   If so, the restore misses the change, so keep the record.
+   If not, the restore holds the change. Remove the record from every later sub-step.
+   If the admin does not know, remove the record. Tell the admin that its earlier end dates were not applied.
 2. Find the slug and the restored course end of each workspace in the bundled database:
 
    ```bash
