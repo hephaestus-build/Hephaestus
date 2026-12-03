@@ -506,7 +506,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             : List.of(),
                     threads.get(row.getId()),
                     complete,
-                    publicHistory, textAllowed);
+                    publicHistory,
+                    textAllowed);
             return new Facts(visible, support, authorized, withdrawn);
         }
     }

@@ -170,8 +170,8 @@ export const UnavailableLink = meta.story({
 });
 
 /**
- * An answer whose only content was a source the developer can no longer read shows nothing: no empty row with only
- * Hephaestus's name and time.
+ * An answer whose only content was a source the developer can no longer read keeps its row, so its thread, receipt and
+ * status stay reachable, and shows no words and no link (#4919 gives it its line).
  */
 export const AnswerWithOnlyAnUnavailableLink = meta.story({
 	args: {
@@ -183,7 +183,8 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 		workspaceSlug: WORKSPACE_SLUG,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Hephaestus", { exact: true })).toBeNull();
+		await expect(canvas.getByText("Hephaestus", { exact: true })).toBeVisible();
+		await expect(canvas.queryByText(/add one line on why the cache beats/u)).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });

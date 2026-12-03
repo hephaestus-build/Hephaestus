@@ -608,7 +608,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                                 itemId),
                         tuple(ConversationLinkDTO.Kind.FEEDBACK, true, "Say why.", "regression-tests", itemId));
 
-        // The feedback stands, but the developer can no longer read the result it rests on: as its history withholds its
+        // The feedback stands, but the developer can no longer read the result it rests on: as its history withholds
+        // its
         // words, its link keeps only its kind and id.
         when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.empty());

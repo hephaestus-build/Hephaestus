@@ -212,16 +212,6 @@ export function ConversationMessage({
 			? [{ link, text: link.text }]
 			: [],
 	);
-	// So an answer whose only content was such a link shows nothing, not an empty row.
-	if (
-		message.kind === "ANSWER" &&
-		!message.deleted &&
-		!hasText(message.text) &&
-		message.links.length > 0 &&
-		links.length === 0
-	) {
-		return null;
-	}
 	return (
 		<Message className="gap-3">
 			<div className="w-8 shrink-0 pt-0.5">{!groupedAuthor && author.avatar}</div>

@@ -120,8 +120,7 @@ class SlackPostAdapter implements ActionAdapter {
         var reply = reply(turn);
         boolean done = turn.turn().getStatus() == ConversationTurn.Status.DONE;
         // An erasure took the answer back, or the reader can no longer read the only sources it showed. The turn did
-        // not
-        // fail, so no failure is posted.
+        // not fail, so no failure is posted.
         if (done && reply.text().isBlank() && (turn.answerRedacted() || reply.withheld()))
             return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         boolean answered = done && !reply.text().isBlank();
