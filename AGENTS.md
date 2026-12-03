@@ -223,6 +223,7 @@ Each of these reports success and leaves a stale or wrong result.
   `server/AGENTS.md` § Build traps.
 
 Run every Storybook command from `webapp/`, where Storybook is installed.
+In a fresh worktree, first run `vp install --frozen-lockfile` at the repository root.
 Storybook writes and updates the section below.
 
 <!-- vale off -->
