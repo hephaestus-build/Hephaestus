@@ -41,11 +41,11 @@ function GrantsThatEnd({ state }: { state: ReadyGrants }) {
 						...current,
 						onRevoke: (grantId) => {
 							state.onRevoke(grantId);
-							set({ ...current, revokingId: grantId });
+							set({ ...current, revokingIds: new Set([...current.revokingIds, grantId]) });
 							setTimeout(() => {
 								set({
 									...current,
-									revokingId: null,
+									revokingIds: new Set<string>(),
 									grants: current.grants.filter((grant) => grant.grantId !== grantId),
 								});
 							}, 50);
@@ -62,7 +62,7 @@ const onRevoke = fn();
 const meta = preview.meta({
 	component: HostGrantsSection,
 	parameters: { layout: "centered" },
-	args: { state: { status: "ready", grants, revokingId: null, onRevoke } },
+	args: { state: { status: "ready", grants, revokingIds: new Set<string>(), onRevoke } },
 	tags: ["autodocs"],
 });
 
@@ -82,7 +82,9 @@ export const Default = meta.story({
 /** One editor revoked from the keyboard: when its row leaves, focus goes to the heading. */
 export const RevokeByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
-	render: () => <GrantsThatEnd state={{ status: "ready", grants, revokingId: null, onRevoke }} />,
+	render: () => (
+		<GrantsThatEnd state={{ status: "ready", grants, revokingIds: new Set<string>(), onRevoke }} />
+	),
 	play: async ({ canvas, userEvent }) => {
 		const revoke = canvas.getByRole("button", {
 			name: "Revoke Figma plugin in FigJam for Team Maple",
@@ -101,7 +103,7 @@ export const RevokeByKeyboard = meta.story({
 
 /** Only the grant being revoked waits; the other row stays actionable. */
 export const Revoking = meta.story({
-	args: { state: { status: "ready", grants, revokingId: "grant-figjam", onRevoke } },
+	args: { state: { status: "ready", grants, revokingIds: new Set(["grant-figjam"]), onRevoke } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Revoke Figma plugin in FigJam for Team Maple" }),
@@ -116,7 +118,7 @@ export const Ended = meta.story({
 		state: {
 			status: "ready",
 			grants: [{ ...figjam, issuedAt: minutesBefore(61), expiresAt: minutesBefore(1) }],
-			revokingId: null,
+			revokingIds: new Set<string>(),
 			onRevoke,
 		},
 	},
@@ -128,7 +130,7 @@ export const Ended = meta.story({
 
 /** Empty: no editor is connected. */
 export const Empty = meta.story({
-	args: { state: { status: "ready", grants: [], revokingId: null, onRevoke } },
+	args: { state: { status: "ready", grants: [], revokingIds: new Set<string>(), onRevoke } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No editor is connected.")).toBeVisible();
 	},

@@ -6,6 +6,7 @@ import type { HostGrant } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
@@ -108,6 +109,64 @@ describe("connected editors on the settings page", () => {
 		await screen.findByText("That editor was already disconnected");
 		await screen.findByText("No editor is connected.");
 		expect(screen.queryByText(/could not disconnect that editor/u)).toBeNull();
+	});
+
+	it("keeps the loaded list when a revoke fails and the read after it fails too", async () => {
+		server.use(
+			http.get("*/user/host-grants", () => HttpResponse.json(grants), { once: true }),
+			http.get("*/user/host-grants", () =>
+				HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+			),
+			http.delete("*/user/host-grants/:grantId", () =>
+				HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+			),
+		);
+		renderRouteAt("/settings");
+		const list = await editorsList();
+
+		fireEvent.click(
+			within(list).getByRole("button", { name: "Revoke Figma plugin in FigJam for Team Maple" }),
+		);
+
+		await screen.findByText("We could not disconnect that editor. Try again.");
+		await waitFor(() =>
+			expect(screen.queryByText("We could not load your connected editors")).toBeNull(),
+		);
+		expect(
+			within(await editorsList())
+				.getAllByRole("listitem")
+				.map((row) => row.getAttribute("aria-label")),
+		).toStrictEqual([
+			"Figma plugin in FigJam for Team Maple",
+			"Figma plugin in Figma Design for Team Birch",
+		]);
+	});
+
+	it("holds every row whose revoke is still in flight", async () => {
+		const deletion = deferred();
+		server.use(
+			http.get("*/user/host-grants", () => HttpResponse.json(grants)),
+			http.delete("*/user/host-grants/:grantId", async () => {
+				await deletion.promise;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAt("/settings");
+		const list = await editorsList();
+		const maple = within(list).getByRole("button", {
+			name: "Revoke Figma plugin in FigJam for Team Maple",
+		});
+		const birch = within(list).getByRole("button", {
+			name: "Revoke Figma plugin in Figma Design for Team Birch",
+		});
+
+		fireEvent.click(maple);
+		await waitFor(() => expect(maple.getAttribute("aria-disabled")).toBe("true"));
+		fireEvent.click(birch);
+
+		await waitFor(() => expect(birch.getAttribute("aria-disabled")).toBe("true"));
+		expect(maple.getAttribute("aria-disabled")).toBe("true");
+		deletion.resolve();
 	});
 
 	it("shows the error with a retry when the list does not load", async () => {

@@ -90,6 +90,7 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
+const HOST_GRANT_REVOKE_KEY = ["revokeHostGrant"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 	return pathString(variables, "workspaceSlug");
@@ -689,7 +690,7 @@ function useHostGrantsState(): HostGrantsSectionProps["state"] {
 	const queryClient = useQueryClient();
 	const hostGrantsQuery = useQuery(listHostGrantsOptions({}));
 	const revokeHostGrant = useMutation({
-		...revokeHostGrantMutation(),
+		...filedUnder(HOST_GRANT_REVOKE_KEY, revokeHostGrantMutation()),
 		onSuccess: () => {
 			toast.success("Editor disconnected");
 		},
@@ -705,24 +706,29 @@ function useHostGrantsState(): HostGrantsSectionProps["state"] {
 			void queryClient.invalidateQueries({ queryKey: listHostGrantsQueryKey() });
 		},
 	});
-	let hostGrantsState: HostGrantsSectionProps["state"] = { status: "loading" };
+	// Every revoke in flight, not only the latest: each row stays held until its own answer.
+	const revokingIds = usePendingMutationIds(HOST_GRANT_REVOKE_KEY, (variables) =>
+		pathString(variables, "grantId"),
+	);
+	// The last list that loaded stays when a later read fails; the error shows only without one.
+	if (hostGrantsQuery.data !== undefined) {
+		return {
+			status: "ready",
+			grants: hostGrantsQuery.data,
+			revokingIds,
+			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
+		};
+	}
 	if (hostGrantsQuery.isError) {
-		hostGrantsState = {
+		return {
 			status: "error",
 			error: hostGrantsQuery.error,
 			onRetry: () => {
 				void hostGrantsQuery.refetch();
 			},
 		};
-	} else if (hostGrantsQuery.data !== undefined) {
-		hostGrantsState = {
-			status: "ready",
-			grants: hostGrantsQuery.data,
-			revokingId: revokeHostGrant.isPending ? revokeHostGrant.variables.path.grantId : null,
-			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
-		};
 	}
-	return hostGrantsState;
+	return { status: "loading" };
 }
 
 function RecentSignInConfirmAccess({

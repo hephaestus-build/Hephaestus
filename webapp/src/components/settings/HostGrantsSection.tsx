@@ -15,8 +15,8 @@ export type HostGrantsState =
 			status: "ready";
 			/** Each is one editor that acts for one of the member's team projects. */
 			grants: HostGrant[];
-			/** The grant being revoked, which shows a spinner and blocks a repeat click. */
-			revokingId: string | null;
+			/** The grants being revoked: each shows a spinner and blocks a repeat click. */
+			revokingIds: ReadonlySet<string>;
 			onRevoke: (grantId: string) => void;
 	  };
 
@@ -98,7 +98,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 									ref={keepFocusInSection}
 									variant="outline"
 									size="sm"
-									pending={state.revokingId === grant.grantId}
+									pending={state.revokingIds.has(grant.grantId)}
 									onClick={() => {
 										state.onRevoke(grant.grantId);
 									}}
