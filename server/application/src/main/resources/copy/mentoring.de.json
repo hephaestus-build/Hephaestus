@@ -1,4 +1,7 @@
 {
+  "check-in.rejected.no-goal": "Du hast kein Ziel für einen Check-in. Speichere zuerst ein Ziel, oder richte den Check-in ohne Ziel ein.",
+  "check-in.rejected.stale-revision": "Dieser Check-in hat sich geändert, seit du ihn geöffnet hast. Prüfe die neue Version und versuche es dann noch einmal.",
+  "check-in.rejected.stopped": "Dieser Check-in ist beendet. Um neu anzufangen, vereinbare einen neuen Check-in.",
   "conversation.person-erased": "Hephaestus kann nicht antworten, weil deine personenbezogenen Daten gelöscht wurden. Wende dich an den Datenschutzkontakt dieser Instanz.",
   "conversation.refused.choice-required": "Wähle aus, welche KI deine Arbeit verarbeiten darf. Du findest die Einstellung unter „Deine KI-Auswahl“ in Hephaestus.",
   "conversation.refused.no-ai": "Du hast „Keine KI“ gewählt. Um Hephaestus zu nutzen, ändere „Deine KI-Auswahl“ in Hephaestus.",
@@ -22,7 +25,7 @@
   "problem.account-erasure-accepted": "Dein Konto ist gesperrt. Dein Löschantrag ist noch offen.",
   "problem.agent-job-state-conflict": "Der Auftrag hat sich geändert. Prüfe seinen aktuellen Status.",
   "problem.changed-since-shown": "Das hat sich geändert, seit du es gesehen hast. Prüfe die neue Version und entscheide dann noch einmal.",
-  "problem.check-in-invalid": "Dieser Check-in funktioniert so nicht. Prüfe das markierte Feld.",
+  "problem.check-in-rejected": "Wir konnten diesen Check-in nicht ändern.",
   "problem.concurrent-modification": "Das wurde woanders geändert. Prüfe die neue Version und versuche es dann noch einmal.",
   "problem.conversation-lease-lost": "Dieser Versuch kann nicht fortgesetzt werden.",
   "problem.conversation-refused": "Hephaestus kann hier nicht antworten.",

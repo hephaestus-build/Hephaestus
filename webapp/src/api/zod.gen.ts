@@ -396,6 +396,22 @@ export const zCatalogGroupUpdate = z.object({
 		.nullable(),
 });
 
+export const zCheckInState = z.enum(["ACTIVE", "PAUSED", "STOPPED"]);
+
+/**
+ * An agreed weekly check-in. The server computes its next occurrence, so the client never does.
+ */
+export const zCheckIn = z.object({
+	aboutGoal: z.boolean(),
+	id: z.uuid(),
+	localTime: z.string(),
+	nextOccurrenceAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	revision: z.int(),
+	state: zCheckInState,
+	timeZone: z.string(),
+	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
+});
+
 export const zCheckState = z.enum([
 	"SUCCESS",
 	"FAILURE",
@@ -768,6 +784,18 @@ export const zConversationAnswerUse = z.object({
  */
 export const zConversationVoteRequest = z.object({
 	vote: zConversationEntryVote,
+});
+
+/**
+ * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
+ * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
+ */
+export const zCreateCheckInRequest = z.object({
+	aboutGoal: z.boolean(),
+	localTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+	requestId: z.uuid(),
+	timeZone: z.string(),
+	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
 });
 
 export const zCreatePracticeGroupRequest = z.object({
@@ -6410,6 +6438,24 @@ export const zUpdateAccountStatusRequestTargetStatus = z.enum(["ACTIVE", "BLOCKE
  */
 export const zUpdateAccountStatusRequest = z.object({
 	status: zUpdateAccountStatusRequestTargetStatus,
+});
+
+/**
+ * Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
+ * value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
+ * missing revision must be a bad request, not a stale one.
+ */
+export const zUpdateCheckInRequest = z.object({
+	localTime: z
+		.string()
+		.regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)
+		.optional(),
+	revision: z.int(),
+	state: zCheckInState,
+	timeZone: z.string().optional(),
+	weekday: z
+		.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"])
+		.optional(),
 });
 
 /**

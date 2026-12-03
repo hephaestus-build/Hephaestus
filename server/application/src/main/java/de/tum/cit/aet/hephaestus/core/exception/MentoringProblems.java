@@ -24,10 +24,6 @@ public final class MentoringProblems {
         return problem(ProblemType.NO_MODEL, HttpStatus.CONFLICT, Map.of());
     }
 
-    public static ProblemDetail checkInInvalid(String field) {
-        return problem(ProblemType.CHECK_IN_INVALID, HttpStatus.UNPROCESSABLE_CONTENT, Map.of("field", field));
-    }
-
     private static ProblemDetail problem(ProblemType type, HttpStatus status, Map<String, String> values) {
         String code = "problem." + type.slug();
         var params = values.entrySet().stream()

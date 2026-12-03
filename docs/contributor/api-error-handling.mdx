@@ -208,9 +208,13 @@ A setting prevents the action. `what` names the feature. `by` names the scope th
 
 The workspace has no model that can do this work.
 
-### check-in-invalid
+### check-in-rejected
 
-A check-in setting is invalid. `field` is the JSON pointer to the setting.
+The check-in's state refused the change, and nothing changed. The `label` code names the reason:
+
+- `check-in.rejected.stale-revision`: the request names an earlier revision.
+- `check-in.rejected.stopped`: the check-in is stopped, and a stopped check-in does not change.
+- `check-in.rejected.no-goal`: the check-in follows up the goal, and the account keeps no goal.
 
 ### oauth-callback-failed
 

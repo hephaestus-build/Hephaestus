@@ -109,6 +109,7 @@ export { countReviewFeedbackByReason } from "./sdk/countReviewFeedbackByReason.g
 export { countWorkspaceConfigAuditEvents } from "./sdk/countWorkspaceConfigAuditEvents.gen.js";
 export { createCatalogGroup } from "./sdk/createCatalogGroup.gen.js";
 export { createCatalogPractice } from "./sdk/createCatalogPractice.gen.js";
+export { createCheckIn } from "./sdk/createCheckIn.gen.js";
 export { createFeedbackDecision } from "./sdk/createFeedbackDecision.gen.js";
 export { createPasskeyRecoveryCodes } from "./sdk/createPasskeyRecoveryCodes.gen.js";
 export { createPractice } from "./sdk/createPractice.gen.js";
@@ -252,6 +253,7 @@ export { leaveTeamProject } from "./sdk/leaveTeamProject.gen.js";
 export { leaveWorkspace } from "./sdk/leaveWorkspace.gen.js";
 export { list } from "./sdk/list.gen.js";
 export { listAdoptablePractices } from "./sdk/listAdoptablePractices.gen.js";
+export { listCheckIns } from "./sdk/listCheckIns.gen.js";
 export { listConnectionProviderRepairs } from "./sdk/listConnectionProviderRepairs.gen.js";
 export { listConnectionSyncJobs } from "./sdk/listConnectionSyncJobs.gen.js";
 export { listConnectionSyncResources } from "./sdk/listConnectionSyncResources.gen.js";
@@ -393,6 +395,7 @@ export { updateActivityAutomation } from "./sdk/updateActivityAutomation.gen.js"
 export { updateAiChoice } from "./sdk/updateAiChoice.gen.js";
 export { updateCatalogGroup } from "./sdk/updateCatalogGroup.gen.js";
 export { updateCatalogPractice } from "./sdk/updateCatalogPractice.gen.js";
+export { updateCheckIn } from "./sdk/updateCheckIn.gen.js";
 export { updateConnectionStatus } from "./sdk/updateConnectionStatus.gen.js";
 export { updateConnectionSyncJob } from "./sdk/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatus } from "./sdk/updateConversationTurnStatus.gen.js";

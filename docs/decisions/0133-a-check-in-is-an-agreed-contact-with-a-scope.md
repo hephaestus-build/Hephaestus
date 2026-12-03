@@ -146,3 +146,20 @@ A deterministic pre-check decides whether a template has something to say. **Che
 Decision 17 changes too: a closed goal pauses its check-ins, and a reopen resumes them, so a close has its reverse.
 
 The reason: a model turn at the due time costs a call when nothing changed, and its words can claim more than the rows say.
+
+## Update — 2026-11-30: Stop is final, and a time in the spring gap moves to the end of the gap
+
+The check-in route (#4938) amends decisions 4 and 16.
+
+Decision 16 changes: Stop is final, and it cannot be undone.
+Pause is the state that a person can undo: Resume reverses it. A new check-in reverses a stop.
+Every change to a stopped check-in is refused, and a schedule edit is refused too.
+The reason: one undoable state is enough. A stop that can be undone needs a second state with the same effect as Pause.
+
+Decision 4 changes for a local time that does not exist on a day.
+The time moves to the next valid minute, which is the end of the daylight-saving gap.
+It does not move later by the length of the gap, as `java.time` would.
+A local time that occurs twice takes its first occurrence, as before.
+The reason: the end of the gap is the first time after the chosen one that exists. A move by the length of the gap goes further from the person's choice.
+
+The check-in route's contract (#4938) fixes this rule, and the route computes the next occurrence on the server.

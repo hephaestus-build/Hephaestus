@@ -733,6 +733,37 @@ export type ChangePracticeStateRequest = {
 	state: PracticeState;
 };
 
+/**
+ * An agreed weekly check-in. The server computes its next occurrence, so the client never does.
+ */
+export type CheckIn = {
+	/**
+	 * True when it follows up the account goal
+	 */
+	aboutGoal: boolean;
+	id: string;
+	/**
+	 * When it is due, as HH:mm in timeZone
+	 */
+	localTime: string;
+	/**
+	 * The next occurrence; absent while PAUSED or STOPPED
+	 */
+	nextOccurrenceAt?: Date;
+	/**
+	 * For the stale-edit check
+	 */
+	revision: number;
+	state: CheckInState;
+	/**
+	 * The person's IANA zone id
+	 */
+	timeZone: string;
+	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+};
+
+export type CheckInState = "ACTIVE" | "PAUSED" | "STOPPED";
+
 export type CheckState =
 	| "SUCCESS"
 	| "FAILURE"
@@ -1566,6 +1597,18 @@ export type CoverageOmission = {
 	items?: Array<string>;
 	reason?: OmissionReason;
 	what?: string;
+};
+
+/**
+ * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
+ * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
+ */
+export type CreateCheckInRequest = {
+	aboutGoal: boolean;
+	localTime: string;
+	requestId: string;
+	timeZone: string;
+	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
 };
 
 export type CreateFeedbackDecisionRequest = {
@@ -8377,6 +8420,19 @@ export type UpdateAccountStatusRequest = {
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
 
 /**
+ * Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
+ * value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
+ * missing revision must be a bad request, not a stale one.
+ */
+export type UpdateCheckInRequest = {
+	localTime?: string;
+	revision: number;
+	state: CheckInState;
+	timeZone?: string;
+	weekday?: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+};
+
+/**
  * Request to update a connection's lifecycle status
  */
 export type UpdateConnectionStatusRequest = {
@@ -14587,6 +14643,103 @@ export type UpdateAccountAiChoiceResponses = {
 
 export type UpdateAccountAiChoiceResponse =
 	UpdateAccountAiChoiceResponses[keyof UpdateAccountAiChoiceResponses];
+
+export type ListCheckInsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/check-ins";
+};
+
+export type ListCheckInsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListCheckInsError = ListCheckInsErrors[keyof ListCheckInsErrors];
+
+export type ListCheckInsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<CheckIn>;
+};
+
+export type ListCheckInsResponse = ListCheckInsResponses[keyof ListCheckInsResponses];
+
+export type CreateCheckInData = {
+	body: CreateCheckInRequest;
+	path?: never;
+	query?: never;
+	url: "/user/check-ins";
+};
+
+export type CreateCheckInErrors = {
+	/**
+	 * The check-in follows up the goal, and you keep none (check-in.rejected.no-goal)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateCheckInError = CreateCheckInErrors[keyof CreateCheckInErrors];
+
+export type CreateCheckInResponses = {
+	/**
+	 * Created
+	 */
+	201: CheckIn;
+};
+
+export type CreateCheckInResponse = CreateCheckInResponses[keyof CreateCheckInResponses];
+
+export type UpdateCheckInData = {
+	body: UpdateCheckInRequest;
+	path: {
+		checkInId: string;
+	};
+	query?: never;
+	url: "/user/check-ins/{checkInId}";
+};
+
+export type UpdateCheckInErrors = {
+	/**
+	 * The revision is stale (check-in.rejected.stale-revision), or the check-in is stopped (check-in.rejected.stopped). Nothing changed
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateCheckInError = UpdateCheckInErrors[keyof UpdateCheckInErrors];
+
+export type UpdateCheckInResponses = {
+	/**
+	 * The check-in as it is now
+	 */
+	200: CheckIn;
+};
+
+export type UpdateCheckInResponse = UpdateCheckInResponses[keyof UpdateCheckInResponses];
 
 export type GetConsentStatusData = {
 	body?: never;

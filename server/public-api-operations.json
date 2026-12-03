@@ -476,6 +476,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /user/check-ins",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /user/consent",
 		"access": "public",
 		"callers": [
@@ -1135,6 +1139,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /user/check-ins/{checkInId}",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /user/passkeys/protection",
 		"access": "internal"
 	},
@@ -1461,6 +1469,10 @@
 	},
 	{
 		"operation": "POST /product-feedback/{feedbackId}/make-private",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /user/check-ins",
 		"access": "internal"
 	},
 	{
