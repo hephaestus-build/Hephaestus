@@ -263,8 +263,10 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         switch (route) {
             case LIST ->
                 body.jsonPath("$.content[*].id")
-                        .value((List<String> ids) ->
-                                assertThat(ids).contains(reviewed.review().toString()));
+                        .value((List<String> ids) -> assertThat(ids)
+                                .containsExactlyInAnyOrder(
+                                        reviewed.review().toString(),
+                                        reviewed.baseline().toString()));
             case DETAIL ->
                 body.jsonPath("$.id")
                         .isEqualTo(reviewed.review().toString())
@@ -274,8 +276,8 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .isEqualTo(reviewed.version().toString());
             case RESULTS ->
                 body.jsonPath("$.content[*].id")
-                        .value((List<String> ids) ->
-                                assertThat(ids).contains(reviewed.result().toString()));
+                        .value((List<String> ids) -> assertThat(ids)
+                                .containsExactly(reviewed.result().toString()));
             case COMPARE ->
                 body.jsonPath("$.comparison")
                         .isEqualTo("COMPARABLE")
