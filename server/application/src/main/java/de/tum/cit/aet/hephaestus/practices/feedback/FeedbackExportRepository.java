@@ -40,7 +40,7 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
           CASE WHEN c.kind<>'CHAT_TURN' OR (c.conversation_entry_id IS NULL AND c.write_started_at IS NULL) THEN c.body
             ELSE conversation_receipt_words(c.workspace_id,c.feedback_id,c.conversation_entry_id,c.conversation_turn_id)
             END AS body,
-          c.posted_at AS postedAt
+          c.posted_at AS postedAt, c.conversation_entry_id AS entryId
         FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
         WHERE f.person_account_id=:accountId AND c.feedback_id IN (:feedbackIds)
           AND c.state='POSTED' AND c.posted_at IS NOT NULL
@@ -101,6 +101,10 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
         String getBody();
 
         Instant getPostedAt();
+
+        /** The answer that a conversation receipt reads its words from, or none. */
+        @Nullable
+        UUID getEntryId();
     }
 
     interface Response {

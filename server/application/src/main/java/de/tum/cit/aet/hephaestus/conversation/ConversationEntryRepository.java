@@ -211,15 +211,21 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<ShownLinkCall> findShownLinkCalls(
             @Param("workspaceId") Long workspaceId, @Param("turnIds") Collection<UUID> turnIds);
 
-    /** The answers of these turns that still hold words: a person erasure redacts them when a turn claimed feedback. */
+    /**
+     * The answers of these turns that still hold words: a person erasure redacts them when a turn claimed feedback. With
+     * an owner, only those in the owner's conversations.
+     */
     @Query(value = """
             SELECT e.id FROM conversation_entry e
+            JOIN conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
             WHERE e.workspace_id = :workspaceId AND e.turn_id IN (:turnIds) AND e.kind = 'ANSWER'
-              AND e.redacted_at IS NULL
+              AND e.redacted_at IS NULL AND (CAST(:ownerAccountId AS bigint) IS NULL OR c.account_id = :ownerAccountId)
             ORDER BY e.id
             """, nativeQuery = true)
     List<UUID> findUnredactedAnswerIds(
-            @Param("workspaceId") Long workspaceId, @Param("turnIds") Collection<UUID> turnIds);
+            @Param("workspaceId") Long workspaceId,
+            @Param("turnIds") Collection<UUID> turnIds,
+            @Param("ownerAccountId") @Nullable Long ownerAccountId);
 
     /**
      * Whether each call of a tool that opens a source ended in an error, for these turns: the turn, the tool call id, the
@@ -813,23 +819,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
 
     /**
-     * Redacts these entries and their copies as {@link ConversationRedaction} describes; without {@code withTargets}, only
-     * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a target tool result that can copy
-     * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation and of its
-     * threads, and its own turn's. With {@code withDerivedAnswers}, it also redacts every entry derived from one it
-     * redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
-     * as they reach. The walk passes through entries that an earlier redaction erased, also when one of {@code ids} is
-     * one, because what derived from them before that redaction still holds their words. Only entries that still hold
-     * words change.
-     *
-     * <p>{@code targets} are the entries among {@code ids} that held words when the caller locked their trees
-     * ({@link #unredactedAmong}), so they are not tested for {@code redacted_at IS NULL} here. The planner would estimate
-     * that test from the statistics, which say that almost no entry holds words once retention has erased most history,
-     * and plan for almost no targets (#5784). A target that an earlier batch of the same erasure redacted stays a target,
-     * so its copies are still found. The walk to derived entries starts from all of {@code ids}.
+     * The entries that {@link #redactWithCopies} changes, as the CTE {@code targets}: one home for the redaction and for
+     * the read of what a pending redaction will reach ({@link #findRedactionTargets}, #5668). Nothing in it reads what the
+     * update writes.
      */
-    @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
-    @Query(value = """
+    String REDACTION_TARGETS = """
             WITH RECURSIVE target AS (
                 SELECT id, conversation_id, seq, kind, turn_id, payload, created_at FROM conversation_entry
                 WHERE id = ANY(CAST(:targets AS uuid[]))
@@ -893,7 +887,28 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 UNION SELECT id FROM covering
                 UNION SELECT d.id FROM dependent d JOIN conversation_entry e ON e.id = d.id
                       WHERE e.redacted_at IS NULL AND (:withTargets OR d.id NOT IN (SELECT id FROM target))
-            ), updated AS (
+            )
+            """;
+
+    /**
+     * Redacts these entries and their copies as {@link ConversationRedaction} describes; without {@code withTargets}, only
+     * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a target tool result that can copy
+     * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation and of its
+     * threads, and its own turn's. With {@code withDerivedAnswers}, it also redacts every entry derived from one it
+     * redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
+     * as they reach. The walk passes through entries that an earlier redaction erased, also when one of {@code ids} is
+     * one, because what derived from them before that redaction still holds their words. Only entries that still hold
+     * words change.
+     *
+     * <p>{@code targets} are the entries among {@code ids} that held words when the caller locked their trees
+     * ({@link #unredactedAmong}), so they are not tested for {@code redacted_at IS NULL} here. The planner would estimate
+     * that test from the statistics, which say that almost no entry holds words once retention has erased most history,
+     * and plan for almost no targets (#5784). A target that an earlier batch of the same erasure redacted stays a target,
+     * so its copies are still found. The walk to derived entries starts from all of {@code ids}.
+     */
+    @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
+    @Query(value = REDACTION_TARGETS + """
+            , updated AS (
             UPDATE conversation_entry e
                SET redacted_at = clock_timestamp(), text = '', search_text = '',
                    payload = CASE
@@ -935,6 +950,32 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("withTargets") boolean withTargets,
             @Param("withCopiedAnswers") boolean withCopiedAnswers,
             @Param("withDerivedAnswers") boolean withDerivedAnswers);
+
+    /**
+     * The entries among {@code among} that {@link #redactWithCopies} with these arguments and {@code withTargets} would
+     * change now, without changing them: the account export leaves out what a pending person-erasure step will redact
+     * (#5668). It takes no lock; the export's fence orders it against the step.
+     */
+    @WorkspaceAgnostic("The self-service export reads what a person erasure will redact across the workspaces it names")
+    @Query(value = REDACTION_TARGETS + """
+            SELECT id FROM targets WHERE id = ANY(CAST(:among AS uuid[]))
+            """, nativeQuery = true)
+    List<UUID> findRedactionTargets(
+            @Param("ids") UUID[] ids,
+            @Param("targets") UUID[] targets,
+            @Param("withTargets") boolean withTargets,
+            @Param("withCopiedAnswers") boolean withCopiedAnswers,
+            @Param("withDerivedAnswers") boolean withDerivedAnswers,
+            @Param("among") UUID[] among);
+
+    /** The entries among these that lie in a conversation of the account, in any workspace. */
+    @WorkspaceAgnostic("The self-service export reads the account's own entries in every workspace")
+    @Query(value = """
+            SELECT e.id FROM conversation_entry e
+            JOIN conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+            WHERE e.id = ANY(CAST(:ids AS uuid[])) AND c.account_id = :accountId
+            """, nativeQuery = true)
+    List<UUID> ownedAmong(@Param("ids") UUID[] ids, @Param("accountId") long accountId);
 
     /** How many of these entries are redacted, or were edited at or after {@code since}. */
     @Query(value = """

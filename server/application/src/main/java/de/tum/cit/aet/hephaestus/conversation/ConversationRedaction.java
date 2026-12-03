@@ -59,7 +59,7 @@ public class ConversationRedaction {
      * plan's cost grows with the square of the entries in the statement: 70,001 entries took over 150 s, and the same
      * entries took 2.3 s under fresh statistics (#5784).
      */
-    static final int REDACTION_BATCH = 1_000;
+    public static final int REDACTION_BATCH = 1_000;
 
     private static final String SEARCH_CONVERSATION = "search_conversation";
 

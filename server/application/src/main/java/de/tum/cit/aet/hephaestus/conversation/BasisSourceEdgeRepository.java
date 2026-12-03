@@ -68,6 +68,22 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
     List<UUID> findEntriesThatRead(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
 
+    /** {@link #findEntriesThatRead}, only of entries in the owner's conversations. */
+    @Query(value = """
+            SELECT DISTINCT e.id FROM basis_source_edge b
+            JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
+            JOIN conversation o ON o.id = e.conversation_id AND o.workspace_id = e.workspace_id
+            WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
+              AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND o.account_id = :owner
+              AND
+            """ + READ_FILE, nativeQuery = true)
+    List<UUID> findEntriesThatReadIn(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("ids") Long[] ids,
+            @Param("owner") long owner);
+
     /**
      * The accounts of the turns not ended whose current attempt holds a row of one of these sources: the conversations
      * that may still be writing from them.

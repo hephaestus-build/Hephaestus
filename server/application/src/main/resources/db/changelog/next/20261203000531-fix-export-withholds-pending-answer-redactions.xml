@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796194500388-1" author="hephaestus">
+        <comment>An erasure's last step redacts every answer after a tool result that can copy anyone's data in each workspace it selected (#5668). A ready export of an account with a conversation there can hold such answers, and a stopped erasure can wait without bound. So at admission the owner of every conversation there is named, as the other branches name owners whatever state their export is in. Each owner's sweep waits for a generation in progress and expires a ready export under the owner's export fence. The branch reads no account_export row: the admission runs as the application role, which sees no other account's export.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.erasure_export_owners(selections jsonb) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+    AS $$
+    SELECT owner.account_id FROM (
+        SELECT f.person_account_id AS account_id FROM public.feedback f
+        WHERE f.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(selections -> 'feedback' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.conversation_entry e
+        JOIN public.conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+        WHERE e.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(
+                           selections -> 'conversation_entry_feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.feedback_copy fc
+        JOIN public.conversation_turn t ON t.id = fc.conversation_turn_id AND t.workspace_id = fc.workspace_id
+        JOIN public.conversation c ON c.id = t.conversation_id AND c.workspace_id = t.workspace_id
+        WHERE fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.feedback_copy fc
+        JOIN public.conversation_entry e ON e.id = fc.conversation_entry_id AND e.workspace_id = fc.workspace_id
+        JOIN public.conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+        WHERE fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.conversation c
+        WHERE c.workspace_id IN (
+            SELECT CAST(frozen.row -> 'columns' ->> 'workspace_id' AS bigint)
+            FROM jsonb_array_elements(COALESCE(
+                selections -> 'conversation_entry_tool_result_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+    ) owner
+    WHERE owner.account_id IS NOT NULL
+    ORDER BY 1
+$$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.erasure_export_owners(selections jsonb) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+    AS $$
+    SELECT owner.account_id FROM (
+        SELECT f.person_account_id AS account_id FROM public.feedback f
+        WHERE f.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(selections -> 'feedback' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.conversation_entry e
+        JOIN public.conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+        WHERE e.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(
+                           selections -> 'conversation_entry_feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.feedback_copy fc
+        JOIN public.conversation_turn t ON t.id = fc.conversation_turn_id AND t.workspace_id = fc.workspace_id
+        JOIN public.conversation c ON c.id = t.conversation_id AND c.workspace_id = t.workspace_id
+        WHERE fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.feedback_copy fc
+        JOIN public.conversation_entry e ON e.id = fc.conversation_entry_id AND e.workspace_id = fc.workspace_id
+        JOIN public.conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+        WHERE fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+    ) owner
+    WHERE owner.account_id IS NOT NULL
+    ORDER BY 1
+$$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796194500388-3" author="hephaestus">
+        <comment>A resume can find more of the person and keep the larger selection while the request stays FAILED, for example when it finds an external copy that the administrator has not resolved. An erasure that runs can change its selection too. The admission trigger fires only on entry to ERASING, so the exports of the owners that the new selection names would stay ready. This trigger names them whenever an active request's selection changes and the admission trigger does not fire.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE TRIGGER trg_person_data_request_reselected_exports
+    AFTER UPDATE OF selections_json ON public.person_data_request
+    FOR EACH ROW
+    WHEN (NEW.state IN ('ERASING', 'FAILED') AND (OLD.state = 'ERASING' OR NEW.state = 'FAILED')
+          AND NEW.selections_json IS NOT NULL AND NEW.selections_json IS DISTINCT FROM OLD.selections_json)
+    EXECUTE FUNCTION public.account_export_erasure_admitted();
+        ]]></sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_person_data_request_reselected_exports ON public.person_data_request</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796194500388-2" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="account_export" columnName="account_id"/>
+            <columnExists tableName="account_export" columnName="status"/>
+            <columnExists tableName="account_export" columnName="payload"/>
+            <columnExists tableName="conversation" columnName="account_id"/>
+            <columnExists tableName="conversation" columnName="workspace_id"/>
+            <columnExists tableName="person_data_request" columnName="state"/>
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+        </preConditions>
+        <comment>Wrong rows: a ready export can hold answers that the last step of an erasure admitted before this release will redact, while that erasure is still ERASING or FAILED. The admission trigger did not expire the exports of the selected workspaces' accounts then, so nothing expires them until the step runs. These exports expire once, and their owners request new ones.</comment>
+        <sql><![CDATA[
+UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+WHERE x.status = 'READY' AND x.account_id IN (
+    SELECT owner.account_id FROM public.person_data_request r
+    CROSS JOIN LATERAL public.erasure_export_owners(CAST(r.selections_json AS jsonb)) AS owner(account_id)
+    WHERE r.state IN ('ERASING', 'FAILED') AND r.selections_json IS NOT NULL)
+        ]]></sql>
+        <rollback><stop>This step cleared payloads that can hold answers that an active erasure will redact, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup, then expire its ready exports before any server serves a download.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

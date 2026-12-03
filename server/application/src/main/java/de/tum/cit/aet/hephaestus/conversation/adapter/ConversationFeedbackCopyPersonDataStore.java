@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import java.util.HashMap;
@@ -11,6 +13,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -19,7 +22,8 @@ import tools.jackson.databind.ObjectMapper;
  * the feedback ledger references them, with the answers that derive from them. The {@code feedback_copy} step redacts
  * the answers of a turn that claimed the feedback, when no receipt bound one (#5150). The conversation stays.
  */
-final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPersonDataStore {
+final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPersonDataStore
+        implements PersonConversationRedactionSeeds {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ConversationRedaction redaction;
@@ -74,9 +78,29 @@ final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPer
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        redaction.redactWithDerived(selection.rows().stream()
-                .map(row -> UUID.fromString(Objects.requireNonNull(row.columns().get("id"))))
-                .toList());
+        redaction.redactWithDerived(answers(selection));
         return selection.rows().size();
+    }
+
+    /** The frozen answers in the owner's conversations, which {@link #erase} redacts with what derives from them (#5668). */
+    @Override
+    public ConversationRedactionSeed pendingConversationRedaction(
+            PersonDataSelection selection, PersonScope frozenScope, long ownerAccountId) {
+        var answers = answers(selection);
+        if (answers.isEmpty()) return ConversationRedactionSeed.NONE;
+        return ConversationRedactionSeed.withDerived(jdbc.query(
+                """
+                SELECT e.id FROM conversation_entry e
+                JOIN conversation c ON c.id=e.conversation_id AND c.workspace_id=e.workspace_id
+                WHERE e.id = ANY(:answers) AND c.account_id=:owner
+                """,
+                Map.of("answers", new SqlArrayValue("uuid", answers.toArray()), "owner", ownerAccountId),
+                (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class))));
+    }
+
+    private static List<UUID> answers(PersonDataSelection selection) {
+        return selection.rows().stream()
+                .map(row -> UUID.fromString(Objects.requireNonNull(row.columns().get("id"))))
+                .toList();
     }
 }

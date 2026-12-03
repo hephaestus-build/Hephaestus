@@ -55,6 +55,7 @@ class DerivedResultEraser {
             if (turn != null) turns.add(turn);
             if (entry != null) entries.add(entry);
         }
-        if (!turns.isEmpty() || !entries.isEmpty()) answers.redactClaimedAnswers(Map.of(ws, turns), entries);
+        if (!turns.isEmpty() || !entries.isEmpty())
+            answers.redact(answers.claimedAnswers(Map.of(ws, turns), entries, null));
     }
 }

@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,10 @@ import org.springframework.stereotype.Component;
  * <p>Feedback that another person's active erasure froze keeps its dates and the account's responses, and leaves out its
  * text and pieces (#5622). The erasure found that the text derives from the erased person's data and deletes it, and the
  * practice page no longer shows it. The account's own responses stay its data until the erasure deletes them.
+ *
+ * <p>A posted conversation piece reads its words from its answer. When a remaining step of an active erasure will redact
+ * that answer, the piece keeps its place and date and leaves out its words, as the conversation export leaves out the
+ * answer (#5668).
  */
 @Component
 @ConditionalOnServerRole
@@ -26,6 +31,7 @@ import org.springframework.stereotype.Component;
 class FeedbackExportAdapter implements AccountFeedbackExport {
     private final FeedbackExportRepository feedback;
     private final PersonFeedbackSuppression suppression;
+    private final PendingAnswerRedactions pendingAnswers;
 
     @Override
     public List<Received> received(long accountId) {
@@ -39,20 +45,31 @@ class FeedbackExportAdapter implements AccountFeedbackExport {
                 .filter(row -> row.getWithdrawnAt() == null && !frozen.contains(row.getFeedbackId()))
                 .map(FeedbackExportRepository.Received::getFeedbackId)
                 .toList();
-        var pieces = shown.isEmpty()
-                ? Map.<UUID, List<Piece>>of()
-                : feedback.findPostedPieces(accountId, shown).stream()
-                        .collect(Collectors.groupingBy(
-                                FeedbackExportRepository.Piece::getFeedbackId,
-                                Collectors.mapping(
-                                        p -> new Piece(
-                                                p.getKind(),
-                                                p.getPath(),
-                                                p.getStartLine(),
-                                                p.getEndLine(),
-                                                p.getBody(),
-                                                p.getPostedAt()),
-                                        Collectors.toList())));
+        var posted = shown.isEmpty()
+                ? List.<FeedbackExportRepository.Piece>of()
+                : feedback.findPostedPieces(accountId, shown);
+        var pendingPieces = pendingAnswers.pendingAmong(
+                accountId,
+                posted.stream()
+                        .map(FeedbackExportRepository.Piece::getEntryId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        var pieces = posted.stream()
+                .collect(Collectors.groupingBy(
+                        FeedbackExportRepository.Piece::getFeedbackId,
+                        Collectors.mapping(
+                                p -> {
+                                    UUID entry = p.getEntryId();
+                                    boolean pending = entry != null && pendingPieces.contains(entry);
+                                    return new Piece(
+                                            p.getKind(),
+                                            p.getPath(),
+                                            p.getStartLine(),
+                                            p.getEndLine(),
+                                            pending ? null : p.getBody(),
+                                            p.getPostedAt());
+                                },
+                                Collectors.toList())));
         return received.stream()
                 .map(row -> {
                     boolean pending = frozen.contains(row.getFeedbackId());
