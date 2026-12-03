@@ -117,7 +117,12 @@ Rules for these kinds:
 - `SLACK_REPLIES_SETTLED`: one erasure finished some of its Slack replies. Each of them is deleted, or an administrator resolved it.
   `replyDigests` names each of these replies by a digest of its workspace and its location in Slack.
   An erasure with many replies records more than one fact. List each fact as the journal recorded it, with every digest.
-  Without the fact, a reply with no delete outcome waits for an administrator.
+  A frozen reply waits for an administrator when all of these are true:
+
+  - The restored database shows no delete outcome and no resolution for the reply.
+  - No replayed `SLACK_REPLIES_SETTLED` fact names the digest of the reply.
+
+  A reply that the restored database shows as deleted does not wait. An erasure with no frozen replies does not wait.
   A fact without `replyDigests` stops startup with `MANIFEST_INVALID`.
   It adds no person to the recovery.
 
