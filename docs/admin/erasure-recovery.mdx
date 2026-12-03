@@ -117,7 +117,7 @@ Rules for these kinds:
 - `SLACK_REPLIES_SETTLED`: one erasure finished some of its Slack replies. Each of them is deleted, or an administrator resolved it.
   `replyDigests` names each of these replies by a digest of its workspace and its location in Slack.
   An erasure with many replies records more than one fact. List each fact as the journal recorded it, with every digest.
-  Without the fact, the erasure waits for an administrator.
+  Without the fact, a reply with no delete outcome waits for an administrator.
   A fact without `replyDigests` stops startup with `MANIFEST_INVALID`.
   It adds no person to the recovery.
 
@@ -234,10 +234,11 @@ What each fact does:
     A fact covers only the replies that it names, not the other replies of the same person.
   - Without that evidence, the erasure waits for an administrator, and startup continues.
     The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
-  - For a reply with no delete outcome, Hephaestus then tries to delete the reply again.
+  - After Resume, Hephaestus tries again to delete a reply with no delete outcome.
     If it cannot delete the reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
   - Hephaestus does not try a failed delete again.
-    Remove that reply by hand, and resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
+    Remove that reply by hand.
+    Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
