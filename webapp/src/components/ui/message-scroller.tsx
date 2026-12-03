@@ -1,8 +1,9 @@
 // ⚠️ Diverges from the shadcn registry — `shadcn add message-scroller` drops the following; re-apply it.
 //
-// The hooks are re-exported straight from the primitive (`unicorn/prefer-export-from`), and the jump
-// button only fades under reduced motion (`webapp/DESIGN.md` § Motion). The viewport does not hide
-// while `data-pending-scroll` is set: the primitive places the opening view in a layout effect, before
+// The hooks are re-exported straight from the primitive (`unicorn/prefer-export-from`). Under reduced
+// motion the jump button only fades, and it jumps instead of gliding (`webapp/DESIGN.md` § Motion):
+// the primitive's button defaults to an explicit `smooth`, which no page CSS can turn off.
+// The viewport does not hide while `data-pending-scroll` is set: the primitive places the opening view in a layout effect, before
 // the first paint, but removes that attribute only in a later render. When the scroller mounts with its
 // messages, React runs that render after the first paint, so hiding would blank one frame.
 import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller";
@@ -11,6 +12,7 @@ import { ArrowDownIcon } from "lucide-react";
 import type * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 function MessageScrollerProvider(
 	props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>,
@@ -83,6 +85,7 @@ function MessageScrollerItem({
 
 function MessageScrollerButton({
 	direction = "end",
+	behavior,
 	className,
 	children,
 	render,
@@ -91,8 +94,10 @@ function MessageScrollerButton({
 	...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
 	Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+	const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 	return (
 		<MessageScrollerPrimitive.Button
+			behavior={behavior ?? (reduceMotion ? "instant" : "smooth")}
 			data-slot="message-scroller-button"
 			data-direction={direction}
 			data-variant={variant}
