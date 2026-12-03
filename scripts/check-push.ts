@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ import {
 } from "./check-changelog-immutability.ts";
 import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { isRecord, readJsonFileSync } from "./lib/json.ts";
 import { repositoryCli } from "./lib/process.ts";
 import { PUSH_CHECK_ENV, pushStaticTasks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
@@ -456,8 +458,32 @@ export async function runUnlessStalled(
 	return child.exitCode ?? 1;
 }
 
+/**
+ * The problem when node_modules was not installed from the current `pnpm-lock.yaml`. At the end of
+ * each install, pnpm records the first 32 hex digits of the lockfile's SHA-256 in its workspace
+ * state; an older pnpm records none. An install from an older lockfile makes the type checks read
+ * outdated packages and report thousands of errors that the push did not cause.
+ */
+export function staleInstall(root: string): string | undefined {
+	const state = path.join(root, "node_modules", ".pnpm-workspace-state-v1.json");
+	const recorded = existsSync(state) ? readJsonFileSync(state) : undefined;
+	const validation = isRecord(recorded) ? recorded.validation : undefined;
+	const lockfile = createHash("sha256")
+		.update(readFileSync(path.join(root, "pnpm-lock.yaml")))
+		.digest("hex");
+	return isRecord(validation) && validation.lockfile === lockfile.slice(0, 32)
+		? undefined
+		: "node_modules is older than pnpm-lock.yaml: run pnpm install --frozen-lockfile";
+}
+
 async function main(): Promise<void> {
 	const { base, keepGoing } = parsePushArguments(process.argv.slice(2));
+	// Before everything else: every check below runs the installed tools.
+	const install = staleInstall(process.cwd());
+	if (install !== undefined) {
+		console.error(install);
+		process.exit(1);
+	}
 	const failures = pushFailures(keepGoing);
 	let paths: string[] | undefined;
 	let shared: string | undefined;
