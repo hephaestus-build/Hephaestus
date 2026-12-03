@@ -1,5 +1,8 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withAnimationTime } from "@/stories/animation-time";
+import { withMotionPreference } from "@/stories/motion-preference";
+
 import { HeroScene, LandingHeroSection } from "./LandingHeroSection";
 
 const meta = preview.meta({
@@ -57,4 +60,53 @@ export const SceneExport = meta.story({
 			<HeroScene />
 		</div>
 	),
+});
+
+let headingStartedHidden = false;
+
+function observeHeadline(reduceMotion: boolean) {
+	return () => {
+		const restoreMedia = withMotionPreference(reduceMotion)();
+		headingStartedHidden = false;
+		// Record the initial style before the entrance can finish, including on a settled preview.
+		const observer = new MutationObserver((records) => {
+			headingStartedHidden ||= records.some(
+				({ target, oldValue }) =>
+					target instanceof HTMLHeadingElement &&
+					target.id === "landing-hero-heading" &&
+					/\bopacity:\s*0(?:;|$)/u.test(oldValue ?? ""),
+			);
+		});
+		observer.observe(document.body, {
+			subtree: true,
+			attributeFilter: ["style"],
+			attributeOldValue: true,
+		});
+		return () => {
+			observer.disconnect();
+			restoreMedia();
+		};
+	};
+}
+
+export const HeadlineEnters = meta.story({
+	beforeEach: observeHeadline(false),
+	decorators: [withAnimationTime()],
+	play: async ({ canvas }) => {
+		const heading = canvas.getByRole("heading", { name: /Get better at the work you already do/u });
+		await waitFor(async () => {
+			await expect(headingStartedHidden).toBe(true);
+			await expect(heading).toHaveStyle({ opacity: "1", transform: "none" });
+		});
+	},
+});
+
+export const HeadlineAtRestUnderReducedMotion = meta.story({
+	beforeEach: observeHeadline(true),
+	decorators: [withAnimationTime()],
+	play: async ({ canvas }) => {
+		const heading = canvas.getByRole("heading", { name: /Get better at the work you already do/u });
+		await expect(headingStartedHidden).toBe(false);
+		await expect(heading).toHaveStyle({ opacity: "1", transform: "none" });
+	},
 });

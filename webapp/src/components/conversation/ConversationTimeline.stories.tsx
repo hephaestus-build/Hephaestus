@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { PendingMessage } from "@/lib/conversation-entry";
 import { isRecord } from "@/lib/is-record";
 
+import { withMotionPreference } from "@/stories/motion-preference";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectTargetSize } from "@/stories/reflow";
 import { earlierToday, minutesBefore } from "@/stories/story-clock";
@@ -1013,23 +1014,14 @@ export const OpensWithoutMotion = meta.story({
 	},
 });
 
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-/**
- * Sets the reader's motion preference for one story: the reduced-motion query then reads `all`, which
- * always matches, or `not all`, which never does. Every other query keeps the browser's answer.
- */
-function withMotionPreference(reduceMotion: boolean) {
+/** Sets the reader's motion preference for one story, and records each `scrollTo` while it runs. */
+function jumpWithMotionPreference(reduceMotion: boolean) {
 	return () => {
 		scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
-		const matchMedia = window.matchMedia.bind(window);
-		const preference = reduceMotion ? "all" : "not all";
-		const media = spyOn(window, "matchMedia").mockImplementation((query: string) =>
-			matchMedia(query === REDUCED_MOTION ? preference : query),
-		);
+		const restoreMedia = withMotionPreference(reduceMotion)();
 		return () => {
 			scrollTo?.mockRestore();
-			media.mockRestore();
+			restoreMedia();
 		};
 	};
 }
@@ -1057,7 +1049,7 @@ const distanceFromEnd = (viewport: HTMLElement) =>
 
 /** Jump to latest glides to the end for a reader who has not asked for reduced motion. */
 export const JumpToLatestGlides = meta.story({
-	beforeEach: withMotionPreference(false),
+	beforeEach: jumpWithMotionPreference(false),
 	decorators: SHORT_VIEW,
 	play: async (context) => {
 		const { viewport, behaviors } = await jumpToLatest(context);
@@ -1070,7 +1062,7 @@ export const JumpToLatestGlides = meta.story({
 
 /** Under reduced motion, Jump to latest lands at the end at once, with no glide (SC 2.3.3). */
 export const JumpToLatestUnderReducedMotion = meta.story({
-	beforeEach: withMotionPreference(true),
+	beforeEach: jumpWithMotionPreference(true),
 	decorators: SHORT_VIEW,
 	play: async (context) => {
 		const { viewport, behaviors } = await jumpToLatest(context);

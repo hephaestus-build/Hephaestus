@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import type { ReviewLineage } from "@/api/types.gen";
 
+import { recordScrollIntoView } from "@/stories/motion-preference";
 import { expectSettledVisible } from "@/stories/overlay";
 import { visibleText } from "@/test/dom";
 
@@ -712,5 +713,30 @@ export const ExpandAllSaysEachThingOnce = meta.story({
 			const node = canvasElement.querySelector(step);
 			await expect(node?.querySelector(":scope > [data-step-facts]") ?? null).toBeNull();
 		}
+	},
+});
+
+const lineageScroll = recordScrollIntoView();
+
+async function expectOpenedStep(canvasElement: HTMLElement) {
+	const target = hereOf(canvasElement);
+	if (target === null) {
+		throw new Error("The observation that opened the trace must be present");
+	}
+	const control = within(target).getByRole("button", {
+		name: /A cache miss and a permission failure come back as the same 404/u,
+	});
+	// It names no behavior, so the root decides: it jumps under reduced motion (the e2e test in
+	// `accessibility.spec.ts`), and a second story here would repeat this one.
+	await expect(lineageScroll.behaviorsFor(target)).toEqual([undefined]);
+	await waitFor(async () => {
+		await expect(control).toHaveFocus();
+	});
+}
+
+export const RevealOpenedStep = meta.story({
+	beforeEach: lineageScroll.beforeEach(false),
+	play: async ({ canvasElement }) => {
+		await expectOpenedStep(canvasElement);
 	},
 });

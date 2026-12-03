@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
+import { recordScrollIntoView } from "@/stories/motion-preference";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {
 	detailPractices,
@@ -1133,5 +1134,47 @@ export const CompleteObservationPhone = meta.story({
 			throw new Error("The observation belongs to a drawer");
 		}
 		await expectNoPanelOverflow(panel);
+	},
+});
+
+const feedbackScroll = recordScrollIntoView();
+
+async function expectFeedbackArrival(behavior: ScrollBehavior) {
+	const panel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
+	const card = within(panel).getByRole("article", { name: oldestDescribedCard?.headline });
+	const target = card.closest<HTMLElement>("[data-marked-feedback]");
+	const viewport = card.closest<HTMLElement>('[data-slot="drawer-body"]');
+	if (target === null || viewport === null) {
+		throw new Error("The linked feedback must be marked inside the practice drawer");
+	}
+
+	await expect(feedbackScroll.behaviorsFor(target)).toEqual([behavior]);
+	await waitFor(async () => {
+		const view = viewport.getBoundingClientRect();
+		const box = card.getBoundingClientRect();
+		await expect(viewport.scrollTop).toBeGreaterThan(0);
+		await expect(box.top + box.height / 2).toBeGreaterThanOrEqual(view.top);
+		await expect(box.top + box.height / 2).toBeLessThanOrEqual(view.bottom);
+	});
+}
+
+export const MarkedFeedbackGlides = meta.story({
+	args: {
+		tab: "feedback",
+		practice: describedPractice,
+		markedFeedbackId: oldestDescribedCard?.feedbackId,
+	},
+	beforeEach: feedbackScroll.beforeEach(false),
+	play: async () => {
+		await expectFeedbackArrival("smooth");
+	},
+});
+
+export const MarkedFeedbackUnderReducedMotion = meta.story({
+	...MarkedFeedbackGlides.input,
+	beforeEach: feedbackScroll.beforeEach(true),
+	play: async () => {
+		// The root scroll-behavior e2e test proves that auto jumps under reduced motion.
+		await expectFeedbackArrival("auto");
 	},
 });
