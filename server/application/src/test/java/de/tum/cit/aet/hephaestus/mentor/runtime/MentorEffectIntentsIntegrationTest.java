@@ -177,6 +177,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("id", notice.get("action_id"))
                 .containsEntry("kind", "MENTOR_EFFECT")
                 .containsEntry("state", "ADMITTED")
+                .as("no answer that waits for the notice can be ahead of it in its lane")
+                .containsEntry("lane_key", "mentor-notice:" + binding + ":" + account)
                 .containsEntry(
                         "effect_id", Objects.requireNonNull(notice.get("id")).toString());
 

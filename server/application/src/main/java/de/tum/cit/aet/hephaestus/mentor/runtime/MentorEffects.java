@@ -37,8 +37,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * Writes a person's effect intents (MENTOR-RUNTIME-CONTRACT § Effects): intake's receipt and notice, the commit's one
  * terminal effect, and the notices that the mentor sends a person on its own. Each intent is one {@code mentor_effect}
  * row and one {@link ActionKind#MENTOR_EFFECT} action, whose idempotency key is the effect key and whose payload is the
- * effect id. A replay finds the key taken and adds nothing. It runs in its caller's transaction, after the owner row
- * and the request are locked, and it locks no outbox action: the wire proof takes the action before the request.
+ * effect id. A replay finds the key taken and adds nothing. It runs in its caller's transaction, after the caller's
+ * owner and request locks. It locks no live outbox action, because the wire proof takes the action first: only
+ * {@link #holdNotice} locks the ended action of a notice that is gone or ended, before intake captures authority.
  */
 @Component
 @ConditionalOnServerRole
@@ -139,7 +140,7 @@ class MentorEffects {
         if (first) {
             write(
                     draft.notice(notice, request.opened().plus(NOTICE_DEADLINE), marker(notice)),
-                    lane(request.account(), binding.connectionId()),
+                    noticeLane(request.account(), binding.connectionId()),
                     Duration.ZERO);
         }
         String receiptKey = receiptKey(request.id());
@@ -287,12 +288,20 @@ class MentorEffects {
     }
 
     /**
-     * The notices and every terminal effect of a person on a binding share one lane, so the retention notice is sent
-     * before the answer or the unprompted notice that needs it. A receipt has its own lane: its delay must not hold an
-     * answer back.
+     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent in the
+     * order they were written. A receipt has its own lane: its delay must not hold an answer back.
      */
     private static String lane(long account, long binding) {
         return "mentor-effect:" + binding + ":" + account;
+    }
+
+    /**
+     * The retention notice has a lane of its own. An answer waits for the delivered notice through its proof, which
+     * defers it. Ids made by two replicas' clocks can put an answer first in a shared lane, and an answer that waits
+     * there would hold back the notice it waits for.
+     */
+    private static String noticeLane(long account, long binding) {
+        return "mentor-notice:" + binding + ":" + account;
     }
 
     /** What every effect of one request repeats: its owner, audience, scope stamp, route and the pinned version. */
