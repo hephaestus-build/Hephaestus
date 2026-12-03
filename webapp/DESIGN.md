@@ -416,7 +416,7 @@ Do not scale or travel the width of the viewport. Keep the fade so the arrival i
 Anything resolving to `width`/`height`/inset must be constant, or scoped to the axis where it is constant.
 A survivor's geometry must never depend on the element that is leaving.
 
-**The Storybook suite runs under `prefers-reduced-motion: reduce`** — `vitest.config.storybook.ts`
+**The Storybook suite runs under `prefers-reduced-motion: reduce`** — the `storybook` project in `vite.config.ts`
 sets it on the Playwright context so play functions are deterministic. Every `motion-reduce:` rule is therefore the branch under test.
 No story can assert travel distance, an easing curve or a peek width.
 Reduced motion zeroes those values.

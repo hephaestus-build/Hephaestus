@@ -3123,7 +3123,7 @@ void test("the web app's unit test shards cover the suite once, and one report m
 	// A shard drops the coverage floors, and the merged report applies them to the whole suite.
 	assert.match(
 		tasks,
-		/"ci:webapp-tests": run\(\s*`vp -C webapp test --run --coverage \$\{noCoverageFloors\}/u,
+		/"ci:webapp-tests": run\(\s*`vp -C webapp test --run --project app --coverage \$\{noCoverageFloors\}/u,
 	);
 	assert.match(tasks, /--reporter=blob/u);
 	assert.match(

@@ -1,8 +1,12 @@
 import path from "node:path";
 
+import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { configDefaults, defineConfig, loadEnv } from "vite-plus";
+import { playwright } from "vite-plus/test/browser-playwright";
 
+import uiSdk from "@ui-sdk/react/package.json" with { type: "json" };
+import pkg from "./package.json" with { type: "json" };
 import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
 import { loadLintConfig } from "./tools/oxlint/load-config.ts";
@@ -19,6 +23,14 @@ const ports = loadEnv("development", path.resolve(import.meta.dirname, "../serve
 ]);
 const webappPort = Number.parseInt(ports.WEBAPP_PORT ?? "", 10) || 4200;
 const serverPort = Number.parseInt(ports.SERVER_PORT ?? "", 10) || 8080;
+
+const runtimeDeps = Object.keys(pkg.dependencies);
+// `@ui-sdk/react` has no root export, so each subpath is pre-bundled. The agent entry is one of them:
+// the page proposal stories reach it through `src/lib/page-tools/`, and `createHistory` accepts only
+// an agent from the same copy of the core.
+const uiSdkParts = Object.keys(uiSdk.exports)
+	.filter((subpath) => subpath !== "./package.json")
+	.map((subpath) => `@ui-sdk/react${subpath.slice(1)}`);
 
 const viteConfig = defineConfig({
 	root: import.meta.dirname,
@@ -102,6 +114,52 @@ const viteConfig = defineConfig({
 					name: "lint-rules",
 					environment: "node",
 					include: ["tools/oxlint/rules/**/*.test.ts"],
+				},
+			},
+			// The story tests. Storybook's own runner (`storybook tools test run`, the Testing widget)
+			// loads this file from the package root and selects the project that `storybookTest` names,
+			// so the project lives here. It does not extend the app's root options: those would add the
+			// app's plugins a second time and the app server's `strictPort` to the browser server.
+			{
+				extends: false,
+				plugins: [
+					...appSourcePlugins(),
+					storybookTest({
+						configDir: path.join(import.meta.dirname, ".storybook"),
+						storybookScript: "vp run storybook:dev --ci",
+					}),
+				],
+				resolve: {
+					tsconfigPaths: true,
+				},
+				optimizeDeps: {
+					noDiscovery: true,
+					include: [
+						// `@shadcn/react` has no root export; only the subpath the app imports can be pre-bundled.
+						...runtimeDeps.filter(
+							(dependency) =>
+								dependency !== "monaco-editor" &&
+								dependency !== "@shadcn/react" &&
+								dependency !== "@ui-sdk/react",
+						),
+						"@shadcn/react/message-scroller",
+						...uiSdkParts,
+						// Recharts imports React's shim; it is not an app dependency.
+						"recharts > use-sync-external-store/shim/with-selector",
+					],
+				},
+				test: {
+					name: "storybook",
+					maxWorkers: 2,
+					isolate: false,
+					browser: {
+						enabled: true,
+						headless: true,
+						provider: playwright({
+							contextOptions: { reducedMotion: "reduce" },
+						}),
+						instances: [{ browser: "chromium" }],
+					},
 				},
 			},
 		],
