@@ -377,3 +377,29 @@ await test("a load replaces a link at its path and extracts nothing through it",
 		rmSync(outside, { recursive: true, force: true });
 	}
 });
+
+await test("a load through a link among its parent folders is refused and changes nothing outside", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	try {
+		mkdirSync(path.join(outside, "api"));
+		writeFileSync(path.join(outside, "api", "notes.txt"), "mine\n");
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async (requested) => loaded({ "README.md": "api\n" }, { path: requested })),
+		);
+		try {
+			const first = await folder.load({ path: "repos/github.com/other/web" }, signal);
+			assert.ok(first.ok);
+			symlinkSync(outside, path.join(root, "repos/github.com/acme"));
+
+			const linked = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+
+			assert.equal(linked.ok, false);
+			assert.equal(readFileSync(path.join(outside, "api", "notes.txt"), "utf8"), "mine\n");
+			assert.equal(existsSync(path.join(outside, "api", "README.md")), false);
+		} finally {
+			close();
+		}
+	} finally {
+		rmSync(outside, { recursive: true, force: true });
+	}
+});

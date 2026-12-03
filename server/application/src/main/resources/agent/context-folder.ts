@@ -165,6 +165,13 @@ export class ContextFolder {
 			await loaded.cancel();
 			return refusal("INVALID_ARGUMENT", `${request.path} is not a path in the context folder.`);
 		}
+		if (!(await realFoldersTo(this.root, dir))) {
+			await loaded.cancel();
+			return refusal(
+				"INVALID_ARGUMENT",
+				`${request.path} passes through a link in the context folder.`,
+			);
+		}
 		await writable(dir);
 		await rm(dir, { recursive: true, force: true });
 		await mkdir(dir, { recursive: true });
@@ -181,6 +188,29 @@ export class ContextFolder {
 			note: summary === "" ? loaded.note : `${loaded.note}\n${summary}`,
 		};
 	}
+}
+
+/**
+ * Whether each folder between the root and `dir` that exists is a real folder. `within` reads only the path's spelling,
+ * so a link among them would take the removal and the extraction of `dir` out of the folder. The folders that do not
+ * exist yet are made as real folders.
+ */
+async function realFoldersTo(root: string, dir: string): Promise<boolean> {
+	let current = root;
+	for (const part of path.relative(root, path.dirname(dir)).split(path.sep)) {
+		if (part === "") {
+			continue;
+		}
+		current = path.join(current, part);
+		const stat = await lstat(current).catch(() => undefined);
+		if (stat === undefined) {
+			return true;
+		}
+		if (!stat.isDirectory()) {
+			return false;
+		}
+	}
+	return true;
 }
 
 function within(root: string, absolute: string): boolean {
