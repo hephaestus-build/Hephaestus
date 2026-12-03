@@ -268,6 +268,9 @@ import type {
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentErrors,
 	CompleteFirstLoginConsentResponses,
+	ConfirmPersonalAiScopeData,
+	ConfirmPersonalAiScopeErrors,
+	ConfirmPersonalAiScopeResponses,
 	ConfirmProductFeedbackCleanupData,
 	ConfirmProductFeedbackCleanupErrors,
 	ConfirmProductFeedbackCleanupResponses,
@@ -553,6 +556,9 @@ import type {
 	GetPasskeyVerificationOptionsData,
 	GetPasskeyVerificationOptionsErrors,
 	GetPasskeyVerificationOptionsResponses,
+	GetPersonalAiReadinessData,
+	GetPersonalAiReadinessErrors,
+	GetPersonalAiReadinessResponses,
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
@@ -1291,6 +1297,9 @@ import type {
 	VerifyPasskeyData,
 	VerifyPasskeyErrors,
 	VerifyPasskeyResponses,
+	WithdrawPersonalAiScopeData,
+	WithdrawPersonalAiScopeErrors,
+	WithdrawPersonalAiScopeResponses,
 	WithdrawPublicUsageData,
 	WithdrawPublicUsageErrors,
 	WithdrawPublicUsageResponses,
@@ -5332,6 +5341,74 @@ export const downloadPersonDataDelivery = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/user/person-data-deliveries/{id}/download",
+		...options,
+	});
+
+/**
+ * Get whether you can start a personal AI conversation
+ */
+export const getPersonalAiReadiness = <ThrowOnError extends boolean = false>(
+	options?: Options<GetPersonalAiReadinessData, ThrowOnError>,
+): RequestResult<GetPersonalAiReadinessResponses, GetPersonalAiReadinessErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetPersonalAiReadinessResponses,
+		GetPersonalAiReadinessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/personal-ai",
+		...options,
+	});
+
+/**
+ * Withdraw the confirmation that your AI choice covers personal AI conversations
+ */
+export const withdrawPersonalAiScope = <ThrowOnError extends boolean = false>(
+	options?: Options<WithdrawPersonalAiScopeData, ThrowOnError>,
+): RequestResult<WithdrawPersonalAiScopeResponses, WithdrawPersonalAiScopeErrors, ThrowOnError> =>
+	(options?.client ?? client).delete<
+		WithdrawPersonalAiScopeResponses,
+		WithdrawPersonalAiScopeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/personal-ai/scope",
+		...options,
+	});
+
+/**
+ * Confirm that your AI choice also covers personal AI conversations
+ *
+ * Records nothing while you have no AI choice or chose no AI. A confirmed scope stays as it is. A new AI choice clears it.
+ */
+export const confirmPersonalAiScope = <ThrowOnError extends boolean = false>(
+	options?: Options<ConfirmPersonalAiScopeData, ThrowOnError>,
+): RequestResult<ConfirmPersonalAiScopeResponses, ConfirmPersonalAiScopeErrors, ThrowOnError> =>
+	(options?.client ?? client).put<
+		ConfirmPersonalAiScopeResponses,
+		ConfirmPersonalAiScopeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/personal-ai/scope",
 		...options,
 	});
 

@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.agent.config;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Whether the signed-in person can start a personal AI conversation, in the order admission checks it. It states no
  * spend, cap or reset time: a real ask can still fail for capacity.
  */
-public enum PersonalAiReadiness {
+@Schema(name = "PersonalAiState")
+public enum PersonalAiState {
     /** The person has not chosen how Hephaestus may use AI. */
     CHOOSE_AI,
     /** The person turned AI off. */
