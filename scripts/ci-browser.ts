@@ -110,6 +110,7 @@ if (import.meta.main) {
 			"GITHUB_SHA",
 			"PR_BASE_SHA",
 			"BUNDLE_BASE",
+			"HEPHAESTUS_NODE_TEST_SHARD",
 			"E2E_SERVER_URL",
 			"E2E_PORT",
 			"E2E_BASE_URL",
