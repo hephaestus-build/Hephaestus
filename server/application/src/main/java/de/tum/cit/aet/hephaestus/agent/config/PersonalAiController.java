@@ -41,6 +41,10 @@ public class PersonalAiController {
     @GetMapping
     @Operation(summary = "Get whether you can start a personal AI conversation", operationId = "getPersonalAiReadiness")
     @ApiResponse(
+            responseCode = "200",
+            description = "Your readiness",
+            content = @Content(schema = @Schema(implementation = PersonalAiReadinessDTO.class)))
+    @ApiResponse(
             responseCode = "403",
             description = "Your account is not active, or a processing restriction stops its data",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
@@ -56,6 +60,10 @@ public class PersonalAiController {
                             + " A new AI choice clears it.",
             operationId = "confirmPersonalAiScope")
     @ApiResponse(
+            responseCode = "200",
+            description = "Your readiness after the confirmation",
+            content = @Content(schema = @Schema(implementation = PersonalAiReadinessDTO.class)))
+    @ApiResponse(
             responseCode = "403",
             description = "Your account is not active, or a processing restriction stops its data",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
@@ -70,6 +78,10 @@ public class PersonalAiController {
     @Operation(
             summary = "Withdraw the confirmation that your AI choice covers personal AI conversations",
             operationId = "withdrawPersonalAiScope")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Your readiness after the withdrawal",
+            content = @Content(schema = @Schema(implementation = PersonalAiReadinessDTO.class)))
     @ApiResponse(
             responseCode = "403",
             description = "Your account is not active, or a processing restriction stops its data. The withdrawal still"
