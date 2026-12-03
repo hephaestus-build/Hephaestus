@@ -159,7 +159,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false),
+                        new OutboundEgressGuard(() -> false, () -> false),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
