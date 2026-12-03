@@ -32,11 +32,14 @@ import {
 	getSlackUserPreferencesQueryKey,
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
+	listHostGrantsOptions,
+	listHostGrantsQueryKey,
 	listIdentityProvidersOptions,
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 	listSessionsOptions,
 	listSessionsQueryKey,
+	revokeHostGrantMutation,
 	revokeOtherSessionsMutation,
 	revokeSessionMutation,
 	unlinkIdentityMutation,
@@ -58,6 +61,7 @@ import type {
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import type { EmailPreferencesSectionProps } from "@/components/settings/EmailPreferencesSection";
+import type { HostGrantsSectionProps } from "@/components/settings/HostGrantsSection";
 import type { LinkedAccountsSectionProps } from "@/components/settings/LinkedAccountsSection";
 import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import type { ProductFeedbackSharingSectionProps } from "@/components/settings/ProductFeedbackSharingSection";
@@ -71,6 +75,7 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
+	isProblemType,
 	problemDetailOf,
 	problemStatusOf,
 	type StepUpChallenge,
@@ -543,6 +548,8 @@ function RouteComponent() {
 		};
 	}
 
+	const hostGrantsState = useHostGrantsState();
+
 	return (
 		<>
 			<SettingsPage
@@ -597,6 +604,7 @@ function RouteComponent() {
 				showSlackPreferencesSection={slackAvailable}
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
+				hostGrantsProps={{ state: hostGrantsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
 				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
@@ -676,6 +684,47 @@ function weeklyDigestStateOf(
 }
 
 /** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */
+/** The member's connected editors and their Revoke, for the Connected editors section. */
+function useHostGrantsState(): HostGrantsSectionProps["state"] {
+	const queryClient = useQueryClient();
+	const hostGrantsQuery = useQuery(listHostGrantsOptions({}));
+	const revokeHostGrant = useMutation({
+		...revokeHostGrantMutation(),
+		onSuccess: () => {
+			toast.success("Editor disconnected");
+		},
+		onError: (error) => {
+			if (isProblemType(error, "grant-unavailable")) {
+				toast.info("That editor was already disconnected");
+				return;
+			}
+			toast.error("We could not disconnect that editor. Try again.");
+		},
+		// Read the list again after every answer: a grant can end while the page is open.
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: listHostGrantsQueryKey() });
+		},
+	});
+	let hostGrantsState: HostGrantsSectionProps["state"] = { status: "loading" };
+	if (hostGrantsQuery.isError) {
+		hostGrantsState = {
+			status: "error",
+			error: hostGrantsQuery.error,
+			onRetry: () => {
+				void hostGrantsQuery.refetch();
+			},
+		};
+	} else if (hostGrantsQuery.data !== undefined) {
+		hostGrantsState = {
+			status: "ready",
+			grants: hostGrantsQuery.data,
+			revokingId: revokeHostGrant.isPending ? revokeHostGrant.variables.path.grantId : null,
+			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
+		};
+	}
+	return hostGrantsState;
+}
+
 function RecentSignInConfirmAccess({
 	challenge,
 	onClose,

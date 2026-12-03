@@ -18,6 +18,7 @@ import {
 	hasEmailPreferences,
 	type EmailPreferencesSectionProps,
 } from "./EmailPreferencesSection";
+import { HostGrantsSection, type HostGrantsSectionProps } from "./HostGrantsSection";
 import { LeaveWorkspaceSection, type LeaveWorkspaceSectionProps } from "./LeaveWorkspaceSection";
 import { LinkedAccountsSection, type LinkedAccountsSectionProps } from "./LinkedAccountsSection";
 import {
@@ -67,6 +68,7 @@ export interface SettingsPageProps {
 	slackPreferencesProps: SlackPreferencesSectionProps;
 	showSlackPreferencesSection?: boolean;
 	sessionsProps: SessionsSectionProps;
+	hostGrantsProps: HostGrantsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
 	supportSharesProps: SupportSharesSectionProps;
 	operatorStatementProps: OperatorStatementSectionProps;
@@ -91,6 +93,7 @@ export function SettingsPage({
 	slackPreferencesProps,
 	showSlackPreferencesSection = true,
 	sessionsProps,
+	hostGrantsProps,
 	leaveWorkspaceProps,
 	supportSharesProps,
 	operatorStatementProps,
@@ -149,7 +152,7 @@ export function SettingsPage({
 				</nav>
 
 				{/* The account group, under the link to its first heading: how you sign in, your passkeys,
-				    and where you are signed in. */}
+				    where you are signed in, and the editors that act for your team projects. */}
 				<Separator />
 				<div id="connected-accounts" className="scroll-mt-20 space-y-8">
 					<LinkedAccountsSection {...linkedRest} isLoading={linkedLoading} />
@@ -163,6 +166,10 @@ export function SettingsPage({
 					)}
 					<Separator />
 					<SessionsSection {...sessionsProps} />
+					<Separator />
+					<div id="connected-editors" className="scroll-mt-20">
+						<HostGrantsSection {...hostGrantsProps} />
+					</div>
 				</div>
 
 				<Separator />

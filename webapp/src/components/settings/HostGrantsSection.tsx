@@ -1,28 +1,20 @@
 import type { ReactNode } from "react";
 
-import { HOST_KIND_LABELS, type HostKind } from "@/components/auth/host-kind";
+import type { HostGrant } from "@/api/types.gen";
+import { HOST_KIND_LABELS } from "@/components/auth/host-kind";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime, formatTime } from "@/lib/dates";
 
-/** One editor that acts for one of the member's team projects (ADR 0166). */
-export interface HostGrantView {
-	grantId: string;
-	hostKind: HostKind;
-	teamName: string;
-	workspaceName: string;
-	issuedAt: Date;
-	expiresAt: Date;
-}
-
 export type HostGrantsState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; onRetry: () => void }
 	| {
 			status: "ready";
-			grants: HostGrantView[];
+			/** Each is one editor that acts for one of the member's team projects. */
+			grants: HostGrant[];
 			/** The grant being revoked, which shows a spinner and blocks a repeat click. */
 			revokingId: string | null;
 			onRevoke: (grantId: string) => void;
@@ -82,9 +74,9 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 		body = <p className="text-sm text-muted-foreground">No editor is connected.</p>;
 	} else {
 		body = (
-			<div className="space-y-3" role="list">
+			<div className="space-y-3" role="list" aria-labelledby={HEADING_ID}>
 				{state.grants.map((grant) => {
-					const label = `${HOST_KIND_LABELS[grant.hostKind]} for ${grant.teamName}`;
+					const label = `${HOST_KIND_LABELS[grant.hostKind]} for ${grant.team.name}`;
 					// The list holds open grants only, but one can end while the page stays open.
 					const ended = now >= grant.expiresAt.getTime();
 					return (
@@ -97,8 +89,8 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 							<div className="min-w-0">
 								<p className="truncate text-sm font-medium">{label}</p>
 								<p className="text-xs text-muted-foreground">
-									{grant.workspaceName} · connected {formatDayTime(grant.issuedAt, new Date(now))} ·{" "}
-									{ended ? "ended" : "ends"} at {formatTime(grant.expiresAt)}
+									{grant.workspace.name} · connected {formatDayTime(grant.issuedAt, new Date(now))}{" "}
+									· {ended ? "ended" : "ends"} at {formatTime(grant.expiresAt)}
 								</p>
 							</div>
 							{!ended && (

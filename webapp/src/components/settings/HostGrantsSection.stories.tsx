@@ -1,31 +1,61 @@
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { HostGrant } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 
-import { HostGrantsSection, type HostGrantView } from "./HostGrantsSection";
+import { HostGrantsSection, type HostGrantsState } from "./HostGrantsSection";
 
-const figjam: HostGrantView = {
+const figjam: HostGrant = {
 	grantId: "grant-figjam",
 	hostKind: "FIGJAM",
-	teamName: "Team Maple",
-	workspaceName: "Project Week",
+	team: { id: "team-maple", name: "Team Maple" },
+	workspace: { name: "Project Week", slug: "project-week" },
 	issuedAt: minutesBefore(12),
 	expiresAt: minutesAfter(48),
 };
 
-const grants: HostGrantView[] = [
+const grants: HostGrant[] = [
 	figjam,
 	{
 		grantId: "grant-apollon",
 		hostKind: "APOLLON",
-		teamName: "Team Birch with a long name that a narrow row must cut",
-		workspaceName: "Software Engineering Essentials, winter term",
+		team: { id: "team-birch", name: "Team Birch with a long name that a narrow row must cut" },
+		workspace: { name: "Software Engineering Essentials, winter term", slug: "see-winter" },
 		issuedAt: minutesBefore(50),
 		expiresAt: minutesAfter(10),
 	},
 ];
+
+type ReadyGrants = Extract<HostGrantsState, { status: "ready" }>;
+
+/** The route's part: a revoke runs, then the list is read again without the grant that ended. */
+function GrantsThatEnd({ state }: { state: ReadyGrants }) {
+	return (
+		<Stateful initial={state}>
+			{(current, set) => (
+				<HostGrantsSection
+					state={{
+						...current,
+						onRevoke: (grantId) => {
+							state.onRevoke(grantId);
+							set({ ...current, revokingId: grantId });
+							setTimeout(() => {
+								set({
+									...current,
+									revokingId: null,
+									grants: current.grants.filter((grant) => grant.grantId !== grantId),
+								});
+							}, 50);
+						},
+					}}
+				/>
+			)}
+		</Stateful>
+	);
+}
 
 const onRevoke = fn();
 
@@ -38,11 +68,34 @@ const meta = preview.meta({
 
 /** Two editors, each with its team project, workspace and end time. Revoke ends one. */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
-		const row = canvas.getByRole("listitem", { name: "Figma plugin in FigJam for Team Maple" });
+	play: async ({ canvas, userEvent }) => {
+		const list = canvas.getByRole("list", { name: "Connected editors" });
+		const row = within(list).getByRole("listitem", {
+			name: "Figma plugin in FigJam for Team Maple",
+		});
 		await expect(within(row).getByText(/Project Week · connected/u)).toBeVisible();
 		await userEvent.click(within(row).getByRole("button", { name: /^Revoke/u }));
 		await expect(onRevoke).toHaveBeenCalledWith("grant-figjam");
+	},
+});
+
+/** One editor revoked from the keyboard: when its row leaves, focus goes to the heading. */
+export const RevokeByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: () => <GrantsThatEnd state={{ status: "ready", grants, revokingId: null, onRevoke }} />,
+	play: async ({ canvas, userEvent }) => {
+		const revoke = canvas.getByRole("button", {
+			name: "Revoke Figma plugin in FigJam for Team Maple",
+		});
+		revoke.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(onRevoke).toHaveBeenCalledWith("grant-figjam");
+		await waitFor(async () =>
+			expect(
+				canvas.queryByRole("listitem", { name: "Figma plugin in FigJam for Team Maple" }),
+			).toBeNull(),
+		);
+		await expect(canvas.getByRole("heading", { name: "Connected editors" })).toHaveFocus();
 	},
 });
 
