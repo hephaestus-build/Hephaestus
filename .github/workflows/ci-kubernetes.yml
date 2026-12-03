@@ -144,6 +144,8 @@ jobs:
           node scripts/pull-images.ts "$NODE_IMAGE" "ghcr.io/k3d-io/k3d-tools:$k3d_version" "ghcr.io/k3d-io/k3d-proxy:$k3d_version"
           k3d cluster create hephaestus --agents 1 --image "$NODE_IMAGE" --wait \
             --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer" "${runtime[@]}"
+          # A sandbox node drops ICMP echo from the Pod network to outside the cluster (docs/admin/sandboxes.mdx).
+          node scripts/kubernetes-cluster.ts sandbox-icmp
       - name: Prepare the release
         env:
           GITHUB_TOKEN: ${{ github.token }}

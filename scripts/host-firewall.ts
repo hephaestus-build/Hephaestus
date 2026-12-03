@@ -272,9 +272,15 @@ const clearSandboxIcmp = `add table inet ${sandboxIcmpName}\ndelete table inet $
  */
 export function sandboxIcmpTable(config: unknown): string | null {
 	const { cluster } = declaration(config);
-	if (cluster === null) {
-		return null;
-	}
+	return cluster === null ? null : renderSandboxIcmp(cluster);
+}
+
+/** The sandbox ICMP table for a cluster's Pod and Service networks, validated as in a policy. */
+export function clusterSandboxIcmpTable(podCidrs: string[], serviceCidrs: string[]): string {
+	return renderSandboxIcmp(clusterNetworks(podCidrs, serviceCidrs));
+}
+
+function renderSandboxIcmp(cluster: ReturnType<typeof clusterNetworks>): string {
 	const inside = [...cluster.pods, ...cluster.services];
 	const drops = cluster.pods.map((pod) => {
 		const ip = pod.family === 4 ? "ip" : "ip6";

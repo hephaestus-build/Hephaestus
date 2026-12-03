@@ -21,6 +21,7 @@
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
  *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md)
  *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
+ *   sandbox-icmp  the host firewall's sandbox ICMP table, loaded into each node of the k3d cluster
  *   render   the manifests of those values for synthetic images, with backups on and with an external
  *            PostgreSQL, for a schema check without a cluster
  *   release-smoke  the one-host install of docs/admin/k3s.mdx on
@@ -58,6 +59,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual, parseArgs, parseEnv } from "node:util";
 
 import { readInventory } from "./commit-image-lock.ts";
+import { clusterSandboxIcmpTable, sandboxIcmpScript } from "./host-firewall.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
 import { ROLL_ECHO, rollOutput } from "./lib/capacity-replay.ts";
@@ -484,6 +486,39 @@ async function gatewayApi(work: string): Promise<void> {
 	const file = path.join(work, "gateway-api.yaml");
 	await writeFile(file, body);
 	await kubectl(["apply", "--server-side", "-f", file]);
+}
+
+/** The Pod and Service networks of a k3d cluster: the defaults of k3s. */
+const K3D_POD_CIDRS = ["10.42.0.0/16"];
+const K3D_SERVICE_CIDRS = ["10.43.0.0/16"];
+
+/**
+ * Loads the host firewall's sandbox ICMP table (scripts/host-firewall.ts) into each node of the k3d
+ * cluster `cluster`. A sandbox node must drop ICMP echo from the Pod networks to outside the cluster
+ * (docs/admin/sandboxes.mdx § Sandbox prerequisites), and in k3d each node container is a node.
+ * The k3s image ships nft in /bin/aux.
+ */
+async function sandboxIcmp(cluster: string): Promise<void> {
+	const script = sandboxIcmpScript(clusterSandboxIcmpTable(K3D_POD_CIDRS, K3D_SERVICE_CIDRS));
+	const listed = await output("docker", [
+		"ps",
+		"--filter",
+		`label=k3d.cluster=${cluster}`,
+		"--format",
+		'{{.Names}}\t{{.Label "k3d.role"}}',
+	]);
+	const nodes = listed
+		.split("\n")
+		.map((line) => line.split("\t"))
+		.filter(([, role]) => role === "server" || role === "agent")
+		.map(([name]) => name ?? "");
+	if (nodes.length === 0) {
+		throw new Error(`k3d cluster ${cluster} has no server or agent node`);
+	}
+	for (const node of nodes) {
+		await output("docker", ["exec", "-i", node, "/bin/aux/nft", "--file", "-"], { input: script });
+		process.stdout.write(`${node}: the sandbox ICMP table is loaded\n`);
+	}
 }
 
 /**
@@ -4794,6 +4829,10 @@ if (import.meta.main) {
 		}
 		case "gvisor": {
 			await gvisor(work);
+			break;
+		}
+		case "sandbox-icmp": {
+			await sandboxIcmp(DEV_CLUSTER);
 			break;
 		}
 		case "release-smoke": {
