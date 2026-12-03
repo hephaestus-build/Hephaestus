@@ -213,6 +213,7 @@ export const UnknownSource = meta.story({
 	args: {
 		citations: [
 			{
+				anchor: null,
 				sourceKind: "wiki.page.body",
 				sourcePath: "inputs/context/wiki.json",
 				path: "Onboarding",

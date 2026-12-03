@@ -88,6 +88,7 @@ const metadataProblem = {
 				side: null,
 				commit: null,
 				verification: null,
+				anchor: null,
 			},
 		],
 	},
