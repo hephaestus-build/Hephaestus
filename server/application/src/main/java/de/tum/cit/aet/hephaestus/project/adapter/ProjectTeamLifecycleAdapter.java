@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * the database deletes those rows with the membership. An erasure is {@link ProjectTeamPersonDataCatalog}'s.
  */
 @Component
-// Orders only the account absorption list. The purge order is getOrder(), which stays at its default.
+// Orders the account absorption list, and the purge among the contributors that keep the default getOrder().
 @Order(20)
 @ConditionalOnServerRole
 @RequiredArgsConstructor

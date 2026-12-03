@@ -291,6 +291,21 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /**
+     * Case 9: intake skips only a workspace that another transaction holds. An event of a suspended workspace is taken
+     * as before, so such events never fill the pass's batch and hold back the account's other events.
+     */
+    @Test
+    void shouldTakeTheEventOfASuspendedWorkspaceThatNoPurgeHolds() {
+        UUID event = reviewEvent(UUID.randomUUID(), fixture.sealed("MENTOR").review());
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+
+        assertThat(intake.admit(person, 10)).isOne();
+
+        assertThat(owner.queryForObject("SELECT disposition FROM mentor_event WHERE id = ?", String.class, event))
+                .isNotEqualTo("PENDING");
+    }
+
     private record Row(String table, UUID id) {}
 
     /**

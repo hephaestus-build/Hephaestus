@@ -303,7 +303,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(method.getMethodCallsFromSelf())
                 .as(method.getFullName())
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(WorkspaceLocks.class)
-                        && call.getName().matches("(try)?[hH]oldActive"))
+                        && call.getName().matches("holdActive|tryHold"))
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
                         && call.getName().equals("ofTeamJob"))
                 .noneMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)

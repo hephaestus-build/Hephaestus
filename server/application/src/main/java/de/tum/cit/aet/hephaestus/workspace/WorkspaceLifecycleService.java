@@ -276,7 +276,10 @@ public class WorkspaceLifecycleService {
         workspaceMembershipRepository.deleteAllByWorkspaceId(workspaceId);
     }
 
-    /** The cleanup owners in the order that a purge runs them: by {@link WorkspacePurgeContributor#getOrder()} only. */
+    /**
+     * The cleanup owners in the order that a purge runs them: by {@link WorkspacePurgeContributor#getOrder()}, and equal
+     * values in their injected order.
+     */
     static List<WorkspacePurgeContributor> purgeOrder(List<WorkspacePurgeContributor> contributors) {
         return contributors.stream()
                 .sorted(Comparator.comparingInt(WorkspacePurgeContributor::getOrder))

@@ -25,8 +25,18 @@ public interface WorkspaceLocks {
      */
     void holdForErasure(Collection<Long> workspaceIds);
 
-    /** As {@link #holdActive}, but it does not wait: false also while another transaction holds the workspace. */
-    boolean tryHoldActive(long workspaceId);
+    /**
+     * As {@link #holdActive}, but it does not wait: {@link Hold#BUSY} while another transaction, such as a purge, holds
+     * the workspace. Otherwise the workspace stays share-locked, and the result says whether it is active.
+     */
+    Hold tryHold(long workspaceId);
+
+    /** What {@link #tryHold} found. */
+    enum Hold {
+        ACTIVE,
+        INACTIVE,
+        BUSY
+    }
 
     /** The workspace that holds or last held the GitHub App installation, locked. */
     Optional<Workspace> lockByInstallation(long installationId);

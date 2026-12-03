@@ -159,7 +159,8 @@ public class MentorTeamAttempts {
 
     /** The workspace and the copy fence, shared and without waiting, then the team's binding. */
     private boolean held(ReviewScope.Team team) {
-        if (!workspaces.tryHoldActive(team.workspaceId()) || !copies.tryHoldForCapture()) return false;
+        if (workspaces.tryHold(team.workspaceId()) != WorkspaceLocks.Hold.ACTIVE || !copies.tryHoldForCapture())
+            return false;
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         return true;
     }

@@ -28,8 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's workspace
  * shared and its review, then the authority's membership row, before the request and attempt inserts. A workspace purge
  * holds the workspace before it locks any mentor row, so a pass never opens a request between the purge's lock passes,
- * and a purge that starts later waits until the pass commits (transactions.mdx § 6). The event of a workspace that is
- * not active waits for a later pass. The seal takes the review, then the
+ * and a purge that starts later waits until the pass commits (transactions.mdx § 6). The seal takes the review, then the
  * fence shared; two share locks never wait on each other, so the seal never waits for this pass.
  */
 @Component
@@ -72,9 +71,8 @@ public class MentorReviewIntakePass {
         var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
         int taken = 0;
         for (var event : pending) {
-            // A purge that holds the workspace or the review waits for this event, so this pass waits for neither. An
-            // inactive workspace takes no new work: its event waits for a later pass.
-            if (!workspaces.tryHoldActive(event.getWorkspaceId())
+            // A purge that holds the workspace or the review waits for this event, so this pass waits for neither.
+            if (workspaces.tryHold(event.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY
                     || !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
             taken++;
             @Nullable Reason refused = admitted ? refusal(account, event) : Reason.OWNER_REFUSED;
