@@ -19,6 +19,7 @@ export interface TimeZoneComboboxProps {
 	value: string;
 	zones: readonly string[];
 	disabled?: boolean;
+	savesOnChange?: boolean;
 	"aria-describedby"?: string;
 	onChange: (timeZone: string) => void;
 }
@@ -29,6 +30,7 @@ export function TimeZoneCombobox({
 	value,
 	zones,
 	disabled = false,
+	savesOnChange = false,
 	"aria-describedby": describedBy,
 	onChange,
 }: TimeZoneComboboxProps) {
@@ -36,7 +38,10 @@ export function TimeZoneCombobox({
 		<Combobox
 			items={zones}
 			value={value}
-			onValueChange={(zone) => {
+			onValueChange={(zone, details) => {
+				if (savesOnChange) {
+					details.cancel();
+				}
 				if (zone !== null && zone !== value) {
 					onChange(zone);
 				}

@@ -15,14 +15,19 @@ function RadioGroup<Value extends string>({
 	...props
 }: Omit<ComponentProps<typeof RadioGroupPrimitive<Value>>, "className" | "onValueChange"> & {
 	className?: string;
-	onValueChange?: (value: Value) => void;
+	onValueChange?: (
+		value: Value,
+		details: Parameters<
+			NonNullable<ComponentProps<typeof RadioGroupPrimitive<Value>>["onValueChange"]>
+		>[1],
+	) => void;
 }) {
 	return (
 		<RadioGroupPrimitive<Value>
 			className={cn("grid w-full gap-2", className)}
-			onValueChange={(value) => {
+			onValueChange={(value, details) => {
 				if (value !== null) {
-					onValueChange?.(value);
+					onValueChange?.(value, details);
 				}
 			}}
 			{...props}

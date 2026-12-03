@@ -16,6 +16,7 @@ import {
 } from "@/components/admin/catalog/fixtures";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -342,28 +343,50 @@ describe("instance catalog routes", () => {
 		expect(body).toStrictEqual({ excluded: true });
 	});
 
-	it("includes an excluded group again", async () => {
-		const excluded = { ...packaging, excluded: true, offered: false };
-		const catalog = mockCatalog({ groups: [excluded] });
-		let body: unknown;
-		server.use(
-			http.patch("*/admin/practice-catalog/groups/:slug/status", async ({ request }) => {
-				body = await request.json();
-				return HttpResponse.json({ ...catalog, groups: [packaging] });
-			}),
-		);
-		renderRouteAt("/admin/catalog");
+	it.each([
+		{
+			accepted: true,
+			notice: "Group included for workspaces",
+			reply: (catalog: { groups: CatalogGroup[]; practices: CatalogPractice[] }) =>
+				HttpResponse.json({ ...catalog, groups: [packaging] }),
+		},
+		{
+			accepted: false,
+			notice: "We could not update the group",
+			reply: () => HttpResponse.json({ status: 500 }, { status: 500 }),
+		},
+	])(
+		"includes an excluded group only when the server accepts it ($accepted)",
+		async ({ accepted, notice, reply }) => {
+			const excluded = { ...packaging, excluded: true, offered: false };
+			const catalog = mockCatalog({ groups: [excluded] });
+			const response = deferred();
+			let body: unknown;
+			server.use(
+				http.patch("*/admin/practice-catalog/groups/:slug/status", async ({ request }) => {
+					body = await request.json();
+					await response.promise;
+					return reply(catalog);
+				}),
+			);
+			renderRouteAt("/admin/catalog");
 
-		fireEvent.click(
-			await screen.findByRole(
+			const toggle = await screen.findByRole(
 				"switch",
 				{ name: "Include Packaging work for workspaces" },
 				ROUTE_RENDER_WAIT,
-			),
-		);
-
-		await waitFor(() => expect(body).toStrictEqual({ excluded: false }));
-	});
+			);
+			try {
+				fireEvent.click(toggle);
+				await waitFor(() => expect(body).toStrictEqual({ excluded: false }));
+				expect(toggle.getAttribute("aria-checked")).toBe("false");
+			} finally {
+				response.resolve();
+			}
+			await screen.findByText(notice);
+			await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe(String(accepted)));
+		},
+	);
 
 	it("prevents a second catalog write while a group update is pending", async () => {
 		const catalog = mockCatalog({ groups: [packaging, delivery] });

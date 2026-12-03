@@ -48,15 +48,11 @@ import {
 	updateSlackUserPreferencesMutation,
 	updateUserSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { Options } from "@/api/sdk.gen";
 import type {
 	NotificationPreferences,
 	SlackUserPreferences,
 	UpdateNotificationPreferences,
 	UpdateUserSettings,
-	UpdateUserSettingsData,
-	UpdateUserSettingsError,
-	UpdateUserSettingsResponse,
 	UserSettings,
 } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
@@ -204,30 +200,14 @@ function RouteComponent() {
 		...listIdentityProvidersOptions({}),
 	});
 
-	const updateSettingsMutation = useMutation<
-		UpdateUserSettingsResponse,
-		UpdateUserSettingsError,
-		Options<UpdateUserSettingsData>,
-		{ previousSettings?: UserSettings }
-	>({
+	const updateSettingsMutation = useMutation({
 		...updateUserSettingsMutation(),
-		onMutate: async (variables) => {
+		onMutate: async () => {
 			await queryClient.cancelQueries({
 				queryKey: userSettingsQueryKey,
 			});
-			const previousSettings = queryClient.getQueryData<UserSettings>(userSettingsQueryKey);
-			if (previousSettings) {
-				queryClient.setQueryData<UserSettings>(userSettingsQueryKey, {
-					...previousSettings,
-					...variables.body,
-				});
-			}
-			return { previousSettings };
 		},
-		onError: (_error, _variables, context) => {
-			if (context?.previousSettings) {
-				queryClient.setQueryData(userSettingsQueryKey, context.previousSettings);
-			}
+		onError: () => {
 			toast.error("We could not update your settings. Try again.");
 		},
 		onSuccess: (data) => {
@@ -247,7 +227,7 @@ function RouteComponent() {
 		options?: { onSuccess: () => void },
 	) => {
 		const current = queryClient.getQueryData<UserSettings>(userSettingsQueryKey);
-		if (!current) {
+		if (!current || updateSettingsMutation.isPending) {
 			return;
 		}
 		updateSettingsMutation.mutate(

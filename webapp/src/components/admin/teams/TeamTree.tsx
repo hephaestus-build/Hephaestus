@@ -11,11 +11,18 @@ type HeadingLevel = (typeof HEADING_LEVELS)[number];
 const nestedHeadingLevel = (level: HeadingLevel): HeadingLevel =>
 	HEADING_LEVELS[HEADING_LEVELS.indexOf(level) + 1] ?? level;
 
+export interface TeamChangesPending {
+	teamVisibility: (teamId: number) => boolean;
+	repositoryVisibility: (teamId: number, repositoryId: number) => boolean;
+	label: (teamId: number, labelId: number) => boolean;
+}
+
 export interface TeamTreeProps {
 	team: TeamInfo;
 	childrenMap: Map<number, TeamInfo[]>;
 	displaySet: Set<number>;
 	headingLevel?: HeadingLevel;
+	pending?: TeamChangesPending;
 	onToggleVisibility: (teamId: number, hidden: boolean) => void | Promise<void>;
 	onToggleRepositoryVisibility: (
 		teamId: number,
@@ -32,6 +39,7 @@ export function TeamTree({
 	childrenMap,
 	displaySet,
 	headingLevel = 2,
+	pending,
 	onToggleVisibility,
 	onToggleRepositoryVisibility,
 	onAddLabel,
@@ -44,6 +52,7 @@ export function TeamTree({
 			team={team}
 			memberCount={team.members.length}
 			headingLevel={headingLevel}
+			visibilityPending={pending?.teamVisibility(team.id)}
 			onToggleVisibility={(hidden) => {
 				void onToggleVisibility(team.id, hidden);
 			}}
@@ -59,6 +68,8 @@ export function TeamTree({
 								repository={repo}
 								team={team}
 								catalogLabels={getCatalogLabels(repo.id)}
+								visibilityPending={pending?.repositoryVisibility(team.id, repo.id)}
+								isLabelPending={pending && ((labelId) => pending.label(team.id, labelId))}
 								onAddLabel={onAddLabel}
 								onRemoveLabel={onRemoveLabel}
 								onToggleVisibility={async (hidden: boolean) =>
@@ -81,6 +92,7 @@ export function TeamTree({
 							team={child}
 							childrenMap={childrenMap}
 							displaySet={displaySet}
+							pending={pending}
 							headingLevel={nestedHeadingLevel(headingLevel)}
 							onToggleVisibility={onToggleVisibility}
 							onToggleRepositoryVisibility={onToggleRepositoryVisibility}

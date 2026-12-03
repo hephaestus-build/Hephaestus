@@ -36,7 +36,6 @@ import {
 	unassignPractices,
 	upsertGroup,
 	upsertPractice,
-	withGroupDetails,
 } from "@/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -133,23 +132,10 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 	const updateGroup = useMutation({
 		...filedUnder(groupMutationKey, updatePracticeGroupMutation()),
 		scope: structuralScope,
-		onMutate: async (variables) => {
+		onMutate: async () => {
 			await queryClient.cancelQueries({ queryKey: groupsQueryKey });
-			const previous = queryClient
-				.getQueryData<PracticeGroup[]>(groupsQueryKey)
-				?.find((group) => group.slug === variables.path.groupSlug);
-			queryClient.setQueryData<PracticeGroup[]>(groupsQueryKey, (groups = []) =>
-				withGroupDetails(groups, variables.path.groupSlug, variables.body),
-			);
-			return { previous };
 		},
-		onError: (_error, _variables, context) => {
-			const previous = context?.previous;
-			if (previous) {
-				queryClient.setQueryData<PracticeGroup[]>(groupsQueryKey, (groups = []) =>
-					upsertGroup(groups, previous),
-				);
-			}
+		onError: () => {
 			toast.error("We could not update the group. Try again.");
 		},
 		onSuccess: (updated) => {

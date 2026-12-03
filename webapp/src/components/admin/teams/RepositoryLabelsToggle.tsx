@@ -6,6 +6,7 @@ export interface RepositoryLabelsToggleProps {
 	team: TeamInfo;
 	repository: RepositoryInfo;
 	catalogLabels: LabelInfo[];
+	isLabelPending?: (labelId: number) => boolean;
 	onAddLabel?: (teamId: number, labelId: number) => Promise<void>;
 	onRemoveLabel?: (teamId: number, labelId: number) => Promise<void>;
 }
@@ -14,6 +15,7 @@ export function RepositoryLabelsToggle({
 	team,
 	repository,
 	catalogLabels,
+	isLabelPending,
 	onAddLabel,
 	onRemoveLabel,
 }: RepositoryLabelsToggleProps) {
@@ -30,12 +32,6 @@ export function RepositoryLabelsToggle({
 
 	const shown = [...catalogLabels].sort((a, b) => a.name.localeCompare(b.name));
 
-	const handleToggle = async (label: LabelInfo) => {
-		const key = label.name.toLowerCase();
-		const active = activeByName.get(key);
-		await (active ? onRemoveLabel?.(team.id, active.id) : onAddLabel?.(team.id, label.id));
-	};
-
 	return (
 		<div className="space-y-1.5">
 			<p className="text-sm font-medium">Labels</p>
@@ -51,15 +47,22 @@ export function RepositoryLabelsToggle({
 					data-agent-confirm={`Changes which labels count toward the contribution metrics of ${team.name} in ${repository.nameWithOwner}.`}
 				>
 					{shown.map((label) => {
-						const isActive = activeByName.has(label.name.toLowerCase());
+						const active = activeByName.get(label.name.toLowerCase());
+						const labelId = active?.id ?? label.id;
+						const pending = isLabelPending?.(labelId);
+						const onToggle = active ? onRemoveLabel : onAddLabel;
 						return (
 							<Toggle
 								key={`${label.id}-${label.name}`}
-								pressed={isActive}
-								onPressedChange={() => {
-									void handleToggle(label);
+								pressed={active !== undefined}
+								disabled={pending}
+								focusableWhenDisabled
+								aria-busy={pending}
+								onPressedChange={(_pressed, details) => {
+									details.cancel();
+									void onToggle?.(team.id, labelId);
 								}}
-								aria-label={`${isActive ? "Remove" : "Add"} ${label.name} label`}
+								aria-label={`${active ? "Remove" : "Add"} ${label.name} label`}
 								variant="chip"
 								className="h-auto min-w-0"
 							>

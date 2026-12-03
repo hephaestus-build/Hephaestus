@@ -31,6 +31,7 @@ export interface GroupVisualPickerProps {
 	color?: string | null;
 	onChange: (patch: { icon?: string; color?: string }) => void;
 	disabled?: boolean;
+	savesOnChange?: boolean;
 }
 
 export function GroupVisualPicker({
@@ -41,6 +42,7 @@ export function GroupVisualPicker({
 	color,
 	onChange,
 	disabled,
+	savesOnChange = false,
 }: GroupVisualPickerProps) {
 	const activeIcon = icon ?? DEFAULT_GROUP_ICON;
 	const activeColor = color ?? DEFAULT_GROUP_COLOR;
@@ -93,7 +95,12 @@ export function GroupVisualPicker({
 							disabled={disabled}
 							value={[activeColor]}
 							deselectable={false}
-							onValueChange={([nextColor]) => onChange({ color: nextColor })}
+							onValueChange={([nextColor], details) => {
+								if (savesOnChange) {
+									details.cancel();
+								}
+								onChange({ color: nextColor });
+							}}
 							spacing={1}
 							role="toolbar"
 							aria-labelledby={colorLabelId}
@@ -150,7 +157,12 @@ export function GroupVisualPicker({
 								disabled={disabled}
 								value={[activeIcon]}
 								deselectable={false}
-								onValueChange={([nextIcon]) => onChange({ icon: nextIcon })}
+								onValueChange={([nextIcon], details) => {
+									if (savesOnChange) {
+										details.cancel();
+									}
+									onChange({ icon: nextIcon });
+								}}
 								spacing={1}
 								role="toolbar"
 								aria-labelledby={iconLabelId}
