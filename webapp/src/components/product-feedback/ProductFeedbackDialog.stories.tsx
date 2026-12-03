@@ -4,7 +4,6 @@ import preview from "#.storybook/preview";
 
 import { FEEDBACK_SHORTCUT, isShortcut } from "@/lib/keyboard-shortcuts";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
-
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -249,9 +248,12 @@ function OnAPage(args: ProductFeedbackDialogProps) {
 }
 
 const onAPage = {
-	args: { view: "closed", onSubmit: fn(async () => standInRequest().then(() => true)) },
+	args: {
+		view: "closed",
+		onSubmit: fn(async () => standInRequest().then(() => true)),
+	} satisfies Partial<ProductFeedbackDialogProps>,
 	render: (args: ProductFeedbackDialogProps) => <OnAPage {...args} />,
-} as const;
+};
 
 const opener = () => screen.getByRole("button", { name: "Send feedback about Hephaestus" });
 const openTooltip = () => document.querySelector("[data-slot='tooltip-content'][data-open]");
