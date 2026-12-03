@@ -838,4 +838,8 @@ This update adds a fifth limit to [a tool may hold the sandbox token](#update--2
 The server issues the token before Kubernetes assigns an address to the sandbox.
 So the first call binds it, and only that call can: a `READY` sandbox without an address is taken back at its next call.
 [Sandboxes](../contributor/agent-runs.mdx#sandboxes) describes the binding.
+
+Under runc, the token in the holder's memory relies on the node's Yama ptrace scope.
+The one-host installer sets the scope to 1 (`k3s-sysctl.conf`), refuses a kernel without Yama, and `--check-platform` reports a lower scope.
+The driver itself does not refuse a lower scope, because local k3d clusters on Docker Desktop have no Yama.
 `SandboxTokenOutOfTurnIntegrationTest` checks the refusal and the change to the sandbox row on both gateway paths.
