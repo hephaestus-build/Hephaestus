@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
+import { readInFlight } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -315,6 +316,9 @@ function AdminMembersContainer() {
 
 	const teams = teamsQuery.isError ? [] : (teamsQuery.data ?? []);
 	const isLoading = isWorkspaceLoading || membersQuery.isPending;
+	// The Retry belongs to the error it shows: workspace access first, then the members list.
+	const membersRetryPending =
+		workspaceError === undefined ? readInFlight(membersQuery) : workspaceRetryPending;
 
 	if (!hasText(workspaceSlug) && !isWorkspaceLoading && workspaceError === undefined) {
 		return <NoWorkspaceContainer />;
@@ -330,8 +334,11 @@ function AdminMembersContainer() {
 				isLoading={isLoading || !hasText(workspaceSlug)}
 				updating={membersQuery.isPlaceholderData}
 				error={workspaceError ?? membersQuery.error}
-				retryPending={workspaceError !== undefined && workspaceRetryPending}
+				retryPending={membersRetryPending}
 				onRetry={() => {
+					if (membersRetryPending) {
+						return;
+					}
 					refetchWorkspace();
 					if (hasText(workspaceSlug)) {
 						void membersQuery.refetch({ cancelRefetch: false });

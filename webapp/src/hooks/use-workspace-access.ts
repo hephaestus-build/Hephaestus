@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatch } from "@tanstack/react-router";
 
 import { getWorkspaceOptions, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { readInFlight } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -63,7 +64,7 @@ export function useWorkspaceAccess() {
 	const retryPending =
 		administrationTarget === undefined && workspacesError !== null
 			? workspacesRetryPending
-			: accessQuery.fetchStatus === "fetching" || accessQuery.fetchStatus === "paused";
+			: readInFlight(accessQuery);
 
 	return {
 		chromeWorkspaceSlug,

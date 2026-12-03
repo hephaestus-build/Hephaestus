@@ -12,6 +12,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { type Deferred, deferred, pending } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -642,4 +643,22 @@ it("renders verified nonmember target teams and withdraws them when its workspac
 	});
 	await screen.findByRole("alert");
 	expect(screen.queryByRole("heading", { name: "Tutors Team" })).toBeNull();
+});
+
+it("keeps Retry pending while the teams list loads again", async () => {
+	const { read } = serveAcmeRead({ teamHidden: false, repositoryHidden: false, labelled: false });
+	read.status = 503;
+	renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
+	await screen.findByText("We could not load teams", undefined, ROUTE_RENDER_WAIT);
+	const retry = screen.getByRole("button", { name: "Retry" });
+
+	const held = deferred();
+	read.hold = held.promise;
+	read.status = 200;
+	try {
+		await expectPendingRetry(retry, () => read.count);
+	} finally {
+		held.resolve();
+	}
+	await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
 });

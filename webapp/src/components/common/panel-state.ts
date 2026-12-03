@@ -39,12 +39,17 @@ export function queryLoadState(query: QueryLike): LoadState {
 	return query.isError || query.isPending ? unsettled(query) : { status: "ready" };
 }
 
+/** Whether a read is running, so a failed read's Retry shows as pending and ignores a press. */
+export function readInFlight(query: { fetchStatus?: UseQueryResult["fetchStatus"] }): boolean {
+	return query.fetchStatus === "fetching" || query.fetchStatus === "paused";
+}
+
 /** A query that has not settled: failed, with its retry, or still loading. */
 function unsettled(query: QueryLike): PanelState<never> {
 	if (!query.isError) {
 		return { status: "loading" };
 	}
-	const pending = query.fetchStatus === "fetching" || query.fetchStatus === "paused";
+	const pending = readInFlight(query);
 	return {
 		status: "error",
 		error: query.error,
