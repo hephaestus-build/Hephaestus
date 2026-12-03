@@ -32,11 +32,14 @@ import {
 	getSlackUserPreferencesQueryKey,
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
+	listHostGrantsOptions,
+	listHostGrantsQueryKey,
 	listIdentityProvidersOptions,
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 	listSessionsOptions,
 	listSessionsQueryKey,
+	revokeHostGrantMutation,
 	revokeOtherSessionsMutation,
 	revokeSessionMutation,
 	unlinkIdentityMutation,
@@ -49,6 +52,7 @@ import {
 	updateUserSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	HostGrant,
 	NotificationPreferences,
 	SlackUserPreferences,
 	UpdateNotificationPreferences,
@@ -58,6 +62,7 @@ import type {
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import type { EmailPreferencesSectionProps } from "@/components/settings/EmailPreferencesSection";
+import type { HostGrantsSectionProps } from "@/components/settings/HostGrantsSection";
 import type { LinkedAccountsSectionProps } from "@/components/settings/LinkedAccountsSection";
 import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import type { ProductFeedbackSharingSectionProps } from "@/components/settings/ProductFeedbackSharingSection";
@@ -71,6 +76,7 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
+	isProblemType,
 	problemDetailOf,
 	problemStatusOf,
 	type StepUpChallenge,
@@ -85,6 +91,7 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
+const HOST_GRANT_REVOKE_KEY = ["revokeHostGrant"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 	return pathString(variables, "workspaceSlug");
@@ -543,6 +550,8 @@ function RouteComponent() {
 		};
 	}
 
+	const hostGrantsState = useHostGrantsState();
+
 	return (
 		<>
 			<SettingsPage
@@ -597,6 +606,7 @@ function RouteComponent() {
 				showSlackPreferencesSection={slackAvailable}
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
+				hostGrantsProps={{ state: hostGrantsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
 				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
@@ -676,6 +686,60 @@ function weeklyDigestStateOf(
 }
 
 /** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */
+/** The member's connected editors and their Revoke, for the Connected editors section. */
+function useHostGrantsState(): HostGrantsSectionProps["state"] {
+	const queryClient = useQueryClient();
+	const hostGrantsQuery = useQuery(listHostGrantsOptions({}));
+	// A grant that has ended leaves the list at once, so no later failed read can show it as active.
+	const dropGrant = (grantId: string) => {
+		queryClient.setQueryData<HostGrant[]>(listHostGrantsQueryKey(), (grants) =>
+			grants?.filter((grant) => grant.grantId !== grantId),
+		);
+	};
+	const revokeHostGrant = useMutation({
+		...filedUnder(HOST_GRANT_REVOKE_KEY, revokeHostGrantMutation()),
+		onSuccess: (_data, { path }) => {
+			dropGrant(path.grantId);
+			toast.success("Editor disconnected");
+		},
+		onError: (error, { path }) => {
+			if (isProblemType(error, "grant-unavailable")) {
+				dropGrant(path.grantId);
+				toast.info("That editor was already disconnected");
+				return;
+			}
+			toast.error("We could not disconnect that editor. Try again.");
+		},
+		// Read the list again after every answer: a grant can end while the page is open.
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: listHostGrantsQueryKey() });
+		},
+	});
+	// Every revoke in flight, not only the latest: each row stays held until its own answer.
+	const revokingIds = usePendingMutationIds(HOST_GRANT_REVOKE_KEY, (variables) =>
+		pathString(variables, "grantId"),
+	);
+	const retry = () => {
+		void hostGrantsQuery.refetch();
+	};
+	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
+	if (hostGrantsQuery.data !== undefined) {
+		return {
+			status: "ready",
+			grants: hostGrantsQuery.data,
+			revokingIds,
+			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
+			refreshError: hostGrantsQuery.isError
+				? { error: hostGrantsQuery.error, onRetry: retry }
+				: undefined,
+		};
+	}
+	if (hostGrantsQuery.isError) {
+		return { status: "error", error: hostGrantsQuery.error, onRetry: retry };
+	}
+	return { status: "loading" };
+}
+
 function RecentSignInConfirmAccess({
 	challenge,
 	onClose,

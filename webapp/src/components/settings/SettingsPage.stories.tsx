@@ -52,6 +52,9 @@ const meta = preview.meta({
 				onRevokeOthers: fn(),
 			},
 		},
+		hostGrantsProps: {
+			state: { status: "ready", grants: [], revokingIds: new Set<string>(), onRevoke: fn() },
+		},
 		leaveWorkspaceProps: {
 			workspaces: [{ slug: "hephaestustest", name: "Hephaestus Test" }],
 			onLeave: fn(async () => undefined),
