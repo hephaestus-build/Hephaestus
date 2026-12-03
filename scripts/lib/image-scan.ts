@@ -1,13 +1,12 @@
 /**
  * Scans one platform of a set of container images against `security/vulnerability-policy.json`.
  *
- * Two callers plan subjects and share everything after that: `scan-main-images.ts` resolves the
- * first-party `:main` tags, and `scan-upstream-images.ts` reads the digests pinned in
- * `security/release-images.json`. Both hand the Trivy report to `check-release-vulnerabilities.ts`
- * — the same evaluator and the same policy file the build gate and the release use. A second copy
- * of either is precisely the failure this whole effort removes, so the policy is evaluated by
- * invoking that script rather than by reimplementing it. The blocking build scan shares only the
- * platform-digest resolver through `resolve-image-scan-subject.ts`.
+ * Each caller plans its subjects and shares everything after that: `scan-built-image.ts` scans an
+ * image the build gate just pushed, `scan-main-images.ts` resolves the first-party `:main` tags, and
+ * `scan-upstream-images.ts` reads the digests pinned in `security/release-images.json`. All hand the
+ * Trivy report to `check-release-vulnerabilities.ts`, the same evaluator and policy file the release
+ * uses. A second copy of either is precisely the failure this whole effort removes, so the policy is
+ * evaluated by invoking that script rather than by reimplementing it.
  */
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
