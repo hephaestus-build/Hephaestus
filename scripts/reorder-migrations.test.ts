@@ -9,6 +9,7 @@ import { violations } from "./check-changelog-immutability.ts";
 import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import {
+	committedOrderProblem,
 	githubRepository,
 	orderProblem,
 	queuedMigrations,
@@ -379,6 +380,11 @@ void test("with two migration pull requests in the queue, the branch moves after
 
 	// Two pull requests ahead in the queue add migrations; the merge group applies both first.
 	const queued = [next("20261103040000-first-ahead.xml"), next("20261103060000-second-ahead.xml")];
+	assert.equal(committedOrderProblem("origin/main", cwd, { fetchMain: false }), undefined);
+	assert.match(
+		committedOrderProblem("origin/main", cwd, { queued, fetchMain: false }) ?? "",
+		/^New migrations must sort after 20261103060000-second-ahead\.xml/u,
+	);
 	const group = snapshot(git, "origin/main");
 	for (const file of queued) {
 		group.blobs.set(file, `blob of ${file}`);
@@ -420,4 +426,5 @@ void test("with two migration pull requests in the queue, the branch moves after
 	assert.deepEqual(violations(group, withBranch(rename.to)), []);
 	git("commit", "--quiet", "--message", "reorder");
 	assert.equal(orderProblem("origin/main", cwd, queued), undefined);
+	assert.equal(committedOrderProblem("origin/main", cwd, { queued, fetchMain: false }), undefined);
 });

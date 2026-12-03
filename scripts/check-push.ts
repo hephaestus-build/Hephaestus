@@ -23,7 +23,7 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 import { PUSH_CHECK_ENV, pushStaticTasks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
-import { orderProblem, readQueue } from "./reorder-migrations.ts";
+import { committedOrderProblem, readQueue } from "./reorder-migrations.ts";
 
 const allScopes = Object.keys(pushStaticTasks).filter(
 	(scope): scope is keyof typeof pushStaticTasks => Object.hasOwn(pushStaticTasks, scope),
@@ -602,7 +602,10 @@ async function main(): Promise<void> {
 				`The merge queue was not read. Checking migration order against the local base and main. ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
-		const problem = orderProblem(ownershipBase, process.cwd(), queued);
+		const problem = committedOrderProblem(ownershipBase, process.cwd(), {
+			queued,
+			fetchMain: false,
+		});
 		if (problem !== undefined) {
 			console.error(problem);
 			failures.record("migration order", 1);

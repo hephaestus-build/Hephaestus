@@ -182,8 +182,12 @@ function git(cwd: string, ...args: string[]): string[] {
 const changelogsAt = (cwd: string, revision: string, directory: string): string[] =>
 	git(cwd, "ls-tree", "-r", "--name-only", `${revision}^{tree}`, "--", `${directory}/`);
 
-/** Check the event's additions even if the checkout is a merge with an older main. */
-function checkCiOrder(eventBase: string, cwd: string): void {
+/** The order problem for additions committed between the ownership base and HEAD. */
+export function committedOrderProblem(
+	eventBase: string,
+	cwd: string,
+	{ queued = [], fetchMain = true }: { queued?: readonly string[]; fetchMain?: boolean } = {},
+): string | undefined {
 	const base = git(cwd, "rev-parse", "--verify", "--end-of-options", `${eventBase}^{commit}`)[0];
 	if (base === undefined) {
 		throw new Error("Could not resolve the event base.");
@@ -207,27 +211,31 @@ function checkCiOrder(eventBase: string, cwd: string): void {
 		return;
 	}
 	const mainRef = "refs/remotes/origin/main";
-	git(cwd, "fetch", "--no-tags", "--quiet", "origin", `+refs/heads/main:${mainRef}`);
+	if (fetchMain) {
+		git(cwd, "fetch", "--no-tags", "--quiet", "origin", `+refs/heads/main:${mainRef}`);
+	}
+	// A local check can use an explicit base in a repository with no origin/main.
+	const mainRevision = fetchMain || hasCommit(cwd, mainRef) ? mainRef : undefined;
 	// A rerun can see a migration from this event already on main. Identical files are now history.
-	const changedFromMain = new Set(changes(mainRef, "AMT"));
+	const changedFromMain = new Set(
+		mainRevision === undefined ? added : changes(mainRevision, "AMT"),
+	);
 	const pending = added.filter((file) => changedFromMain.has(file));
 	for (const file of pending) {
 		migrationTime(file);
 	}
-	const history = [mainRef, base].flatMap((revision) =>
+	const history = (mainRevision === undefined ? [base] : [mainRevision, base]).flatMap((revision) =>
 		changelogsAt(cwd, revision, NEXT_CHANGELOG_DIRECTORY).filter((file) => file.endsWith(".xml")),
 	);
-	const renames = reorder(history, pending, 0);
-	if (renames.length > 0) {
-		const newest = history.toSorted().at(-1);
-		throw new Error(
-			[
-				`New migrations must sort after ${path.posix.basename(newest ?? "")}, the latest migration on main or in the queue entry ahead.`,
-				...renames.map(({ from, to }) => `git mv -- ${from} ${to}`),
-				"Commit and push the rename. Run `vp run db:reorder` to rename against the latest main and queue.",
-			].join("\n"),
-		);
+	const plan = planReorder(history, pending, 0, queued);
+	if (plan === undefined) {
+		return;
 	}
+	return [
+		`New migrations must sort after ${plan.newest}, the latest migration on main or in the queue entry ahead.`,
+		...plan.renames.map(({ from, to }) => `git mv -- ${from} ${to}`),
+		"Commit and push the rename. Run `vp run db:reorder` to rename against the latest main and queue.",
+	].join("\n");
 }
 
 /** The base's `next/` files, and the tracked or untracked ones the base does not have. */
@@ -272,8 +280,8 @@ function releasedFiles(cwd: string, base: string): Set<string> {
 }
 
 /**
- * The branch's version of a migration: the committed blob, which is what a push sends, or the working tree's for a file
- * that HEAD does not have yet. A working tree that only looks like main's must not hide a committed collision.
+ * The committed blob, or the working tree's blob for a file that HEAD does not have yet.
+ * Local edits to a committed collision can make it look like main's history.
  */
 function branchBlob(cwd: string, file: string): string | undefined {
 	const committed = spawnSync("git", ["rev-parse", "--verify", "--quiet", `HEAD:${file}`], {
@@ -347,7 +355,7 @@ export function reorderMigrations(
 	return renames;
 }
 
-/** The message for a branch whose migrations sort too early, or undefined when they are in order. */
+/** The order problem for migrations that the local reorder command can see. */
 export function orderProblem(
 	base: string,
 	cwd = process.cwd(),
@@ -409,7 +417,10 @@ function main(): void {
 		if (values.check !== true) {
 			throw new Error("--from requires --check.");
 		}
-		checkCiOrder(values.from, cwd);
+		const problem = committedOrderProblem(values.from, cwd);
+		if (problem !== undefined) {
+			throw new Error(problem);
+		}
 		return;
 	}
 	if (values.check === true) {
