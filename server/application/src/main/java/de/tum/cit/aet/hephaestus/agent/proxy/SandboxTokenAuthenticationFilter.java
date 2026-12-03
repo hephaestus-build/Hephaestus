@@ -92,7 +92,7 @@ final class SandboxTokenAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    private @Nullable AgentSandboxes.Authentication authenticate(HttpServletRequest request) {
+    private AgentSandboxes.@Nullable Authentication authenticate(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
         AgentSandboxes owner = sandboxes;
         if (owner == null || authorization == null || !authorization.regionMatches(true, 0, BEARER, 0, BEARER.length()))
