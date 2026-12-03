@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
-import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates.SubmittedReview;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +37,10 @@ public class TeamContentReader {
         if (teams.isEmpty()) return TeamContent.NONE;
         var candidates = reviews.findSubmittedTeamReviewsWithResults(workspaceId, TeamReaders.parameter(teams));
         if (candidates.isEmpty()) return new TeamContent(teams, Set.of(), Set.of());
-        var ids = candidates.stream().map(Review::getId).collect(Collectors.toSet());
-        return new TeamContent(teams, ids, states.unavailable(workspaceId, candidates));
+        var submitted = candidates.stream()
+                .map(row -> new SubmittedReview(row.getId(), row.getItemId(), row.getItemVersion()))
+                .toList();
+        var ids = submitted.stream().map(SubmittedReview::id).collect(Collectors.toSet());
+        return new TeamContent(teams, ids, states.unavailableOf(workspaceId, submitted));
     }
 }

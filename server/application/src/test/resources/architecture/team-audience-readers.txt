@@ -161,7 +161,7 @@ ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness r
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same setup and team (findScansOfSetupAndTeam)
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewRepository#feedbackCounts ALL_ROWS AGGREGATE_NO_TEXT the review summary's feedback counts per state, which a HIDDEN review keeps with its status, times and cost (ReviewContentState); no text and no practice
-ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only review records for the shared read's submitted-version check
+ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only the id, item and version of submitted team reviews for the shared read's version check
 ReviewRepository#itemResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#items ONE_REVIEW ScanReportItemsService.items reads the pairs of one scan after ScanReportService.requireShown
 ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads one scan's problems for the SARIF export after requireShown
