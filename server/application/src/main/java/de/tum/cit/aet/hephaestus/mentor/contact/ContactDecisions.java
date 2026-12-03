@@ -36,6 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
  * unprompted notices they already had, the instance's silent mode and their time zone. The caller gives the
  * {@link Moment}. Each call binds the account as its transaction's owner, so the reads see exactly the account's rows:
  * an unbound read would count no notices and open the budget. A transaction that another account owns refuses the call.
+ * The binding stays on the caller's transaction after the call.
+ *
+ * <p>A caller that writes a notice after {@link #unprompted} holds the account's {@code MentorOwner} row lock across the
+ * decision and the write. Without it, two concurrent sends can both find the budget open.
  *
  * <p>Until a person's contact settings are stored, their controls are the ADR 0139 defaults: not paused, the Sometimes
  * initiative, the app as the preferred route, and quiet hours from 22:00 to 08:00. No instance or workspace setting

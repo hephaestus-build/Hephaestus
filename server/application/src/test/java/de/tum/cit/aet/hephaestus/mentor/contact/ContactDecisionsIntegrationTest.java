@@ -205,6 +205,16 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountANoticeWhoseDeliveryIsUnconfirmed() {
+        long owner = person();
+        notice(owner, Instant.parse("2026-12-07T07:30:00Z"), "UNCONFIRMED");
+
+        assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
+                .as("its write started, so the person may have it")
+                .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
+    }
+
+    @Test
     void shouldNotCountANoticeOfAnotherAccount() {
         long owner = person();
         long other = person();

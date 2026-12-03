@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,11 +37,11 @@ public interface MentorCheckInRepository extends Repository<MentorCheckIn, UUID>
 
     /** The terms of the account's check-in, or none when it does not exist or another account owns it. */
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository$Terms(c.state, c.localTime, c.timeZone)
+            SELECT new de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository$Terms(c.state, c.timeZone)
             FROM MentorCheckIn c WHERE c.accountId = :account AND c.id = :id
             """)
     Optional<Terms> findTerms(@Param("account") long account, @Param("id") UUID id);
 
-    /** When a check-in is due, in the zone the person agreed it in, and whether it is in force. */
-    record Terms(MentorCheckIn.State state, LocalTime localTime, String timeZone) {}
+    /** Whether a check-in is in force, and the zone the person agreed it in. */
+    record Terms(MentorCheckIn.State state, String timeZone) {}
 }
