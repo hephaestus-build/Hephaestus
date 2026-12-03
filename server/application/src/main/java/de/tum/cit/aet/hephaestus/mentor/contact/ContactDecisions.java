@@ -98,8 +98,9 @@ public class ContactDecisions {
 
     /**
      * A message that the mentor starts for a reason in code; only its notification spends the daily budget. Before the
-     * notice is written, {@code notice} is null. At its send, it is the notice's effect id: the budget then counts only
-     * the notices committed before it, never the notice itself.
+     * notice is written, {@code notice} is null. At its send, it is the notice's effect id: the budget then counts every
+     * other notice, never the notice itself. A send whose notice no longer waits to send is refused: the rule cannot be
+     * evaluated for it, so it sends nothing (ADR 0139 rule 15).
      */
     public Decision unprompted(long account, Unprompted contact, Moment moment, @Nullable UUID notice) {
         if ((moment.boundary() == Boundary.SEND) != (notice != null)) {
@@ -130,15 +131,18 @@ public class ContactDecisions {
                 new Facts(contact, moment.boundary(), local, routing, controls, moment.attention(), budget));
     }
 
-    /** The notices on the person's local date, and the last one within the spacing, which may be yesterday's. */
+    /** The notices that hold a slot on the person's local date, and the last one within the spacing. */
     private Budget budget(long account, ZonedDateTime local, @Nullable UUID notice) {
         Instant now = local.toInstant();
         Instant dayStart = local.toLocalDate().atStartOfDay(local.getZone()).toInstant();
         Instant spacingStart = now.minus(ContactPolicy.OFTEN_SPACING);
         Instant from = dayStart.isBefore(spacingStart) ? dayStart : spacingStart;
         Notices had = notice == null
-                ? notices.since(account, dayStart, from)
-                : notices.before(account, dayStart, from, notice);
+                ? notices.before(account, dayStart, from)
+                : notices.besides(account, dayStart, from, notice);
+        if (notice != null && had.sending() == 0) {
+            throw new IllegalStateException("The notice to send no longer waits to send");
+        }
         return new Budget(Math.toIntExact(had.today()), had.last());
     }
 }

@@ -186,13 +186,23 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotifyWhenTheOnlyNoticeWasOnThePreviousLocalDate() {
+    void shouldNotifyWhenTheOnlyNoticeWasDeliveredOnThePreviousLocalDate() {
         long owner = person();
-        // 21:00 in Berlin on Sunday: the previous local date, though less than a day ago.
-        notice(owner, Instant.parse("2026-12-06T20:00:00Z"), null);
+        // Delivered at 21:01 in Berlin on Sunday: the previous local date, though less than a day ago.
+        notice(owner, Instant.parse("2026-12-06T20:00:00Z"), "DELIVERED");
 
         assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
                 .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+    }
+
+    @Test
+    void shouldCountANoticeThatStillWaitsFromThePreviousLocalDate() {
+        long owner = person();
+        // Committed at 21:55 in Berlin on Sunday and not sent yet: its notification falls today.
+        notice(owner, Instant.parse("2026-12-06T20:55:00Z"), null);
+
+        assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
+                .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
     }
 
     @Test
@@ -210,23 +220,24 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
         notice(owner, Instant.parse("2026-12-07T07:30:00Z"), "UNCONFIRMED");
 
         assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
-                .as("its write started, so the person may have it")
+                .as("its delivery could not be ruled out")
                 .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
     }
 
     @Test
-    void shouldCountOnlyTheNoticesCommittedBeforeTheNoticeItSends() {
+    void shouldCountEveryOtherNoticeButNeverTheNoticeItSends() {
         long first = person();
         UUID only = notice(first, Instant.parse("2026-12-07T10:59:00Z"), null);
         long second = person();
-        notice(second, Instant.parse("2026-12-07T07:30:00Z"), "DELIVERED");
-        UUID later = notice(second, Instant.parse("2026-12-07T10:59:00Z"), null);
+        // Committed at 21:55 on Sunday and held overnight; another notice was delivered at 08:06 today.
+        UUID held = notice(second, Instant.parse("2026-12-06T20:55:00Z"), null);
+        notice(second, Instant.parse("2026-12-07T07:05:00Z"), "DELIVERED");
 
         assertThat(as(first, () -> sendAtNoon(first, only).delivery()))
                 .as("the notice that is sent never counts against itself")
                 .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
-        assertThat(as(second, () -> sendAtNoon(second, later).delivery()))
-                .as("a notice committed before it still counts")
+        assertThat(as(second, () -> sendAtNoon(second, held).delivery()))
+                .as("a notice that notified today holds the slot, though it was committed after this one")
                 .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
     }
 
@@ -239,6 +250,20 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                         () -> decisions.unprompted(
                                 owner, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM), null)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRefuseTheSendOfANoticeThatNoLongerWaits() {
+        long owner = person();
+        notice(owner, Instant.parse("2026-12-07T07:30:00Z"), "DELIVERED");
+        UUID settled = notice(owner, Instant.parse("2026-12-07T10:30:00Z"), "EXPIRED");
+
+        assertThatThrownBy(() -> as(owner, () -> sendAtNoon(owner, UUID.randomUUID())))
+                .as("a notice that was erased cannot be evaluated, so it sends nothing")
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> as(owner, () -> sendAtNoon(owner, settled)))
+                .as("a settled notice has nothing left to send")
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

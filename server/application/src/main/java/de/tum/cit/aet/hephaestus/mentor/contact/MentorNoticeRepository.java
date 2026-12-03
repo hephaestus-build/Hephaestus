@@ -10,48 +10,58 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * The unprompted notices that a person already had, which {@code MentorEffects.unprompted} writes with the send intent.
- * A notice counts from its commit unless its transport refused it or it expired, so a notice in flight holds the next
- * one too, and so does an unconfirmed one: its write started, so the person may have it. Each read is one statement,
- * so its count and its last notice come from the same snapshot.
+ * The unprompted notices that hold a person's daily budget, which {@code MentorEffects.unprompted} writes with the send
+ * intent. A notification happens at its send, not at its commit, so a notice counts by where its notification falls:
+ *
+ * <ul>
+ *   <li>a notice that still waits to send holds a slot on every date until it settles, also one committed the day
+ *       before and held by quiet hours;
+ *   <li>a delivered notice counts on the date it settled, and so does an unconfirmed one, whose delivery could not be
+ *       ruled out;
+ *   <li>a refused or expired notice never notified, so it counts nowhere.
+ * </ul>
+ *
+ * Each read is one statement, so its count, its last notice and the notice it sends come from the same snapshot.
  */
 @WorkspaceAgnostic(
         "ADR 0139 rule 4 caps a person's unprompted notices across all workspaces; the account and row-level security"
                 + " bound it")
 interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
     String NOTICES = """
-            SELECT new de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository$Notices(
-                count(CASE WHEN e.createdAt >= :dayStart THEN e.id END), max(e.createdAt))
             FROM MentorEffect e
             WHERE e.accountId = :account
                 AND e.ownerKind = de.tum.cit.aet.hephaestus.mentor.runtime.OwnerKind.PERSONAL
                 AND e.kind = de.tum.cit.aet.hephaestus.mentor.spi.EffectKind.UNPROMPTED_NOTICE
-                AND (e.outcome IS NULL OR e.outcome NOT IN (
-                    de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.REFUSED,
-                    de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.EXPIRED))
-                AND e.createdAt >= :from
+                AND (e.outcome IS NULL OR (e.settledAt >= :from AND e.outcome IN (
+                    de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.DELIVERED,
+                    de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.UNCONFIRMED)))
             """;
 
-    /**
-     * Before a notice is written: every notice since {@code from}, with no upper end, so a notice that another
-     * transaction commits after the caller's evaluation time still counts.
-     */
-    @Query(NOTICES)
-    Notices since(@Param("account") long account, @Param("dayStart") Instant dayStart, @Param("from") Instant from);
+    /** Before a notice is written: every notice that holds a slot on the date from {@code dayStart}. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository$Notices(
+                count(CASE WHEN e.outcome IS NULL OR e.settledAt >= :dayStart THEN e.id END),
+                max(coalesce(e.settledAt, e.createdAt)),
+                0L)
+            """ + NOTICES)
+    Notices before(@Param("account") long account, @Param("dayStart") Instant dayStart, @Param("from") Instant from);
 
-    /**
-     * At the send of {@code notice}: the notices committed before it. A notice committed after it saw it at its own
-     * commit, so that one yields, not this one.
-     */
-    @Query(NOTICES + """
-                AND e.createdAt < (SELECT s.createdAt FROM MentorEffect s WHERE s.accountId = :account AND s.id = :notice)
-            """)
-    Notices before(
+    /** At the send of {@code notice}: every other notice that holds a slot, and whether this one still waits to send. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository$Notices(
+                count(CASE WHEN e.id <> :notice AND (e.outcome IS NULL OR e.settledAt >= :dayStart) THEN e.id END),
+                max(CASE WHEN e.id <> :notice THEN coalesce(e.settledAt, e.createdAt) END),
+                count(CASE WHEN e.id = :notice AND e.outcome IS NULL THEN e.id END))
+            """ + NOTICES)
+    Notices besides(
             @Param("account") long account,
             @Param("dayStart") Instant dayStart,
             @Param("from") Instant from,
             @Param("notice") UUID notice);
 
-    /** How many notices fall on the local date from {@code dayStart}, and the last one since the read's start. */
-    record Notices(Long today, @Nullable Instant last) {}
+    /**
+     * How many notices hold a slot on the date, the last time one was sent or written since the read's start, and
+     * whether the notice that a send names still waits to send ({@code 1}) or not ({@code 0}).
+     */
+    record Notices(Long today, @Nullable Instant last, Long sending) {}
 }
