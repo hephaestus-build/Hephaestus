@@ -40,9 +40,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The contact decisions over the stored facts. Nothing in production writes a check-in or a notice yet, so the test
- * writes a check-in as the bound owner and a notice in the effect store's row shape. The person lives in Berlin; the
- * check-in is due on Monday 2026-12-07 at 09:00 there.
+ * The contact decisions over the stored facts. The test writes a check-in as the bound owner and a notice in the effect
+ * store's row shape, so each case sets exactly the state, outcome and commit time it needs. The person lives in Berlin;
+ * the check-in is due on Monday 2026-12-07 at 09:00 there.
  */
 class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     private static final Instant DUE = Instant.parse("2026-12-07T08:00:00Z");
@@ -215,6 +215,31 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountOnlyTheNoticesCommittedBeforeTheNoticeItSends() {
+        long first = person();
+        UUID only = notice(first, Instant.parse("2026-12-07T10:59:00Z"), null);
+        long second = person();
+        notice(second, Instant.parse("2026-12-07T07:30:00Z"), "DELIVERED");
+        UUID later = notice(second, Instant.parse("2026-12-07T10:59:00Z"), null);
+
+        assertThat(as(first, () -> sendAtNoon(first, only).delivery()))
+                .as("the notice that is sent never counts against itself")
+                .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+        assertThat(as(second, () -> sendAtNoon(second, later).delivery()))
+                .as("a notice committed before it still counts")
+                .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
+    }
+
+    @Test
+    void shouldRefuseASendDecisionThatNamesNoNotice() {
+        long owner = person();
+
+        assertThatThrownBy(() -> as(owner, () -> decisions.unprompted(
+                        owner, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM), null)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldNotCountANoticeOfAnotherAccount() {
         long owner = person();
         long other = person();
@@ -239,13 +264,21 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
         assertThat(unbound.delivery()).isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
     }
 
-    /** At send, an unprompted message keeps the Slack route that its batch was claimed on. */
+    /** At the commit of a new notice, an unprompted message keeps the Slack route that its batch was claimed on. */
     private Decision unpromptedAtNoon(long account) {
-        return decisions.unprompted(account, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM));
+        return decisions.unprompted(
+                account, NEW_PROBLEM, new Moment(Boundary.COMMIT, NOON, UNSEEN, Route.SLACK_DM), null);
+    }
+
+    /** The send of a notice that is already written. */
+    private Decision sendAtNoon(long account, UUID notice) {
+        return decisions.unprompted(
+                account, NEW_PROBLEM, new Moment(Boundary.SEND, NOON, UNSEEN, Route.SLACK_DM), notice);
     }
 
     /** An unprompted notice, in the row shape of the effect store, committed at {@code createdAt}. */
-    private void notice(long account, Instant createdAt, @Nullable String outcome) {
+    private UUID notice(long account, Instant createdAt, @Nullable String outcome) {
+        UUID id = UUID.randomUUID();
         long workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("contact-" + UUID.randomUUID()))
                 .getId());
@@ -259,7 +292,7 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, 'PERSONAL', ?, ?, 'UNPROMPTED_NOTICE', 'SLACK', 'D1', 'SLACK', 'T1', 'D1',
                     '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', ?, ?, ?, ?, ?, ?, ?)
                 """,
-                UUID.randomUUID(),
+                id,
                 account,
                 workspace,
                 "unprompted:" + account + ":" + UUID.randomUUID(),
@@ -272,6 +305,7 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                 "REFUSED".equals(outcome) ? "channel_not_found" : null,
                 outcome == null ? null : Timestamp.from(createdAt.plusSeconds(60)),
                 Timestamp.from(createdAt));
+        return id;
     }
 
     private Decision dispatch(long account, UUID checkIn) {

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.RequestedResult;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Routing;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Unprompted;
+import de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository.Notices;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -84,7 +85,7 @@ public class ContactDecisions {
                         dueAt,
                         QuietHours.DEFAULT.endIfQuiet(dueAt.atZone(ZoneId.of(terms.timeZone()))) != null))
                 .orElseGet(() -> new Agreed(Agreement.OUTSIDE, dueAt, false));
-        return decide(account, agreed, moment);
+        return decide(account, agreed, moment, null);
     }
 
     /**
@@ -93,16 +94,23 @@ public class ContactDecisions {
      */
     public Decision requestedResult(long account, Moment moment) {
         owners.ofJob(account);
-        return decide(account, new RequestedResult(), moment);
+        return decide(account, new RequestedResult(), moment, null);
     }
 
-    /** A message that the mentor starts for a reason in code; only its notification spends the daily budget. */
-    public Decision unprompted(long account, Unprompted contact, Moment moment) {
+    /**
+     * A message that the mentor starts for a reason in code; only its notification spends the daily budget. Before the
+     * notice is written, {@code notice} is null. At its send, it is the notice's effect id: the budget then counts only
+     * the notices committed before it, never the notice itself.
+     */
+    public Decision unprompted(long account, Unprompted contact, Moment moment, @Nullable UUID notice) {
+        if ((moment.boundary() == Boundary.SEND) != (notice != null)) {
+            throw new IllegalArgumentException("A send decision names its notice, and only a send decision does");
+        }
         owners.ofJob(account);
-        return decide(account, contact, moment);
+        return decide(account, contact, moment, notice);
     }
 
-    private Decision decide(long account, Contact contact, Moment moment) {
+    private Decision decide(long account, Contact contact, Moment moment, @Nullable UUID notice) {
         ZonedDateTime local =
                 moment.now().atZone(accounts.timeZone(account).orElse(AccountDirectory.DEFAULT_TIME_ZONE));
         Route claimed = moment.claimed();
@@ -118,18 +126,20 @@ public class ContactDecisions {
                 QuietHours.DEFAULT,
                 Initiative.SOMETIMES,
                 null);
-        Budget budget = contact instanceof Unprompted ? budget(account, local) : NO_NOTICES;
+        Budget budget = contact instanceof Unprompted ? budget(account, local, notice) : NO_NOTICES;
         return ContactPolicy.decide(
                 new Facts(contact, moment.boundary(), local, routing, controls, moment.attention(), budget));
     }
 
     /** The notices on the person's local date, and the last one within the spacing, which may be yesterday's. */
-    private Budget budget(long account, ZonedDateTime local) {
+    private Budget budget(long account, ZonedDateTime local, @Nullable UUID notice) {
         Instant now = local.toInstant();
         Instant dayStart = local.toLocalDate().atStartOfDay(local.getZone()).toInstant();
         Instant spacingStart = now.minus(ContactPolicy.OFTEN_SPACING);
         Instant from = dayStart.isBefore(spacingStart) ? dayStart : spacingStart;
-        int today = Math.toIntExact(notices.countSince(account, dayStart));
-        return new Budget(today, notices.lastSince(account, from).orElse(null));
+        Notices had = notice == null
+                ? notices.since(account, dayStart, from)
+                : notices.before(account, dayStart, from, notice);
+        return new Budget(Math.toIntExact(had.today()), had.last());
     }
 }
