@@ -130,8 +130,7 @@ public class TeamReviewOutputService {
                 .findReadable(workspaceId, baselineId, accountId)
                 .map(TeamReviewQueryService.ReadableReview::review)
                 .orElse(null);
-        // The state comes from the versions, never from missing rows: their results may already be
-        // deleted.
+        // The state comes from the versions, never from missing rows: their results may already be deleted.
         if (baseline == null
                 || !contentStates
                         .unavailable(workspaceId, List.of(review, baseline))

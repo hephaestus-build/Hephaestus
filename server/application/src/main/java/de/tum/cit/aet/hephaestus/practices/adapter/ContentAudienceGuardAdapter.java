@@ -47,10 +47,9 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
     }
 
     @Override
-    public boolean mayReadReview(long workspaceId, UUID reviewId, long accountId) {
+    public Optional<TeamReader> reviewReader(long workspaceId, UUID reviewId, long accountId) {
         return reviews.findTeamOfReview(workspaceId, reviewId, ReviewAudience.TEAM)
-                .filter(team -> mayReadTeam(workspaceId, team, accountId))
-                .isPresent();
+                .flatMap(team -> teamReader(workspaceId, team, accountId));
     }
 
     @Override

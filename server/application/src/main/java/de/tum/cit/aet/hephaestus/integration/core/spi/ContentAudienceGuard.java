@@ -40,10 +40,16 @@ public interface ContentAudienceGuard {
     Set<UUID> readableTeams(long workspaceId, long accountId);
 
     /**
-     * Whether the account may read the review's own content, such as its title, its uncited snapshots and its
-     * discussion.
+     * The capacity in which the account may read the review's own content, such as its title, its uncited snapshots
+     * and its discussion: {@link #teamReader} on the review's team. Empty for any other reader and for a review that is
+     * not a team review.
      */
-    boolean mayReadReview(long workspaceId, UUID reviewId, long accountId);
+    Optional<TeamReader> reviewReader(long workspaceId, UUID reviewId, long accountId);
+
+    /** Whether {@link #reviewReader} admits the account. */
+    default boolean mayReadReview(long workspaceId, UUID reviewId, long accountId) {
+        return reviewReader(workspaceId, reviewId, accountId).isPresent();
+    }
 
     /**
      * The observations among {@code resultIds} that the account may read: those of team reviews whose team

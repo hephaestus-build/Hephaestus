@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.review.TeamReviewHistoryRepository.Hi
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -84,14 +83,8 @@ public class TeamReviewQueryService {
      * as for an unknown one.
      */
     public Optional<ReadableReview> findReadable(long workspaceId, UUID reviewId, long accountId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(review -> review.getAudience() == ReviewAudience.TEAM)
-                .flatMap(review -> {
-                    var team = review.getAudienceTeamId();
-                    if (team == null) return Optional.empty();
-                    return guard.teamReader(workspaceId, team, accountId)
-                            .map(reader -> new ReadableReview(review, reader));
-                });
+        return guard.reviewReader(workspaceId, reviewId, accountId)
+                .map(reader -> new ReadableReview(summaries.require(workspaceId, reviewId), reader));
     }
 
     /** A position in the history; clients hand it back and never read it. */
