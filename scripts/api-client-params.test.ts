@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Both generated runtime copies must pass the same security test.
+// Every generated runtime copy must pass the same security test.
 /* eslint-disable import/no-relative-parent-imports */
 import { buildClientParams as extensionParams } from "../extension/src/api/core/params.gen.ts";
+import { buildClientParams as figmaPluginParams } from "../figma-plugin/src/api/core/params.gen.ts";
 import { buildClientParams as webappParams } from "../webapp/src/api/core/params.gen.ts";
 /* eslint-enable import/no-relative-parent-imports */
 
 for (const [name, buildClientParams] of [
 	["webapp", webappParams],
 	["extension", extensionParams],
+	["figma-plugin", figmaPluginParams],
 ] as const) {
 	for (const slot of ["body", "headers", "path", "query"] as const) {
 		void test(`${name}: extra ${slot} keys cannot replace the parameter prototype`, () => {

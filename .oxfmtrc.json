@@ -27,6 +27,7 @@
 		"extension/src/api/**",
 		"extension/.output/**",
 		"extension/.wxt/**",
+		"figma-plugin/src/api/**",
 		"server/**/*.{json,yml,yaml,graphql}",
 		"**/*.mdx",
 		".vale/styles/**",

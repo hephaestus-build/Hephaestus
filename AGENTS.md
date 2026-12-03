@@ -79,7 +79,7 @@ State which entries applied:
 - **Runtime roles.** Gate a server-only bean on the server role, and an agent-job bean on the agent runtime.
   Its consumers must tolerate its absence (`server/AGENTS.md` § Things that bite).
 - **Wire contract.** Anything crossing HTTP is a DTO in `server/openapi.yaml` and the generated clients.
-  The clients live in `webapp/src/api/**` and `extension/src/api/**`.
+  The clients live in `webapp/src/api/**`, `extension/src/api/**` and `figma-plugin/src/api/**`.
   Change the controller.
   Regenerate the artifacts.
   Commit all three.
@@ -193,7 +193,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 
 | Change | Edit | Then run | Owning doc |
 |---|---|---|---|
-| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and both clients. | `server/AGENTS.md` § API and security conventions |
+| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the three clients. | `server/AGENTS.md` § API and security conventions |
 | Entity or column | The entity | `vp run db:draft-changelog`, which also refreshes the ERD | `docs/contributor/database-migration.mdx` |
 | Configuration property | The properties class | `vp run generate:configuration-reference` | `docs/admin/configuration-reference.mdx` |
 | Route | `webapp/src/routes/**` | `vp run dev:webapp` regenerates the route tree | `webapp/AGENTS.md` § Routing |
@@ -205,7 +205,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Shipped behavior | A changeset too | `vp run gate:changesets` | `.changeset/README.md` |
 | Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 
-Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
+Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 
 A branch has one changelog, written by `db:draft-changelog`.
 Never edit, rename, or delete a file under `db/changelog/` that reached `main`.

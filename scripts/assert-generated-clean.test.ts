@@ -22,7 +22,12 @@ import { isMap, isSeq, parseDocument } from "yaml";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 
 const checker = path.join(import.meta.dirname, "assert-generated-clean.ts");
-const apiPaths = ["server/openapi.yaml", "webapp/src/api", "extension/src/api"];
+const apiPaths = [
+	"server/openapi.yaml",
+	"webapp/src/api",
+	"extension/src/api",
+	"figma-plugin/src/api",
+];
 const erdPath = "docs/contributor/erd";
 const erdFile = `${erdPath}/integration.mmd`;
 
@@ -43,6 +48,7 @@ function fixture() {
 		"server/openapi.yaml",
 		"webapp/src/api/client.ts",
 		"extension/src/api/client.ts",
+		"figma-plugin/src/api/client.ts",
 		erdFile,
 		"unrelated.txt",
 	]) {

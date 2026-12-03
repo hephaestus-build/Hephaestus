@@ -651,6 +651,7 @@ jobs:
             api-clients:
               - 'webapp/src/api/**'
               - 'extension/src/api/**'
+              - 'figma-plugin/src/api/**'
               - 'scripts/api-generator/**'
               - 'scripts/check-api-operation-classification.ts'
               - 'scripts/lib/api-operation-classification.ts'

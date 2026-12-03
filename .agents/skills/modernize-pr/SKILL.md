@@ -78,7 +78,7 @@ Effort already spent is not a reason to keep a pull request.
 1. Check out the branch at the recorded head.
    Ask the queue owner to dequeue it before you rewrite it.
    For a branch in this repository that targets `main`, run `vp run pr:rebase-generated <n>`.
-   It aborts on handwritten conflicts and regenerates the spec, both clients, and configuration reference after a successful rebase.
+   It aborts on handwritten conflicts and regenerates the spec, the three clients, and configuration reference after a successful rebase.
    Review and commit its generated diff.
    See [Rebase generated artifacts](../../../docs/contributor/local-verification.mdx#rebase-generated-artifacts) for preconditions and failure recovery.
    For other branches, or if handwritten conflicts need a decision, rebase manually onto the fetched base.

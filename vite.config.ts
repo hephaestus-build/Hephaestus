@@ -569,7 +569,7 @@ export default defineConfig({
 			"generate:api:specs": run("node scripts/generate-openapi-spec.ts"),
 			"generate:configuration-reference": run("node scripts/generate-configuration-reference.ts"),
 			"generate:api:client": run(
-				"node scripts/rm.ts webapp/src/api extension/src/api && vp run --filter webapp generate:api && vp run --filter extension generate:api",
+				"node scripts/rm.ts webapp/src/api extension/src/api figma-plugin/src/api && vp run --filter webapp generate:api && vp run --filter extension generate:api && vp run --filter figma-plugin generate:api",
 			),
 			"db:draft-changelog": run("node scripts/db-utils.ts draft-changelog"),
 			"db:check-drift": run("node scripts/db-utils.ts check-drift"),
