@@ -1170,6 +1170,38 @@ it("stops the live stream and shows why when the reader can no longer read the c
 	await waitFor(() => expect(FakeEventSource.instances).toHaveLength(streams + 1));
 });
 
+it("reconnects the live stream and keeps the messages when the server is briefly busy", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "USER", text: "How did my week go?" });
+	serve(fake);
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("How did my week go?", {}, ROUTE_RENDER_WAIT);
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+
+	// A short write holds the workspace row: the stream fails, and the read answers 503, not 404 or 409.
+	server.use(
+		http.get("*/workspaces/acme/conversation", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		),
+	);
+	const streams = FakeEventSource.instances.length;
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+	try {
+		act(() => stream.fail());
+		// Past the longest reconnect backoff, jitter included: the stream opens again.
+		await act(async () => vi.advanceTimersByTimeAsync(31_000));
+		expect(FakeEventSource.instances.length).toBeGreaterThan(streams);
+	} finally {
+		vi.useRealTimers();
+	}
+	screen.getByText("How did my week go?");
+	expect(screen.queryByText("We could not load these messages")).toBeNull();
+});
+
 it("closes the live stream while the page is hidden, and reads back what landed meanwhile when it shows", async () => {
 	const fake = new ConversationFake();
 	fake.add({ kind: "USER", text: "Anything new?" });
