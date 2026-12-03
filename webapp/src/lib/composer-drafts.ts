@@ -1,18 +1,53 @@
+import { useSyncExternalStore } from "react";
+
 /**
  * Unsent text per composer, for this tab: switching to another thread and back restores what the
  * developer was writing there. Memory only; a reload starts empty.
  */
 const drafts = new Map<string, string>();
+const listeners = new Set<() => void>();
+
+function subscribe(onChange: () => void) {
+	listeners.add(onChange);
+	return () => {
+		listeners.delete(onChange);
+	};
+}
+
+const emptyDraft = () => "";
+const ignoreChanges = () => () => undefined;
+
+export function useDraft(key?: string): string {
+	return useSyncExternalStore(
+		key === undefined ? ignoreChanges : subscribe,
+		key === undefined ? emptyDraft : () => readDraft(key),
+		emptyDraft,
+	);
+}
+
+export function useHasDraft(key: string): boolean {
+	return useSyncExternalStore(
+		subscribe,
+		() => drafts.has(key),
+		() => false,
+	);
+}
 
 export function readDraft(key: string): string {
 	return drafts.get(key) ?? "";
 }
 
 export function writeDraft(key: string, text: string) {
+	if (text === readDraft(key)) {
+		return;
+	}
 	if (text === "") {
 		drafts.delete(key);
 	} else {
 		drafts.set(key, text);
+	}
+	for (const listener of listeners) {
+		listener();
 	}
 }
 
@@ -31,7 +66,7 @@ export function prefillConversationDraft(workspaceSlug: string, text: string) {
 	writeDraft(key, kept === "" ? text : `${kept}\n\n${text}`);
 }
 
-/** Forgets every draft, as a test that starts a new tab needs. */
+/** Resets the tab's draft memory between tests. */
 export function clearDrafts() {
 	drafts.clear();
 }

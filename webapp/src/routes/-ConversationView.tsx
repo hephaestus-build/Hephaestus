@@ -28,8 +28,8 @@ import {
 import { useSupportShare } from "@/hooks/use-support-share";
 import { rememberCarriedPage, useCarriedPages } from "@/lib/carried-pages";
 import { copyToClipboard } from "@/lib/clipboard";
-import { mainConversationDraftKey, readDraft, writeDraft } from "@/lib/composer-drafts";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { mainConversationDraftKey, useHasDraft, writeDraft } from "@/lib/composer-drafts";
+import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
@@ -128,6 +128,8 @@ export interface MainConversationProps extends ConversationAccess {
 	jumpTo?: string;
 	/** The Hephaestus panel was just opened, so its composer takes focus. */
 	focusComposer?: boolean;
+	/** The palette asked to focus the main composer. */
+	focusRequest?: number;
 }
 
 export function MainConversation({
@@ -139,6 +141,7 @@ export function MainConversation({
 	attachablePage,
 	jumpTo,
 	focusComposer = false,
+	focusRequest = 0,
 }: MainConversationProps) {
 	const developer = useDeveloper();
 	const workspaceName = useWorkspaceName(workspaceSlug);
@@ -150,17 +153,14 @@ export function MainConversation({
 	useMarkConversationRead(workspaceSlug);
 	const stoppable = stoppableTurn(state);
 	const draftKey = mainConversationDraftKey(workspaceSlug);
-	// An example question goes into an empty draft, and the composer remounts to read it and take
-	// focus. Examples show only while nothing is typed, so one never replaces the developer's words.
-	const [composerMount, setComposerMount] = useState(0);
-	const [drafting, setDrafting] = useState(() => hasText(readDraft(draftKey)));
+	const drafting = useHasDraft(draftKey);
+	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
 	// Each question chooses again: the page goes only with the question it was attached to.
 	const [attached, setAttached] = useState(false);
 	const carriedPages = useCarriedPages();
 	const askExample = (question: string) => {
 		writeDraft(draftKey, question);
-		setDrafting(true);
-		setComposerMount((mount) => mount + 1);
+		setExampleFocusRequest((request) => request + 1);
 	};
 	return (
 		<>
@@ -180,12 +180,11 @@ export function MainConversation({
 				composer={
 					canAsk ? (
 						<ConversationComposer
-							key={composerMount}
 							label="Message Hephaestus"
 							placeholder="Message Hephaestus"
-							focusOnMount={focusComposer || composerMount > 0}
+							focusOnMount={focusComposer || exampleFocusRequest > 0}
+							focusRequest={focusRequest + exampleFocusRequest}
 							draftKey={draftKey}
-							onDraftChange={(text) => setDrafting(hasText(text))}
 							context={
 								attachablePage ? (
 									<div className="flex min-w-0 flex-wrap items-center gap-1 *:min-w-0">

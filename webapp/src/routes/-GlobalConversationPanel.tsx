@@ -162,15 +162,16 @@ function WorkspaceConversationPanel({
 	const { pathname } = useLocation();
 	const [open, setOpen] = useState(false);
 	const [openedOn, setOpenedOn] = useState(pathname);
+	const [pageContextRemoved, setPageContextRemoved] = useState(false);
 	if (pathname !== openedOn) {
 		setOpenedOn(pathname);
 		setOpen(false);
+		setPageContextRemoved(false);
 	}
 	// A request opens the main conversation, over an open thread too, because the draft is there.
 	// Adjusted during render, not in an effect: a remount starts from the current request and opens nothing.
 	const [seenOpenRequest, setSeenOpenRequest] = useState(openRequest);
-	// The composer that a request filled takes focus, on a touch screen too: the developer just typed
-	// the words, and a panel that was open loses the focused field when its body mounts again.
+	// A request puts focus in the composer on a touch screen too, including when the panel opens.
 	const [draftRequested, setDraftRequested] = useState(false);
 	if (openRequest !== seenOpenRequest) {
 		setSeenOpenRequest(openRequest);
@@ -183,6 +184,10 @@ function WorkspaceConversationPanel({
 			open={open}
 			onOpenChange={(next) => {
 				setOpen(next);
+				// Removing the page chip lasts while the panel stays open; the next open offers the page again.
+				if (!next) {
+					setPageContextRemoved(false);
+				}
 				// The thread stays open, but where Reply in thread put focus applied once: opening the panel
 				// again is an ordinary open, which raises no keyboard on a touch screen.
 				if (next) {
@@ -208,13 +213,13 @@ function WorkspaceConversationPanel({
 				}
 			}
 		>
-			{/* A new request mounts the composer again, so a panel that was open shows the new draft. */}
 			<ConversationPanelBody
-				key={seenOpenRequest}
 				workspaceSlug={workspaceSlug}
 				focusComposer={draftRequested}
+				focusRequest={seenOpenRequest}
 				livePaused={livePaused}
 				thread={thread}
+				onRemovePageContext={pageContextRemoved ? undefined : () => setPageContextRemoved(true)}
 				onOpenThread={(parentEntryId, focus) => {
 					opener.current =
 						document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -229,32 +234,33 @@ function WorkspaceConversationPanel({
 function ConversationPanelBody({
 	workspaceSlug,
 	focusComposer,
+	focusRequest,
 	livePaused,
 	thread,
+	onRemovePageContext,
 	onOpenThread,
 }: {
 	workspaceSlug: string;
 	/** Focus the composer on a touch screen too. */
 	focusComposer: boolean;
+	focusRequest: number;
 	livePaused: boolean;
 	thread: PanelThread | undefined;
+	onRemovePageContext: (() => void) | undefined;
 	onOpenThread: (parentEntryId: string, focus: ThreadFocus) => void;
 }) {
 	const panelId = useId();
 	const pageName = usePageName();
 	const attachablePage = useAttachablePage(pageName);
-	// The chip comes back on the next page: removing it drops this page only.
-	const { pathname } = useLocation();
-	const [removedFrom, setRemovedFrom] = useState<string>();
 	const pageContext =
-		hasText(pageName) && removedFrom !== pathname
+		hasText(pageName) && onRemovePageContext !== undefined
 			? {
 					label: pageName,
 					chip: (
 						<RemovableToken
 							label={`From ${pageName}`}
 							removeLabel="Do not send this page with your message"
-							onRemove={() => setRemovedFrom(pathname)}
+							onRemove={onRemovePageContext}
 						/>
 					),
 				}
@@ -274,6 +280,7 @@ function ConversationPanelBody({
 					// Not on a touch screen, where focusing the field raises the keyboard over the answer the
 					// developer opened the panel to read. Reply in thread still focuses its composer there.
 					focusComposer={focusComposer || window.matchMedia("(pointer: fine)").matches}
+					focusRequest={focusRequest}
 					threads={{ panelId, onOpen: onOpenThread }}
 					pageContext={pageContext}
 					attachablePage={attachablePage}

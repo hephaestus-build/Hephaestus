@@ -1,10 +1,11 @@
 import type { Decorator, StoryContext } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { RemovableToken } from "@/components/common/RemovableToken";
 import { Button } from "@/components/ui/button";
+import { writeDraft } from "@/lib/composer-drafts";
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { ConversationComposer, type ConversationComposerProps } from "./ConversationComposer";
@@ -212,7 +213,8 @@ export const DraftsStayWithTheirAudience = meta.story({
 		await expect(own).toHaveValue("");
 		await userEvent.type(own, "{Enter}");
 		await expect(args.onSend).not.toHaveBeenCalled();
-		await userEvent.type(own, "Am I reading this right?");
+		writeDraft("story:main", "Am I reading this right?");
+		await waitFor(async () => expect(own).toHaveValue("Am I reading this right?"));
 		await userEvent.click(canvas.getByRole("button", { name: "Back to the team" }));
 		await expect(canvas.getByRole("textbox", { name: "Message Team Wayfinding" })).toHaveValue(
 			"Which need first?",
