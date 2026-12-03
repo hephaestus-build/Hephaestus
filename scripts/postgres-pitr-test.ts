@@ -8,7 +8,8 @@ import { parseArgs } from "node:util";
 import { databaseMigration } from "./lib/database-migration.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { finalServerAnswers } from "./lib/postgres-container.ts";
-import { bounded, howItEnded } from "./lib/process.ts";
+import { bounded, howItEnded, output } from "./lib/process.ts";
+import { retryRegistryRead } from "./lib/registry.ts";
 import { conversationBindingsEnabled, seedRestoreProbe } from "./lib/restore-probe.ts";
 
 const { values } = parseArgs({ options: { "target-image": { type: "string" } } });
@@ -52,12 +53,12 @@ const repositoryEnvironment = (restored: boolean): string[] => [
 	"PGBACKREST_REPO1_CIPHER_PASS=local-test-only-passphrase-1234567890",
 ];
 
-function run(command: string, args: string[], input?: Buffer): string {
+function run(command: string, args: string[], input?: Buffer, limitMs = 6 * 60 * 1000): string {
 	const result = spawnSync(command, args, {
 		encoding: "utf8",
 		input,
 		maxBuffer: 64 * 1024 * 1024,
-		...bounded(6 * 60 * 1000),
+		...bounded(limitMs),
 	});
 	if (result.status !== 0) {
 		throw new Error(
@@ -72,22 +73,31 @@ function docker(...args: string[]): string {
 }
 
 function mc(role: "writer" | "reader", ...args: string[]): string {
+	return mcWithin(6 * 60 * 1000, role, ...args);
+}
+
+function mcWithin(limitMs: number, role: "writer" | "reader", ...args: string[]): string {
 	const minioCredentials =
 		role === "writer" ? "backup-writer:local-writer-secret" : "restore-reader:local-reader-secret";
-	return docker(
-		"run",
-		"--rm",
-		"--network",
-		network,
-		"--user",
-		"0",
-		"-e",
-		`MC_HOST_local=https://${minioCredentials}@minio:9000`,
-		"-v",
-		`${certificates}:/certs:ro`,
-		minioClientImage,
-		"--insecure",
-		...args,
+	return run(
+		"docker",
+		[
+			"run",
+			"--rm",
+			"--network",
+			network,
+			"--user",
+			"0",
+			"-e",
+			`MC_HOST_local=https://${minioCredentials}@minio:9000`,
+			"-v",
+			`${certificates}:/certs:ro`,
+			minioClientImage,
+			"--insecure",
+			...args,
+		],
+		undefined,
+		limitMs,
 	);
 }
 
@@ -103,9 +113,13 @@ function pause(seconds: number): void {
 function waitForObjectStore(): void {
 	for (let attempt = 0; attempt < 60; attempt += 1) {
 		try {
-			mc("writer", "admin", "info", "local");
+			// A readiness probe answers in seconds. Under the 6 min command bound, one stuck probe would use
+			// the whole step without a line in the log.
+			mcWithin(30_000, "writer", "admin", "info", "local");
 			return;
-		} catch {
+		} catch (error) {
+			const reason = error instanceof Error ? (error.message.split("\n")[1] ?? error.message) : "";
+			console.log(`PITR object store not ready (attempt ${attempt + 1}): ${reason.slice(0, 200)}`);
 			pause(1);
 		}
 	}
@@ -318,6 +332,13 @@ function sidecar(dataMode: "ro" | "rw", restored: boolean, ...args: string[]): s
 }
 
 try {
+	// The drill's two upstream images, pulled once with the registry retry: `docker run` pulls with none, so
+	// a stalled pull would hold the first phase until the step's limit.
+	for (const reference of [minioImage, minioClientImage]) {
+		await retryRegistryRead(reference, async () =>
+			output("docker", ["pull", "--quiet", reference], { signal: AbortSignal.timeout(60_000) }),
+		);
+	}
 	if (values["target-image"] === undefined) {
 		docker("build", "-t", image, "docker/postgres");
 	} else {
@@ -419,6 +440,10 @@ try {
 	console.log(
 		`PITR passed: encrypted S3 repository verified; read-only restore and backup outage proved; restored target ${target} in ${restoreSeconds}s; pre-target WAL present; post-target row absent; application data locked down`,
 	);
+} catch (error) {
+	// Said before the cleanup, which can take minutes on a stuck daemon, so a step limit cannot swallow it.
+	console.error(error);
+	process.exitCode = 1;
 } finally {
 	spawnSync("docker", ["rm", "-f", container], bounded(60_000));
 	spawnSync("docker", ["rm", "-f", objectStore], bounded(60_000));
