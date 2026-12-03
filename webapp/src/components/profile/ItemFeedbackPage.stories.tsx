@@ -86,6 +86,7 @@ export const LoadFailed = meta.story({
 	args: {
 		feed: {
 			status: "error",
+			pending: false,
 			error: { status: 500, detail: "The review history is temporarily unavailable." },
 			onRetry: fn(),
 		},

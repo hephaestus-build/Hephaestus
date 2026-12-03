@@ -377,6 +377,7 @@ export const OverviewFailed = meta.story({
 	args: {
 		overview: {
 			status: "error",
+			pending: false,
 			error: { status: 500 },
 			onRetry: fn(),
 		},
@@ -434,6 +435,7 @@ export const FoldsItsLongSections = meta.story({
 
 const FAILED_OVERVIEW = {
 	status: "error",
+	pending: false,
 	error: { status: 500 },
 	onRetry: fn(),
 } satisfies ReviewOverviewState;

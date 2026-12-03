@@ -1404,6 +1404,7 @@ export const LoadFailed = meta.story({
 	args: {
 		feedback: {
 			status: "error",
+			pending: false,
 			error: { status: 500 },
 			onRetry: fn(),
 		},

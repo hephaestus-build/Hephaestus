@@ -143,7 +143,12 @@ export const FoldedFactsFail = meta.story({
 					<WorkLevel
 						{...args}
 						{...level}
-						facts={{ status: "error", error: new Error("Network down"), onRetry: retry }}
+						facts={{
+							status: "error",
+							pending: false,
+							error: new Error("Network down"),
+							onRetry: retry,
+						}}
 					/>
 				)}
 			</InLevelStack>,
@@ -184,7 +189,12 @@ export const FoldedEventsFail = meta.story({
 					<WorkLevel
 						{...args}
 						{...level}
-						events={{ status: "error", error: new Error("Network down"), onRetry: retry }}
+						events={{
+							status: "error",
+							pending: false,
+							error: new Error("Network down"),
+							onRetry: retry,
+						}}
 					/>
 				)}
 			</InLevelStack>,
@@ -276,7 +286,9 @@ export const NoEvents = meta.story({
 });
 
 export const ProviderFactsFailed = meta.story({
-	args: { facts: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		facts: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText(/what the provider reports about this work/u);
@@ -300,7 +312,7 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		item: { status: "error", error: new Error("Network down"), onRetry: retryItem },
+		item: { status: "error", pending: false, error: new Error("Network down"), onRetry: retryItem },
 		reviews: [requestedReview],
 	},
 	play: async ({ userEvent }) => {

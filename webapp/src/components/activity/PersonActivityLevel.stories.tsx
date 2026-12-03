@@ -155,12 +155,17 @@ export const Failed = meta.story({
 	args: {
 		summary: (
 			<ActivityTiles
-				state={{ status: "error", error: new Error("Network down"), onRetry: retry }}
+				state={{
+					status: "error",
+					pending: false,
+					error: new Error("Network down"),
+					onRetry: retry,
+				}}
 				providerType="GITHUB"
 			/>
 		),
 		repositories: undefined,
-		workLog: { status: "error", error: new Error("Network down"), onRetry: retry },
+		workLog: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());

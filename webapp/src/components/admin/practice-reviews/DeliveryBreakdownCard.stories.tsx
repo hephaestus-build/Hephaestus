@@ -204,7 +204,7 @@ export const Loading = meta.story({
 
 /** One split failed: it says so with its retry, and the other still answers. */
 export const OneSplitFailed = meta.story({
-	args: { withheld: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { withheld: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load withheld feedback by reason");
 		await expect(rowsOf(canvas, "Delivered")).toHaveLength(4);

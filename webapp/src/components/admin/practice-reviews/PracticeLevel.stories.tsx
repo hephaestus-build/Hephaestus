@@ -148,7 +148,9 @@ export const EditedInRepository = meta.story({
 
 /** The versions could not be read: the definition still stands. */
 export const VersionsFailed = meta.story({
-	args: { versions: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		versions: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText(/the versions of this practice/u);
@@ -173,7 +175,12 @@ export const FoldedVersionsFail = meta.story({
 					<PracticeLevel
 						{...args}
 						{...level}
-						versions={{ status: "error", error: new Error("Network down"), onRetry: retry }}
+						versions={{
+							status: "error",
+							pending: false,
+							error: new Error("Network down"),
+							onRetry: retry,
+						}}
 					/>
 				)}
 			</InLevelStack>,
@@ -219,7 +226,14 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { practice: { status: "error", error: new Error("Network down"), onRetry: retryPractice } },
+	args: {
+		practice: {
+			status: "error",
+			pending: false,
+			error: new Error("Network down"),
+			onRetry: retryPractice,
+		},
+	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));

@@ -169,7 +169,7 @@ export const Empty = meta.story({
 export const Failed = meta.story({
 	args: {
 		teams: [],
-		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
+		state: { status: "error", error: new Error("Network down"), onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load teams")).toBeVisible();

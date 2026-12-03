@@ -172,7 +172,14 @@ const onRetryOverview = fn();
 
 /** The overview failed: the level says so and retries, rather than closing over a stale address. */
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: onRetryOverview } },
+	args: {
+		state: {
+			status: "error",
+			pending: false,
+			error: new Error("Network down"),
+			onRetry: onRetryOverview,
+		},
+	},
 	play: async () => {
 		const level = within(await settledDrawerPanel());
 		await expect(level.getByText(GROUPS_LOAD_ERROR)).toBeVisible();

@@ -10,7 +10,8 @@ import type { Practice, PracticeGroup } from "@/api/types.gen";
 import { parseGroupAdoptionPreview } from "@/components/admin/practices/catalog-adoption";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import type { ResetToCatalogState } from "@/components/admin/practices/WorkspaceResetToCatalogDialog";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { combineReadFailures } from "@/components/common/panel-state";
+import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 
 import {
 	practiceGroupResponseOptions,
@@ -53,22 +54,12 @@ export function usePracticeCatalogReset({
 	});
 	let resetState: ResetToCatalogState = { status: "loading" };
 	const resetQuery = resetTarget?.kind === "group" ? resetGroupOfferQuery : resetPracticeQuery;
-	if (resetTarget?.kind === "group" && resetGroupQuery.isError) {
-		resetState = {
-			status: "error",
-			error: resetGroupQuery.error,
-			onRetry: () => {
-				void resetGroupQuery.refetch();
-			},
-		};
-	} else if (resetQuery.isError) {
-		resetState = {
-			status: "error",
-			error: resetQuery.error,
-			onRetry: () => {
-				void resetQuery.refetch();
-			},
-		};
+	const failure = combineReadFailures(
+		[resetTarget?.kind === "group" ? resetGroupQuery : undefined, resetQuery],
+		(problem) => !problemIsRetryable(problem),
+	);
+	if (failure !== undefined) {
+		resetState = failure;
 	} else if (resetTarget?.kind === "practice" && resetPracticeQuery.data) {
 		const { current, offered } = resetPracticeQuery.data;
 		resetState = { status: "ready", comparison: { kind: "practice", current, offered } };

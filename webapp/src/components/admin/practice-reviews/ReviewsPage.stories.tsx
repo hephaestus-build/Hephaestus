@@ -237,6 +237,7 @@ export const LoadFailed = meta.story({
 	args: {
 		reviews: {
 			status: "error",
+			pending: false,
 			error: { status: 500, detail: "The review index is unavailable." },
 			onRetry: retryReviews,
 		},

@@ -145,6 +145,7 @@ export const LoadForbidden = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: {
 				type: "about:blank",
 				title: "Forbidden",
@@ -167,6 +168,7 @@ export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: { status: 503, title: "Service Unavailable" },
 			onRetry: retryLoad,
 		},

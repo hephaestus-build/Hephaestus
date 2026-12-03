@@ -80,6 +80,7 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 			<QueryErrorAlert
 				error={state.error}
 				title="This review could not load"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -125,6 +126,7 @@ function Observations({ state }: { state: ProjectObservationsState }) {
 				<QueryErrorAlert
 					error={state.error}
 					title="Observations could not load"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			);

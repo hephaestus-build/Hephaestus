@@ -117,7 +117,7 @@ export const Loading = meta.story({
 
 const retry = fn();
 export const LoadFailed = meta.story({
-	args: { counts: { status: "error", error: { status: 503 }, onRetry: retry } },
+	args: { counts: { status: "error", pending: false, error: { status: 503 }, onRetry: retry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"We could not load the counts for this practice",

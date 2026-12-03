@@ -521,8 +521,8 @@ export const Expired = meta.story({
 			...COMPLETE_REPORT,
 			availability: { ...COMPLETE_REPORT.availability, expired: true, expiredProofPairs: 4 },
 		}),
-		problems: { status: "error", error: { status: 410 }, onRetry: fn() },
-		files: { status: "error", error: { status: 410 }, onRetry: fn() },
+		problems: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
+		files: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
 	},
 	render: (args) => (
 		<ApplyAlertUpdate>

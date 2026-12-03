@@ -140,7 +140,12 @@ export const SectionsLoading = meta.story({
 
 export const Error = meta.story({
 	args: {
-		state: { status: "error", error: new globalThis.Error("Network error"), onRetry: fn() },
+		state: {
+			status: "error",
+			error: new globalThis.Error("Network error"),
+			pending: false,
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This review could not load")).toBeVisible();
@@ -155,6 +160,7 @@ export const SectionError = meta.story({
 			observations: {
 				status: "error",
 				error: new globalThis.Error("Network error"),
+				pending: false,
 				onRetry: fn(),
 			},
 		},

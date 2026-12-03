@@ -24,6 +24,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { ConversationFake } from "@/test/conversation-server";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -562,21 +563,55 @@ describe("workspace AI models route", () => {
 		expect(screen.queryByText("We could not refresh AI models")).toBeNull();
 	});
 
-	it("offers Retry when a first read fails, and shows the assignments once it succeeds", async () => {
+	it("keeps Retry focused while the first AI models read runs again", async () => {
 		mockModelsRoute(() => [binding("PRACTICE_REVIEW", 20)]);
-		server.use(
-			http.get(
-				"*/workspaces/acme/llm/available-models",
-				() => HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
-				{ once: true },
-			),
+		const read = holdReadRetry("*/workspaces/acme/llm/available-models", () =>
+			HttpResponse.json(MODELS),
 		);
 		renderRouteAt("/w/acme/admin/models");
 
 		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
-		fireEvent.click(retry);
+		try {
+			await expectPendingRetry(retry, read.readCount);
+		} finally {
+			read.finish();
+		}
 		await screen.findByRole("button", { name: /Practice reviews/u });
+	});
+
+	it("keeps the AI models refresh Retry focused when another read is refused", async () => {
+		const client = await renderModelsRoute(() => [binding("PRACTICE_REVIEW", 20)]);
+		const assignments = holdReadRetry("*/workspaces/acme/model-assignments", () =>
+			HttpResponse.json({ status: 403 }, { status: 403 }),
+		);
+		const onboarding = holdReadRetry("*/workspaces/acme/onboarding/settings", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		);
+		const key = getMemberOnboardingSettingsQueryKey({ path: { workspaceSlug: "acme" } });
+		await act(async () => {
+			await Promise.all([
+				client.refetchQueries({ queryKey: MODEL_ASSIGNMENTS_QUERY_KEY, exact: true }),
+				client.refetchQueries({ queryKey: key, exact: true }),
+			]);
+		});
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		try {
+			retry.focus();
+			await userEvent.keyboard("{Enter}");
+			await waitFor(() => expect(assignments.readCount()).toBe(2));
+			await waitFor(() => expect(onboarding.readCount()).toBe(2));
+			assignments.finish();
+			await screen.findByText("You do not have access to AI models");
+			expect(retry.isConnected).toBe(true);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+		} finally {
+			assignments.finish();
+			onboarding.finish();
+		}
+		await waitFor(() => expect(retry.isConnected).toBe(false));
 	});
 });
 

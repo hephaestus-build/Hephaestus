@@ -59,6 +59,7 @@ function ComparisonBody({ state }: ProjectReviewComparisonProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="The comparison could not load"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

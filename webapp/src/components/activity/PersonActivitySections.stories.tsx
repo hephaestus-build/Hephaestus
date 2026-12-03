@@ -60,12 +60,12 @@ export const Failed = meta.story({
 	args: {
 		summary: (
 			<ActivityTiles
-				state={{ status: "error", error: new Error("Network down"), onRetry }}
+				state={{ status: "error", pending: false, error: new Error("Network down"), onRetry }}
 				providerType="GITHUB"
 			/>
 		),
 		repositories: undefined,
-		workLog: { status: "error", error: new Error("Network down"), onRetry },
+		workLog: { status: "error", pending: false, error: new Error("Network down"), onRetry },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("alert")).toHaveLength(2);
@@ -147,7 +147,14 @@ export const RepositoriesLoading = meta.story({
 });
 
 export const RepositoriesFailed = meta.story({
-	args: { repositories: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		repositories: {
+			status: "error",
+			pending: false,
+			error: new Error("Network down"),
+			onRetry: fn(),
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"We could not load repository counts",

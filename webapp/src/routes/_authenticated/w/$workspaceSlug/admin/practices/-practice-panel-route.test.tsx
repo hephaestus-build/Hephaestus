@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
+import { getPracticeDefinitionOptionsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { PracticeReleaseProposal } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -12,6 +13,7 @@ import { problemType } from "@/lib/problem-detail";
 import { stringifySearch } from "@/lib/router-search";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 import {
@@ -28,6 +30,36 @@ const at = (kind: "practice" | "practice-edit", id: string) =>
 
 beforeEach(() => {
 	server.use(...practiceSetupHandlers());
+});
+
+it("keeps the practice Retry focused when one read is refused", async () => {
+	const practice = holdReadRetry("*/workspaces/acme/practices/explain-the-change", () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const options = holdReadRetry("*/workspaces/acme/practices/definition-options", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const client = renderRouteAt(at("practice", "explain-the-change"));
+	const key = getPracticeDefinitionOptionsQueryKey({ path: { workspaceSlug: "acme" } });
+	const drawer = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(drawer).findByRole("button", { name: "Retry" });
+	try {
+		await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"));
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(practice.readCount()).toBe(2));
+		await waitFor(() => expect(options.readCount()).toBe(2));
+		practice.finish();
+		await within(drawer).findByText("You do not have access to this practice");
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+		expect(within(drawer).getByRole("button", { name: "Retrying…" })).toBe(retry);
+	} finally {
+		practice.finish();
+		options.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
 });
 
 describe("resetting a practice to the catalog after declining its update", () => {

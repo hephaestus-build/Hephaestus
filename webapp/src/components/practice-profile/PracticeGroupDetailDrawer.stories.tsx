@@ -94,7 +94,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
 			await screen.findByText("We could not load your standing for Packaging work for review"),

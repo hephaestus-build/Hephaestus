@@ -68,7 +68,7 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		groups: [],
-		state: { status: "error", error: { status: 503 }, onRetry: fn() },
+		state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() },
 	},
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());

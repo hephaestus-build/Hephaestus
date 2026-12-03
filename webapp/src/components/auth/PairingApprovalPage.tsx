@@ -50,7 +50,7 @@ export type PairingApprovalState =
 	/** The address names no request: the page only opens from an editor. */
 	| { step: "no-request" }
 	| { step: "loading" }
-	| { step: "error"; error: unknown; onRetry: () => void }
+	| { step: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** No pending request has this id: it ended, expired or was answered. */
 	| { step: "unavailable" }
 	| {
@@ -131,6 +131,7 @@ function Step({ state }: PairingApprovalPageProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load this request"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			);

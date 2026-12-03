@@ -333,7 +333,7 @@ export const Mobile = meta.story({
 export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: {
-		results: { status: "error", error: { status: 500 }, onRetry: fn() },
+		results: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await canvas.findByText("We could not load observations");

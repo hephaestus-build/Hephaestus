@@ -959,7 +959,9 @@ export const FeedbackChecksLoading = meta.story({
 });
 
 export const FeedbackChecksFailed = meta.story({
-	args: { feedbackChecks: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: {
+		feedbackChecks: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
+	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("We could not load the feedback checks");
@@ -985,7 +987,12 @@ export const FoldedFeedbackChecksFail = meta.story({
 					<ReviewLevel
 						{...args}
 						{...level}
-						feedbackChecks={{ status: "error", error: { status: 500 }, onRetry: retry }}
+						feedbackChecks={{
+							status: "error",
+							pending: false,
+							error: { status: 500 },
+							onRetry: retry,
+						}}
 					/>
 				)}
 			</InLevelStack>,
@@ -1060,7 +1067,7 @@ export const WithFiles = meta.story({
 });
 
 export const FilesFailed = meta.story({
-	args: { coverage: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { coverage: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		// Not foldable while it fails, so a saved fold cannot hide the failure.
@@ -1199,7 +1206,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { review: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { review: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("We could not load this review");
