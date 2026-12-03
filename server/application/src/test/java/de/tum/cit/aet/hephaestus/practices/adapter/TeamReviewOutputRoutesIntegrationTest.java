@@ -191,7 +191,12 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertAnchor(result.path("evidence").path("citations").path(0).path("anchor"), v3);
         assertAnchor(result.path("example").path("citation").path("anchor"), v3);
         assertAnchor(
-                result.path("evidence").path("openQuestions").path(0).path("citation").path("anchor"), v3);
+                result.path("evidence")
+                        .path("openQuestions")
+                        .path(0)
+                        .path("citation")
+                        .path("anchor"),
+                v3);
         assertAnchor(result.path("problems").path(0).path("citations").path(0).path("anchor"), v3);
         assertAnchor(
                 body(get(staff, "/practices/reviews/problems?openOnly=false&resultId=" + anchored))
