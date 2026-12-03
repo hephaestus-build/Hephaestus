@@ -197,37 +197,59 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(
-            strings = {"""
+            strings = {
+                """
                 false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""", """
+                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
+                """
+                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""",
+                """
                 false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
-                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
+                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
+                """
+                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""",
+                """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""",
+                """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
+                """
                 false,[{"kind":"TEAM_MEMBER_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""", """
-                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""", """
-                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
+                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""",
+                """
+                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""",
+                """
+                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
+                """
                 false,[{"kind":"TEAM_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
-                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]""", """
+                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""",
+                """
+                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""",
+                """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]""",
+                """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false}}]""", """
+                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false}}]""",
+                """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
+                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""",
+                """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":true}}]""", """
+                 "refs":{"workspaceId":3,"cleared":true}}]""",
+                """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"TEAM_PROJECT","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}}]""", """
+                 "refs":{"workspaceId":3,"endScope":"TEAM_PROJECT","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}}]""",
+                """
                 false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
-                 "recordedAt":"2999-01-01T00:00:00Z"}]"""})
+                 "recordedAt":"2999-01-01T00:00:00Z"}]"""
+            })
     void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
             throws Exception {
         String[] parts = noLaterFactsAndFacts.split(",", 2);
@@ -1345,7 +1367,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Instant earliest = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
         assertThat(courseEnd(course)).as("the last fact cleared the end").isNull();
         assertThat(expiresAt(version)).isEqualTo(earliest);
-        assertThat(expiresAt(secondTeamVersion)).as("the workspace fact caps every team's versions").isEqualTo(earliest);
+        assertThat(expiresAt(secondTeamVersion))
+                .as("the workspace fact caps every team's versions")
+                .isEqualTo(earliest);
         assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
     }
 
@@ -1419,17 +1443,17 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
                   "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
                 """.formatted(
-                workspace,
-                UUID.randomUUID(),
-                now.minusSeconds(60),
-                UUID.randomUUID(),
-                now.minusSeconds(180),
-                today.plusDays(1).toEpochDay(),
-                today.plusDays(5).toEpochDay(),
-                UUID.randomUUID(),
-                now.minusSeconds(120),
-                today.plusDays(3).toEpochDay(),
-                today.plusDays(20).toEpochDay());
+                        workspace,
+                        UUID.randomUUID(),
+                        now.minusSeconds(60),
+                        UUID.randomUUID(),
+                        now.minusSeconds(180),
+                        today.plusDays(1).toEpochDay(),
+                        today.plusDays(5).toEpochDay(),
+                        UUID.randomUUID(),
+                        now.minusSeconds(120),
+                        today.plusDays(3).toEpochDay(),
+                        today.plusDays(20).toEpochDay());
     }
 
     /**
@@ -1462,11 +1486,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "SELECT entry_id, refs::text, recorded_at FROM privacy_journal"
                                 + " WHERE id > ? AND kind = 'TEAM_WORK_END_CHANGED' ORDER BY id",
                         (row, index) -> """
-                                {"kind":"TEAM_WORK_END_CHANGED","entryId":"%s","recordedAt":"%s","refs":%s}"""
-                                .formatted(
-                                        row.getObject(1, UUID.class),
-                                        Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
-                                        row.getString(2)),
+                                {"kind":"TEAM_WORK_END_CHANGED","entryId":"%s","recordedAt":"%s","refs":%s}""".formatted(
+                                row.getObject(1, UUID.class),
+                                Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                                row.getString(2)),
                         mark));
 
         // The restore: the backup's journal, no course end, and the version with the backup's end.

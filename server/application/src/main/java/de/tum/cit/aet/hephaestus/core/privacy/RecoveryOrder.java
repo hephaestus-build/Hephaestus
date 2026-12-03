@@ -13,10 +13,10 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SESS
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_CHANNEL_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_REPLIES_SETTLED;
-import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_MEMBER_REMOVED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_REMOVED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_VERSION_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;

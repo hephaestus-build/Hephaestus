@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** What a fact about a changed course end may name: a set carries both days, and a clear carries neither. */
@@ -31,7 +32,8 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
                                 "keepUntilDay",
                                 21_062L)))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> PrivacyJournalReferences.validate(KIND, Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true)))
+        assertThatCode(() -> PrivacyJournalReferences.validate(
+                        KIND, Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true)))
                 .doesNotThrowAnyException();
     }
 
@@ -41,13 +43,63 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
                 Map.of("workspaceId", 3L),
                 Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false),
                 Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 20_877L),
-                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true, "endsOnDay", 20_877L, "keepUntilDay", 21_062L),
-                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 0L, "keepUntilDay", 21_062L),
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        true,
+                        "endsOnDay",
+                        20_877L,
+                        "keepUntilDay",
+                        21_062L),
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        false,
+                        "endsOnDay",
+                        0L,
+                        "keepUntilDay",
+                        21_062L),
                 Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", "false"),
                 // Swapped days would end the work months early.
-                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 21_062L, "keepUntilDay", 20_877L),
-                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 20_877L),
-                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 1L, "keepUntilDay", 200L),
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        false,
+                        "endsOnDay",
+                        21_062L,
+                        "keepUntilDay",
+                        20_877L),
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        false,
+                        "endsOnDay",
+                        20_877L,
+                        "keepUntilDay",
+                        20_877L),
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        false,
+                        "endsOnDay",
+                        1L,
+                        "keepUntilDay",
+                        200L),
                 Map.of(
                         "workspaceId",
                         3L,
@@ -67,7 +119,7 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
     /** Every fact states its scope. This release applies only a workspace's end, so a team project's end stops it. */
     @Test
     void shouldRefuseAFactWithoutAScopeOrWithATeamProjectScope() {
-        java.util.UUID team = java.util.UUID.randomUUID();
+        UUID team = UUID.randomUUID();
         for (Map<String, Object> references : List.<Map<String, Object>>of(
                 Map.of("workspaceId", 3L, "cleared", true),
                 Map.of("workspaceId", 3L, "endScope", "TEAM_PROJECT", "teamId", team, "cleared", true),
@@ -105,7 +157,16 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
     @Test
     void shouldLogNoneOfTheDays() {
         assertThat(PrivacyJournalReferences.logTargetIds(Map.of(
-                        "workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 21_062L)))
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        false,
+                        "endsOnDay",
+                        20_877L,
+                        "keepUntilDay",
+                        21_062L)))
                 .containsOnlyKeys("workspaceId");
     }
 }
