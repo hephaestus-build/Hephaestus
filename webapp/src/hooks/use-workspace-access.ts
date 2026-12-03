@@ -96,11 +96,15 @@ export function useWorkspaceAccess() {
 				return;
 			}
 			if (administrationTarget === undefined) {
-				void queryClient.refetchQueries(
-					{ queryKey: listWorkspacesQueryKey(), exact: true },
-					{ cancelRefetch: false },
-				);
-				if (chromeWorkspaceSlug !== undefined) {
+				// Only what failed reads again: a healthy read that failed now would take the error over
+				// from the read still running, and re-enable Retry before it settles.
+				if (workspacesError !== null) {
+					void queryClient.refetchQueries(
+						{ queryKey: listWorkspacesQueryKey(), exact: true },
+						{ cancelRefetch: false },
+					);
+				}
+				if (chromeWorkspaceSlug !== undefined && membershipQuery.isError) {
 					void membershipQuery.refetch({ cancelRefetch: false });
 				}
 			} else {
