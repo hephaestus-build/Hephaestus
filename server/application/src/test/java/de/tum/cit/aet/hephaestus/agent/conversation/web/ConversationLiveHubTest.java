@@ -28,8 +28,10 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnPartialDTO;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WebServerDrainProbe;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -44,6 +46,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -68,17 +71,23 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     private final ConversationTimeline timeline = mock(ConversationTimeline.class);
     private final ConversationScopeFence scopeFence = mock(ConversationScopeFence.class);
-    private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
+    private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final OwnerScope owners = mock(OwnerScope.class);
-    private final AtomicBoolean member = new AtomicBoolean(true);
+    private final AtomicBoolean current = new AtomicBoolean(true);
+    /** How many authority checks still find a writer holding a row; each such check answers busy. */
+    private final AtomicInteger busy = new AtomicInteger();
+
+    private static final ScopeStamp STAMP = new ScopeStamp(
+            ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Workspace(WORKSPACE, 5));
     private final AtomicLong epoch = new AtomicLong();
     private final RecordingEmitter emitter = new RecordingEmitter();
     private final ConversationLiveHub hub = new ConversationLiveHub(
             mock(ConversationLedgerNotifications.class),
             timeline,
             scopeFence,
-            memberships,
+            authorization,
             owners,
+            TransactionOperations.withoutTransaction(),
             TransactionOperations.withoutTransaction(),
             new ObjectMapper(),
             new SimpleMeterRegistry(),
@@ -95,11 +104,24 @@ class ConversationLiveHubTest extends BaseUnitTest {
             handoff.run();
             return true;
         });
-        when(memberships.isActiveVisibleMember(WORKSPACE, ACCOUNT)).thenAnswer(call -> member.get());
+        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE)))
+                .thenAnswer(call -> held()
+                        ? new MentorAuthorization.Capture.Busy()
+                        : current.get()
+                                ? new MentorAuthorization.Capture.Stamped(STAMP)
+                                : new MentorAuthorization.Capture.Refused());
+        when(authorization.recheck(eq(STAMP), any()))
+                .thenAnswer(call -> held()
+                        ? MentorAuthorization.Recheck.BUSY
+                        : current.get() ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         when(timeline.conversation(anyLong(), anyLong()))
                 .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
         when(timeline.liveEntry(anyLong(), anyLong(), any()))
                 .thenAnswer(call -> Optional.of(entry(call.getArgument(2))));
+    }
+
+    private boolean held() {
+        return busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0;
     }
 
     @AfterEach
@@ -287,7 +309,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        member.set(false);
+        current.set(false);
         hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
                 WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(UUID.randomUUID())));
         hub.heartbeat();
@@ -295,6 +317,88 @@ class ConversationLiveHubTest extends BaseUnitTest {
         await().atMost(WAIT).untilTrue(emitter.completed);
         assertThat(emitter.names()).containsExactly("snapshot");
         assertThat(emitter.frames()).doesNotContain(":ping");
+    }
+
+    /** B12: a frame read and queued while the account could read the place is not sent after a revocation. */
+    @Test
+    void shouldSendNoQueuedFrameAfterARevocationAndCloseTheStream() throws InterruptedException {
+        emitter.holdSends();
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        assertThat(emitter.awaitHeld()).isTrue();
+
+        UUID queued = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(queued)));
+        verify(timeline, timeout(WAIT.toMillis())).liveEntry(WORKSPACE, ACCOUNT, queued);
+        current.set(false);
+        emitter.release();
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.names()).containsExactly("snapshot");
+        assertThat(emitter.frames()).noneMatch(frame -> frame.contains(queued.toString()));
+    }
+
+    @Test
+    void shouldCloseAQuietStreamOnItsNextHeartbeatAfterARevocation() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        current.set(false);
+        hub.heartbeat();
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.frames()).doesNotContain(":ping");
+    }
+
+    @Test
+    void shouldRefuseAStreamWithTheUniformNotFoundWhenTheAccountCannotReadThePlace() {
+        current.set(false);
+
+        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(emitter.frames()).isEmpty();
+    }
+
+    /** A writer that holds an authority row for a moment, such as an item event, delays the frame and drops nothing. */
+    @Test
+    void shouldSendTheFrameOnTheSameStreamWhenAWriterReleasesTheRowSoon() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        busy.set(3);
+        UUID entry = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(entry)));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
+        assertThat(emitter.frames()).anyMatch(frame -> frame.contains(entry.toString()));
+        assertThat(emitter.completed).isFalse();
+    }
+
+    @Test
+    void shouldCloseTheStreamWithoutTheFrameWhenAWriterHoldsTheRowPastTheLimit() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        busy.set(Integer.MAX_VALUE);
+        UUID entry = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(entry)));
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.frames()).noneMatch(frame -> frame.contains(entry.toString()));
+    }
+
+    @Test
+    void shouldAnswerTryAgainWhenAWriterHoldsTheRowPastTheLimitAsAStreamOpens() {
+        busy.set(Integer.MAX_VALUE);
+
+        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test

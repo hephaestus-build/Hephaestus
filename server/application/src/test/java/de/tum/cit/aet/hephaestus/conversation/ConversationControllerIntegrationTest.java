@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStreams;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -25,6 +26,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,16 +35,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -98,6 +103,15 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ConversationRedaction redaction;
+
+    @Autowired
+    private ApplicationContext beans;
+
+    @Autowired
+    private ConversationScopeFence scopeFence;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private User developer;
     private Workspace workspace;
@@ -968,6 +982,102 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(true)
                 .jsonPath("$.content[0].text")
                 .isEqualTo("");
+    }
+
+    /** B12: a revocation mid-stream stops later frames and closes the stream; a reconnect gives the uniform 404. */
+    @Test
+    void shouldSendNoLaterFrameAndCloseTheStreamWhenTheDeveloperLeavesTheWorkspace() throws IOException {
+        var main = main();
+        try (var socket = new Socket()) {
+            var reader = openLiveStream(socket);
+            assertThat(reader.readLine()).startsWith("data:");
+            assertThat(reader.readLine()).isEmpty();
+
+            workspaceMembershipService.leave(workspace.getId(), accountId(developer));
+            entryService.append(
+                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Words after the leave"));
+
+            var tail = new StringWriter();
+            reader.transferTo(tail);
+            assertThat(tail.toString()).doesNotContain("Words after the leave", "event:");
+        }
+        client.get()
+                .uri("/workspaces/ask-api/conversation/events")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .returnResult(Void.class);
+    }
+
+    /**
+     * B12: hiding one's public activity takes away no access (ADR 0051, ADR 0093), so a hidden member's stream opens and
+     * sends their frames, as the reads answer them.
+     */
+    @Test
+    void shouldStreamTheConversationOfAMemberWhoHidThemselves() throws IOException {
+        var main = main();
+        workspaceMembershipService.updateMemberVisibility(workspace.getId(), accountId(developer), true);
+        try (var socket = new Socket()) {
+            var reader = openLiveStream(socket);
+            assertThat(reader.readLine()).startsWith("data:");
+            assertThat(reader.readLine()).isEmpty();
+
+            entryService.append(
+                    workspace.getId(),
+                    main.getId(),
+                    ConversationLedgerFixtures.hephaestus("Words for a hidden member"));
+
+            assertThat(reader.readLine()).isEqualTo("event:entry");
+            assertThat(reader.readLine()).contains("Words for a hidden member");
+        }
+    }
+
+    /**
+     * B12: a write that holds the workspace row for a moment, as an item event or a settings save does, delays a frame and
+     * closes no stream. The frame tries the row without a wait, and tries again once the writer commits.
+     */
+    @Test
+    void shouldSendTheFrameOnTheSameStreamWhenAWriterHoldsTheWorkspaceRowForAMoment() throws Exception {
+        var main = main();
+        try (var socket = new Socket();
+                Connection writer = beans.getBean(DataSource.class).getConnection()) {
+            var reader = openLiveStream(socket);
+            assertThat(reader.readLine()).startsWith("data:");
+            assertThat(reader.readLine()).isEmpty();
+
+            writer.setAutoCommit(false);
+            try (var lock = writer.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
+                lock.setLong(1, workspace.getId());
+                lock.executeQuery().close();
+            }
+            entryService.append(
+                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Words after a held row"));
+            Thread.sleep(150); // NOPMD - the held row over time is the case
+            // The frame waits between its tries holding nothing: a history writer for the same owner takes the history
+            // scope exclusively at once, and no pooled connection is kept.
+            assertTimeout(
+                    Duration.ofMillis(300),
+                    () -> transactions.executeWithoutResult(
+                            status -> scopeFence.exclude(workspace.getId(), accountId(developer))));
+            Thread.sleep(350); // NOPMD - the held row over time is the case
+            writer.commit();
+
+            assertThat(reader.readLine()).isEqualTo("event:entry");
+            assertThat(reader.readLine()).contains("Words after a held row");
+        }
+    }
+
+    /** B12: a revocation that commits while a frame is on its way waits for that frame's transaction. */
+    @Test
+    void shouldMakeALeaveWaitForTheFrameThatItsStreamIsSending() throws Exception {
+        main();
+        ConversationReplicaStreams.revokeWhileSending(
+                beans,
+                workspace.getId(),
+                accountId(developer),
+                () -> workspaceMembershipService.leave(workspace.getId(), accountId(developer)));
     }
 
     private BufferedReader openLiveStream(Socket socket) throws IOException {
