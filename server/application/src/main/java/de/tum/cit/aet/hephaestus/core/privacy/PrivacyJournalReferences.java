@@ -198,8 +198,8 @@ final class PrivacyJournalReferences {
 
     /**
      * A set carries both days and a clear neither: a fact that lost its days must not read as a clear. The end lies in
-     * the range that a change accepts, and the keep-until follows it by at least a day and at most the longest keep
-     * period (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
+     * the range that a change accepts. The keep-until follows it by at least a day and at most the longest keep period
+     * (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
      */
     private static boolean validWorkEndChange(Map<String, Object> refs) {
         if (Boolean.TRUE.equals(refs.get("cleared")))

@@ -1423,13 +1423,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
 
         recoverCourseEnds(facts);
-        @Nullable LocalDate end = courseEnd(course);
-        Instant expiry = expiresAt(version);
+        Instant expiry = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+        assertThat(courseEnd(course)).as("the first replay cleared the end").isNull();
+        assertThat(expiresAt(version)).as("the first replay capped the version").isEqualTo(expiry);
         // The journal as before the first replay, so the second one runs every step again.
-        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark))
+                .as("the first replay recorded its three facts")
+                .isEqualTo(3);
         recoverCourseEnds(facts);
 
-        assertThat(courseEnd(course)).isEqualTo(end);
+        assertThat(courseEnd(course)).isNull();
         assertThat(expiresAt(version)).isEqualTo(expiry);
     }
 

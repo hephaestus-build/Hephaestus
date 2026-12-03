@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -137,6 +138,21 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
         assertThatCode(() -> PrivacyJournalReferences.validate(KIND, set(20_877L, 20_877L + 3_661L)))
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, set(20_877L, 20_877L + 3_662L)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** The end lies in the range that a change accepts, 2000-01-01 to 2100-12-31. */
+    @Test
+    void shouldAdmitTheFirstAndLastEndOfTheRangeAndRefuseADayOutside() {
+        long first = LocalDate.of(2000, 1, 1).toEpochDay();
+        long last = LocalDate.of(2100, 12, 31).toEpochDay();
+        assertThatCode(() -> PrivacyJournalReferences.validate(KIND, set(first, first + 1)))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> PrivacyJournalReferences.validate(KIND, set(last, last + 1)))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, set(first - 1, first)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, set(last + 1, last + 2)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

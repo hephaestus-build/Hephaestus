@@ -48,6 +48,8 @@ class RecoveryOrderTest {
                 Map.of(
                         "workspaceId",
                         3L,
+                        "endScope",
+                        "WORKSPACE",
                         "cleared",
                         false,
                         "endsOnDay",
