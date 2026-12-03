@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -579,27 +580,21 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             hold.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", lease.attemptId());
 
             CompletableFuture<Boolean> check = CompletableFuture.supplyAsync(() -> isCurrent(personal(lease)));
-            awaitWaitingOnALock(lease.attemptId());
-            Thread.sleep(2_500);
+            // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
+            await().atMost(Duration.ofSeconds(10)).until(() -> Boolean.TRUE.equals(owner.queryForObject("""
+                    SELECT count(*) > 0 FROM pg_locks w
+                    JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
+                    WHERE NOT w.granted
+                    """, Boolean.class)));
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject(
+                            "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
+                            Boolean.class,
+                            lease.attemptId())));
             holder.commit();
 
             assertThat(check.get(30, TimeUnit.SECONDS)).isFalse();
         }
-    }
-
-    /** Waits until a session waits for a row lock, so the check has passed its conditions before the lease lapses. */
-    private void awaitWaitingOnALock(UUID attempt) throws InterruptedException {
-        for (int poll = 0; poll < 100; poll++) {
-            // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
-            Integer waiting = owner.queryForObject("""
-                    SELECT count(*) FROM pg_locks w
-                    JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
-                    WHERE NOT w.granted
-                    """, Integer.class);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(20);
-        }
-        throw new AssertionError("The lease check never waited for the attempt " + attempt);
     }
 
     /** An edit that authority refused keeps the version, so the admitted revision refuses until an admitted edit. */
