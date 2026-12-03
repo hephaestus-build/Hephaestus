@@ -472,7 +472,7 @@ Each turn is a `TURN` run in band `INTERACTIVE`, keyed to its conversation.
 A conversation keeps one sandbox while it is in use, so a follow-up turn starts at once.
 The reaper deletes the sandbox when it leased no run for `conversation-sandbox-idle` (15 minutes). The next question starts a new one from PostgreSQL.
 
-After a turn that fetched an issue or loaded a repository, its sandbox serves no later run. Below the sandbox cap, a new one starts at once. At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-03](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-03-a-sandbox-that-received-a-repository-serves-no-later-run)).
+After a turn that fetched an issue or loaded a repository, its sandbox serves no later run. Below the sandbox cap, a new one starts at once, unless an earlier sandbox of the conversation is still being deleted. Otherwise the next turn waits for a slot ([ADR 0079, update of 2026-12-03](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-03-a-sandbox-that-received-a-repository-serves-no-later-run)).
 
 PostgreSQL holds the whole conversation in three workspace-scoped tables.
 The server role owns the HTTP API, the live stream, Slack ingress and posts, submission, and the schedule of the weekly digest.
