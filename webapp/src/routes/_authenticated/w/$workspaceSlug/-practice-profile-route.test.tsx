@@ -1556,6 +1556,51 @@ describe("the feedback an observation gave", () => {
 		expect(screen.queryByText(completeObservation.explanation)).toBeNull();
 	});
 
+	it("shows the linked observation when the practice filters would hide it", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
+				HttpResponse.json([{ ...practice, groupSlug: null, groupName: null }]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
+				HttpResponse.json([
+					{
+						...pageCard,
+						evidence: [
+							{
+								resultId: completeObservation.id,
+								reviewId: completeObservation.reviewId,
+								item: completeObservation.item,
+								recordedAt: completeObservation.recordedAt,
+								summary: completeObservation.summary,
+							},
+						],
+					},
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", () =>
+				HttpResponse.json(completeObservation),
+			),
+		);
+		const { router } = renderRouteAtWithRouter(
+			`${PAGE}?detail=${practiceEntry}&practiceTab=results&observationOutcome=MET&observationSince=30d`,
+		);
+		await screen.findByText("No observations match your filters", undefined, ROUTE_RENDER_WAIT);
+		fireEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
+		const feedbackPanel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
+		const open = await within(feedbackPanel).findByRole("button", {
+			name: /^Open the observation on /u,
+		});
+		fireEvent.click(open);
+
+		const observations = await screen.findByRole("tabpanel", { name: /^Observations/u });
+		const reviews = await within(observations).findByRole("list", { name: "Reviews" }, SETTLE_WAIT);
+		assert(completeObservation.explanation !== null);
+		await within(reviews).findByText(completeObservation.explanation);
+		expect(router.state.location.search.observation).toBe(completeObservation.id);
+		expect(router.state.location.searchStr).not.toContain("observationOutcome");
+		expect(router.state.location.searchStr).not.toContain("observationSince");
+	});
+
 	it("links feedback raised in conversation to the conversation with Hephaestus", async () => {
 		withFeedback("CONVERSATION");
 		renderRouteAtWithRouter(observationPage());

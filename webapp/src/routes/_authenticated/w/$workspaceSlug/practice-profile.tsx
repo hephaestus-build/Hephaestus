@@ -390,13 +390,15 @@ function selectedObservationState(
 		: { status: "elsewhere" };
 }
 
-/** A review row's "Open observation": the practice level filtered to its work, with it open. */
+/** An observation link opens the result and filters the practice level to its work. */
 function observationLinkSearch(result: Pick<ResultList, "id" | "item">) {
 	const filter = observationLinkFilter(result);
 	return {
 		observation: filter.observationId,
 		observationQuery: filter.query,
 		observationWork: filter.workId,
+		observationOutcome: undefined,
+		observationSince: undefined,
 	};
 }
 

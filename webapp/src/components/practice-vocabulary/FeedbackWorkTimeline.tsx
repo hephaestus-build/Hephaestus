@@ -204,14 +204,20 @@ export function FeedbackWorkTimeline({
 	if (pieces.length === 0) {
 		return null;
 	}
-	const linked = pieces.some((piece) => hasText(piece.ref.url));
+	const hasFocusableChild = pieces.some(
+		(piece) =>
+			hasText(piece.ref.url) ||
+			(piece.observationId !== undefined && onOpenObservation !== undefined),
+	);
 	return (
 		<div
 			ref={scroller}
-			// Work without an address, such as an example's, has no link to Tab to, so the line itself
-			// takes focus and the arrow keys scroll it (axe scrollable-region-focusable).
-			tabIndex={linked ? undefined : 0}
-			className={cn("relative z-10 -mx-1 overflow-x-auto px-1 pt-0.5 pb-1", !linked && FOCUS_RING)}
+			// When the timeline has no focusable control, it takes focus so the arrow keys can scroll it.
+			tabIndex={hasFocusableChild ? undefined : 0}
+			className={cn(
+				"relative z-10 -mx-1 overflow-x-auto px-1 pt-0.5 pb-1",
+				!hasFocusableChild && FOCUS_RING,
+			)}
 		>
 			<ol aria-label="Where it happened" className="flex w-max min-w-full">
 				{earlier > 0 && <EarlierWork />}

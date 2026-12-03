@@ -60,8 +60,8 @@ export function observationLinkFilter(
 /**
  * A change the reader makes to the text, the outcome or the timeframe. A change to the text or the
  * outcome lets go of the observation a link asked for: the reader is now browsing, and an id they
- * cannot see must not keep a row open or hold one the filter no longer matches. The timeframe
- * keeps it, as a linked observation shows outside the timeframe.
+ * cannot see must not keep a row open or hold one the filter no longer matches. A change to the
+ * timeframe keeps the selection open while the server reads a different range.
  */
 export function changedObservationFilter(
 	filter: ObservationFilter,
