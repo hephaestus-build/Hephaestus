@@ -201,6 +201,10 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         rows.readBy(notSubmitted.getReviewId(), team);
         var swept = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(2));
         rows.audience(swept.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        // As the sweep does: the review's members go first, because they restrict the result's delete.
+        jdbc.sql("DELETE FROM review_item WHERE result_id = :id")
+                .param("id", swept.getId())
+                .update();
         jdbc.sql("DELETE FROM result WHERE id = :id").param("id", swept.getId()).update();
 
         var candidates = reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of(team)));

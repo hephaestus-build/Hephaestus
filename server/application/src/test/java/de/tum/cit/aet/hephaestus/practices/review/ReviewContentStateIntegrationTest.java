@@ -626,10 +626,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .as(path)
                 .filteredOn(ReviewContentStateIntegrationTest::candidateQuery)
                 .hasSize(1);
+        // A review page reads its versions again after its counts (ReviewContentStates.forReader), so it asks twice.
+        int versionReads = path.startsWith("/practices/reviews?") ? 2 : 1;
         assertThat(request.sql())
                 .as(path)
                 .filteredOn(ReviewContentStateIntegrationTest::submittedVersionQuery)
-                .hasSize(1);
+                .hasSize(versionReads);
         assertThat(request.statements()).as(path).isBetween(1L, 42L);
         return request.statements();
     }
