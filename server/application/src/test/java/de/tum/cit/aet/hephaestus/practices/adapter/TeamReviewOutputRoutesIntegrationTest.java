@@ -69,6 +69,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             "review_batch",
             "review_practice",
             "review_item",
+            "review_job",
             "result",
             "problem",
             "problem_lineage",
@@ -81,6 +82,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             "feedback_decision",
             "feedback_response",
             "feedback_send",
+            "feedback_thread_resolution",
             "team_feedback",
             "result_mark",
             "config_audit_event",
@@ -282,6 +284,8 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipSourceChecksForAStrangerToTheTeam() {
         assertNoReader(c);
+        var stranger = accounts.save(AccountFixtures.withStatus("Stranger", Account.Status.ACTIVE));
+        assertNoReader(Objects.requireNonNull(stranger.getId()));
     }
 
     private void assertPurpose(long reader, TeamReader teamReader, SourceUsePurpose purpose) {

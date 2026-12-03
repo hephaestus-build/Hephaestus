@@ -666,7 +666,11 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                                 .containsIgnoringCase("from workspace")
                                 .containsIgnoringCase("for share")));
 
-        assertRefused(submitting::join, Reason.UNAVAILABLE);
+        assertThatThrownBy(() -> submitting.get(20, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOfSatisfying(
+                        TeamSubmissionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(Reason.UNAVAILABLE));
         assertThat(jdbc.queryForList(
                         "SELECT id FROM team_item_version WHERE workspace_id = ? AND request_key = ?",
                         UUID.class,
