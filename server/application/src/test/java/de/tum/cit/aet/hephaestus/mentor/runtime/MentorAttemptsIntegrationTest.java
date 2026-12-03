@@ -636,6 +636,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION, CLOUD, 1, 2_048))))
                 .as("another output limit")
                 .isFalse();
+
+        // Every personal term stays frozen: only the payer differs, so this row isolates the payer check.
+        owner.update(
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                workspace,
+                lease.attemptId());
+        assertThat(isCurrent(personal(lease, frozen)))
+                .as("the same terms, paid by a workspace")
+                .isFalse();
     }
 
     /**
