@@ -1332,13 +1332,21 @@ describe("Workspace activity", () => {
 				return response.promise;
 			}),
 		);
-		await user.click(screen.getByRole("button", { name: /^Retry$/u }));
-		await waitFor(() => expect(readsOf("/activity/facets")).toHaveLength(2));
-		expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
-		expect(screen.getByText("Pull request 1")).not.toBeNull();
-		expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
-		expect(screen.getByRole("button", { name: "Team: backend" })).not.toBeNull();
-		response.resolve(HttpResponse.json({ teams: people.teams, repositories: people.repositories }));
+		const retry = screen.getByRole("button", { name: "Retry" });
+		try {
+			await user.click(retry);
+			await waitFor(() => expect(readsOf("/activity/facets")).toHaveLength(2));
+			await expect(screen.findByRole("button", { name: "Retrying…" })).resolves.toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(retry);
+			expect(screen.getByText("Pull request 1")).not.toBeNull();
+			expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
+			expect(screen.getByRole("button", { name: "Team: backend" })).not.toBeNull();
+		} finally {
+			response.resolve(
+				HttpResponse.json({ teams: people.teams, repositories: people.repositories }),
+			);
+		}
 		await screen.findByRole("button", { name: "Team: Core / Backend" });
 		expect(screen.queryByText("We could not load activity filters")).toBeNull();
 		expect(router.state.location.search.team).toBe("backend");

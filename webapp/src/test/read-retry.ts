@@ -26,7 +26,7 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 	const { path, endpoint, heading, loaded, refusalTitle, prepare, success } = fixture;
 	const attempts = 1 + QUERY_RETRIES;
 
-	async function startRetry(answer: () => Response) {
+	async function startRetry(answer: () => Response, background = false) {
 		prepare();
 		const user = userEvent.setup();
 		const release = deferred();
@@ -42,7 +42,7 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 				return answer();
 			}),
 		);
-		renderRouteAt(path, testQueryClient({ retry: retryQuery }));
+		const client = renderRouteAt(path, testQueryClient({ retry: retryQuery }));
 
 		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		screen.getByText(new RegExp(firstReason, "u"));
@@ -50,7 +50,14 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 		retry.focus();
 
 		try {
-			await user.keyboard("{Enter}");
+			if (background) {
+				void client.refetchQueries({
+					type: "active",
+					predicate: (query) => query.state.status === "error",
+				});
+			} else {
+				await user.keyboard("{Enter}");
+			}
 			await waitFor(() => expect(reads).toBe(attempts + 1));
 			await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
 			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
@@ -70,6 +77,17 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 	describe(`the first read for ${heading}`, () => {
 		it("moves focus to the heading on success", async () => {
 			const { retry, finish, readCount } = await startRetry(success);
+			finish();
+
+			await screen.findByRole(loaded.role, { name: loaded.name });
+			expect(retry.isConnected).toBe(false);
+			const destination = screen.getByRole("heading", { name: heading });
+			await waitFor(() => expect(document.activeElement).toBe(destination));
+			expect(readCount()).toBe(attempts + 1);
+		});
+
+		it("keeps Retry focused during a background refetch and moves focus on success", async () => {
+			const { retry, finish, readCount } = await startRetry(success, true);
 			finish();
 
 			await screen.findByRole(loaded.role, { name: loaded.name });

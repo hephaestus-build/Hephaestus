@@ -734,16 +734,20 @@ describe("the public activity page setting", () => {
 				return retry.promise;
 			}),
 		);
-		await user.click(within(page).getByRole("button", { name: /Retry/u }));
-
-		await waitFor(() => expect(reads).toBe(2));
-		expect(within(page).queryByRole("button", { name: /Retry/u })).toBeNull();
-		expect(page.querySelector("[aria-busy='true']")).not.toBeNull();
-		retry.resolve(
-			HttpResponse.json([
-				{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "", htmlUrl: "", email: "" },
-			]),
-		);
+		const button = within(page).getByRole("button", { name: "Retry" });
+		try {
+			await user.click(button);
+			await waitFor(() => expect(reads).toBe(2));
+			await expect(within(page).findByRole("button", { name: "Retrying…" })).resolves.toBe(button);
+			expect(button.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(button);
+		} finally {
+			retry.resolve(
+				HttpResponse.json([
+					{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "", htmlUrl: "", email: "" },
+				]),
+			);
+		}
 		await within(page).findByRole("button", { name: "Show again" });
 		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
 		expect(reads).toBe(2);

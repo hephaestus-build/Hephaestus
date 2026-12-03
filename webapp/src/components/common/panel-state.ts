@@ -30,7 +30,8 @@ interface QueryLike {
 	isPending: boolean;
 	isError: boolean;
 	error: unknown;
-	refetch: () => unknown;
+	fetchStatus?: UseQueryResult["fetchStatus"];
+	refetch: (options: { cancelRefetch: boolean }) => unknown;
 }
 
 /** One query's state; a failed query retries itself. */
@@ -40,15 +41,20 @@ export function queryLoadState(query: QueryLike): LoadState {
 
 /** A query that has not settled: failed, with its retry, or still loading. */
 function unsettled(query: QueryLike): PanelState<never> {
-	return query.isError
-		? {
-				status: "error",
-				error: query.error,
-				onRetry: () => {
-					void query.refetch();
-				},
+	if (!query.isError) {
+		return { status: "loading" };
+	}
+	const pending = query.fetchStatus === "fetching" || query.fetchStatus === "paused";
+	return {
+		status: "error",
+		error: query.error,
+		pending: pending || undefined,
+		onRetry: () => {
+			if (!pending) {
+				void query.refetch({ cancelRefetch: false });
 			}
-		: { status: "loading" };
+		},
+	};
 }
 
 /**
@@ -59,10 +65,15 @@ export function combinePanelStates(states: readonly LoadState[]): LoadState {
 	const failed = states.flatMap((state) => (state.status === "error" ? [state] : []));
 	const [first] = failed;
 	if (first) {
+		const pending = failed.some((state) => state.pending === true);
 		return {
 			status: "error",
 			error: first.error,
+			pending: pending || undefined,
 			onRetry: () => {
+				if (pending) {
+					return;
+				}
 				for (const state of failed) {
 					state.onRetry();
 				}
