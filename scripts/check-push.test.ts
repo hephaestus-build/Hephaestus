@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -21,7 +20,6 @@ import {
 	pushTasks,
 	runUnlessStalled,
 	skipsImportedTests,
-	staleInstall,
 	toolingScopes,
 } from "./check-push.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
@@ -330,22 +328,8 @@ void test("a split suite runs whole when its shared helpers or a workflow change
 
 const repository = path.resolve(import.meta.dirname, "..");
 
-/** What pnpm writes at the end of an install: the first 32 hex digits of the lockfile's SHA-256. */
-async function recordInstall(directory: string, lockfile: string): Promise<void> {
-	await mkdir(path.join(directory, "node_modules"), { recursive: true });
-	await writeFile(
-		path.join(directory, "node_modules/.pnpm-workspace-state-v1.json"),
-		JSON.stringify({
-			validation: {
-				lockfile: createHash("sha256").update(lockfile).digest("hex").slice(0, 32),
-			},
-		}),
-	);
-}
-
 async function installCli(directory: string): Promise<void> {
 	await mkdir(path.join(directory, "node_modules/vite-plus"), { recursive: true });
-	await recordInstall(directory, await readFile(path.join(directory, "pnpm-lock.yaml"), "utf8"));
 	for (const dependency of ["yaml", "fast-xml-parser", "fast-xml-validator"]) {
 		await symlink(
 			path.join(repository, "node_modules", dependency),
@@ -389,7 +373,6 @@ async function fixture() {
 		await cp(path.join(repository, "scripts", file), path.join(directory, "scripts", file));
 	}
 	await writeFile(path.join(directory, "package.json"), '{"type":"module"}');
-	await writeFile(path.join(directory, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
 	await writeFile(path.join(directory, ".gitignore"), "node_modules/\n");
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: directory, env: environmentForGitFixture(), stdio: "pipe" });
@@ -414,43 +397,6 @@ async function fixture() {
 		});
 	return { directory, git, run, calls };
 }
-
-void test("an install from another lockfile stops the push in one line before any check runs", async () => {
-	const f = await fixture();
-	try {
-		await writeFile(
-			path.join(f.directory, "pnpm-lock.yaml"),
-			"lockfileVersion: '9.0'\nimporters: {}\n",
-		);
-		const result = f.run();
-		assert.equal(result.status, 1, result.stdout + result.stderr);
-		assert.equal(
-			result.stderr,
-			"node_modules is older than pnpm-lock.yaml: run pnpm install --frozen-lockfile\n",
-		);
-		assert.equal(result.stdout, "");
-		assert.equal(existsSync(f.calls), false);
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
-	}
-});
-
-void test("the install is current only when pnpm recorded this lockfile, not another or none", async () => {
-	const directory = await mkdtemp(path.join(tmpdir(), "check-push-install-"));
-	try {
-		const lockfile = "lockfileVersion: '9.0'\n";
-		await writeFile(path.join(directory, "pnpm-lock.yaml"), lockfile);
-		assert.match(staleInstall(directory) ?? "", /^node_modules is older than pnpm-lock\.yaml/u);
-		await recordInstall(directory, lockfile);
-		assert.equal(staleInstall(directory), undefined);
-		await recordInstall(directory, `${lockfile}importers: {}\n`);
-		assert.match(staleInstall(directory) ?? "", /^node_modules is older than pnpm-lock\.yaml/u);
-		await writeFile(path.join(directory, "node_modules/.pnpm-workspace-state-v1.json"), "{}");
-		assert.match(staleInstall(directory) ?? "", /^node_modules is older than pnpm-lock\.yaml/u);
-	} finally {
-		await rm(directory, { recursive: true, force: true });
-	}
-});
 
 void test("a selected failing test blocks the push after static checks, with one worker", async () => {
 	const f = await fixture();
