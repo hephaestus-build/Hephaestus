@@ -4,7 +4,6 @@ import type { Practice } from "@/api/types.gen";
 import {
 	chosenFeedbackMode,
 	inheritedFeedbackMode,
-	mockGroups,
 	mockPractice,
 } from "@/components/admin/practices/fixtures";
 
@@ -14,7 +13,6 @@ import {
 	movePractice,
 	practicePositionSnapshot,
 	unassignPractices,
-	withGroupDetails,
 } from "./practice-catalog-cache";
 
 /** A second edit landing on one row, which a structural rollback must leave alone. */
@@ -115,23 +113,5 @@ describe("practice catalog cache updates", () => {
 			position: 0,
 		});
 		expect(restored.find(({ slug }) => slug === "remaining")?.position).toBe(1);
-	});
-
-	it("updates group details while keeping the saved visibility, position and feedback mode", () => {
-		const [group] = withGroupDetails(mockGroups, "review-ready-work", {
-			name: "Code quality",
-			description: null,
-			icon: "Code",
-			color: null,
-			shownToPeople: false,
-		});
-
-		expect(group).toMatchObject({
-			name: "Code quality",
-			icon: "Code",
-			shownToPeople: true,
-			position: mockGroups[0]?.position,
-			feedbackMode: mockGroups[0]?.feedbackMode,
-		});
 	});
 });

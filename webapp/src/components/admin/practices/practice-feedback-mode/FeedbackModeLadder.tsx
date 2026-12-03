@@ -45,7 +45,8 @@ export function FeedbackModeLadder({
 			data-agent-confirm={confirm}
 			value={value}
 			disabled={disabled}
-			onValueChange={(next) => {
+			onValueChange={(next, details) => {
+				details.cancel();
 				if (next !== value) {
 					onChange(next);
 				}

@@ -31,6 +31,7 @@ export interface GroupVisualPickerProps {
 	color?: string | null;
 	onChange: (patch: { icon?: string; color?: string }) => void;
 	disabled?: boolean;
+	savesOnChange?: boolean;
 }
 
 export function GroupVisualPicker({
@@ -41,6 +42,7 @@ export function GroupVisualPicker({
 	color,
 	onChange,
 	disabled,
+	savesOnChange = false,
 }: GroupVisualPickerProps) {
 	const activeIcon = icon ?? DEFAULT_GROUP_ICON;
 	const activeColor = color ?? DEFAULT_GROUP_COLOR;
@@ -93,11 +95,12 @@ export function GroupVisualPicker({
 							disabled={disabled}
 							value={[activeColor]}
 							onValueChange={(value, details) => {
-								if (hasText(value[0])) {
-									onChange({ color: value[0] });
-								} else {
-									// A group always has a color: pressing the chosen one again keeps it.
+								const [nextColor] = value;
+								if (savesOnChange || !hasText(nextColor)) {
 									details.cancel();
+								}
+								if (hasText(nextColor)) {
+									onChange({ color: nextColor });
 								}
 							}}
 							spacing={1}
@@ -156,11 +159,12 @@ export function GroupVisualPicker({
 								disabled={disabled}
 								value={[activeIcon]}
 								onValueChange={(value, details) => {
-									if (hasText(value[0])) {
-										onChange({ icon: value[0] });
-									} else {
-										// A group always has an icon: pressing the chosen one again keeps it.
+									const [nextIcon] = value;
+									if (savesOnChange || !hasText(nextIcon)) {
 										details.cancel();
+									}
+									if (hasText(nextIcon)) {
+										onChange({ icon: nextIcon });
 									}
 								}}
 								spacing={1}

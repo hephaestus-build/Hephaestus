@@ -233,6 +233,7 @@ export function WorkspacePracticeCatalog({
 						name={group.name}
 						icon={group.icon}
 						color={group.color}
+						savesOnChange
 						onChange={(patch) => onSetGroupVisual(group.slug, patch)}
 						disabled={pending.groupSlugs.has(group.slug)}
 					/>

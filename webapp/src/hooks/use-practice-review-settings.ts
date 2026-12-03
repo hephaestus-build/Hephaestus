@@ -45,12 +45,6 @@ export function usePracticeReviewSettingsMutation(
 							}
 						: {}),
 					...(patch.reviewScope ? { reviewScope: patch.reviewScope } : {}),
-					...(patch.defaultFeedbackMode
-						? {
-								defaultFeedbackMode: patch.defaultFeedbackMode,
-								defaultFeedbackModeOverride: patch.defaultFeedbackMode,
-							}
-						: {}),
 					...(patch.cooldownMinutes === undefined
 						? {}
 						: {

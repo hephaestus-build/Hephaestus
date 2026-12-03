@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-import { TeamTree } from "./TeamTree";
+import { TeamTree, type TeamChangesPending } from "./TeamTree";
 
 export interface TeamsTableProps {
 	teams: TeamInfo[];
@@ -19,6 +19,7 @@ export interface TeamsTableProps {
 	refreshFailure?: RefreshFailure;
 	search: string;
 	onSearchChange: (search: string) => void;
+	pending?: TeamChangesPending;
 	onHideTeam: (teamId: number, hidden: boolean) => Promise<void>;
 	onToggleRepositoryVisibility: (
 		teamId: number,
@@ -88,6 +89,7 @@ export function WorkspaceTeamsTable({
 	refreshFailure,
 	search,
 	onSearchChange,
+	pending,
 	onHideTeam,
 	onToggleRepositoryVisibility,
 	onAddLabelToTeam,
@@ -208,6 +210,7 @@ export function WorkspaceTeamsTable({
 								team={team}
 								childrenMap={childrenMap}
 								displaySet={displaySet}
+								pending={pending}
 								onToggleVisibility={async (teamId, hidden) => onHideTeam(teamId, hidden)}
 								onToggleRepositoryVisibility={onToggleRepositoryVisibility}
 								onAddLabel={onAddLabelToTeam}

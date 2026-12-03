@@ -131,6 +131,7 @@ export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 							aria-describedby={`${id}-zone-description`}
 							value={state.timeZone ?? "UTC"}
 							zones={state.zones}
+							savesOnChange
 							disabled={busy}
 							onChange={state.onChangeTimeZone}
 						/>
