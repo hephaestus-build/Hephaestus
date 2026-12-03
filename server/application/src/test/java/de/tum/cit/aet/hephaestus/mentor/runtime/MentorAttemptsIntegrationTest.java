@@ -1152,6 +1152,20 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt(request)).containsEntry("route_payer", "PERSONAL_PURSE");
     }
 
+    /** B4: the schema refuses a personal route on the undeclared tier, which admission never admits. */
+    @Test
+    void shouldRefuseAPersonalRouteOnTheUndeclaredTier() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease);
+
+        assertThatThrownBy(() -> owner.update(
+                        "UPDATE mentor_attempt SET route_tier = 'UNDECLARED' WHERE id = ?", lease.attemptId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_mentor_attempt_route_personal");
+        assertThat(attempt(request)).containsEntry("route_tier", "CLOUD");
+    }
+
     /** B4: an answer on the personal purse commits only while the person's consent still covers its route. */
     @Test
     void shouldFailAPersonalAnswerWhoseResultTheConsentNoLongerCovers() {
