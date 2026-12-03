@@ -23,6 +23,7 @@ import {
 } from "@/stories/section-lines";
 import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
+import { deferred } from "@/test/async";
 import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
@@ -415,6 +416,12 @@ export const Running = meta.story({
 });
 
 /**
+ * The route's answer to a cancel. The play settles it only after it has checked the cancel in
+ * flight, so that check never races a timer.
+ */
+let cancelAnswer = deferred();
+
+/**
  * Cancel review from the keyboard. The dialog opens on its safe choice, and Escape closes only the
  * dialog, not the level under it. A confirmed cancel holds focus on the action while it runs. When the
  * review stops, the action and its dialog go, and focus goes to the action that takes its place.
@@ -425,6 +432,9 @@ function cancelByKeyboard(width: number) {
 	return meta.story({
 		args: { review: ready(reviewDetailRunning) },
 		parameters: { chromatic: { disableSnapshot: true } },
+		beforeEach: () => {
+			cancelAnswer = deferred();
+		},
 		render: (args) => (
 			<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
 				{({ review, cancelling }, set) => (
@@ -438,10 +448,10 @@ function cancelByKeyboard(width: number) {
 								onCancel={() => {
 									args.onCancel();
 									set({ review, cancelling: true });
-									// The route's answer: the review stopped, read again a moment later.
-									setTimeout(() => {
+									// The route's answer: the review stopped, and the read shows it.
+									void cancelAnswer.promise.then(() => {
 										set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
-									}, 50);
+									});
 								}}
 							/>
 						)}
@@ -485,6 +495,7 @@ function cancelByKeyboard(width: number) {
 			await userEvent.keyboard("{Enter}");
 			await expect(args.onCancel).toHaveBeenCalledOnce();
 			await expect(confirmCancel).toHaveFocus();
+			cancelAnswer.resolve();
 
 			await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 			await waitFor(async () =>

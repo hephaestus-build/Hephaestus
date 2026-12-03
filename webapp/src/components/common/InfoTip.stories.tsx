@@ -1,16 +1,21 @@
-import { expect, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectSolidFocusLine } from "@/stories/focus";
 import { settledPopup } from "@/stories/overlay";
 
-import { InfoTip } from "./InfoTip";
+import { type InfoLine, InfoLines, InfoTip } from "./InfoTip";
+
+const LINES: readonly InfoLine[] = [
+	{ term: "Counted:", text: "over the last 30 days." },
+	{ term: "Not a grade:", text: "each figure comes from AI review of your work and can be wrong." },
+];
 
 const meta = preview.meta({
 	component: InfoTip,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { label: "About your figures", children: "Counted over the last 30 days." },
+	args: { label: "About your figures", children: <InfoLines lines={LINES} /> },
 	render: (args) => (
 		<div className="flex items-center gap-1 text-sm text-muted-foreground">
 			Your figures
@@ -32,6 +37,48 @@ export const KeyboardFocus = meta.story({
 	},
 });
 
+/** A keyboard's focus opens the panel, and focus stays on the button. */
+export const OpensOnKeyboardFocus = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		const button = canvas.getByRole("button", { name: "About your figures" });
+		await expect(button).toHaveFocus();
+		const panel = await screen.findByRole("dialog", { name: "About your figures" });
+		await waitFor(async () => {
+			await expect(panel).toBeVisible();
+		});
+		await expect(panel).toHaveTextContent("can be wrong.");
+		await expect(button).toHaveFocus();
+	},
+});
+
+/** A press or a tap opens the panel, so a touch screen reads it too; Escape closes it. */
+export const OpensOnPress = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "About your figures" }));
+		const panel = await screen.findByRole("dialog", { name: "About your figures" });
+		await expect(panel).toHaveTextContent("can be wrong.");
+		// The panel names itself first, and each line leads with its term in bold.
+		await expect(panel.querySelector("p")).toHaveTextContent(/^About your figures$/u);
+		await expect(within(panel).getByText("Not a grade:").tagName).toBe("STRONG");
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => {
+			await expect(screen.queryByRole("dialog")).toBeNull();
+		});
+	},
+});
+
+/** A pointer resting on the button opens the panel. */
+export const OpensOnHover = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.hover(canvas.getByRole("button", { name: "About your figures" }));
+		const panel = await screen.findByRole("dialog", { name: "About your figures" });
+		await waitFor(async () => {
+			await expect(panel).toBeVisible();
+		});
+	},
+});
+
 /** The panel can lead with an explanation while its button keeps a short accessible name. */
 export const WithLead = meta.story({
 	args: { lead: "These figures describe your reviewed work." },
@@ -41,7 +88,7 @@ export const WithLead = meta.story({
 		await expect(within(document.body).getByRole("dialog", { name: args.label })).toBe(popup);
 		const panel = within(popup);
 		await expect(panel.getByText("These figures describe your reviewed work.")).toBeVisible();
-		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
+		await expect(popup).toHaveTextContent("Counted: over the last 30 days.");
 		await expect(panel.queryByText(args.label, { exact: true, ignore: ".sr-only" })).toBeNull();
 	},
 });
@@ -54,6 +101,30 @@ export const DefaultLead = meta.story({
 		await expect(within(document.body).getByRole("dialog", { name: args.label })).toBe(popup);
 		const panel = within(popup);
 		await expect(panel.getByText(args.label, { exact: true })).toBeVisible();
-		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
+		await expect(popup).toHaveTextContent("Counted: over the last 30 days.");
+	},
+});
+
+/** Left open, as the panel reads in a screenshot. */
+export const Open = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "About your figures" }));
+		const panel = await screen.findByRole("dialog", { name: "About your figures" });
+		await waitFor(async () => {
+			await expect(panel).toBeVisible();
+		});
+	},
+});
+
+export const Dark = meta.story({ ...Open.input, globals: { theme: "dark" } });
+
+/** At 390 px the panel keeps inside the screen. */
+export const Phone = meta.story({
+	...Open.input,
+	globals: { viewport: { value: "phone390" } },
+	play: async (context) => {
+		await Open.play(context);
+		const panel = await screen.findByRole("dialog", { name: "About your figures" });
+		await expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(390);
 	},
 });

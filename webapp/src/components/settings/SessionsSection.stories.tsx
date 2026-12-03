@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
+import { deferred } from "@/test/async";
 
 import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
 
@@ -62,6 +63,15 @@ const readySessions: ReadySessions = {
 	onRevokeOthers: fn(),
 };
 
+/**
+ * The route's answer to a sign-out. A play settles it only after it has checked the sign-out in
+ * flight, so that check never races a timer.
+ */
+let signOutAnswer = deferred();
+const awaitSignOutAnswer = () => {
+	signOutAnswer = deferred();
+};
+
 /** The route's part: a sign-out runs, then the sessions are read again without the ones that ended. */
 function SessionsThatEnd({ state }: { state: ReadySessions }) {
 	return (
@@ -73,24 +83,24 @@ function SessionsThatEnd({ state }: { state: ReadySessions }) {
 						onRevoke: (jti) => {
 							state.onRevoke(jti);
 							set({ ...current, revokingJti: jti });
-							setTimeout(() => {
+							void signOutAnswer.promise.then(() => {
 								set({
 									...current,
 									revokingJti: null,
 									sessions: current.sessions.filter((session) => session.jti !== jti),
 								});
-							}, 50);
+							});
 						},
 						onRevokeOthers: () => {
 							state.onRevokeOthers();
 							set({ ...current, revokingOthers: true });
-							setTimeout(() => {
+							void signOutAnswer.promise.then(() => {
 								set({
 									...current,
 									revokingOthers: false,
 									sessions: current.sessions.filter((session) => session.current),
 								});
-							}, 50);
+							});
 						},
 					}}
 				/>
@@ -107,6 +117,7 @@ function SessionsThatEnd({ state }: { state: ReadySessions }) {
 export const SignOutOthersByKeyboard = meta.story({
 	args: { state: readySessions },
 	parameters: { chromatic: { disableSnapshot: true } },
+	beforeEach: awaitSignOutAnswer,
 	render: () => <SessionsThatEnd state={readySessions} />,
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Sign out 4 other sessions" });
@@ -132,6 +143,7 @@ export const SignOutOthersByKeyboard = meta.story({
 		await userEvent.keyboard("{Enter}");
 		await expect(readySessions.onRevokeOthers).toHaveBeenCalledOnce();
 		await expect(confirm).toHaveFocus();
+		signOutAnswer.resolve();
 
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await waitFor(async () =>
@@ -145,6 +157,7 @@ export const SignOutOthersByKeyboard = meta.story({
 export const SignOutOneByKeyboard = meta.story({
 	args: { state: readySessions },
 	parameters: { chromatic: { disableSnapshot: true } },
+	beforeEach: awaitSignOutAnswer,
 	render: () => <SessionsThatEnd state={readySessions} />,
 	play: async ({ canvas, userEvent }) => {
 		const signOut = canvas.getByRole("button", { name: "Sign out Firefox on Linux" });
@@ -153,6 +166,7 @@ export const SignOutOneByKeyboard = meta.story({
 		await expect(readySessions.onRevoke).toHaveBeenCalledWith("sess-other-002");
 		await expect(signOut).toHaveAttribute("aria-disabled", "true");
 		await expect(signOut).toHaveFocus();
+		signOutAnswer.resolve();
 		await waitFor(async () =>
 			expect(canvas.queryByRole("listitem", { name: "Firefox on Linux" })).toBeNull(),
 		);
