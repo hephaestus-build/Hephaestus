@@ -33,9 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whether the mentor may reach a person now (ADR 0139), decided over the stored facts: the person's check-in, the
- * unprompted notices they already had, the instance's silent mode and their time zone. The caller gives the
- * {@link Moment}. Each call binds the account as its transaction's owner, so the reads see exactly the account's rows:
- * an unbound read would count no notices and open the budget. A transaction that another account owns refuses the call.
+ * unprompted notices that hold a slot or set the spacing, the instance's silent mode and their time zone. The caller
+ * gives the {@link Moment}. Each call binds the account as its transaction's owner, so the reads see exactly the
+ * account's rows: an unbound read would count no notices and open the budget. A transaction that another account owns
+ * refuses the call.
  * The binding stays on the caller's transaction after the call.
  *
  * <p>A caller that writes a notice after {@link #unprompted} holds the account's {@code MentorOwner} row lock across the
@@ -99,8 +100,8 @@ public class ContactDecisions {
     /**
      * A message that the mentor starts for a reason in code; only its notification spends the daily budget. Before the
      * notice is written, {@code notice} is null. At its send, it is the notice's effect id: the budget then counts every
-     * other notice, never the notice itself. A send whose notice no longer waits to send is refused: the rule cannot be
-     * evaluated for it, so it sends nothing (ADR 0139 rule 15).
+     * other notice that holds a slot, never the notice itself. A send whose notice no longer waits to send is refused:
+     * the rule cannot be evaluated for it, so it sends nothing (ADR 0139 rule 15).
      */
     public Decision unprompted(long account, Unprompted contact, Moment moment, @Nullable UUID notice) {
         if ((moment.boundary() == Boundary.SEND) != (notice != null)) {

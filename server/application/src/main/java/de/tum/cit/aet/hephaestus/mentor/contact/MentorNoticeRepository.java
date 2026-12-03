@@ -22,7 +22,8 @@ import org.springframework.data.repository.query.Param;
  *   <li>a refused or expired notice never notified, so it counts nowhere.
  * </ul>
  *
- * Each read is one statement, so its count, its last notice and the notice it sends come from the same snapshot.
+ * Each read is one statement, so its count, its last notice and, at a send, whether the named notice still waits come
+ * from the same snapshot.
  */
 @WorkspaceAgnostic(
         "ADR 0139 rule 4 caps a person's unprompted notices across all workspaces; the account and row-level security"
@@ -38,7 +39,7 @@ interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
                     de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.UNCONFIRMED)))
             """;
 
-    /** Before a notice is written: every notice that holds a slot on the date from {@code dayStart}. */
+    /** Before a notice is written: the notices that hold a slot on the date from {@code dayStart}, and the last one. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository$Notices(
                 count(CASE WHEN e.outcome IS NULL OR e.settledAt >= :dayStart THEN e.id END),

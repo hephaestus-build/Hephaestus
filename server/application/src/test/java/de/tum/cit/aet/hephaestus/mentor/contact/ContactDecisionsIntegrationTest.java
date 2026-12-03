@@ -186,7 +186,7 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotifyWhenTheOnlyNoticeWasDeliveredOnThePreviousLocalDate() {
+    void shouldNotifyWhenTheOnlyNoticeSettledAsDeliveredOnThePreviousLocalDate() {
         long owner = person();
         // Settled as delivered at 21:01 in Berlin on Sunday: the previous local date, though less than a day ago.
         notice(owner, Instant.parse("2026-12-06T20:00:00Z"), "DELIVERED");
@@ -225,7 +225,7 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountEveryOtherNoticeButNeverTheNoticeItSends() {
+    void shouldCountEveryOtherNoticeThatHoldsASlotButNeverTheNoticeItSends() {
         long first = person();
         UUID only = notice(first, Instant.parse("2026-12-07T10:59:00Z"), null);
         long second = person();
@@ -237,7 +237,7 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                 .as("the notice that is sent never counts against itself")
                 .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
         assertThat(as(second, () -> sendAtNoon(second, held).delivery()))
-                .as("a notice that settled today holds the slot, though it was committed after this one")
+                .as("a notice that settled as delivered today holds the slot, though it was committed after this one")
                 .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
     }
 
