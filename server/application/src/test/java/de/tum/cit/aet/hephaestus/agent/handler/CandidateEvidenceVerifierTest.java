@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -87,7 +88,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         when(catalogs.isSourceUsePermitted(SOURCE, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
-        when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
+        lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
         return new CandidateEvidenceVerifier(files, catalogs, List.of(domain));
     }
 
@@ -185,7 +186,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         when(catalogs.isSourceUsePermitted(DIFF, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
-        when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
+        lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
         when(files.readText(job, README_TEXT, digest(README))).thenReturn(Optional.of(README));
         when(files.readText(job, SMOKE_TEXT, digest(SMOKE))).thenReturn(Optional.of(SMOKE));
         when(files.readText(job, RANGE_TEXT, digest(RANGE))).thenReturn(Optional.of(RANGE));

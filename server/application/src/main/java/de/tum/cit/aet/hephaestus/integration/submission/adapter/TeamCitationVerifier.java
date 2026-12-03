@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.submission.TeamSnapshotRole;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +50,8 @@ public class TeamCitationVerifier implements CitationVerifier {
         var versionId = versionId(check);
         if (versionId == null)
             return refused(-1, CandidateRefusal.SOURCE_UNAVAILABLE, "The reviewed team version is not available");
+        // A candidate without citations names no element; the seal checks the version under its hold.
+        if (check.citations().isEmpty()) return new CitationVerdict(List.of(), Map.of());
         var elements = versions.findAvailableElements(
                 check.workspaceId(), itemId, item.kind().value(), versionId);
         if (elements.isEmpty())

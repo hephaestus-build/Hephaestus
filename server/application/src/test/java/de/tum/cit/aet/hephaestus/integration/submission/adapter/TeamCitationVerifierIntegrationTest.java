@@ -106,7 +106,7 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
                                 submitted.versionId().toString(),
                                 sticky.snapshotKey(),
                                 "1:1",
-                                "sticky",
+                                sticky.kind(),
                                 sticky.label())));
     }
 
@@ -213,6 +213,33 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldAnchorASupportingCitationOnlyThroughTheSupportingPath() {
+        var stored = mainAndSupporting();
+        var supportingPath = new CitationToCheck(
+                0,
+                TeamItemSource.SUPPORTING.value(),
+                "context/supporting/notes.txt",
+                CitationSide.NEW,
+                null,
+                1,
+                1,
+                "x");
+        var mainPathForSupporting = new CitationToCheck(
+                0, TeamItemSource.SUPPORTING.value(), "context/snapshot/notes.txt", CitationSide.NEW, null, 1, 1, "x");
+        var mainSourceForSupporting = new CitationToCheck(
+                0, TeamItemSource.ELEMENTS.value(), "context/snapshot/notes.txt", CitationSide.NEW, null, 1, 1, "x");
+
+        var resolved = verifier.verify(stored.check(List.of(supportingPath)));
+
+        assertThat(resolved.refusals()).isEmpty();
+        assertThat(resolved.anchors())
+                .containsExactlyEntriesOf(
+                        Map.of(0, new ElementAnchor(stored.version().toString(), "notes", "s1", "note", "A note")));
+        assertUnresolved(verifier.verify(stored.check(List.of(mainPathForSupporting))), 0);
+        assertUnresolved(verifier.verify(stored.check(List.of(mainSourceForSupporting))), 0);
+    }
+
+    @Test
     void shouldKeepTheLabelOfItsOwnVersionWhenALaterVersionRenamesTheElement() {
         var first = submit(null, VERSION_1);
         var second = submit(first.itemId(), VERSION_2);
@@ -231,6 +258,18 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
                         "10:1",
                         renamedFrom.kind(),
                         renamedFrom.label()));
+    }
+
+    @Test
+    void shouldReadNoElementForACandidateWithoutCitations() {
+        var submitted = submit(null, VERSION_1);
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", submitted.versionId());
+
+        var verdict = verifier.verify(check(submitted, List.of()));
+
+        assertThat(verdict.refusals()).isEmpty();
+        assertThat(verdict.anchors()).isEmpty();
     }
 
     @Test
@@ -295,6 +334,76 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
         assertThat(verdict.refusals())
                 .extracting(CitationRefusal::index, CitationRefusal::reason)
                 .containsExactly(tuple(index, CandidateRefusal.CITATION_ELEMENT_UNRESOLVED));
+    }
+
+    /** A version with a main snapshot "board" and a supporting snapshot "notes", one element each on line 1. */
+    private Fixture mainAndSupporting() {
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (?, ?, 'team.board', now()) RETURNING id",
+                Long.class,
+                id(course),
+                team));
+        UUID version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days')",
+                version,
+                id(course),
+                item,
+                student);
+        snapshot(version, "board", "MAIN", "m1", "sticky", "A sticky");
+        snapshot(version, "notes", "SUPPORTING", "s1", "note", "A note");
+        return new Fixture(item, version);
+    }
+
+    private void snapshot(UUID version, String key, String role, String elementId, String kind, String label) {
+        UUID snapshot = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,"
+                        + " media_type, content_sha256, source_how, limitations) VALUES (?, ?, ?, ?, ?,"
+                        + " 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
+                        + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')",
+                snapshot,
+                id(course),
+                version,
+                key,
+                role);
+        jdbc.update(
+                "INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text, first_line,"
+                        + " last_line) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, 'A line', 1, 1)",
+                id(course),
+                snapshot,
+                elementId,
+                kind,
+                label);
+    }
+
+    /** A stored version, read through a reference that names its team item. */
+    private final class Fixture {
+        private final long item;
+        private final UUID version;
+
+        Fixture(long item, UUID version) {
+            this.item = item;
+            this.version = version;
+        }
+
+        UUID version() {
+            return version;
+        }
+
+        CitationCheck check(List<CitationToCheck> citations) {
+            return new CitationCheck(
+                    id(course),
+                    new ItemRef(id(course), item, BOARD, item, null, null),
+                    new ItemVersion(version.toString(), null),
+                    null,
+                    evidence(),
+                    citations,
+                    List.of());
+        }
     }
 
     private record Stored(String snapshotKey, String kind, String label, int firstLine, int lastLine) {}

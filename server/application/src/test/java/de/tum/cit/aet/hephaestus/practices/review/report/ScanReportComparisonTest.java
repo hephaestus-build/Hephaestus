@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
@@ -68,6 +69,35 @@ class ScanReportComparisonTest extends BaseUnitTest {
                 .isEqualTo(comparison.content(problem("call();", 40, 40)));
         assertThat(comparison.content(problem("call();", 1, 1)))
                 .isNotEqualTo(comparison.content(problem("other();", 1, 1)));
+    }
+
+    @Test
+    void contentDigestOfATeamObservationIgnoresTheVersionThatItsAnchorNames() {
+        assertThat(comparison.itemContent(anchored("version-1")))
+                .isEqualTo(comparison.itemContent(anchored("version-2")));
+        assertThat(comparison.content(anchored("version-1"))).isEqualTo(comparison.content(anchored("version-2")));
+    }
+
+    private static ProblemCandidate anchored(String versionId) {
+        return new ProblemCandidate(
+                0,
+                null,
+                Severity.MAJOR,
+                "A problem",
+                "An explanation",
+                List.of(new EvidenceCitation(
+                        new SourceKind("team.work.elements"),
+                        "context/snapshot/main.txt",
+                        "context/snapshot/main.txt",
+                        null,
+                        null,
+                        3,
+                        3,
+                        "Return the cup at any counter",
+                        null,
+                        new ElementAnchor(versionId, "main", "1:1", "sticky", "Return the cup"))),
+                new StateBasis("The board has this problem."),
+                "Correct the problem.");
     }
 
     @Test
