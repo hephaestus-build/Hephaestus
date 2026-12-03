@@ -15106,7 +15106,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewFeedbackDetail"
-          description: OK
+          description: The feedback
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:
@@ -15148,7 +15154,13 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/FeedbackDecision"
-          description: OK
+          description: The feedback's decision history
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:
@@ -15343,7 +15355,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewLineage"
-          description: OK
+          description: The lineage
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:
@@ -15610,7 +15628,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewProblemDetail"
-          description: OK
+          description: The problem
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:
@@ -15821,7 +15845,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewResultDetail"
-          description: OK
+          description: The result
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:
@@ -15864,7 +15894,13 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ResultMark"
-          description: OK
+          description: The result's marks
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:
@@ -16217,7 +16253,13 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/FeedbackCheck"
-          description: OK
+          description: The review's feedback checks
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
         "4XX":
           content:
             application/problem+json:

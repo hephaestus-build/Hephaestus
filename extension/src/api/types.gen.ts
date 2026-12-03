@@ -22702,6 +22702,10 @@ export type GetReviewFeedbackData = {
 
 export type GetReviewFeedbackErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22715,7 +22719,7 @@ export type GetReviewFeedbackError = GetReviewFeedbackErrors[keyof GetReviewFeed
 
 export type GetReviewFeedbackResponses = {
 	/**
-	 * OK
+	 * The feedback
 	 */
 	200: ReviewFeedbackDetail;
 };
@@ -22738,6 +22742,10 @@ export type ListFeedbackDecisionsData = {
 
 export type ListFeedbackDecisionsErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22752,7 +22760,7 @@ export type ListFeedbackDecisionsError =
 
 export type ListFeedbackDecisionsResponses = {
 	/**
-	 * OK
+	 * The feedback's decision history
 	 */
 	200: Array<FeedbackDecision>;
 };
@@ -22890,6 +22898,10 @@ export type GetReviewLineageData = {
 
 export type GetReviewLineageErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22903,7 +22915,7 @@ export type GetReviewLineageError = GetReviewLineageErrors[keyof GetReviewLineag
 
 export type GetReviewLineageResponses = {
 	/**
-	 * OK
+	 * The lineage
 	 */
 	200: ReviewLineage;
 };
@@ -23036,6 +23048,10 @@ export type GetReviewProblemData = {
 
 export type GetReviewProblemErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23049,7 +23065,7 @@ export type GetReviewProblemError = GetReviewProblemErrors[keyof GetReviewProble
 
 export type GetReviewProblemResponses = {
 	/**
-	 * OK
+	 * The problem
 	 */
 	200: ReviewProblemDetail;
 };
@@ -23157,6 +23173,10 @@ export type GetReviewResultData = {
 
 export type GetReviewResultErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23170,7 +23190,7 @@ export type GetReviewResultError = GetReviewResultErrors[keyof GetReviewResultEr
 
 export type GetReviewResultResponses = {
 	/**
-	 * OK
+	 * The result
 	 */
 	200: ReviewResultDetail;
 };
@@ -23192,6 +23212,10 @@ export type ListResultMarksData = {
 
 export type ListResultMarksErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23205,7 +23229,7 @@ export type ListResultMarksError = ListResultMarksErrors[keyof ListResultMarksEr
 
 export type ListResultMarksResponses = {
 	/**
-	 * OK
+	 * The result's marks
 	 */
 	200: Array<ResultMark>;
 };
@@ -23464,6 +23488,10 @@ export type ListReviewFeedbackChecksData = {
 
 export type ListReviewFeedbackChecksErrors = {
 	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23478,7 +23506,7 @@ export type ListReviewFeedbackChecksError =
 
 export type ListReviewFeedbackChecksResponses = {
 	/**
-	 * OK
+	 * The review's feedback checks
 	 */
 	200: Array<FeedbackCheck>;
 };
