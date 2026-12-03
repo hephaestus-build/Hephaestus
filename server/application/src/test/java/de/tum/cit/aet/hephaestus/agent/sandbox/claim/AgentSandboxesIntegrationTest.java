@@ -50,6 +50,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -1221,21 +1222,28 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * At the cap, the retirement requests no new sandbox: the next turn's dispatch waits for room as any run does. The
-     * cap is two below the count before the retirement, so it holds whether or not the old claim's deletion, which runs
-     * on its own thread, has finished.
+     * At the cap, the retirement requests no new sandbox: the retired sandbox counts as occupied while it is deleted, as
+     * the cluster's quota counts its terminating Pod. Once its row is gone, there is room again, and the subject's next
+     * sandbox leases its queued run, as any dispatch does.
      */
     @Test
-    void shouldRequestNoNewSandboxWhenTheConversationCapIsReached() {
-        ensure("conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+    void shouldRequestNoNewSandboxAtTheCapUntilTheRetiredOneIsGone() {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
-        AgentRuns capped = withTurns(sandboxes.live(AgentSandboxKind.CONVERSATION) - 2);
+        int cap = sandboxes.live(AgentSandboxKind.CONVERSATION);
 
-        carriers(repository, capped).retire(sandbox);
+        carriers(repository, withTurns(cap)).retire(sandbox);
 
         assertThat(sandboxes.isLive(sandbox)).isFalse();
         assertThat(repository.findLive(workspace, subject)).isEmpty();
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(10))
+                .until(() -> repository.findDeleting(sandbox.id(), workspace).isEmpty());
+        assertThat(sandboxes.live(AgentSandboxKind.CONVERSATION)).isLessThan(cap);
+        var next = ensure(subject, AgentSandboxKind.CONVERSATION);
+        sandboxes.authenticate(token(next));
+        assertThat(sandboxes.lease(next, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isPresent();
     }
 
     /**
@@ -1246,7 +1254,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldStillRetireTheSandboxWhenItsReplacementFails() {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
-        double failures = meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE).count();
+        double failures =
+                meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE).count();
         claims.failCreates = true;
         try {
             carriers(repository, withTurns(null)).retire(sandbox);
@@ -1290,7 +1299,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldRequestNoNewSandboxWhileAnEarlierOneOfTheSubjectIsStillBeingDeleted() {
         String subject = "conversation:" + UUID.randomUUID();
         var earlier = ensure(subject, AgentSandboxKind.CONVERSATION);
-        transactions.executeWithoutResult(status -> sandboxes.revoke(earlier, AgentSandboxes.Revocation.CARRIES_SOURCE));
+        transactions.executeWithoutResult(
+                status -> sandboxes.revoke(earlier, AgentSandboxes.Revocation.CARRIES_SOURCE));
         var sandbox = carrying(subject);
 
         carriers(repository, withTurns(null)).retire(sandbox);
