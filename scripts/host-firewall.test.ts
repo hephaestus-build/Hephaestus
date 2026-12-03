@@ -1208,6 +1208,11 @@ void test("the check reports a missing, changed or unsaved table, and a boot uni
 	const listed = table.replaceAll("\t", "    ");
 	const host = { live: () => listed, saved: () => sandboxIcmpScript(table), unit: unitOf() };
 	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
+	// Only boot starts the unit: a host that has not restarted since its install passes while its table holds.
+	assert.deepEqual(
+		sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ ActiveState: "inactive" }) }),
+		[],
+	);
 	const changed = table.replace("ip daddr != 10.43.0.0/16 ", "");
 	for (const [drifted, message] of [
 		[{ live: () => null }, /live sandbox ICMP table differs/u],
@@ -1215,9 +1220,8 @@ void test("the check reports a missing, changed or unsaved table, and a boot uni
 		[{ saved: () => null }, /saved sandbox ICMP table/u],
 		[{ saved: () => sandboxIcmpScript(changed) }, /saved sandbox ICMP table/u],
 		[{ unit: unitOf({ UnitFileState: "disabled" }) }, /is not enabled/u],
-		[{ unit: unitOf({ ActiveState: "failed", Result: "exit-code" }) }, /did not load/u],
-		// The condition on the saved file skipped the unit at boot.
-		[{ unit: unitOf({ ActiveState: "inactive" }) }, /did not load/u],
+		[{ unit: unitOf({ ActiveState: "failed", Result: "exit-code" }) }, /failed to load/u],
+		[{ unit: unitOf({ ActiveState: "activating" }) }, /failed to load/u],
 		[
 			{
 				unit: unitOf({
@@ -1268,8 +1272,8 @@ void test("the check reports a missing, changed or unsaved table, and a boot uni
 });
 
 /**
- * A host for apply and recovery: UFW holds the rules of its last rebuild, the boot unit loads the saved
- * table when systemctl restarts it, and drift compares both with the policy.
+ * A host for apply and recovery: UFW holds the rules of its last rebuild, nft holds the last table that
+ * it loaded, and drift compares both with the policy. Nothing here starts the boot unit.
  */
 function icmpHost(directory: string, ufw: string[]) {
 	const guardLines =
@@ -1279,7 +1283,8 @@ function icmpHost(directory: string, ufw: string[]) {
 		ufw,
 		live: null as string | null,
 		unitEnabled: true,
-		unitActive: false,
+		unitChanges: {} as Record<string, string>,
+		nftFails: false,
 		waiting: false,
 		sshAge: 90,
 		mutations: [] as string[],
@@ -1291,19 +1296,20 @@ function icmpHost(directory: string, ufw: string[]) {
 		const start = lines.findIndex((line) => line.startsWith("table inet "));
 		host.live = start === -1 ? null : lines.slice(start).join("\n");
 	};
-	// The boot unit loads the saved file; a policy without the table clears it through nft.
 	const sandboxIcmpAction = (args: string[], input: string | undefined) => {
-		if (args[0] === "restart" && args[1] === "hephaestus-sandbox-icmp.service") {
-			loadTable(saved() ?? "");
-			host.unitActive = true;
-		} else if (args[1] === "-" && input?.includes("hephaestus_sandbox_icmp") === true) {
-			loadTable(input);
+		if (args[1] !== "-" || input?.includes("hephaestus_sandbox_icmp") !== true) {
+			return;
 		}
+		if (host.nftFails) {
+			throw new Error("Could not complete /usr/sbin/nft --file.");
+		}
+		loadTable(input);
 	};
 	const unit = (property: string) =>
 		unitOf({
 			UnitFileState: host.unitEnabled ? "enabled" : "disabled",
-			ActiveState: host.unitActive ? "active" : "inactive",
+			ActiveState: "inactive",
+			...host.unitChanges,
 		})(property);
 	const runtime = {
 		directory: path.join(directory, "recovery"),
@@ -1383,11 +1389,14 @@ void test("apply installs and saves the sandbox ICMP table, a reapply changes no
 		() => apply(dualStack, rulesFor(dualStack), runtime),
 		/Enable hephaestus-sandbox-icmp\.service/u,
 	);
-	assert.deepEqual(host.mutations, []);
+	assert.equal(host.mutations.length, 0);
 	host.unitEnabled = true;
 
 	applyAndConfirm(dualStack);
 	assert.ok(fullChange(host.mutations));
+	// The rebuild loads the rendered table through nft and never starts the boot unit.
+	assert.ok(host.mutations.includes("/usr/sbin/nft --file -"));
+	assert.ok(!host.mutations.some((line) => line.includes("hephaestus-sandbox-icmp.service")));
 	assert.equal(host.live, table);
 	assert.equal(readFileSync(runtime.sandboxIcmp, "utf8"), sandboxIcmpScript(table ?? ""));
 	assert.deepEqual(readTestChange(runtime.confirmed).policy, dualStack);
@@ -1398,9 +1407,8 @@ void test("apply installs and saves the sandbox ICMP table, a reapply changes no
 
 	// The table alone is gone: apply loads it through the boot unit, with no UFW reset and no timer.
 	host.live = null;
-	host.unitActive = false;
 	apply(dualStack, rulesFor(dualStack), runtime);
-	assert.deepEqual(host.mutations, ["/usr/bin/systemctl restart hephaestus-sandbox-icmp.service"]);
+	assert.deepEqual(host.mutations, ["/usr/sbin/nft --file -"]);
 	assert.equal(host.live, table);
 	assert.ok(!existsSync(runtime.pending));
 
@@ -1472,4 +1480,59 @@ void test("timer expiry after a full change restores a confirmed policy of the p
 		changedAt: undefined,
 		policy: legacy,
 	});
+});
+
+void test("apply refuses a changed boot unit before it changes UFW or nft", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	for (const [changes, ufw] of [
+		// The table alone differs, so apply would take the path without UFW reset or timer.
+		[{ DropInPaths: "/etc/systemd/system/hephaestus-sandbox-icmp.service.d/override.conf" }, true],
+		[{ ExecStart: "{ path=/bin/sh ; argv[]=/bin/sh -c true ; ignore_errors=no }" }, true],
+		// UFW differs too, so apply would arm the timer and reset UFW.
+		[{ DropInPaths: "/run/systemd/system/hephaestus-sandbox-icmp.service.d/50-start.conf" }, false],
+	] as const) {
+		const { host, runtime } = icmpHost(directory, ufw ? wanted(rulesFor(dualStack)) : []);
+		host.unitChanges = changes;
+		assert.throws(
+			() => apply(dualStack, rulesFor(dualStack), runtime),
+			/differs from the unit of the release or has a drop-in\.\nInstall the unit of the release/u,
+		);
+		assert.deepEqual(host.mutations, []);
+		assert.equal(host.live, null);
+	}
+});
+
+void test("a table that does not load leaves the restored UFW policy in place and reports sandbox_icmp", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const { host, runtime, applyAndConfirm } = icmpHost(directory, []);
+	applyAndConfirm(dualStack);
+
+	// The table is gone and nft cannot load it. A change to UFW still applies.
+	host.live = null;
+	host.nftFails = true;
+	const changed = { ...dualStack, http3: true };
+	apply(changed, rulesFor(changed), runtime);
+	assert.deepEqual(host.ufw, wanted(rulesFor(changed)));
+
+	// The operator does not confirm. The timer restores the confirmed web and k3s rules, not the VPN-only ones.
+	host.waiting = false;
+	host.mutations.length = 0;
+	restoreUfw(runtime);
+	assert.deepEqual(host.ufw, wanted(rulesFor(dualStack)));
+	assert.ok(host.ufw.includes("allow 443/tcp"));
+	assert.ok(host.ufw.includes("allow in on flannel.1"));
+	assert.ok(!existsSync(runtime.bootGuard));
+	assert.ok(!existsSync(runtime.pending));
+	// No emergency guard remains in either IP family.
+	for (const command of ["/usr/sbin/iptables", "/usr/sbin/ip6tables"]) {
+		assert.equal(runtime.execute(command, ["-w", "5", "-S"]), "");
+	}
+	assert.deepEqual(readTestChange(runtime.confirmed).policy, dualStack);
+	// The table failure stays visible to the check and its metric.
+	assert.deepEqual(
+		runtime.drift(rulesFor(dualStack), false, dualStack).map(({ reason }) => reason),
+		["sandbox_icmp"],
+	);
 });

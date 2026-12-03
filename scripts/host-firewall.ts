@@ -332,31 +332,35 @@ const sandboxIcmpHost: SandboxIcmpHost = {
 	unit: (property) => unitState(sandboxIcmpUnit, property),
 };
 
+/** The boot unit runs the release's command alone: one ExecStart that loads the saved file, and no drop-in. */
+function sandboxIcmpUnitDefinitionDrift(unit: SandboxIcmpHost["unit"]): Problem[] {
+	const command = unit("ExecStart");
+	return command.startsWith(`{ path=${nft} ; argv[]=${nft} --file ${sandboxIcmpFile} ; `) &&
+		command.split("argv[]=").length === 2 &&
+		unit("DropInPaths") === ""
+		? []
+		: [
+				sandboxIcmpProblem(
+					`${sandboxIcmpUnit} differs from the unit of the release or has a drop-in.`,
+				),
+			];
+}
+
 /**
- * The boot unit is enabled, its last start loaded the table, and it runs the release's command alone.
- * The unit stays active after its start (RemainAfterExit), so its state shows the result since boot.
+ * The boot unit is enabled, runs the release's command, and did not fail since boot. Only boot starts
+ * it; apply loads the table itself. So the unit is active (RemainAfterExit) after a boot that loaded the
+ * table, and inactive on a host that has not restarted since the unit was installed. Both pass: the live
+ * table check proves the table that holds now, and the unit's definition proves the next boot.
  */
 function sandboxIcmpUnitDrift(unit: SandboxIcmpHost["unit"]): Problem[] {
 	const problems: Problem[] = [];
 	if (unit("UnitFileState") !== "enabled") {
 		problems.push(sandboxIcmpProblem(`${sandboxIcmpUnit} is not enabled.`));
 	}
-	if (unit("ActiveState") !== "active" || unit("Result") !== "success") {
-		problems.push(sandboxIcmpProblem(`${sandboxIcmpUnit} did not load the sandbox ICMP table.`));
+	if (!["active", "inactive"].includes(unit("ActiveState")) || unit("Result") !== "success") {
+		problems.push(sandboxIcmpProblem(`${sandboxIcmpUnit} failed to load the sandbox ICMP table.`));
 	}
-	const command = unit("ExecStart");
-	if (
-		!command.startsWith(`{ path=${nft} ; argv[]=${nft} --file ${sandboxIcmpFile} ; `) ||
-		command.split("argv[]=").length !== 2 ||
-		unit("DropInPaths") !== ""
-	) {
-		problems.push(
-			sandboxIcmpProblem(
-				`${sandboxIcmpUnit} differs from the unit of the release or has a drop-in.`,
-			),
-		);
-	}
-	return problems;
+	return [...problems, ...sandboxIcmpUnitDefinitionDrift(unit)];
 }
 
 function ruleLines(table: string) {
@@ -1164,8 +1168,9 @@ function clearBootGuard(runtime: RecoveryRuntime) {
 }
 
 /**
- * Saves the policy's sandbox ICMP table and has the boot unit load it, so that the check sees the
- * loader that boot runs. A policy without the table removes the table and its file.
+ * Saves the policy's sandbox ICMP table for the boot unit and loads the rendered table with nft. A
+ * policy without the table removes the table and its file. No change starts the unit: what an
+ * operator changed in it must not run here.
  */
 function loadSandboxIcmp(runtime: RecoveryRuntime, policy: unknown) {
 	const table = sandboxIcmpTable(policy);
@@ -1175,8 +1180,23 @@ function loadSandboxIcmp(runtime: RecoveryRuntime, policy: unknown) {
 		syncParent(runtime.sandboxIcmp);
 		return;
 	}
-	replaceFile(runtime.sandboxIcmp, sandboxIcmpScript(table));
-	runtime.execute(systemctl, ["restart", sandboxIcmpUnit]);
+	const script = sandboxIcmpScript(table);
+	replaceFile(runtime.sandboxIcmp, script);
+	runtime.execute(nft, ["--file", "-"], script);
+}
+
+/**
+ * The table cannot cut SSH or web traffic, so a rebuild keeps the restored UFW policy when the table
+ * does not load. The policy check then reports sandbox_icmp.
+ */
+function tryLoadSandboxIcmp(runtime: RecoveryRuntime, policy: unknown) {
+	try {
+		loadSandboxIcmp(runtime, policy);
+	} catch (error) {
+		console.error(
+			`Could not load the sandbox ICMP table. The UFW policy stays in place. ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
 }
 
 function finishRecovery(runtime: RecoveryRuntime) {
@@ -1346,7 +1366,10 @@ function verifyRebuiltPolicy(
 	{ policy, emergency }: RebuildOptions,
 	guarded: boolean,
 ) {
-	const problems = runtime.drift(rules, guarded, policy);
+	// tryLoadSandboxIcmp reports the table; it never holds back the UFW policy.
+	const problems = runtime
+		.drift(rules, guarded, policy)
+		.filter(({ reason }) => reason !== "sandbox_icmp");
 	const ufwProblems = problems.filter(
 		({ reason }) => reason !== "reverse_path_filter" && reason !== "netfilter_persistent",
 	);
@@ -1394,7 +1417,7 @@ function rebuildPolicy(
 		}
 		execute(ufw, ["--force", "enable"]);
 		execute(systemctl, ["enable", "ufw.service"]);
-		loadSandboxIcmp(runtime, policy);
+		tryLoadSandboxIcmp(runtime, policy);
 		verifyRebuiltPolicy(rules, runtime, { emergency, policy }, true);
 		if (emergency) {
 			installRecoveryFilters(rules, execute);
@@ -1545,12 +1568,19 @@ function applySandboxIcmp(rules: Rule[], runtime: ChangeRuntime, change: Change)
 
 /** The boot units that load the emergency guard and, on a k3s host, the sandbox ICMP table. */
 function requireBootUnits(runtime: ChangeRuntime, policy: unknown) {
-	const units =
-		sandboxIcmpTable(policy) === null ? [bootGuardUnit] : [bootGuardUnit, sandboxIcmpUnit];
-	for (const unit of units) {
+	const table = sandboxIcmpTable(policy) !== null;
+	for (const unit of table ? [bootGuardUnit, sandboxIcmpUnit] : [bootGuardUnit]) {
 		if (runtime.unitState(unit, "UnitFileState") !== "enabled") {
 			throw new Error(`Enable ${unit} before applying the firewall policy.`);
 		}
+	}
+	const changed = table
+		? sandboxIcmpUnitDefinitionDrift((property) => runtime.unitState(sandboxIcmpUnit, property))
+		: [];
+	if (changed.length > 0) {
+		throw new Error(
+			`${changed.map(({ message }) => message).join("\n")}\nInstall the unit of the release before applying the firewall policy.`,
+		);
 	}
 }
 

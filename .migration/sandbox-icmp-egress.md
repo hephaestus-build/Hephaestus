@@ -7,7 +7,8 @@ On a k3s host with the [host firewall policy](https://docs.hephaestus.build/admi
 
 1. Add the Pod and Service networks of the cluster to `/etc/hephaestus/host-firewall.json`.
    The k3s defaults are `"podCidrs": ["10.42.0.0/16"]` and `"serviceCidrs": ["10.43.0.0/16"]`.
-   Until both keys are present, the policy check reports the drift reason `sandbox_icmp`, and `--apply` refuses to start.
+   While both keys are missing, the policy check reports the drift reason `sandbox_icmp`, and `--apply` refuses to start.
+   With only one of the two keys, the script refuses the configuration, and the status report shows `check_error`.
 2. From a trusted checkout of the release, install and enable `deploy/host-firewall/hephaestus-sandbox-icmp.service`.
    If the [firewall status timer](https://docs.hephaestus.build/admin/monitoring#check-the-host-firewall) runs, also install the new `scripts/host-firewall.ts` in `/usr/local/libexec/`.
 3. Run `--apply`, as in [Apply a declared policy with recovery](https://docs.hephaestus.build/admin/k3s#apply-a-declared-policy-with-recovery).

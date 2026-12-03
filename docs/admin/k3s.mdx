@@ -81,19 +81,24 @@ Its chain hooks `prerouting` at `raw` priority, so it applies before the k3s and
 It drops ICMP and ICMPv6 echo requests from the `podCidrs` networks to all addresses outside the `podCidrs` and `serviceCidrs` networks.
 It drops ICMPv6 echo requests only if `podCidrs` holds an IPv6 network.
 
-`--apply` saves the table in `/etc/hephaestus/host-firewall-sandbox-icmp.nft`.
-Then it restarts `hephaestus-sandbox-icmp.service`, which loads the saved table.
+`--apply` saves the table in `/etc/hephaestus/host-firewall-sandbox-icmp.nft` and loads it with `nft`.
+Only boot starts `hephaestus-sandbox-icmp.service`, which loads the saved table.
 At boot, systemd starts the unit before k3s. If the unit fails, k3s still starts.
 
 The policy check reports the drift reason `sandbox_icmp` in these cases:
 
 - The live table or the saved table differs from the policy.
-- The unit is not enabled, or it is not active with the result `success`. A failed load at boot, or a missing saved file at boot, causes this.
+- The unit is not enabled, or it failed. The unit is active after a boot that loaded the table.
+  It is inactive until the first boot after you install it. The check accepts both states, because the live table check covers the time until that boot.
 - The unit runs another command than `/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft`, or has a drop-in.
+  `--apply` refuses to start in this case.
+
+After a failed load at boot, run `sudo systemctl restart hephaestus-sandbox-icmp.service` and read its journal.
 
 The table cannot block SSH or web traffic.
 If only the table differs from the policy, `--apply` loads and checks it and records the confirmed policy.
 It does not reset UFW or start the recovery timer, and `--confirm` is not necessary.
+If the table does not load while recovery restores UFW, recovery keeps the restored UFW rules, and the check reports `sandbox_icmp`.
 On a host without k3s, the script removes the table and its file.
 
 ### Check the policy with UFW
