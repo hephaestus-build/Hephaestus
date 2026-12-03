@@ -217,11 +217,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 false,[{"kind":"TEAM_REMOVED",
                  "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
                 false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"cleared":true}}]""", """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]""", """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":false}}]""", """
+                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false}}]""", """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
+                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"cleared":true}}]""", """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"endScope":"TEAM_PROJECT","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}}]""", """
                 false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
                  "recordedAt":"2999-01-01T00:00:00Z"}]"""})
     void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
@@ -1314,71 +1318,118 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The course end facts replay in the order the journal recorded them, whatever order the manifest lists them in.
-     * Every recorded keep-until ends the versions no later than it, also one in the future, and the last fact sets the
-     * course end. The recorded keep-until counts, not one from today's keep period.
+     * Workspace end facts replay in the order the journal recorded them, whatever order the manifest lists them in.
+     * Every recorded keep-until caps every available version of the workspace, also a keep-until in the future, and the
+     * last fact sets the workspace's end. Another workspace keeps its versions. The recorded keep-until counts, not one
+     * from today's keep period.
      */
     @Test
-    void shouldSetTheLastCourseEndAgainAndEndTheVersionsNoLaterThanEveryRecordedKeepUntil() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-course-end");
+    void shouldReplayWorkspaceEndFactsInRecordingOrderAndCapEveryVersionOfTheWorkspace() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end");
         long course = Objects.requireNonNull(courseWorkspace.getId());
-        Workspace otherWorkspace = workspace("recovery-course-end-other");
+        Workspace otherWorkspace = workspace("recovery-work-end-other");
         long other = Objects.requireNonNull(otherWorkspace.getId());
         long student = account("Student");
         var memberships = beans.getBean(MembershipService.class);
         memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
         memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
         UUID version = teamVersion(course, student);
+        UUID secondTeamVersion = teamVersion(course, student);
         UUID elsewhere = teamVersion(other, student);
         Instant otherEnd = expiresAt(elsewhere);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
+        recoverCourseEnds(workEndFacts(course, now, today));
+
+        Instant earliest = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+        assertThat(courseEnd(course)).as("the last fact cleared the end").isNull();
+        assertThat(expiresAt(version)).isEqualTo(earliest);
+        assertThat(expiresAt(secondTeamVersion)).as("the workspace fact caps every team's versions").isEqualTo(earliest);
+        assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
+    }
+
+    /** A later end or a clear never moves a version's end later, and the last fact still sets the workspace's end. */
+    @Test
+    void shouldNeverMoveAnEndLaterWhenALaterEndOrAClearReplays() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end-later");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(course, student);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant early = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+
         recoverCourseEnds("""
                  {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%1$d,"cleared":true}},
-                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%4$s","recordedAt":"%5$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%6$d,"keepUntilDay":%7$d}},
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":true}},
                  {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
                 """.formatted(
                         course,
-                        UUID.randomUUID(),
-                        now.minusSeconds(60),
                         UUID.randomUUID(),
                         now.minusSeconds(180),
                         today.plusDays(1).toEpochDay(),
                         today.plusDays(5).toEpochDay(),
                         UUID.randomUUID(),
                         now.minusSeconds(120),
-                        today.plusDays(3).toEpochDay(),
-                        today.plusDays(20).toEpochDay()));
-
-        assertThat(courseEnd(course)).as("the last fact cleared the course end").isNull();
-        assertThat(expiresAt(version))
-                .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
-        assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
-
-        recoverCourseEnds("""
-                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
-                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
-                  "refs":{"workspaceId":%1$d,"cleared":true}}
-                """.formatted(
-                        course,
                         UUID.randomUUID(),
-                        now.minusSeconds(30),
+                        now.minusSeconds(60),
                         today.plusDays(40).toEpochDay(),
-                        today.plusDays(60).toEpochDay(),
-                        UUID.randomUUID(),
-                        now.minusSeconds(40)));
+                        today.plusDays(60).toEpochDay()));
 
-        assertThat(courseEnd(course))
-                .as("a later set wins over an earlier clear")
-                .isEqualTo(today.plusDays(40));
-        assertThat(expiresAt(version))
-                .as("never a later end")
-                .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(courseEnd(course)).as("the last fact sets the end").isEqualTo(today.plusDays(40));
+        assertThat(expiresAt(version)).as("never a later end").isEqualTo(early);
+    }
+
+    /** The steps are idempotent: the same facts, replayed again after the journal lost them, leave the same rows. */
+    @Test
+    void shouldLeaveTheSameRowsWhenTheSameWorkspaceEndFactsReplayTwice() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end-twice");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(course, student);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String facts = workEndFacts(course, Instant.now().truncatedTo(ChronoUnit.SECONDS), today);
+        long mark = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+
+        recoverCourseEnds(facts);
+        @Nullable LocalDate end = courseEnd(course);
+        Instant expiry = expiresAt(version);
+        // The journal as before the first replay, so the second one runs every step again.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+        recoverCourseEnds(facts);
+
+        assertThat(courseEnd(course)).isEqualTo(end);
+        assertThat(expiresAt(version)).isEqualTo(expiry);
+    }
+
+    /** Set, set later, then clear, listed out of their recording order. */
+    private static String workEndFacts(long workspace, Instant now, LocalDate today) {
+        return """
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":true}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%4$s","recordedAt":"%5$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%6$d,"keepUntilDay":%7$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
+                """.formatted(
+                workspace,
+                UUID.randomUUID(),
+                now.minusSeconds(60),
+                UUID.randomUUID(),
+                now.minusSeconds(180),
+                today.plusDays(1).toEpochDay(),
+                today.plusDays(5).toEpochDay(),
+                UUID.randomUUID(),
+                now.minusSeconds(120),
+                today.plusDays(3).toEpochDay(),
+                today.plusDays(20).toEpochDay());
     }
 
     /**
@@ -1442,9 +1493,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         recoverCourseEnds("""
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
                  {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%1$d,"cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
                  {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
-                  "refs":{"workspaceId":%2$d,"cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
+                  "refs":{"workspaceId":%2$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
                 """.formatted(purged, absent, recordedAt, day, day + 1));
 
         assertThat(courseEnd(purged)).isNull();

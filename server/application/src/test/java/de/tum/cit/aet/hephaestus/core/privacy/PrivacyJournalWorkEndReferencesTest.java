@@ -22,6 +22,8 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
                         Map.of(
                                 "workspaceId",
                                 3L,
+                                "endScope",
+                                "WORKSPACE",
                                 "cleared",
                                 false,
                                 "endsOnDay",
@@ -29,7 +31,7 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
                                 "keepUntilDay",
                                 21_062L)))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> PrivacyJournalReferences.validate(KIND, Map.of("workspaceId", 3L, "cleared", true)))
+        assertThatCode(() -> PrivacyJournalReferences.validate(KIND, Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true)))
                 .doesNotThrowAnyException();
     }
 
@@ -37,18 +39,20 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
     void shouldRefuseAFactWhoseDaysDoNotMatchWhetherItClears() {
         for (Map<String, Object> references : List.<Map<String, Object>>of(
                 Map.of("workspaceId", 3L),
-                Map.of("workspaceId", 3L, "cleared", false),
-                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 20_877L),
-                Map.of("workspaceId", 3L, "cleared", true, "endsOnDay", 20_877L, "keepUntilDay", 21_062L),
-                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 0L, "keepUntilDay", 21_062L),
-                Map.of("workspaceId", 3L, "cleared", "false"),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 20_877L),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true, "endsOnDay", 20_877L, "keepUntilDay", 21_062L),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 0L, "keepUntilDay", 21_062L),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", "false"),
                 // Swapped days would end the work months early.
-                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 21_062L, "keepUntilDay", 20_877L),
-                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 20_877L),
-                Map.of("workspaceId", 3L, "cleared", false, "endsOnDay", 1L, "keepUntilDay", 200L),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 21_062L, "keepUntilDay", 20_877L),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 20_877L),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 1L, "keepUntilDay", 200L),
                 Map.of(
                         "workspaceId",
                         3L,
+                        "endScope",
+                        "WORKSPACE",
                         "cleared",
                         false,
                         "endsOnDay",
@@ -60,10 +64,48 @@ class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
         }
     }
 
+    /** Every fact states its scope. This release applies only a workspace's end, so a team project's end stops it. */
+    @Test
+    void shouldRefuseAFactWithoutAScopeOrWithATeamProjectScope() {
+        java.util.UUID team = java.util.UUID.randomUUID();
+        for (Map<String, Object> references : List.<Map<String, Object>>of(
+                Map.of("workspaceId", 3L, "cleared", true),
+                Map.of("workspaceId", 3L, "endScope", "TEAM_PROJECT", "teamId", team, "cleared", true),
+                Map.of("workspaceId", 3L, "endScope", "TEAM_PROJECT", "cleared", true),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "teamId", team, "cleared", true),
+                Map.of("workspaceId", 3L, "endScope", "MONITORED_CHANNELS", "cleared", true))) {
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, references))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    /** The longest keep period is 3660 days, so a keep-until can follow the end by up to 3661 days. */
+    @Test
+    void shouldAdmitTheLongestKeepPeriodAndRefuseOneDayMore() {
+        assertThatCode(() -> PrivacyJournalReferences.validate(KIND, set(20_877L, 20_877L + 3_661L)))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, set(20_877L, 20_877L + 3_662L)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static Map<String, Object> set(long endsOnDay, long keepUntilDay) {
+        return Map.of(
+                "workspaceId",
+                3L,
+                "endScope",
+                "WORKSPACE",
+                "cleared",
+                false,
+                "endsOnDay",
+                endsOnDay,
+                "keepUntilDay",
+                keepUntilDay);
+    }
+
     @Test
     void shouldLogNoneOfTheDays() {
         assertThat(PrivacyJournalReferences.logTargetIds(Map.of(
-                        "workspaceId", 3L, "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 21_062L)))
+                        "workspaceId", 3L, "endScope", "WORKSPACE", "cleared", false, "endsOnDay", 20_877L, "keepUntilDay", 21_062L)))
                 .containsOnlyKeys("workspaceId");
     }
 }

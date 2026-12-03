@@ -85,12 +85,14 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
         List<JsonNode> facts = facts();
         assertThat(facts).hasSize(3);
         for (JsonNode set : facts.subList(0, 2)) {
+            assertThat(set.path("endScope").stringValue()).isEqualTo("WORKSPACE");
             assertThat(set.path("cleared").booleanValue()).isFalse();
             assertThat(set.path("endsOnDay").longValue()).isEqualTo(courseEndsOn.toEpochDay());
             assertThat(set.path("keepUntilDay").longValue())
                     .as("the keep-until of the default six months, as a day")
                     .isEqualTo(LocalDate.of(2099, 8, 29).toEpochDay());
         }
+        assertThat(facts.get(2).path("endScope").stringValue()).isEqualTo("WORKSPACE");
         assertThat(facts.get(2).path("cleared").booleanValue()).isTrue();
         assertThat(facts.get(2).has("endsOnDay")).isFalse();
         assertThat(facts.get(2).has("keepUntilDay")).isFalse();
@@ -121,12 +123,14 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
                         "event.name",
                         "privacy.journal.entry.id",
                         StructuredLogKeys.WORKSPACE_ID,
+                        "team_work.end_scope",
                         "team_work.cleared",
                         "team_work.ends_on_day",
                         "team_work.keep_until_day",
                         "team_work.versions_shortened");
         assertThat(lines.get(0))
                 .containsEntry("privacy.journal.entry.id", entryIds.get(0))
+                .containsEntry("team_work.end_scope", "WORKSPACE")
                 .containsEntry("team_work.cleared", false)
                 .containsEntry("team_work.ends_on_day", courseEndsOn.toEpochDay())
                 .containsEntry(

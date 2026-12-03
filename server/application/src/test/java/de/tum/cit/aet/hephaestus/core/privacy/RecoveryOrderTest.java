@@ -58,7 +58,7 @@ class RecoveryOrderTest {
         var clear = new Replay(
                 UUID.fromString("00000000-0000-4000-8000-000000000008"),
                 PrivacyJournalKind.TEAM_WORK_END_CHANGED,
-                Map.of("workspaceId", 3L, "cleared", true),
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true),
                 earlier.minusSeconds(1));
 
         assertThat(RecoveryOrder.workEndChanges(RecoveryOrder.sorted(List.of(set, clear))))
