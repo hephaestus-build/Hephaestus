@@ -323,6 +323,13 @@ stubChildProcesses((executable, args, options) => {
 					calls.some((call) => call[0] === "pull" && call.includes("agent-image")),
 					!stopped,
 				);
+				// Every image that the drill runs is pulled first, under the registry retry.
+				for (const image of ["old-image", "target-image", "postgres-image"]) {
+					assert.ok(
+						calls.some((call) => call[0] === "pull" && call.includes(image)),
+						image,
+					);
+				}
 			}
 		} finally {
 			rmSync(directory, { recursive: true, force: true });

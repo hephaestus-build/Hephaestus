@@ -12,6 +12,7 @@ import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { waitForFinalServer } from "./lib/postgres-container.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { retryRegistryRead } from "./lib/registry.ts";
 import {
 	partialMigration,
 	preservationSql,
@@ -97,7 +98,13 @@ function docker(...args: string[]): string {
 		const shown = args.map((arg) =>
 			arg.replace(/^(?<name>HEPHAESTUS_SECURITY_[A-Z_]+)=.*/u, "$<name>=<redacted>"),
 		);
-		throw new Error(`docker ${shown.join(" ")} failed:\n${result.stdout}${result.stderr}`);
+		// `retryRegistryRead` judges a failed pull by its stderr.
+		throw Object.assign(
+			new Error(`docker ${shown.join(" ")} failed:\n${result.stdout}${result.stderr}`),
+			{
+				stderr: result.stderr,
+			},
+		);
 	}
 	return (args[0] === "logs" ? result.stdout + result.stderr : result.stdout).trim();
 }
@@ -1060,6 +1067,16 @@ async function assertPartialMigration(
 }
 
 try {
+	// `docker run` pulls without a retry; one dropped registry connection would fail the drill unjudged.
+	for (const image of [
+		previousImage,
+		candidateImage,
+		postgresImage,
+		RECORDER_IMAGE,
+		...(stopEveryRole.length === 0 ? [previousAgentImage] : []),
+	]) {
+		await retryRegistryRead(image, async () => docker("pull", "--quiet", image));
+	}
 	docker("network", "create", network);
 	startRecorder();
 	await assertRecorderCatchesARepeat();
@@ -1167,7 +1184,6 @@ try {
 	}
 
 	if (stopEveryRole.length === 0) {
-		docker("pull", "--quiet", previousAgentImage);
 		await assertPreviousReleaseRuns("hephaestus", "the candidate's schema");
 	} else {
 		summarize(
