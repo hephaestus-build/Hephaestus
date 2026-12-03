@@ -336,10 +336,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~delete");
 
         inbox.dispatch(
-                delivery,
-                1,
-                RECEIVED_AT,
-                () -> scheduler.refreshDocumentNow(workspaceId, "documents.delete", DOC_ONE));
+                delivery, 1, RECEIVED_AT, () -> scheduler.refreshDocumentNow(workspaceId, "documents.delete", DOC_ONE));
 
         verify(outlineApiClient).getDocumentInfo(anyString(), anyString(), eq(DOC_ONE));
         assertNoDocumentItem(reconciled);
@@ -378,10 +375,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var item = items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), document.getId())
                 .orElseThrow();
         var version = DocumentEvents.version(
-                DOC_ONE.toUpperCase(Locale.ROOT),
-                OutlineSyncMapping.sha256Hex(V2_BODY),
-                false,
-                "user-1");
+                DOC_ONE.toUpperCase(Locale.ROOT), OutlineSyncMapping.sha256Hex(V2_BODY), false, "user-1");
         return itemEvents
                 .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         workspaceId, item.getId(), DocumentEvents.UPDATED.value(), version.value())

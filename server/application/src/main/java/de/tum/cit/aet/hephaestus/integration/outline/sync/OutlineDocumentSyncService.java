@@ -102,7 +102,12 @@ public class OutlineDocumentSyncService {
     private final OutlineProperties properties;
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineMirrorRetentionService retention;
+    /**
+     * Record outside any transaction of ours: submission opens one of its own and locks the workspace inside it. A
+     * failed offer never fails the sync, because the ledger row already written is what a later pass re-offers.
+     */
     private final OutlineDocumentEventRecorder eventRecorder;
+
     private final OutlineRosterIdentityResolver people;
 
     public OutlineDocumentSyncService(
@@ -128,11 +133,6 @@ public class OutlineDocumentSyncService {
         this.people = people;
     }
 
-    /**
-     * Must run outside any transaction of ours: submission opens one of its own and locks the workspace
-     * inside it. A failed offer never fails the sync — the ledger row already written is what a later
-     * pass re-offers.
-     */
     /**
      * Full reconcile of the workspace's mirror against upstream Outline. A no-op when the workspace has
      * no ACTIVE Outline Connection, no server URL, no resolvable token — or no registered collections.
@@ -528,7 +528,8 @@ public class OutlineDocumentSyncService {
             // the document's hash, and this event records a content change.
             documentRepository
                     .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                    .ifPresent(refreshed -> eventRecorder.record(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
+                    .ifPresent(
+                            refreshed -> eventRecorder.record(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
         } catch (OutlineRateLimitedException e) {
             logRateLimited(workspaceId, e);
         }
