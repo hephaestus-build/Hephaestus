@@ -204,7 +204,13 @@ export function AppSidebar({
 	return (
 		<Sidebar collapsible={context === "main" ? "icon" : "offcanvas"} {...props}>
 			<SidebarHeader onClick={handleSectionClick}>
-				{isMobile && <SidebarTrigger className="ml-auto" aria-label="Close navigation" />}
+				{isMobile && (
+					<SidebarTrigger
+						className="ms-auto"
+						aria-label="Close navigation"
+						aria-expanded={undefined}
+					/>
+				)}
 				{context !== "admin" && administrationWorkspaceSlug === undefined && (
 					<WorkspaceSwitcher
 						isLoading={workspacesLoading}

@@ -504,7 +504,10 @@ function SidebarMenuButton({
 		return button;
 	}
 
-	// Keep the trigger mounted to preserve focus. UI SDK adds a tooltip reference even when disabled.
+	// The same elements whether the sidebar is folded or not, so folding it with focus on the button
+	// keeps the focus. The content mounts only while folded: mounted, it would describe the button by
+	// the label it already shows. UI SDK still points a disabled tooltip's trigger at that content,
+	// so the references go while the sidebar is expanded.
 	const folded = state === "collapsed" && !isMobile;
 	const tooltipProps = typeof tooltip === "string" ? { children: tooltip } : tooltip;
 	return (
