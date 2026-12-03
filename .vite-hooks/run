@@ -1,8 +1,8 @@
 #!/bin/sh
 # Starts every Git hook of this repository: `.vite-hooks/run <hook> <command...>`.
-# core.hooksPath names this tracked directory, so each worktree runs its own hooks from its first
-# checkout. A generated dispatcher exists only after an install, and Git silently runs no hook
-# when the configured directory is missing. Without an install the hook refuses instead of skipping.
+# The install's dispatcher in the clone's common hooks directory starts the tracked hook of the worktree
+# Git runs it in, so each worktree runs its own hooks from its first checkout. Without an install in
+# that worktree the hook refuses instead of skipping.
 hook=$1
 shift
 if [ "${VP_GIT_HOOKS-}" = "0" ] || [ "${HUSKY-}" = "0" ] || [ "$(git config --type=bool vp.hooks.disabled 2>/dev/null)" = "true" ]; then

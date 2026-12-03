@@ -719,7 +719,8 @@ void test("proves the toolchain on Windows and from a clean clone", async () => 
 	}
 	const commitHook = runScript(workflow, qualityPath, "Commit-msg hook");
 	assert.match(commitHook, /node scripts\/enable-hooks\.ts/u);
-	assert.match(commitHook, /git config core\.hooksPath/u);
+	assert.match(commitHook, /test -z "\$\(git config core\.hooksPath\)"/u);
+	assert.match(commitHook, /grep -qF "# Hephaestus hook dispatcher"/u);
 	assert.equal((commitHook.match(/git commit --allow-empty/gu) ?? []).length, 2);
 	const prePushHook = runScript(workflow, qualityPath, "Pre-push hook");
 	assert.match(prePushHook, /node scripts\/enable-hooks\.ts/u);
