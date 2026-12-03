@@ -47,7 +47,7 @@ This ADR states the toolchain at 1.0 as rules. [Local verification](../contribut
    Enforced by: `gate:toolchain`.
 8. **The task graph relies only on proven facts.** `gate:runner-contract` proves them against the pinned Vite+. The catalog pins each tool that Vite+ bundles at its bundled version. `vp run sync:toolchain-pins` writes them.
    Enforced by: `gate:runner-contract` (`scripts/check-runner-contract.ts`) and `gate:toolchain`.
-9. **Git hooks run from the tracked `.vite-hooks`.** `prepare` points `core.hooksPath` at it. Each hook starts through `.vite-hooks/run`, which refuses without an install. Husky and `vp staged` are not used.
+9. **Git hooks run from the tracked `.vite-hooks`.** `prepare` writes a dispatcher for each hook into the common hooks directory of the clone ([ADR 0040, 2026-12-03](0040-vite-plus-is-the-command-surface.md#update--2026-12-03-dispatchers-in-the-common-hooks-directory)). Each hook starts through `.vite-hooks/run`, which refuses without an install. Husky and `vp staged` are not used.
    Enforced by: `scripts/enable-hooks.test.ts`, `gate:toolchain` (no Husky, hook mode `100755`) and the hooks-path step of "Clean install". `vp staged` is not enforced. Review catches it.
 10. **`.java-version` pins the JDK line.** Gradle reads it, and no workflow pins a JDK inline. [ADR 0043](0043-gradle-java-build.md) owns the Java build.
    Enforced by: `gate:toolchain`.

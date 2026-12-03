@@ -3,10 +3,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -117,9 +121,11 @@ void test("an install writes a dispatcher for each tracked hook, sets no hooks p
 	install(repository);
 	assertDispatchers(repository);
 	assert.equal(hooksPath(repository), "");
-	const first = readFileSync(path.join(commonHooks(repository), "pre-push"), "utf8");
+	const prePush = path.join(commonHooks(repository), "pre-push");
+	const first = statSync(prePush).ino;
 	install(repository);
-	assert.equal(readFileSync(path.join(commonHooks(repository), "pre-push"), "utf8"), first);
+	// An identical dispatcher stays the same file: the install writes only a changed one, by renaming a whole copy.
+	assert.equal(statSync(prePush).ino, first);
 	assert.equal(hooksPath(repository), "");
 	// The launcher is not a hook.
 	assert.ok(!existsSync(path.join(commonHooks(repository), "run")));
@@ -199,7 +205,7 @@ void test("an install holds the switch while another tool's hook would start run
 		assert.equal(hooksPath(repository), ".vite-hooks", configured);
 		assert.match(
 			result.stderr,
-			/kept core\.hooksPath at \.vite-hooks: Git would start running .*pre-commit/u,
+			/kept core\.hooksPath at \.vite-hooks, because once it is unset:\n.*pre-commit would start running in every worktree/u,
 		);
 		assert.equal(readFileSync(stale, "utf8"), "#!/bin/sh\necho stale >&2\nexit 1\n");
 	}
@@ -217,11 +223,47 @@ void test("an install holds the switch while another tool's hook would start run
 	assert.doesNotMatch(held.stderr, /stale/u);
 	assert.equal(commit().status, 0);
 
-	// Once the contributor removes it, the next install switches.
-	rmSync(stale);
+	// Once the contributor renames it away from a hook's name, Git no longer runs it, and the next install switches.
+	renameSync(stale, `${stale}.disabled`);
 	install(repository);
 	assert.equal(hooksPath(repository), "");
 	assertDispatchers(repository);
+});
+
+void test("an install holds the switch while a hooks path in another scope would take over", () => {
+	for (const global of [".vite-hooks/_", "/Users/someone/.githooks"]) {
+		const { repository, git } = clone();
+		git("config", "core.hooksPath", ".vite-hooks");
+		const env = hookFreeEnv({
+			GIT_CONFIG_GLOBAL: globalConfig(`[core]\n\thooksPath = ${global}\n`),
+		});
+		const result = install(repository, env);
+		assert.equal(hooksPath(repository), ".vite-hooks", global);
+		assert.match(
+			result.stderr,
+			new RegExp(
+				`core\\.hooksPath in global ${global.replaceAll(".", String.raw`\.`)} would take over`,
+				"u",
+			),
+		);
+		assertDispatchers(repository);
+	}
+});
+
+void test("an install keeps a contributor's hook link, even one whose target is missing", () => {
+	const { repository } = clone();
+	const link = path.join(commonHooks(repository), "commit-msg");
+	const target = path.join(repository, "missing", "commit-msg");
+	mkdirSync(path.dirname(link), { recursive: true });
+	symlinkSync(target, link);
+	const result = install(repository);
+	assert.ok(lstatSync(link).isSymbolicLink());
+	assert.ok(!existsSync(target), "the install wrote nothing through the link");
+	assert.match(result.stderr, /Git runs your own .*commit-msg/u);
+	assert.match(
+		readFileSync(path.join(commonHooks(repository), "pre-push"), "utf8"),
+		new RegExp(DISPATCHER_MARK, "u"),
+	);
 });
 
 void test("an install keeps a contributor's global hooks directory", () => {

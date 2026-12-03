@@ -120,5 +120,6 @@ The dispatcher runs the tracked hook of that worktree, so each worktree still ru
 `prepare` removes a `core.hooksPath` that names this repository's hooks, relative or absolute, and each worktree's override that names them.
 It keeps a contributor's own hooks directory and a contributor's own file with a repository hook's name.
 While our hooks path is set, Git ignores the common hooks directory, so unsetting it would start every file there in every worktree.
-When that directory has a hook file that is not a dispatcher, `prepare` keeps the relative `.vite-hooks` and names the file until it is removed.
+When that directory has a hook file that is not a dispatcher, or another scope sets `core.hooksPath`, `prepare` keeps the relative `.vite-hooks` and names the cause until it is removed.
+It writes each dispatcher whole, by renaming a complete copy, before it changes the setting.
 The quality gate asserts the dispatchers and an unset `core.hooksPath` instead of the old value.

@@ -11,10 +11,13 @@ import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readFileSync,
 	readdirSync,
 	realpathSync,
+	renameSync,
+	type Stats,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -103,6 +106,9 @@ function worktrees(): string[] {
 		.filter((tree) => existsSync(tree));
 }
 
+/** The shape of a Git hook's name, such as `pre-push` or `commit-msg`. */
+const HOOK_NAME = /^[a-z]+(?:-[a-z]+)*$/u;
+
 /** The hooks of this worktree's branch: each tracked file in the hooks directory but the shared launcher. */
 function trackedHooks(worktree: string): string[] {
 	const directory = path.join(worktree, HOOKS_DIR);
@@ -111,9 +117,7 @@ function trackedHooks(worktree: string): string[] {
 	}
 	return readdirSync(directory).filter(
 		(name) =>
-			/^[a-z]+(?:-[a-z]+)*$/u.test(name) &&
-			name !== "run" &&
-			statSync(path.join(directory, name)).isFile(),
+			HOOK_NAME.test(name) && name !== "run" && statSync(path.join(directory, name)).isFile(),
 	);
 }
 
@@ -135,8 +139,46 @@ function commonHooksDirectory(): string {
 	return common === "" ? "" : path.join(common, "hooks");
 }
 
+/** The directory entry itself, a dangling link among them, or undefined when there is none. */
+function entry(file: string): Stats | undefined {
+	try {
+		return lstatSync(file);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Only a regular file that carries the mark is ours; a contributor's link stays theirs, even one that dangles. */
 function isDispatcher(file: string): boolean {
-	return existsSync(file) && readFileSync(file, "utf8").includes(DISPATCHER_MARK);
+	return entry(file)?.isFile() === true && readFileSync(file, "utf8").includes(DISPATCHER_MARK);
+}
+
+/**
+ * Writes a dispatcher whole: a complete copy is renamed over the old file, so an interrupted install never leaves a
+ * truncated one, and an identical file stays untouched.
+ */
+function writeDispatcher(file: string, content: string): void {
+	if (isDispatcher(file) && readFileSync(file, "utf8") === content) {
+		return;
+	}
+	// A dot name, so a copy that an interrupted install leaves behind is never taken for a hook.
+	const copy = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+	writeFileSync(copy, content, { mode: 0o755 });
+	chmodSync(copy, 0o755);
+	renameSync(copy, file);
+}
+
+/** Each `core.hooksPath` set outside this clone's own configuration, as `<scope> <value>`. */
+function otherScopeHooksPaths(): string[] {
+	return git("config", "--show-scope", "--get-all", "core.hooksPath")
+		.split("\n")
+		.flatMap((line) => {
+			const tab = line.indexOf("\t");
+			const scope = line.slice(0, tab);
+			return tab === -1 || scope === "local" || scope === "worktree"
+				? []
+				: [`${scope} ${line.slice(tab + 1)}`];
+		});
 }
 
 /**
@@ -147,10 +189,18 @@ export function foreignHooks(commonHooks: string): string[] {
 	if (!existsSync(commonHooks)) {
 		return [];
 	}
-	return readdirSync(commonHooks)
-		.filter((name) => !name.startsWith(".") && !name.endsWith(".sample"))
-		.map((name) => path.join(commonHooks, name))
-		.filter((file) => statSync(file).isFile() && !isDispatcher(file));
+	return (
+		readdirSync(commonHooks)
+			// Git runs only a file named exactly like a hook, so a sample or a renamed one (`pre-commit.disabled`) runs nothing.
+			.filter((name) => HOOK_NAME.test(name))
+			.map((name) => path.join(commonHooks, name))
+			.filter((file) => {
+				const found = entry(file);
+				return (
+					(found?.isFile() === true || found?.isSymbolicLink() === true) && !isDispatcher(file)
+				);
+			})
+	);
 }
 
 /**
@@ -171,7 +221,7 @@ export function missingHooksWarning(): string | undefined {
 			: `\nwarning: Git runs no repository hook in this worktree: core.hooksPath resolves to ${hooks}, which does not exist.\nRemove the override with \`git config --unset core.hooksPath\` (or \`--worktree\`), and run \`pnpm install --frozen-lockfile\`.\n\n`;
 	}
 	const tracked = trackedHooks(worktree).map((hook) => path.join(commonHooks, hook));
-	const own = tracked.filter((file) => existsSync(file) && !isDispatcher(file));
+	const own = tracked.filter((file) => entry(file) !== undefined && !isDispatcher(file));
 	if (own.length > 0) {
 		return `\nwarning: Git runs your own ${own.join(", ")} in this worktree instead of this repository's hook.\nCall the tracked hook from it, \`sh ./${HOOKS_DIR}/<hook> "$@"\`, or remove it and run \`pnpm install --frozen-lockfile\` again.\n\n`;
 	}
@@ -184,34 +234,38 @@ export function missingHooksWarning(): string | undefined {
 // An image build or a source tarball has no work tree, and no hooks to enable.
 if (import.meta.main && git("rev-parse", "--is-inside-work-tree") === "true") {
 	const trees = worktrees();
+	const commonHooks = commonHooksDirectory();
+	// The dispatchers come first, so no worktree is left without hooks if the install stops before the switch.
+	for (const hook of trackedHooks(git("rev-parse", "--show-toplevel"))) {
+		const file = path.join(commonHooks, hook);
+		// A contributor's own file or link stays; the warning below names it.
+		if (entry(file) !== undefined && !isDispatcher(file)) {
+			continue;
+		}
+		mkdirSync(commonHooks, { recursive: true });
+		writeDispatcher(file, dispatcher(hook));
+	}
 	// This repository's hooks named by the shared setting, relative or in one checkout, give way to the dispatchers.
 	// A contributor's own hooks directory, local or global, stays, and Git then runs it instead.
-	const commonHooks = commonHooksDirectory();
 	const shared = git("config", "--local", "--get", "core.hooksPath");
-	const foreign = foreignHooks(commonHooks);
 	if (namesRepositoryHooks(shared, trees)) {
-		if (foreign.length === 0) {
+		// While our hooks path is set, Git ignores the files in the common hooks directory and a hooks path from another
+		// scope. Unsetting it would start a stale tool's hook in every worktree, or hand the hooks to that other path,
+		// so the switch waits and the relative path stays.
+		const held = [
+			...foreignHooks(commonHooks).map((file) => `${file} would start running in every worktree`),
+			...otherScopeHooksPaths().map((setting) => `core.hooksPath in ${setting} would take over`),
+		];
+		if (held.length === 0) {
 			git("config", "--local", "--unset-all", "core.hooksPath");
 		} else {
-			// While our hooks path is set, Git ignores the files in the common hooks directory. Unsetting it would start
-			// them in every worktree, a stale tool's hook among them, so the switch waits and the relative path stays.
 			if (shared !== HOOKS_DIR) {
 				git("config", "--local", "core.hooksPath", HOOKS_DIR);
 			}
 			process.stderr.write(
-				`\nwarning: kept core.hooksPath at ${HOOKS_DIR}: Git would start running ${foreign.join(", ")} in every worktree once it is unset.\nRemove or rename each one you no longer use, then run \`pnpm install --frozen-lockfile\` again.\n\n`,
+				`\nwarning: kept core.hooksPath at ${HOOKS_DIR}, because once it is unset:\n${held.map((reason) => `  ${reason}`).join("\n")}\nRemove or rename each hook file you no longer use and each other hooks path that names this repository's hooks, then run \`pnpm install --frozen-lockfile\` again.\n\n`,
 			);
 		}
-	}
-	for (const hook of trackedHooks(git("rev-parse", "--show-toplevel"))) {
-		const file = path.join(commonHooks, hook);
-		// A hook file of the contributor's own stays; the warning below names it.
-		if (existsSync(file) && !isDispatcher(file)) {
-			continue;
-		}
-		mkdirSync(commonHooks, { recursive: true });
-		writeFileSync(file, dispatcher(hook));
-		chmodSync(file, 0o755);
 	}
 	// A per-worktree override outranks the shared path; drop every one that names this repository's
 	// hooks, so no worktree depends on which checkout last ran an install.

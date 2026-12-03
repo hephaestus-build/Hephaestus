@@ -130,7 +130,8 @@ It keeps a contributor's own file with the name of a repository hook, and warns 
 
 While `core.hooksPath` is set, Git ignores the files in the common hooks directory.
 If that directory has a hook file that is not a dispatcher, the install keeps `core.hooksPath` at `.vite-hooks` and names the file.
-Remove or rename each file that you do not use, and then run the install again.
+It also keeps the path while another scope, such as your global configuration, sets `core.hooksPath`, because that value would then apply.
+Remove or rename each file or setting that you do not use, and then run the install again.
 Do not set `core.hooksPath` by hand.
 
 Each hook starts through `.vite-hooks/run`, which runs the `vp` that the install of that worktree put in its `node_modules`.
