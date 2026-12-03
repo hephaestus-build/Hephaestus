@@ -22,24 +22,38 @@ public final class PinnedParks {
     private static final Pattern INITIALIZATION_WAIT =
             Pattern.compile("Waited for initialization of (\\S+) by another thread");
 
-    /** A wait this long hides an initializer that blocks, as one that looks a host up or reads a file does. */
-    static final Duration LIBRARY_INITIALIZATION_WAIT_LIMIT = Duration.ofMillis(100);
+    private static final Duration SHORT_WAIT_LIMIT = Duration.ofMillis(100);
 
     private PinnedParks() {}
 
     /**
      * Whether the integration tier leaves a pinned park out as the first use of a library class: a virtual thread waited
      * for another thread to run the class's initializer, which happens once per JVM, for less than
-     * {@link #LIBRARY_INITIALIZATION_WAIT_LIMIT}. A park inside an initializer, a longer wait, and a wait for one of our
-     * classes still count. {@code application/build.gradle.kts} applies the same rule to the integration tier's
-     * recording; this method is its tested form.
+     * {@link #SHORT_WAIT_LIMIT}. A park inside an initializer, a longer wait, and a wait for one of our classes still
+     * count. A blocking initializer can wait for a host lookup or file read. {@code application/build.gradle.kts}
+     * applies the same rule to the integration tier's recording; this method is its tested form.
      */
     public static boolean shortLibraryInitializationWait(@Nullable String pinnedReason, Duration duration) {
         if (pinnedReason == null) return false;
         Matcher wait = INITIALIZATION_WAIT.matcher(pinnedReason);
         return wait.matches()
                 && !wait.group(1).startsWith("de.tum.cit.aet.hephaestus.")
-                && duration.compareTo(LIBRARY_INITIALIZATION_WAIT_LIMIT) < 0;
+                && duration.compareTo(SHORT_WAIT_LIMIT) < 0;
+    }
+
+    /**
+     * Whether the integration tier leaves a pinned park out as a wait for a lock that the VM takes to link or load a
+     * class. While the VM holds such a lock ({@code ObjectLocker}), it pins the virtual thread, so a thread that contends
+     * for the lock cannot unmount. JDK 25 reports that as freeze result 2 ({@code freeze_pinned_cs}) on a contended
+     * monitor enter. The VM links or loads each class once per JVM, so a wait under {@link #SHORT_WAIT_LIMIT} is left
+     * out. A longer wait still counts. If a later JDK renumbers the result, this rule matches nothing and the check
+     * counts every such park.
+     */
+    public static boolean shortVmLockWait(
+            @Nullable String pinnedReason, @Nullable String blockingOperation, Duration duration) {
+        return "Freeze or preempt failed (2)".equals(pinnedReason)
+                && "Contended monitor enter".equals(blockingOperation)
+                && duration.compareTo(SHORT_WAIT_LIMIT) < 0;
     }
 
     /** Work that may throw, run on a virtual thread. */

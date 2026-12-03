@@ -518,29 +518,39 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 // thread's initializer of a library class is left out: it lasts one computation,
                 // once per JVM. A wait of 100 ms or more, or for one of our classes, still fails
                 // (PinnedParks.shortLibraryInitializationWait is the tested form of this rule).
+                // JDK 25 can report code 2 on a monitor wait while the VM holds a lock to link or
+                // load a class. A wait under 100 ms is left out because the VM does this work once
+                // per class. PinnedParks.shortVmLockWait is the tested form of this rule.
                 // On Linux, JDK 25 runs its socket sub-pollers as virtual threads, and JFR reports
                 // their loop as a pinned park. That park is the JDK's own too
                 // (PinnedParks.ownedByJdk leaves it out as well).
                 val initializationWait =
                     Regex("Waited for initialization of (\\S+) by another thread")
+                val shortWaitLimit = Duration.ofMillis(100)
                 val pinned =
                     jdk.jfr.consumer.RecordingFile.readAllEvents(pinnedParks.toPath()).filter {
                         val frames = it.stackTrace?.frames.orEmpty()
                         val top = frames.firstOrNull()?.method
-                        val waitedFor =
-                            if (it.hasField("pinnedReason")) {
-                                it.getString("pinnedReason")?.let { reason ->
-                                    initializationWait.matchEntire(reason)?.groupValues?.get(1)
-                                }
+                        val pinnedReason =
+                            if (it.hasField("pinnedReason")) it.getString("pinnedReason") else null
+                        val blockingOperation =
+                            if (it.hasField("blockingOperation")) {
+                                it.getString("blockingOperation")
                             } else {
                                 null
                             }
+                        val waitedFor = pinnedReason?.let { reason ->
+                            initializationWait.matchEntire(reason)?.groupValues?.get(1)
+                        }
                         it.eventType.name == "jdk.VirtualThreadPinned" &&
                             !(top?.type?.name == "jdk.internal.loader.BuiltinClassLoader" &&
                                 top.name == "loadClassOrNull") &&
                             !(waitedFor != null &&
                                 !waitedFor.startsWith("de.tum.cit.aet.hephaestus.") &&
-                                it.duration < Duration.ofMillis(100)) &&
+                                it.duration < shortWaitLimit) &&
+                            !(pinnedReason == "Freeze or preempt failed (2)" &&
+                                blockingOperation == "Contended monitor enter" &&
+                                it.duration < shortWaitLimit) &&
                             frames.none { frame ->
                                 frame.method.type.name == "sun.nio.ch.Poller" &&
                                     frame.method.name == "subPollerLoop"
