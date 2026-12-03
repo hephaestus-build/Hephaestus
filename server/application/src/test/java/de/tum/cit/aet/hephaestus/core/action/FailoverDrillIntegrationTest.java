@@ -81,19 +81,24 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         var executor = ActionTestSupport.withAdapter(context, readingBack(() -> {
             try {
                 outage(true);
-                lost[0] = true;
+                lost[0] = !canLogIn();
             } catch (SQLException failed) {
                 throw new IllegalStateException(failed);
             }
         }));
 
         ActionTestSupport.runLane(executor, jdbc, lane);
-        assertThat(lost[0]).isTrue();
+        assertThat(lost[0]).as("the outage refused the application role").isTrue();
         recover();
 
         assertThat(state(id)).as("the receipt did not commit").isEqualTo("EXECUTING");
         ActionTestSupport.expireLease(jdbc, lane);
-        ActionTestSupport.runLane(executor, jdbc, lane);
+        // The executor's own claim takes the expired action again, as a replica does after the failover.
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            executor.runDue();
+            executor.awaitIdle(ActionExecutor.LEASE);
+            return "DONE".equals(state(id));
+        });
 
         assertThat(state(id)).isEqualTo("DONE");
         assertThat(jdbc.queryForObject("SELECT readback_ref FROM agent_action WHERE id = ?", String.class, id))
@@ -107,14 +112,24 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     void shouldCallNoProviderWhenTheDatabaseIsLostBeforeTheWriteMarkerCommits() throws SQLException {
         String lane = "failover:" + UUID.randomUUID();
         UUID id = enqueue(lane);
+        var cut = new boolean[1];
+        var fenced = new boolean[1];
         var executor =
                 ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
                     try {
                         outage(true);
+                        cut[0] = !canLogIn();
                     } catch (SQLException failed) {
                         throw new IllegalStateException(failed);
                     }
-                    if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+                    fenced[0] = true;
+                    boolean admitted;
+                    try {
+                        admitted = attempt.fence().beginWrite();
+                    } catch (RuntimeException refused) {
+                        admitted = false;
+                    }
+                    if (!admitted) return new ActionResult.Abandoned();
                     provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger())
                             .incrementAndGet();
                     return new ActionResult.Done(null);
@@ -123,6 +138,8 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         ActionTestSupport.runLane(executor, jdbc, lane);
         recover();
 
+        assertThat(cut[0]).as("the outage refused the application role").isTrue();
+        assertThat(fenced[0]).as("the attempt reached its write fence").isTrue();
         assertThat(provider).doesNotContainKey(id);
         assertThat(jdbc.queryForObject(
                         "SELECT write_started_at IS NULL FROM agent_action WHERE id = ?", Boolean.class, id))
@@ -135,11 +152,17 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         UUID id = enqueue(lane);
         var old = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
         ActionTestSupport.expireLease(jdbc, lane);
-        var executor = ActionTestSupport.withAdapter(context, readingBack(() -> {}));
-        ActionTestSupport.runLane(executor, jdbc, lane);
+        var replacement =
+                ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+        assertThat(replacement.epoch()).isGreaterThan(old.epoch());
 
+        // The old holder reports while the replacement still holds the action.
         assertThat(store.settle(id, old.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {}))
                 .isEmpty();
+        assertThat(state(id)).isEqualTo("EXECUTING");
+
+        assertThat(store.settle(id, replacement.epoch(), new ActionResult.Done("found"), ended -> {}))
+                .isPresent();
         assertThat(state(id)).isEqualTo("DONE");
     }
 
@@ -153,6 +176,18 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         await().atMost(Duration.ofSeconds(30))
                 .ignoreExceptions()
                 .until(() -> Integer.valueOf(1).equals(jdbc.queryForObject("SELECT 1", Integer.class)));
+    }
+
+    /** Whether the application role may log in, read as the administrator. */
+    private static boolean canLogIn() throws SQLException {
+        var admin = PostgreSQLTestContainer.administrator();
+        try (var connection = DriverManager.getConnection(admin.jdbcUrl(), admin.username(), admin.password());
+                var statement = connection.prepareStatement("SELECT rolcanlogin FROM pg_roles WHERE rolname = ?")) {
+            statement.setString(1, PostgreSQLTestContainer.APP_USER);
+            try (var result = statement.executeQuery()) {
+                return result.next() && result.getBoolean(1);
+            }
+        }
     }
 
     private static void outage(boolean lost) throws SQLException {
