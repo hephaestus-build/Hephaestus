@@ -62,6 +62,9 @@ function ToastHost() {
 			pendingAnnouncement={workingLabel}
 			expanded
 			className={styles.region}
+			render={({ children, ...props }, { toasts }) => (
+				<section {...props}>{toasts.length > 0 ? children : null}</section>
+			)}
 		>
 			{({ action, dismissible, type }) => {
 				const Icon = icons[type];

@@ -37,12 +37,20 @@ export const Failure = meta.story({
 		</Button>
 	),
 	play: async ({ canvas }) => {
+		const announcer = screen.getByRole("alert");
+		await expect(announcer).toBeEmptyDOMElement();
+		await expect(screen.queryByRole("list")).toBeNull();
+
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		const messages = await notifications();
-		await expectSettledVisible(messages.getByText(failure));
+		const list = within(messages.getByRole("list"));
+		await expect(list.getAllByRole("listitem")).toHaveLength(1);
+		await expectSettledVisible(list.getByRole("listitem", { name: failure }));
+		await waitFor(async () => expect(announcer).toHaveTextContent(failure));
+		await expect(screen.getByRole("alert")).toBe(announcer);
 
 		await userEvent.click(messages.getByRole("button", { name: "Close message" }));
-		await waitFor(async () => expect(messages.queryByText(failure)).toBeNull());
+		await waitFor(async () => expect(messages.queryByRole("list")).toBeNull());
 	},
 });
 
