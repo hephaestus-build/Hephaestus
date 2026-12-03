@@ -272,7 +272,7 @@ class FilingService {
                 .isPresent();
     }
 
-    /** Whether the report would name its reporter, who has since turned the mention off. */
+    /** Whether the report would name its reporter, who turned the mention off at some time after sending it. */
     boolean mentionWithdrawn(UUID feedbackId) {
         return filings.findById(feedbackId)
                 .filter(row ->
@@ -283,9 +283,9 @@ class FilingService {
     private boolean mentionWithdrawn(ProductFeedbackFiling filing, ProductFeedback report) {
         return filing.publicRoute()
                 && filing.getMentionLogin() != null
-                && consents.findFirstByAccountIdOrderByCreatedAtDesc(report.getAccountId())
-                        .filter(ProductFeedbackConsent::isMention)
-                        .isEmpty();
+                // Any later event, not the newest: turning it on again does not reach a report already sent.
+                && consents.existsByAccountIdAndMentionFalseAndCreatedAtAfter(
+                        report.getAccountId(), filing.getCreatedAt());
     }
 
     /**

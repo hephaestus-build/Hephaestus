@@ -693,8 +693,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(other).orElseThrow().getMentionLogin()).isEqualTo("other-reporter");
     }
 
-    @Test
-    void shouldRenderAHandedOverReportAgainWhenTheMentionIsTurnedOffBeforeItsWrite() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderAHandedOverReportAgainWhenTheMentionIsTurnedOffBeforeItsWrite(boolean turnedOnAgain) {
         Account reporter = newReporter();
         UUID id = send(reporter, true);
         heldForPublic(id);
@@ -718,6 +719,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         reports.updateSharing(
                 Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
+        if (turnedOnAgain)
+            reports.updateSharing(
+                    Objects.requireNonNull(reporter.getId()),
+                    new FilingDTOs.UpdateProductFeedbackSharingDTO(true, true));
         // The write is still queued, so the row keeps the record until the report is rendered again.
         assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
         ActionTestSupport.drain(executor, jdbc);
