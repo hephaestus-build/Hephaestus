@@ -366,11 +366,6 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
             assertBusy(get(PATH + "/entries"));
             assertBusy(get(TURN, asked.receipt().requestId()));
             assertBusy(stop(asked.receipt().requestId(), "STOPPED"));
-            assertBusy(client.get()
-                    .uri(PATH + "/events")
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_PROBLEM_JSON)
-                    .exchange());
         });
         get(TURN, asked.receipt().requestId())
                 .expectStatus()
@@ -378,6 +373,27 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.status")
                 .isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldReturnTheSameNotFoundForAStreamWhenPersonalAuthorityIsRefused() {
+        setUpPersonalModel();
+        var _ = ask(account, null, "Private question", null);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+
+        ProblemDetail refusedRead = notFound(get(PATH));
+        assertThat(notFound(streamRequest().exchange()))
+                .usingRecursiveComparison()
+                .ignoringFields("instance")
+                .isEqualTo(refusedRead);
+    }
+
+    @Test
+    void shouldReturnTheBusyProblemInsteadOfOpeningAStreamWhenAWriterHoldsTheAccountGuard() {
+        owned(() -> {
+            jdbc.queryForObject("SELECT id FROM account WHERE id = ? FOR UPDATE", Long.class, account);
+            assertBusy(streamRequest().exchange());
+        });
     }
 
     @Test
@@ -430,6 +446,13 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         var event = stream().next().block(Duration.ofSeconds(5));
         assertNotNull(event);
         return event;
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> streamRequest() {
+        return client.get()
+                .uri(PATH + "/events")
+                .headers(TestAuthUtils.withCurrentUser())
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_PROBLEM_JSON);
     }
 
     private Flux<ServerSentEvent<String>> stream() {

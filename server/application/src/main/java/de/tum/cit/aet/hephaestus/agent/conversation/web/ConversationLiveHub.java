@@ -110,7 +110,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     private final ConversationLedgerNotifications notifications;
     private final ConversationTimeline timeline;
     private final PersonalConversationViews personal;
-    private final PersonalConversationAccess personalAccess;
     private final ConversationScopeFence scopeFence;
     private final MentorAuthorization authorization;
     private final OwnerScope owners;
@@ -148,7 +147,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
             PersonalConversationViews personal,
-            PersonalConversationAccess personalAccess,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -161,7 +159,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 notifications,
                 timeline,
                 personal,
-                personalAccess,
                 scopeFence,
                 authorization,
                 owners,
@@ -176,7 +173,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
             PersonalConversationViews personal,
-            PersonalConversationAccess personalAccess,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -188,7 +184,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.notifications = notifications;
         this.timeline = timeline;
         this.personal = personal;
-        this.personalAccess = personalAccess;
         this.scopeFence = scopeFence;
         this.authorization = authorization;
         this.owners = owners;
@@ -243,16 +238,28 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             @Nullable BooleanSupplier current,
             boolean endsStream) {}
 
-    /**
-     * Opens the account's stream. The personal mount uses the caller's owner-bound transaction for admission.
-     * Each frame rechecks the stamp of the account that opened the stream.
-     */
-    SseEmitter subscribe(@Nullable Long workspaceId, long accountId, SseEmitter emitter) {
+    sealed interface Mount {
+        long accountId();
+
+        record Workspace(long id, long accountId) implements Mount {}
+
+        record Personal(ScopeStamp stamp) implements Mount {
+            @Override
+            public long accountId() {
+                return stamp.accountId();
+            }
+        }
+    }
+
+    /** Opens the account's stream. A personal stream carries the stamp that the route admitted. */
+    SseEmitter subscribe(Mount mount, SseEmitter emitter) {
+        long accountId = mount.accountId();
+        Long workspaceId = mount instanceof Mount.Workspace workspace ? workspace.id() : null;
         Audience audience;
         ScopeStamp stamp;
-        if (workspaceId == null) {
+        if (mount instanceof Mount.Personal personalMount) {
             audience = PersonalConversationAccess.audience(accountId);
-            stamp = personalAccess.admitRead(accountId);
+            stamp = personalMount.stamp();
         } else {
             // The app audience: no connection, and the account's history in the workspace as the container.
             audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);

@@ -36,7 +36,9 @@ public class ConversationLiveController {
     public SseEmitter streamConversationEvents(WorkspaceContext workspace, HttpServletResponse response) {
         prepareStream(response);
         long accountId = PersonAct.fromPrincipal().requireSelf();
-        return hub.subscribe(workspace.id(), accountId, new ConversationEventEmitter(response));
+        return hub.subscribe(
+                new ConversationLiveHub.Mount.Workspace(workspace.id(), accountId),
+                new ConversationEventEmitter(response));
     }
 
     static void prepareStream(HttpServletResponse response) {

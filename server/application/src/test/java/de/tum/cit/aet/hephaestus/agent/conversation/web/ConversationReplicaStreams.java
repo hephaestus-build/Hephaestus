@@ -33,7 +33,7 @@ public final class ConversationReplicaStreams {
         var sent = new ArrayBlockingQueue<String>(1);
         var hub = hub(beans, replica.timeline());
         try {
-            hub.subscribe(workspace, owner, emitter(sent::add));
+            hub.subscribe(new ConversationLiveHub.Mount.Workspace(workspace, owner), emitter(sent::add));
             return Objects.requireNonNull(sent.poll(5, TimeUnit.SECONDS), "The replica did not send its snapshot");
         } finally {
             hub.shutdown();
@@ -69,7 +69,7 @@ public final class ConversationReplicaStreams {
             release.orTimeout(15, TimeUnit.SECONDS).join();
         });
         try {
-            hub.subscribe(workspace, owner, emitter);
+            hub.subscribe(new ConversationLiveHub.Mount.Workspace(workspace, owner), emitter);
             int sender = entered.get(10, TimeUnit.SECONDS);
             var removal = CompletableFuture.runAsync(remove);
             try {
@@ -106,7 +106,6 @@ public final class ConversationReplicaStreams {
                 mock(ConversationLedgerNotifications.class),
                 timeline,
                 beans.getBean(PersonalConversationViews.class),
-                beans.getBean(PersonalConversationAccess.class),
                 beans.getBean(ConversationScopeFence.class),
                 beans.getBean(MentorAuthorization.class),
                 beans.getBean(OwnerScope.class),

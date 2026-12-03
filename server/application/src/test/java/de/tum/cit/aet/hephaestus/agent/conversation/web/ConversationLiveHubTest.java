@@ -74,6 +74,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 1L;
     private static final long ACCOUNT = 70L;
+    private static final ConversationLiveHub.Mount MOUNT = new ConversationLiveHub.Mount.Workspace(WORKSPACE, ACCOUNT);
     private static final long COLLEAGUE = 71L;
     private static final Duration WAIT = Duration.ofSeconds(5);
 
@@ -99,7 +100,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
             mock(ConversationLedgerNotifications.class),
             timeline,
             mock(PersonalConversationViews.class),
-            mock(PersonalConversationAccess.class),
             scopeFence,
             authorization,
             owners,
@@ -178,7 +178,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     @Test
     void shouldSendASnapshotInsteadOfTheMissedEventsWhenAStreamFallsBehind() throws InterruptedException {
         emitter.holdSends();
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue(); // The first snapshot is being written; nothing else goes out.
 
         UUID queued = UUID.randomUUID();
@@ -199,7 +199,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         when(timeline.conversation(WORKSPACE, ACCOUNT))
                 .thenAnswer(call -> new ConversationDTO(null, 0, epoch.get(), List.of(), List.of(), null, null));
         emitter.holdSends();
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue();
 
         UUID stale = UUID.randomUUID();
@@ -244,7 +244,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         when(timeline.liveTurn(WORKSPACE, ACCOUNT, turnId)).thenReturn(Optional.of(turn));
         when(timeline.keepsPartial(turn, WORKSPACE, ACCOUNT)).thenAnswer(call -> kept.get());
         emitter.holdSends();
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue();
 
         hub.turnChanged(new ConversationLedgerEvents.TurnChanged(
@@ -273,7 +273,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
      */
     @Test
     void shouldSendNoSnapshotWhenOnlyAnotherAccountsContextChanges() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
@@ -292,7 +292,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             return new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
         });
 
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
         assertThat(emitter.frames()).anyMatch(frame -> frame.contains(committed.toString()));
@@ -300,7 +300,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldReadNoChangeWhenItsDeveloperHasNoStreamOnThisServer() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
@@ -327,7 +327,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldCloseTheStreamWithoutTheChangeWhenTheAccountLeftTheWorkspace() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         current.set(false);
@@ -344,7 +344,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     @Test
     void shouldSendNoQueuedFrameAfterARevocationAndCloseTheStream() throws InterruptedException {
         emitter.holdSends();
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue();
 
         UUID queued = UUID.randomUUID();
@@ -361,7 +361,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldCloseAQuietStreamOnItsNextHeartbeatAfterARevocation() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         current.set(false);
@@ -375,7 +375,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     void shouldRefuseAStreamWithTheUniformNotFoundWhenTheAccountCannotReadThePlace() {
         current.set(false);
 
-        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+        assertThatThrownBy(() -> hub.subscribe(MOUNT, emitter))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
@@ -385,7 +385,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     /** A writer that holds an authority row for a moment, such as an item event, delays the frame and drops nothing. */
     @Test
     void shouldSendTheFrameOnTheSameStreamWhenAWriterReleasesTheRowSoon() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         busy.set(3);
@@ -403,7 +403,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     /** The last try finds the row free: the frame is sent, and no try failed it, so none counts as busy. */
     @Test
     void shouldSendTheFrameWhenTheWriterReleasesTheRowJustBeforeTheLastTry() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         busyUntilTheLastTry.set(true);
@@ -418,7 +418,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldCloseTheStreamWithoutTheFrameWhenAWriterHoldsTheRowPastTheLimit() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         busy.set(Integer.MAX_VALUE);
@@ -435,7 +435,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     void shouldAnswerTryAgainWhenAWriterHoldsTheRowPastTheLimitAsAStreamOpens() {
         busy.set(Integer.MAX_VALUE);
 
-        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+        assertThatThrownBy(() -> hub.subscribe(MOUNT, emitter))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
@@ -452,7 +452,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     /** A frame outside the history's scope, such as a read marker, waits out a short write as a history frame does. */
     @Test
     void shouldSendTheReadMarkerOnTheSameStreamWhenAWriterReleasesTheRowSoon() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         busy.set(3);
@@ -466,7 +466,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldCloseTheStreamWithoutThePingWhenAWriterHoldsTheRowPastTheLimit() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         busy.set(Integer.MAX_VALUE);
@@ -479,7 +479,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAQuietStreamOpenWithACommentWhenTheHeartbeatRuns() {
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
         hub.heartbeat();
@@ -523,7 +523,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             return authoritative.get();
         });
 
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
         assertThat(emitter.frames()).anyMatch(frame -> frame.contains(turnId.toString()));
 
@@ -555,7 +555,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         }
 
         var reconnected = new RecordingEmitter();
-        hub.subscribe(WORKSPACE, ACCOUNT, reconnected);
+        hub.subscribe(MOUNT, reconnected);
         await().atMost(WAIT).untilAsserted(() -> assertThat(reconnected.names()).containsExactly("snapshot"));
         var snapshot = mapper.readValue(reconnected.frames().get(1).substring("data:".length()), ConversationDTO.class);
         assertThat(snapshot.lastAnswerAt()).isEqualTo(lastAnswerAt);
@@ -573,22 +573,22 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null))
                 .thenThrow(failure);
 
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(MOUNT, emitter);
         await().atMost(WAIT).untilTrue(emitter.completed);
         assertThat(emitter.retryTime()).isBetween(1_500L, 2_000L);
 
         var second = new RecordingEmitter();
-        hub.subscribe(WORKSPACE, ACCOUNT, second);
+        hub.subscribe(MOUNT, second);
         await().atMost(WAIT).untilTrue(second.completed);
         assertThat(second.retryTime()).isBetween(3_000L, 4_000L);
         verify(authorization, never()).recheck(eq(STAMP), any());
 
         var recovered = new RecordingEmitter();
-        hub.subscribe(WORKSPACE, ACCOUNT, recovered);
+        hub.subscribe(MOUNT, recovered);
         await().atMost(WAIT).untilAsserted(() -> assertThat(recovered.names()).containsExactly("snapshot"));
 
         var afterRecovery = new RecordingEmitter();
-        hub.subscribe(WORKSPACE, ACCOUNT, afterRecovery);
+        hub.subscribe(MOUNT, afterRecovery);
         await().atMost(WAIT).untilTrue(afterRecovery.completed);
         assertThat(afterRecovery.retryTime()).isBetween(1_500L, 2_000L);
         assertThat(meters.get(AgentMetrics.CONVERSATION_LIVE_READ_FAILURES)
@@ -605,8 +605,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
         when(timeline.liveTurn(WORKSPACE, ACCOUNT, changeId)).thenThrow(failure);
         when(timeline.liveEntry(WORKSPACE, ACCOUNT, changeId)).thenThrow(failure);
         var second = new RecordingEmitter();
-        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
-        hub.subscribe(WORKSPACE, ACCOUNT, second);
+        hub.subscribe(MOUNT, emitter);
+        hub.subscribe(MOUNT, second);
         await().atMost(WAIT).untilAsserted(() -> {
             assertThat(emitter.names()).containsExactly("snapshot");
             assertThat(second.names()).containsExactly("snapshot");
@@ -646,7 +646,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             logger.setLevel(Level.DEBUG);
             emitter.failSends(new IOException("private-conversation-canary@example.test"));
 
-            hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+            hub.subscribe(MOUNT, emitter);
 
             await().atMost(WAIT).untilTrue(emitter.completed);
             assertThat(emitter.frames()).isEmpty();
@@ -668,7 +668,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         boolean ended = WebServerDrainProbe.heldWhenTheWebServerDrains(
                 ConversationLiveHub.class,
                 hub,
-                () -> hub.subscribe(WORKSPACE, ACCOUNT, emitter),
+                () -> hub.subscribe(MOUNT, emitter),
                 emitter.completed::get);
 
         assertThat(ended).isTrue();
@@ -687,7 +687,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
             child.close();
 
-            assertThatCode(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter)).doesNotThrowAnyException();
+            assertThatCode(() -> hub.subscribe(MOUNT, emitter)).doesNotThrowAnyException();
         }
     }
 
@@ -695,7 +695,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     void shouldRefuseANewStreamWhenTheServerIsClosing() {
         hub.shutdown();
 
-        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+        assertThatThrownBy(() -> hub.subscribe(MOUNT, emitter))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));

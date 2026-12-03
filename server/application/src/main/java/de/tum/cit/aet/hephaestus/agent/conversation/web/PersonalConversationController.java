@@ -108,7 +108,10 @@ public class PersonalConversationController {
     @Hidden
     public SseEmitter streamPersonalConversationEvents(HttpServletResponse response) {
         ConversationLiveController.prepareStream(response);
-        return scope.write(account -> hub.subscribe(null, account, new ConversationEventEmitter(response)));
+        return scope.write(account -> {
+            var stamp = access.admitRead(account);
+            return hub.subscribe(new ConversationLiveHub.Mount.Personal(stamp), new ConversationEventEmitter(response));
+        });
     }
 
     @GetMapping("/entries")
