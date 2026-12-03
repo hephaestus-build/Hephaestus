@@ -666,6 +666,92 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldMentionTheReporterOfAHeldReportOnlyWhileTheirChoiceIsOn(boolean mention) {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        storeMention(id, "synthetic-reporter");
+        UUID other = send(newReporter(), true);
+        storeMention(other, "other-reporter");
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()),
+                new FilingDTOs.UpdateProductFeedbackSharingDTO(true, mention));
+        when(issues.isPrivate(any())).thenReturn(Optional.of(false));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        93, "I_93", "https://github.com/acme/feedback-public/issues/93"));
+        fileWhatIsDue(id);
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(issues).create(eq(PUBLIC_REPOSITORY), anyString(), body.capture(), any());
+        if (mention) assertThat(body.getValue()).contains("Reported by @synthetic-reporter.");
+        else assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
+        assertThat(filings.findById(other).orElseThrow().getMentionLogin()).isEqualTo("other-reporter");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderAHandedOverReportAgainWhenTheMentionIsTurnedOffBeforeItsWrite(boolean turnedOnAgain) {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        storeMention(id, "synthetic-reporter");
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, true));
+        when(issues.isPrivate(any())).thenReturn(Optional.of(false));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        94, "I_94", "https://github.com/acme/feedback-public/issues/94"));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
+        if (turnedOnAgain)
+            reports.updateSharing(
+                    Objects.requireNonNull(reporter.getId()),
+                    new FilingDTOs.UpdateProductFeedbackSharingDTO(true, true));
+        // The write is still queued, so the row keeps the record until the report is rendered again.
+        assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
+        ActionTestSupport.drain(executor, jdbc);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        fileWhatIsDue(id);
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), body.capture(), any());
+        assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
+        assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isNull();
+    }
+
+    @Test
+    void shouldKeepTheRecordedMentionOfAReportThatAlreadyHasAnIssue() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        filedPrivately(id);
+        storeMention(id, "synthetic-reporter");
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
+
+        assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
+    }
+
+    private void storeMention(UUID id, String login) {
+        jdbc.update("UPDATE product_feedback_filing SET mention_login = ? WHERE feedback_id = ?", login, id);
+    }
+
     @Test
     void shouldEndAnExpandedFallbackTitleWithoutBlockingTheNextReport() {
         UUID oversized = privateReportDue();

@@ -188,6 +188,8 @@ class FilingService {
         filing.setRepositoryNodeId(repository.nodeId());
         filing.setInstallationId(repository.installationId());
         Draft draft = Objects.requireNonNull(routing.read(filing.getDraft()));
+        // This row is not on GitHub, so a mention withdrawn since it was stored goes now.
+        if (mentionWithdrawn(filing, report)) filing.setMentionLogin(null);
         var rendered = IssueRenderer.render(
                 draft,
                 new IssueRenderer.Context(
@@ -268,6 +270,22 @@ class FilingService {
         return filings.findById(feedbackId)
                 .filter(row -> row.getState() == FilingState.FILING && row.getAttempt() == generation)
                 .isPresent();
+    }
+
+    /** Whether the report would name its reporter, who turned the mention off at some time after sending it. */
+    boolean mentionWithdrawn(UUID feedbackId) {
+        return filings.findById(feedbackId)
+                .filter(row ->
+                        mentionWithdrawn(row, feedback.findById(feedbackId).orElseThrow()))
+                .isPresent();
+    }
+
+    private boolean mentionWithdrawn(ProductFeedbackFiling filing, ProductFeedback report) {
+        return filing.publicRoute()
+                && filing.getMentionLogin() != null
+                // Any later event, not the newest: turning it on again does not reach a report already sent.
+                && consents.existsByAccountIdAndMentionFalseAndCreatedAtAfter(
+                        report.getAccountId(), filing.getCreatedAt());
     }
 
     /**
