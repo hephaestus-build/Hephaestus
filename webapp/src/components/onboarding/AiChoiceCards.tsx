@@ -84,7 +84,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 						<RadioIndicator
 							keepMounted
 							aria-hidden="true"
-							className="absolute end-4 top-4 flex size-4 items-center justify-center rounded-full border border-input dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
+							className="absolute end-4 top-4 flex size-4 items-center justify-center rounded-full border border-control-edge dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
 						/>
 						<span
 							aria-hidden="true"
