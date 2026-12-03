@@ -800,7 +800,7 @@ A check that finds the row held by a write reads it again after a short pause, u
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `binding`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
+| `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `binding`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. `retried`: the row stayed held through every read, and the caller tried again at once. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
 
 ## Outbox metrics
 

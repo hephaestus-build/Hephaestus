@@ -8,10 +8,18 @@ import org.jspecify.annotations.Nullable;
  * a stale proof refuses. A guard that a writer holds is no refusal: the implementation reads it again a bounded number
  * of times, and then answers busy. A busy answer leaves the caller's transaction usable. The caller must not treat it
  * as a refusal: it rolls back and runs the work again later. No operation calls a provider.
+ *
+ * <p>The caller says what a busy answer does to its work ({@link OnBusy}), because only the caller's retry policy knows.
+ * Operators count the busy answers that failed work, not those that a caller tries again at once.
  */
 public interface MentorAuthorization {
-    /** Uses the verified app principal and the work scope selected by policy. */
-    Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId);
+    /** Uses the verified app principal and the work scope selected by policy. A busy answer fails the work. */
+    default Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId) {
+        return captureApp(verifiedAccountId, audience, workWorkspaceId, OnBusy.FAIL_WORK);
+    }
+
+    /** As {@link #captureApp(long, Audience, Long)}, with what a busy answer does to the caller's work. */
+    Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId, OnBusy onBusy);
 
     /** Uses the verified ingress envelope. An unlinked actor or inconsistent binding cannot open a request. */
     Capture captureSlack(VerifiedActor actor, Binding binding, Audience audience);
@@ -25,7 +33,20 @@ public interface MentorAuthorization {
      * implementation must lock only authority rows here, and every revocation writer must take them before any provider
      * store or mentor row. Otherwise a revoke and a dispatch can deadlock.
      */
-    Recheck recheck(ScopeStamp stamp, Audience audience);
+    default Recheck recheck(ScopeStamp stamp, Audience audience) {
+        return recheck(stamp, audience, OnBusy.FAIL_WORK);
+    }
+
+    /** As {@link #recheck(ScopeStamp, Audience)}, with what a busy answer does to the caller's work. */
+    Recheck recheck(ScopeStamp stamp, Audience audience, OnBusy onBusy);
+
+    /** What a busy answer does to the caller's work. Only the count of busy answers depends on it. */
+    enum OnBusy {
+        /** The work fails, and runs again later. */
+        FAIL_WORK,
+        /** The caller tries again at once, within its own short limit; its last try passes {@link #FAIL_WORK}. */
+        RETRY
+    }
 
     /** The result of a capture. */
     sealed interface Capture {

@@ -246,7 +246,9 @@ A connection transition locks the binding guard right after the lifecycle lock o
 The dispatch fence also takes the guard first, before the provider store and the mentor rows.
 So the two never wait for each other in a cycle.
 
-`mentor_authority_busy_total` counts a held guard that a later read found free (`recovered`) and one that stayed held (`busy`).
+`mentor_authority_busy_total` counts a held guard that a later read found free (`recovered`) and one that stayed held.
+A held guard counts as `busy` when it fails the caller's work (`OnBusy.FAIL_WORK`), and as `retried` when the caller tries again at once (`OnBusy.RETRY`).
+The live conversation tries again within its own short limit, and passes `FAIL_WORK` only on its last try.
 The app retries a failed request once without a notice.
 It reports only a failed retry, so this counter is the only signal of the busy path.
 

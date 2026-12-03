@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -76,6 +77,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final AtomicBoolean current = new AtomicBoolean(true);
     /** How many authority checks still find a writer holding a row; each such check answers busy. */
     private final AtomicInteger busy = new AtomicInteger();
+    /** What each authority check said a busy answer does to the frame, in order. */
+    private final List<MentorAuthorization.OnBusy> onBusy = new CopyOnWriteArrayList<>();
 
     private static final ScopeStamp STAMP = new ScopeStamp(
             ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Workspace(WORKSPACE, 5));
@@ -104,14 +107,14 @@ class ConversationLiveHubTest extends BaseUnitTest {
             handoff.run();
             return true;
         });
-        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE)))
-                .thenAnswer(call -> held()
+        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE), any()))
+                .thenAnswer(call -> held(call.getArgument(3))
                         ? new MentorAuthorization.Capture.Busy()
                         : current.get()
                                 ? new MentorAuthorization.Capture.Stamped(STAMP)
                                 : new MentorAuthorization.Capture.Refused());
-        when(authorization.recheck(eq(STAMP), any()))
-                .thenAnswer(call -> held()
+        when(authorization.recheck(eq(STAMP), any(), any()))
+                .thenAnswer(call -> held(call.getArgument(2))
                         ? MentorAuthorization.Recheck.BUSY
                         : current.get() ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         when(timeline.conversation(anyLong(), anyLong()))
@@ -120,7 +123,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 .thenAnswer(call -> Optional.of(entry(call.getArgument(2))));
     }
 
-    private boolean held() {
+    private boolean held(MentorAuthorization.OnBusy check) {
+        onBusy.add(check);
         return busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0;
     }
 
@@ -367,6 +371,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
+        onBusy.clear();
         busy.set(3);
         UUID entry = UUID.randomUUID();
         hub.entryChanged(
@@ -375,6 +380,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
         assertThat(emitter.frames()).anyMatch(frame -> frame.contains(entry.toString()));
         assertThat(emitter.completed).isFalse();
+        // The frame was sent: no busy answer failed it, so none counts toward the operators' alert.
+        assertThat(onBusy).hasSize(4).containsOnly(MentorAuthorization.OnBusy.RETRY);
     }
 
     @Test
@@ -382,6 +389,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
+        onBusy.clear();
         busy.set(Integer.MAX_VALUE);
         UUID entry = UUID.randomUUID();
         hub.entryChanged(
@@ -389,6 +397,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
         await().atMost(WAIT).untilTrue(emitter.completed);
         assertThat(emitter.frames()).noneMatch(frame -> frame.contains(entry.toString()));
+        assertFailsOnlyOnItsLastTry();
     }
 
     @Test
@@ -399,6 +408,40 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        assertFailsOnlyOnItsLastTry();
+    }
+
+    /** A frame that gives up fails on its last try only, so it counts one busy answer toward the operators' alert. */
+    private void assertFailsOnlyOnItsLastTry() {
+        assertThat(onBusy).hasSizeGreaterThan(1);
+        assertThat(onBusy.subList(0, onBusy.size() - 1)).containsOnly(MentorAuthorization.OnBusy.RETRY);
+        assertThat(onBusy.getLast()).isEqualTo(MentorAuthorization.OnBusy.FAIL_WORK);
+    }
+
+    /** A frame outside the history's scope, such as a read marker, waits out a short write as a history frame does. */
+    @Test
+    void shouldSendTheReadMarkerOnTheSameStreamWhenAWriterReleasesTheRowSoon() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        busy.set(3);
+        hub.readChanged(new ConversationLedgerEvents.ReadChanged(
+                WORKSPACE, UUID.randomUUID(), ACCOUNT, Instant.parse("2026-10-08T07:05:00Z")));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "read"));
+        assertThat(emitter.completed).isFalse();
+    }
+
+    @Test
+    void shouldCloseTheStreamWithoutThePingWhenAWriterHoldsTheRowPastTheLimit() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        busy.set(Integer.MAX_VALUE);
+        hub.heartbeat();
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.frames()).doesNotContain(":ping");
     }
 
     @Test

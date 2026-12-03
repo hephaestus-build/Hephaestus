@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStrea
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -1041,6 +1043,8 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldSendTheFrameOnTheSameStreamWhenAWriterHoldsTheWorkspaceRowForAMoment() throws Exception {
         var main = main();
+        double busy = authorityBusy("busy");
+        double retried = authorityBusy("retried");
         try (var socket = new Socket();
                 Connection writer = beans.getBean(DataSource.class).getConnection()) {
             var reader = openLiveStream(socket);
@@ -1067,6 +1071,18 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(reader.readLine()).isEqualTo("event:entry");
             assertThat(reader.readLine()).contains("Words after a held row");
         }
+        // The frame tried again and was sent: no busy answer failed it, so the operators' alert counts none.
+        assertThat(authorityBusy("retried")).isGreaterThan(retried);
+        assertThat(authorityBusy("busy")).isEqualTo(busy);
+    }
+
+    private double authorityBusy(String outcome) {
+        return beans.getBean(MeterRegistry.class)
+                .get(MentorMetrics.AUTHORITY_BUSY)
+                .tag("guard", "workspace")
+                .tag("outcome", outcome)
+                .counter()
+                .count();
     }
 
     /** B12: a revocation that commits while a frame is on its way waits for that frame's transaction. */
