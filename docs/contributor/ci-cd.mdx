@@ -215,7 +215,7 @@ A change outside the filter, such as a component or a dependency, can still brea
 `CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure opens or updates its [scheduled-failure issue](#scheduled-failures).
 
 Each shard builds Storybook, then opens its quarter of the stories at their own viewport, or at 1440 × 900.
-The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s, about 1.5 times the slowest measured shard.
+The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s. This leaves room above the slowest shard and stays under the job limit of 20 minutes.
 
 A story that names a viewport which the preview does not define fails: the story tests would render it at another width than it claims.
 A play fails when it throws, or when an error escapes it, such as a rejected promise or a timer callback that throws.
