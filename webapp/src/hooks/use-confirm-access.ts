@@ -1,6 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { readInFlight } from "@/components/common/panel-state";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { hasText } from "@/lib/text";
 import { authClient } from "@/runtime/auth/auth-client";
@@ -18,6 +19,7 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 	// Both origins, or both OIDC issuers, are canonical on the server, so a registration on another
 	// instance of the same provider type — which would sign into a different account — never matches.
 	const linked = currentUser.data?.linkedProviders ?? [];
+	const retrying = readInFlight(instanceProviders) || readInFlight(currentUser);
 
 	return {
 		providers: (instanceProviders.data ?? []).filter(
@@ -32,9 +34,13 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 		),
 		loading: instanceProviders.isPending || currentUser.isPending,
 		error: instanceProviders.isError || currentUser.isError,
+		retrying,
 		retry: () => {
-			void instanceProviders.refetch();
-			void currentUser.refetch();
+			if (retrying) {
+				return;
+			}
+			void instanceProviders.refetch({ cancelRefetch: false });
+			void currentUser.refetch({ cancelRefetch: false });
 		},
 		signIn: (registrationId: string) => {
 			authClient.login(

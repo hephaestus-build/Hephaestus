@@ -250,6 +250,7 @@ function useAccountDeletion(
 			loading: confirmAccess.loading,
 			error: confirmAccess.error,
 			onRetry: confirmAccess.retry,
+			retrying: confirmAccess.retrying,
 			onSignIn: confirmAccess.signIn,
 		},
 	};

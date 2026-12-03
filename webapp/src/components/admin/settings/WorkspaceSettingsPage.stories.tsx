@@ -58,6 +58,7 @@ const meta = preview.meta({
 				loading: false,
 				error: false,
 				onSignIn: fn(),
+				retrying: false,
 				onRetry: fn(),
 			},
 		},

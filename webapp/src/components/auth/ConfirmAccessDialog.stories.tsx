@@ -19,6 +19,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		onSignIn: fn(),
+		retrying: false,
 		onRetry: fn(),
 		loading: false,
 		error: false,
@@ -90,6 +91,19 @@ export const FailedToLoad = meta.story({
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalled();
+	},
+});
+
+/** The sign-in options read again: the same Retry keeps focus, reads "Retrying…", and ignores Enter. */
+export const Retrying = meta.story({
+	args: { error: true, retrying: true, providers: [] },
+	play: async ({ args }) => {
+		const retry = await screen.findByRole("button", { name: "Retrying…" });
+		await expect(retry).toHaveAttribute("aria-disabled", "true");
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(retry).toHaveFocus();
+		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
 });
 

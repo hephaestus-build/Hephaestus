@@ -252,6 +252,7 @@ export const AsksForARecentSignIn = meta.story({
 			error: false,
 			maxAgeSeconds: 300,
 			onSignIn: fn(),
+			retrying: false,
 			onRetry: fn(),
 		},
 	},
