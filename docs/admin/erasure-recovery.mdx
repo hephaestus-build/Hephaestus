@@ -42,9 +42,8 @@ An erasure that cannot complete also stops startup.
 The manifest lists each privacy fact after the recovery point.
 A fact has the shape of a journal object: its kind, its references and, if known, its entry ID and recording time.
 Take each fact from its `privacy.journal.recorded` event, and cross-check it with the restricted incident record.
-The event gives the kind as `privacy.journal.kind` and the entry ID as `privacy.journal.entry.id`.
+The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.journal.entry.id` and the recording time as `privacy.journal.recorded.at`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
-Its `privacy.journal.recorded.at` field gives the recording time.
 Use the incident record for provider identities and research subject links.
 
 Keep any research subject links in protected recovery records for the backup retention period.
