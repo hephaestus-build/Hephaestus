@@ -23,8 +23,8 @@ export interface MorePages {
 	 */
 	isRefreshing?: boolean;
 	/**
-	 * Why the last request for another page failed, while none is in flight. The pages already
-	 * loaded stay, and `onLoadMore` asks again.
+	 * Why the last request for another page failed. The error stays during Retry, along with
+	 * the pages already loaded.
 	 */
 	loadMoreError?: unknown;
 	onLoadMore: () => void;
@@ -88,7 +88,7 @@ export function infiniteListState<TPage, TReady extends object>(
 			},
 		};
 	}
-	if (query.isFetchNextPageError && !query.isFetchingNextPage) {
+	if (query.isFetchNextPageError) {
 		more.loadMoreError = query.error;
 	}
 	return { status: "ready", ...settled(loadedPages(query.data)), ...more };

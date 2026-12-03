@@ -1561,7 +1561,7 @@ describe("source-control connection Retry", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
 
-	it("reads a GitLab connection's status again on Retry and shows it once it loads", async () => {
+	it("reads only the failed GitLab sync status on Retry and shows it once it loads", async () => {
 		const { entry, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
 		const lookups = serveConnectionLookup([entry], true);
@@ -1576,7 +1576,7 @@ describe("source-control connection Retry", () => {
 		await screen.findByRole("button", { name: "Sync now" });
 		expect(screen.queryByText("We could not load GitLab sync status")).toBeNull();
 		expect(statusReads.connectionIds).toStrictEqual(["7", "7"]);
-		expect(lookups.answers).toHaveLength(lookupsBefore + 1);
+		expect(lookups.answers).toHaveLength(lookupsBefore);
 	});
 });
 
@@ -2946,14 +2946,17 @@ describe("Slack connection reads", () => {
 		}
 	});
 
-	it.each(["catalog", "workspace"] as const)(
-		"withdraws the open Remove and sync evidence when the %s read is refused, and an outage does not bring them back",
-		async (owner) => {
+	it.each([
+		{ owner: "catalog", tokenStatus: "Token unreadable" },
+		{ owner: "workspace", tokenStatus: "Connected" },
+	] as const)(
+		"withdraws the open Remove and sync evidence when the $owner read is refused, and an outage does not bring them back",
+		async ({ owner, tokenStatus }) => {
 			const syncedAt = "2026-10-15T08:00:00Z";
 			const slack = serveSlackConnection({ status: 503 });
 			const owning = {
-				catalog: { read: slack.catalog, key: catalogKey },
-				workspace: { read: slack.workspace, key: workspaceKey },
+				catalog: { read: slack.catalog, key: catalogKey, healthy: slack.workspace },
+				workspace: { read: slack.workspace, key: workspaceKey, healthy: slack.catalog },
 			}[owner];
 			serveSyncReads({
 				status: 200,
@@ -3032,13 +3035,16 @@ describe("Slack connection reads", () => {
 					status: 200,
 					body: [{ ...slackEntry, credentialsUnreadableSince: syncedAt }],
 				});
+				const healthyReads = owning.healthy.reads.count;
 				await user.click(screen.getByRole("button", { name: "Retry" }));
-				await screen.findByText("Token unreadable");
+				await screen.findByText(tokenStatus);
 				screen.getByText("#team-standup");
 				await screen.findByText("team-archive");
+				await screen.findByText("31,337");
 				expect(screen.queryByText("We could not load the Slack connection")).toBeNull();
 				expect(screen.queryByRole("alertdialog")).toBeNull();
 				expect(owning.read.reads.count).toBe(owningReads + 3);
+				expect(owning.healthy.reads.count).toBe(healthyReads);
 				expect(slack.changes).toStrictEqual([]);
 				expect(recorded.writes).toStrictEqual([]);
 			} finally {

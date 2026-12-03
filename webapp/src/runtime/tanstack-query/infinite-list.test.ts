@@ -43,6 +43,27 @@ describe("pagedListState", () => {
 		expect("loadMoreError" in state).toBe(false);
 	});
 
+	it("keeps the next page error while the page loads again", () => {
+		const error = new TypeError("Failed to fetch");
+		const state = pagedListState(
+			query({
+				isError: true,
+				isFetchNextPageError: true,
+				isFetching: true,
+				isFetchingNextPage: true,
+				error,
+			}),
+			(row) => row.id,
+		);
+
+		expect(state).toMatchObject({
+			status: "ready",
+			rows: [{ id: "a" }],
+			isLoadingMore: true,
+			loadMoreError: error,
+		});
+	});
+
 	it("fails the list when its first page fails", () => {
 		const state = pagedListState(
 			query({ isError: true, error: new TypeError("Failed to fetch"), data: undefined }),
