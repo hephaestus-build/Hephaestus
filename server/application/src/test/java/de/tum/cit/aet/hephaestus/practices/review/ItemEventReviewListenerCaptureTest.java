@@ -282,7 +282,7 @@ class ItemEventReviewListenerCaptureTest {
                         new ItemEventService.Open(
                                 older, PUSHED, "head", ItemEventState.RECORDED, null, NOW.minusSeconds(60), NOW),
                         new ItemEventService.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW)));
-        when(events.windowCloses(any())).thenReturn(NOW.minusSeconds(1));
+        when(events.windowCloses(eq(KIND), any())).thenReturn(NOW.minusSeconds(1));
         return older;
     }
 

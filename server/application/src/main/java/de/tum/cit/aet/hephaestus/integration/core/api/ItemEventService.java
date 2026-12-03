@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Duration;
@@ -187,7 +188,7 @@ public class ItemEventService {
      * the first joined. An occasion joins when it first waits in the window; one recorded or waiting for another reason
      * joins now.
      */
-    public Instant windowCloses(List<Open> window) {
+    public Instant windowCloses(ItemKind kind, List<Open> window) {
         Instant now = clock.instant();
         Instant first = now;
         Instant last = null;
@@ -197,8 +198,8 @@ public class ItemEventService {
             if (last == null || joined.isAfter(last)) last = joined;
         }
         if (last == null) return now;
-        var closes = last.plus(properties.quietWindow());
-        var cap = first.plus(properties.quietWindowCap());
+        var closes = last.plus(quietWindow(kind));
+        var cap = first.plus(quietWindowCap(kind));
         return closes.isBefore(cap) ? closes : cap;
     }
 
@@ -227,13 +228,13 @@ public class ItemEventService {
     }
 
     /** How long a quiet window stays open after its newest occasion. */
-    public Duration quietWindow() {
-        return properties.quietWindow();
+    public Duration quietWindow(ItemKind kind) {
+        return properties.quietWindowFor(kind);
     }
 
     /** The longest an item's quiet window stays open, counted from its first occasion. */
-    public Duration quietWindowCap() {
-        return properties.quietWindowCap();
+    public Duration quietWindowCap(ItemKind kind) {
+        return properties.quietWindowCapFor(kind);
     }
 
     /**

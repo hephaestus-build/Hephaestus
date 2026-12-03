@@ -163,6 +163,8 @@ Requests from a comment or the web app go directly to review admission.
 
 While the window is open, the event waits with `QUIET_WINDOW`.
 The window closes when the wait after the newest occasion ends or the cap from the first occasion expires, whichever comes first.
+For GitHub pull requests and GitLab merge requests, the wait is 30 minutes and the cap is 60 minutes by default.
+For other item kinds, including issues and Slack threads, the defaults are 2 minutes and 10 minutes.
 The [operations guide](../admin/practice-review-operations#quiet-window) gives the defaults.
 `QuietWindowCloser` offers each closed window to `ItemEventReviewListener`.
 

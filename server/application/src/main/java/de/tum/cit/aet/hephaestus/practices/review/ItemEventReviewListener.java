@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.integration.core.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -100,35 +102,38 @@ public class ItemEventReviewListener {
             currentness.end(workspaceId, itemId, stale);
             return window(recorded);
         });
-        if (!window.isEmpty()) edge(workspaceId, itemId, window);
+        window.ifPresent(ready -> edge(workspaceId, itemId, ready));
     }
+
+    private record ReadyWindow(ItemKind kind, List<ItemEventService.Open> occasions) {}
 
     /**
      * The occasions that reach their readiness edge now, decided under the workspace lock. An occasion that waits, or
      * one with nothing to review, is decided here and gives none.
      */
-    private List<ItemEventService.Open> window(ItemEventRecorded recorded) {
+    private Optional<ReadyWindow> window(ItemEventRecorded recorded) {
         var event = events.find(recorded.workspaceId(), recorded.eventId()).orElseThrow();
         var state = event.state();
-        if (state.isTerminal()) return List.of();
+        if (state.isTerminal()) return Optional.empty();
         var item = items.find(recorded.workspaceId(), recorded.itemId());
         if (item.isEmpty()) {
             settleWithdrawn(recorded.workspaceId(), recorded.itemId(), recorded.eventId(), state);
-            return List.of();
+            return Optional.empty();
         }
         // The source pins the version later and offers the occasion again; the expiry bounds the wait.
-        if (event.itemVersion() == null) return List.of();
+        if (event.itemVersion() == null) return Optional.empty();
         var kind = item.orElseThrow().kind();
         var open = events.open(recorded.workspaceId(), recorded.itemId());
         if (!itemOptions.occasion(kind, event.name()).joinsWindow())
             return open.stream()
                     .filter(waiting -> waiting.id().equals(recorded.eventId()))
-                    .toList();
+                    .findFirst()
+                    .map(immediate -> new ReadyWindow(kind, List.of(immediate)));
         var window = open.stream()
                 .filter(waiting -> itemOptions.occasion(kind, waiting.name()).joinsWindow())
                 .toList();
-        if (window.isEmpty()) return List.of();
-        var closes = events.windowCloses(window);
+        if (window.isEmpty()) return Optional.empty();
+        var closes = events.windowCloses(kind, window);
         if (closes.isAfter(clock.instant())) {
             apply(
                     recorded.workspaceId(),
@@ -137,9 +142,9 @@ public class ItemEventReviewListener {
                     window.getLast().id(),
                     new Settlement(OccasionSettlement.Outcome.QUIET, null),
                     closes);
-            return List.of();
+            return Optional.empty();
         }
-        return window;
+        return Optional.of(new ReadyWindow(kind, window));
     }
 
     private void settleWithdrawn(long workspaceId, long itemId, UUID eventId, ItemEventState state) {
@@ -161,7 +166,8 @@ public class ItemEventReviewListener {
      * ({@link OccasionSettlement.Outcome#RECORDED}). A practice that an earlier review of the item still measures holds
      * the window until that review ends.
      */
-    private void edge(long workspaceId, long itemId, List<ItemEventService.Open> window) {
+    private void edge(long workspaceId, long itemId, ReadyWindow ready) {
+        var window = ready.occasions();
         replaceMoved(workspaceId, itemId);
         var newest = window.getLast();
         RuntimeException refusal;
@@ -212,7 +218,7 @@ public class ItemEventReviewListener {
                     open,
                     newest.id(),
                     settlement,
-                    clock.instant().plus(events.quietWindow()));
+                    clock.instant().plus(events.quietWindow(ready.kind())));
         });
     }
 

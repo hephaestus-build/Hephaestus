@@ -5299,7 +5299,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Nested
-    @TestPropertySource(properties = "hephaestus.item-event-ledger.quiet-window=30m")
+    @TestPropertySource(properties = "hephaestus.item-event-ledger.pull-request-quiet-window=30m")
     class QuietWindow {
         @Autowired
         ReviewFreshness freshness;
@@ -5384,7 +5384,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         @CsvSource({"false, 30", "true, 40"})
         void shouldKeepTheRequestedReviewQueuedWhenItsItemsQuietWindowCloses(boolean laterPush, int dueMinute) {
             var prepared = prepare(
-                    IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
             var item = prepared.item();
             long workspace = item.workspaceId();
             var firstPushAt = clock.instant();
@@ -5422,7 +5426,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var held = events.findById(offers.getFirst().eventId()).orElseThrow();
             assertThat(held.getState()).isEqualTo(ItemEventState.WAITING);
             assertThat(held.getReason()).isEqualTo(ReviewRequestReason.REVIEW_IN_PROGRESS);
-            var nextDue = dueAt.plus(ledger.quietWindow());
+            var nextDue = dueAt.plus(ledger.pullRequestQuietWindow());
             assertThat(held.getRetryAt()).isEqualTo(nextDue);
             assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
                 assertThat(review.getId()).isEqualTo(requested);
@@ -5465,7 +5469,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
             if (laterPush) {
                 assertThat(service.cancel(workspace, requested)).isTrue();
-                var cancelled = reviews.findByIdAndWorkspaceId(requested, workspace).orElseThrow();
+                var cancelled =
+                        reviews.findByIdAndWorkspaceId(requested, workspace).orElseThrow();
                 assertThat(cancelled.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
                 assertThat(cancelled.getStopReason()).isEqualTo(ReviewStopReason.CANCELLED);
                 if (reviews.findByWorkspaceIdAndEventId(workspace, newest.id()).isEmpty()) {
@@ -5483,7 +5488,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             assertThat(review.getEventId()).isEqualTo(newest.id());
                             assertThat(review.getItemVersion()).isEqualTo(version.value());
                         });
-                assertThat(events.findById(newest.id()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+                assertThat(events.findById(newest.id()).orElseThrow().getState())
+                        .isEqualTo(ItemEventState.STARTED);
             }
         }
 
@@ -5492,7 +5498,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var outcome = http.post()
                     .uri(
                             "/workspaces/{slug}/practices/review-requests",
-                            workspaces.findById(item.workspaceId()).orElseThrow().getWorkspaceSlug())
+                            workspaces
+                                    .findById(item.workspaceId())
+                                    .orElseThrow()
+                                    .getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + requester))
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("itemId", Long.toString(item.itemId())))
@@ -5704,7 +5713,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     "SELECT evidence::text FROM item_event WHERE id=?", String.class, occasion.getId()));
             jdbc.update(
                     "UPDATE item_event SET evidence = jsonb_set(evidence, '{sourceId}', '0'), decided_at=? WHERE id=?",
-                    Timestamp.from(clock.instant().minus(ledger.quietWindow())),
+                    Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
                     occasion.getId());
 
             for (int offer = 0; offer < 2; offer++) {
@@ -5759,7 +5768,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             jdbc.update(
                     "UPDATE item_event SET state='WAITING', reason='QUIET_WINDOW', decided_at=?"
                             + " WHERE workspace_id=? AND id IN (?,?)",
-                    Timestamp.from(clock.instant().minus(ledger.quietWindow())),
+                    Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
                     item.workspaceId(),
                     older.getId(),
                     newer);
