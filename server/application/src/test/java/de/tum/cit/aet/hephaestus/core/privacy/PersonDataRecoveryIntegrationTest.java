@@ -577,13 +577,18 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],"replyDigests":["%s"]}}""".formatted(stopped.person(), stopped.subject(), PersonDataReplyDeletions.digest(workspace, locator));
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
-        // resumes it.
+        // resumes it. The loop takes only a request admitted at or before the restore point, so NONE and SETTLED
+        // restore
+        // to now, and the settled fact alone separates their outcomes.
         if (facts == ReplyFacts.NONE || facts == ReplyFacts.SETTLED) resumable.add(stopped.request());
         Path manifest = switch (facts) {
             case RESOLUTION -> factsManifest(stopped.administrator(), resolution);
             case RESOLUTION_AND_SETTLED -> factsManifest(stopped.administrator(), resolution, settled);
             case NONE -> noFacts();
-            case SETTLED -> factsManifest(stopped.administrator(), settled);
+            case SETTLED -> manifest("""
+                        {"version":6,"restorePoint":"%s","noLaterFacts":false,"administratorAccountId":%d,
+                         "facts":[%s]}
+                        """.formatted(Instant.now(), stopped.administrator(), settled));
         };
 
         var events = recover(manifest, service);
