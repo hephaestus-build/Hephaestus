@@ -274,7 +274,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(V2_BODY);
         var metadata = docOneUpdate();
         Runnable refresh = () -> scheduler.refreshDocumentNow(workspaceId, "documents.update", DOC_ONE, metadata);
-        inbox.dispatch(leaseUpdate(), 1, RECEIVED_AT, refresh);
+        long first = leaseUpdate();
+        inbox.dispatch(first, 1, RECEIVED_AT, refresh);
+        // One scope holds one leased event at a time, so end the first as the consumer does.
+        eventJdbc.update(
+                "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE id=?",
+                first);
         OutlineDocument updated = documentById(DOC_ONE);
         var original = docOneV2Event(updated);
 
