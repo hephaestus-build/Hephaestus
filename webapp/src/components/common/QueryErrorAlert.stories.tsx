@@ -1,7 +1,13 @@
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { QueryErrorAlert } from "./QueryErrorAlert";
+import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
+import { deferred } from "@/test/async";
+
+import { queryLoadState } from "./panel-state";
+import { QueryErrorAlert, type QueryErrorAlertProps } from "./QueryErrorAlert";
 
 /**
  * The one failed-query surface, shared by every section that loads over the network.
@@ -34,6 +40,78 @@ export const ServiceUnavailable = meta.story({
 		canvas.getByText("The GitHub API is unavailable. Try again in a moment.");
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledTimes(1);
+	},
+});
+
+const retryExampleKey = ["retry-example"];
+
+function RetryExample({
+	error,
+	title,
+	onRetry,
+	response,
+}: QueryErrorAlertProps & { response: Promise<void> }) {
+	const query = useQuery({
+		queryKey: retryExampleKey,
+		queryFn: async ({ client, queryKey }) => {
+			if ((client.getQueryState(queryKey)?.errorUpdateCount ?? 0) > 0) {
+				await response;
+			}
+			throw error;
+		},
+	});
+	const state = queryLoadState(query);
+	if (state.status !== "error") {
+		return null;
+	}
+	return (
+		<QueryErrorAlert
+			error={state.error}
+			title={title}
+			pending={state.pending}
+			onRetry={() => {
+				onRetry?.();
+				state.onRetry();
+			}}
+		/>
+	);
+}
+
+function RetryStory(props: QueryErrorAlertProps & { response: Promise<void> }) {
+	const [client] = useState(
+		() =>
+			new QueryClient({
+				queryCache: createReadQueryCache(),
+				defaultOptions: { queries: { retry: false } },
+			}),
+	);
+	return (
+		<QueryClientProvider client={client}>
+			<RetryExample {...props} />
+		</QueryClientProvider>
+	);
+}
+
+export const RetryPending = meta.story({
+	args: {
+		error: { status: 503, detail: "The service is starting." },
+		onRetry: fn(),
+	},
+	play: async ({ args, mount }) => {
+		const response = deferred();
+		const canvas = await mount(<RetryStory {...args} response={response.promise} />);
+		const retry = await canvas.findByRole("button", { name: "Retry" });
+		retry.focus();
+		try {
+			await userEvent.keyboard("{Enter}");
+			await expect(await canvas.findByRole("button", { name: "Retrying…" })).toBe(retry);
+			await expect(retry).toHaveFocus();
+			await expect(retry).toHaveAttribute("aria-disabled", "true");
+			await userEvent.keyboard("{Enter}");
+			await expect(args.onRetry).toHaveBeenCalledTimes(1);
+		} finally {
+			response.resolve();
+		}
 	},
 });
 

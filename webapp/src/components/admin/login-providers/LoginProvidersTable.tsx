@@ -92,7 +92,12 @@ export function LoginProvidersTable({
 
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load login providers" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load login providers"
+				onRetry={onRetry}
+				retryRef={keepFocusOnPage}
+			/>
 		);
 	}
 

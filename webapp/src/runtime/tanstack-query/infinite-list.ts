@@ -37,6 +37,7 @@ export interface InfiniteQueryLike<TPage> {
 	isFetchNextPageError: boolean;
 	isRefetchError: boolean;
 	isFetching: boolean;
+	fetchStatus?: "idle" | "fetching" | "paused";
 	error: unknown;
 	data: InfiniteData<TPage> | undefined;
 	hasNextPage: boolean;

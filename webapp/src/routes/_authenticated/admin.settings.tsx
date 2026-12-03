@@ -40,6 +40,7 @@ import {
 } from "@/components/admin/instance/InstancePublicUsageCard";
 import { SilentModeCard } from "@/components/admin/instance/SilentModeCard";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -55,7 +56,6 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { useReadRetry } from "@/runtime/tanstack-query/use-read-retry";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
 	head: instanceAdminHead("Instance settings"),
@@ -118,7 +118,7 @@ function WorkspaceSettingsPage() {
 
 	const policyOptions = getPublicActivityPolicyOptions();
 	const policyQuery = useQuery(policyOptions);
-	const policyReadError = useReadRetry(policyQuery);
+	const policyLoad = queryLoadState(policyQuery);
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
 	// Changing who may publish asks for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
@@ -170,8 +170,8 @@ function WorkspaceSettingsPage() {
 				? { error: policyQuery.error, pending: policyQuery.isFetching, onRetry: retryPolicy }
 				: undefined,
 		};
-	} else if (policyReadError !== undefined) {
-		publicActivity = policyReadError;
+	} else if (policyLoad.status === "error") {
+		publicActivity = policyLoad;
 	}
 
 	const statementOptions = adminGetOperatorStatementOptions();
