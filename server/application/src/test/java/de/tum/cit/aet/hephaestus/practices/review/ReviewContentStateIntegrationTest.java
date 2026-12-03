@@ -632,7 +632,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .as(path)
                 .filteredOn(ReviewContentStateIntegrationTest::submittedVersionQuery)
                 .hasSize(versionReads);
-        assertThat(request.statements()).as(path).isBetween(1L, 42L);
+        // The claim is that the count does not grow with the team reviews; the caller compares 2 with 20.
+        assertThat(request.statements()).as(path).isPositive();
         return request.statements();
     }
 
