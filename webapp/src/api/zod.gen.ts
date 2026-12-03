@@ -827,6 +827,13 @@ export const zCreateReviewRequest = z.object({
 	itemId: z.string().regex(/^[1-9][0-9]*$/),
 });
 
+/**
+ * How long a new team project join link works
+ */
+export const zCreateTeamProjectJoinLinkRequest = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zCreateTeamProjectRequest = z.object({
 	name: z.string(),
 	requestKey: z.uuid(),
@@ -5806,10 +5813,12 @@ export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
  * A fact that the page states before and after a person joins a team project
  */
 export const zTeamProjectDisclosure = z.enum([
+	"JOINING_ADDS_WORKSPACE_MEMBERSHIP",
 	"STAFF_CAN_READ_TEAM_WORK",
 	"TEAM_HISTORY_IS_SHARED",
 	"COURSE_AI_RULE",
 	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+	"LEAVING_KEEPS_PAST_CONTRIBUTIONS",
 ]);
 
 /**
@@ -5823,10 +5832,11 @@ export const zTeamProjectJoin = z.object({
 });
 
 /**
- * A team project's join link. Any current member of the workspace who has it can join the team
+ * A team project's join link. Any signed-in person who has it can join the team until it expires or is revoked. A person who is not a member of the workspace becomes a member too
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	token: z.string(),
 });
 

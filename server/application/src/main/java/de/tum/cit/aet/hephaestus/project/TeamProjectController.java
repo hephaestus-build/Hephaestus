@@ -214,8 +214,7 @@ public class TeamProjectController {
             WorkspaceContext workspace,
             @PathVariable UUID teamId,
             @Valid @RequestBody(required = false) @Nullable CreateTeamProjectJoinLinkRequestDTO request) {
-        var made = teamProjects.createJoinLink(
-                workspace.id(), teamId, request == null ? null : request.expiresAt());
+        var made = teamProjects.createJoinLink(workspace.id(), teamId, request == null ? null : request.expiresAt());
         return ResponseEntity.status(made.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(made.link());
     }

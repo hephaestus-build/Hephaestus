@@ -201,8 +201,10 @@ tags:
      answers 404 while team mentoring is off in the workspace.
   name: team-project
 - description: |-
-    A workspace member's own team project acts: see where a join link leads, join through it, and leave a team. Every
-     refusal of a link is the same answer. Every route answers 404 while team mentoring is off in the workspace.
+    A person's own team project acts: see where a join link leads, join through it, and leave a team. A signed-in person
+     who is not a member of the workspace reaches the preview and the join, and no other route (WorkspaceContextFilter);
+     the join makes them a member. Every refusal of a link is the answer to a workspace that does not exist. Every route
+     answers 404 while team mentoring is off in the workspace.
   name: team-project-join
 - description: |-
     A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
@@ -7994,6 +7996,8 @@ paths:
       tags:
       - team-project
     get:
+      description: "Also a link that expired: it stays the team's link until it is\
+        \ revoked."
       operationId: getTeamProjectJoinLink
       parameters:
       - description: Workspace slug
@@ -8041,9 +8045,11 @@ paths:
       tags:
       - team-project
     post:
-      description: "Any current member of the workspace who has the link can join\
-        \ the team. A team has one link; a repeated call answers it unchanged. To\
-        \ replace a link, revoke it and make a new one."
+      description: "Any signed-in person who has the link can join the team until\
+        \ the link expires or is revoked. A person who is not a member of the workspace\
+        \ becomes a member with the MEMBER role in the same act. A team has one link;\
+        \ a repeated call answers it unchanged, with its expiry. To replace a link,\
+        \ revoke it and make a new one."
       operationId: createTeamProjectJoinLink
       parameters:
       - description: Workspace slug
@@ -8061,6 +8067,11 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTeamProjectJoinLinkRequest"
       responses:
         "200":
           content:
@@ -8074,6 +8085,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/TeamProjectJoinLink"
           description: The new join link
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The expiry is not in the future
         "404":
           content:
             application/problem+json:
@@ -18371,9 +18388,9 @@ paths:
       - Sync
   /workspaces/{workspaceSlug}/team-projects/join-preview:
     post:
-      description: "Answers the team's name and what joining it means. It joins nothing\
-        \ and changes nothing for the team. An instance admin's elevation is audited,\
-        \ as on every workspace route."
+      description: "Answers the team's name and what joining it means for the caller:\
+        \ a caller who is not a member of the workspace hears that joining makes them\
+        \ one. It joins nothing and changes nothing."
       operationId: previewTeamProjectJoin
       parameters:
       - description: Workspace slug
@@ -18409,7 +18426,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The link leads to no team project that the caller can join
+          description: "The link leads to no team project that the caller can join:\
+            \ the answer to a workspace that does not exist"
         "4XX":
           content:
             application/problem+json:
@@ -18427,8 +18445,10 @@ paths:
       - team-project-join
   /workspaces/{workspaceSlug}/team-projects/joins:
     post:
-      description: The caller becomes a member of the team now. Joining again changes
-        nothing and answers the same membership.
+      description: The caller becomes a member of the team now. A caller who is not
+        a member of the workspace becomes one with the MEMBER role in the same act;
+        a member keeps their role. Leaving the team keeps the workspace membership.
+        Joining again changes nothing and answers the same team membership.
       operationId: joinTeamProject
       parameters:
       - description: Workspace slug
@@ -18464,7 +18484,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The link leads to no team project that the caller can join
+          description: "The link leads to no team project that the caller can join:\
+            \ the answer to a workspace that does not exist"
         "409":
           content:
             application/problem+json:
@@ -18488,8 +18509,8 @@ paths:
       - team-project-join
   /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me:
     delete:
-      description: The caller loses access to the team at once. Joining again is a
-        new act and restores nothing.
+      description: The caller loses access to the team at once and stays a member
+        of the workspace. Joining again is a new act and restores nothing.
       operationId: leaveTeamProject
       parameters:
       - description: Workspace slug
@@ -21963,6 +21984,15 @@ components:
           pattern: "^[1-9][0-9]*$"
       required:
       - itemId
+    CreateTeamProjectJoinLinkRequest:
+      type: object
+      description: How long a new team project join link works
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops working. Leave it out for a link that works
+            until it is revoked
     CreateTeamProjectRequest:
       type: object
       properties:
@@ -34172,10 +34202,12 @@ components:
       description: A fact that the page states before and after a person joins a team
         project
       enum:
+      - JOINING_ADDS_WORKSPACE_MEMBERSHIP
       - STAFF_CAN_READ_TEAM_WORK
       - TEAM_HISTORY_IS_SHARED
       - COURSE_AI_RULE
       - PERSONAL_CONVERSATIONS_STAY_PRIVATE
+      - LEAVING_KEEPS_PAST_CONTRIBUTIONS
     TeamProjectJoin:
       type: object
       description: "The team project that the person is a member of now, and what\
@@ -34202,12 +34234,18 @@ components:
       - teamId
     TeamProjectJoinLink:
       type: object
-      description: A team project's join link. Any current member of the workspace
-        who has it can join the team
+      description: A team project's join link. Any signed-in person who has it can
+        join the team until it expires or is revoked. A person who is not a member
+        of the workspace becomes a member too
       properties:
         createdAt:
           type: string
           format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops working; absent for a link that works until
+            it is revoked
         token:
           type: string
           description: "The secret part of the link. Put it in the link's fragment,\

@@ -13,7 +13,7 @@ import type {
 /**
  * Make a team project's join link
  *
- * Any current member of the workspace who has the link can join the team. A team has one link; a repeated call answers it unchanged. To replace a link, revoke it and make a new one.
+ * Any signed-in person who has the link can join the team until the link expires or is revoked. A person who is not a member of the workspace becomes a member with the MEMBER role in the same act. A team has one link; a repeated call answers it unchanged, with its expiry. To replace a link, revoke it and make a new one.
  */
 export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<CreateTeamProjectJoinLinkData, ThrowOnError>,
@@ -37,4 +37,8 @@ export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

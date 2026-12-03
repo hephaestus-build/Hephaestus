@@ -5968,6 +5968,8 @@ export const revokeTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 
 /**
  * Read a team project's join link
+ *
+ * Also a link that expired: it stays the team's link until it is revoked.
  */
 export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<GetTeamProjectJoinLinkData, ThrowOnError>,
@@ -5991,7 +5993,7 @@ export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 /**
  * Make a team project's join link
  *
- * Any current member of the workspace who has the link can join the team. A team has one link; a repeated call answers it unchanged. To replace a link, revoke it and make a new one.
+ * Any signed-in person who has the link can join the team until the link expires or is revoked. A person who is not a member of the workspace becomes a member with the MEMBER role in the same act. A team has one link; a repeated call answers it unchanged, with its expiry. To replace a link, revoke it and make a new one.
  */
 export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<CreateTeamProjectJoinLinkData, ThrowOnError>,
@@ -6014,6 +6016,10 @@ export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -10812,7 +10818,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * See the team project that a join link leads to
  *
- * Answers the team's name and what joining it means. It joins nothing and changes nothing for the team. An instance admin's elevation is audited, as on every workspace route.
+ * Answers the team's name and what joining it means for the caller: a caller who is not a member of the workspace hears that joining makes them one. It joins nothing and changes nothing.
  */
 export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
 	options: Options<PreviewTeamProjectJoinData, ThrowOnError>,
@@ -10840,7 +10846,7 @@ export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
 /**
  * Join a team project through its join link
  *
- * The caller becomes a member of the team now. Joining again changes nothing and answers the same membership.
+ * The caller becomes a member of the team now. A caller who is not a member of the workspace becomes one with the MEMBER role in the same act; a member keeps their role. Leaving the team keeps the workspace membership. Joining again changes nothing and answers the same team membership.
  */
 export const joinTeamProject = <ThrowOnError extends boolean = false>(
 	options: Options<JoinTeamProjectData, ThrowOnError>,
@@ -10864,7 +10870,7 @@ export const joinTeamProject = <ThrowOnError extends boolean = false>(
 /**
  * Leave a team project
  *
- * The caller loses access to the team at once. Joining again is a new act and restores nothing.
+ * The caller loses access to the team at once and stays a member of the workspace. Joining again is a new act and restores nothing.
  */
 export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 	options: Options<LeaveTeamProjectData, ThrowOnError>,

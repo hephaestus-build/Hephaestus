@@ -83,6 +83,7 @@ The routes open only once the first-login consent gate admits the person (`Conse
 The gate runs after this filter, so its 428 on an open route would tell that the workspace exists.
 A person who has not accepted the transparency notice therefore gets the 404 of an unknown workspace there too (`WorkspaceContextFilterTest`).
 The filter applies this rule in every profile, also where the gate's interceptor is off, as in tests. Thus, the opening fails closed.
+
 The web app sends a signed-in person to the consent page before any page under `_authenticated` loads.
 Thus, a join page there calls the routes only after consent.
 

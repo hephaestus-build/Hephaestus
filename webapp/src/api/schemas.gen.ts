@@ -3354,6 +3354,19 @@ export const CreateReviewRequestSchema = {
 	required: ["itemId"],
 } as const;
 
+export const CreateTeamProjectJoinLinkRequestSchema = {
+	type: "object",
+	description: "How long a new team project join link works",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the link stops working. Leave it out for a link that works until it is revoked",
+		},
+	},
+} as const;
+
 export const CreateTeamProjectRequestSchema = {
 	type: "object",
 	properties: {
@@ -18248,10 +18261,12 @@ export const TeamProjectDisclosureSchema = {
 	type: "string",
 	description: "A fact that the page states before and after a person joins a team project",
 	enum: [
+		"JOINING_ADDS_WORKSPACE_MEMBERSHIP",
 		"STAFF_CAN_READ_TEAM_WORK",
 		"TEAM_HISTORY_IS_SHARED",
 		"COURSE_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+		"LEAVING_KEEPS_PAST_CONTRIBUTIONS",
 	],
 } as const;
 
@@ -18284,11 +18299,16 @@ export const TeamProjectJoinSchema = {
 export const TeamProjectJoinLinkSchema = {
 	type: "object",
 	description:
-		"A team project's join link. Any current member of the workspace who has it can join the team",
+		"A team project's join link. Any signed-in person who has it can join the team until it expires or is revoked. A person who is not a member of the workspace becomes a member too",
 	properties: {
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the link stops working; absent for a link that works until it is revoked",
 		},
 		token: {
 			type: "string",

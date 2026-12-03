@@ -13,7 +13,7 @@ import type {
 /**
  * See the team project that a join link leads to
  *
- * Answers the team's name and what joining it means. It joins nothing and changes nothing for the team. An instance admin's elevation is audited, as on every workspace route.
+ * Answers the team's name and what joining it means for the caller: a caller who is not a member of the workspace hears that joining makes them one. It joins nothing and changes nothing.
  */
 export const previewTeamProjectJoinMutation = (
 	options?: Partial<Options<PreviewTeamProjectJoinData>>,

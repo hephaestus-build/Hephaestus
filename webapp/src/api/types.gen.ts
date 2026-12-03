@@ -1761,6 +1761,16 @@ export type CreateReviewRequest = {
 	itemId: string;
 };
 
+/**
+ * How long a new team project join link works
+ */
+export type CreateTeamProjectJoinLinkRequest = {
+	/**
+	 * When the link stops working. Leave it out for a link that works until it is revoked
+	 */
+	expiresAt?: Date;
+};
+
 export type CreateTeamProjectRequest = {
 	/**
 	 * A label for the team, at most 100 characters. Spaces around it are removed. Do not put personal data in it.
@@ -8150,10 +8160,12 @@ export type TeamProject = {
  * A fact that the page states before and after a person joins a team project
  */
 export type TeamProjectDisclosure =
+	| "JOINING_ADDS_WORKSPACE_MEMBERSHIP"
 	| "STAFF_CAN_READ_TEAM_WORK"
 	| "TEAM_HISTORY_IS_SHARED"
 	| "COURSE_AI_RULE"
-	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";
+	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE"
+	| "LEAVING_KEEPS_PAST_CONTRIBUTIONS";
 
 /**
  * The team project that the person is a member of now, and what that means
@@ -8169,10 +8181,14 @@ export type TeamProjectJoin = {
 };
 
 /**
- * A team project's join link. Any current member of the workspace who has it can join the team
+ * A team project's join link. Any signed-in person who has it can join the team until it expires or is revoked. A person who is not a member of the workspace becomes a member too
  */
 export type TeamProjectJoinLink = {
 	createdAt: Date;
+	/**
+	 * When the link stops working; absent for a link that works until it is revoked
+	 */
+	expiresAt?: Date;
 	/**
 	 * The secret part of the link. Put it in the link's fragment, never in its path or query
 	 */
@@ -17063,7 +17079,7 @@ export type GetTeamProjectJoinLinkResponse =
 	GetTeamProjectJoinLinkResponses[keyof GetTeamProjectJoinLinkResponses];
 
 export type CreateTeamProjectJoinLinkData = {
-	body?: never;
+	body?: CreateTeamProjectJoinLinkRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -17076,6 +17092,10 @@ export type CreateTeamProjectJoinLinkData = {
 };
 
 export type CreateTeamProjectJoinLinkErrors = {
+	/**
+	 * The expiry is not in the future
+	 */
+	400: ProblemDetail;
 	/**
 	 * The workspace has no such team project, or team mentoring is off
 	 */
@@ -25291,7 +25311,7 @@ export type PreviewTeamProjectJoinErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The link leads to no team project that the caller can join
+	 * The link leads to no team project that the caller can join: the answer to a workspace that does not exist
 	 */
 	404: ProblemDetail;
 	/**
@@ -25335,7 +25355,7 @@ export type JoinTeamProjectErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The link leads to no team project that the caller can join
+	 * The link leads to no team project that the caller can join: the answer to a workspace that does not exist
 	 */
 	404: ProblemDetail;
 	/**

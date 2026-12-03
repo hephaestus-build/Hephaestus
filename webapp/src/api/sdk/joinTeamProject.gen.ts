@@ -13,7 +13,7 @@ import type {
 /**
  * Join a team project through its join link
  *
- * The caller becomes a member of the team now. Joining again changes nothing and answers the same membership.
+ * The caller becomes a member of the team now. A caller who is not a member of the workspace becomes one with the MEMBER role in the same act; a member keeps their role. Leaving the team keeps the workspace membership. Joining again changes nothing and answers the same team membership.
  */
 export const joinTeamProject = <ThrowOnError extends boolean = false>(
 	options: Options<JoinTeamProjectData, ThrowOnError>,

@@ -151,7 +151,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(TeamProjectJoinLinkDTO.class)
                 .returnResult()
                 .getResponseBody();
-        var repeated = makeLink(Map.of("expiresAt", expiresAt.plus(Duration.ofDays(1)).toString()))
+        var repeated = makeLink(
+                        Map.of("expiresAt", expiresAt.plus(Duration.ofDays(1)).toString()))
                 .expectStatus()
                 .isOk()
                 .expectBody(TeamProjectJoinLinkDTO.class)
@@ -162,13 +163,14 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(read).isEqualTo(made);
         AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "createJoinLink");
         assertThat(repeated).as("a repeated call answers the link unchanged").isEqualTo(made);
-        assertThat(String.valueOf(rows.audit(team).getLast().get("new_value")))
-                .contains("\"joinLinkExpiresAt\":");
+        assertThat(String.valueOf(rows.audit(team).getLast().get("new_value"))).contains("\"joinLinkExpiresAt\":");
     }
 
     @Test
     void shouldRefuseAnExpiryThatHasPassed() {
-        makeLink(Map.of("expiresAt", rows.databaseTime().minus(Duration.ofMinutes(1)).toString()))
+        makeLink(Map.of(
+                        "expiresAt",
+                        rows.databaseTime().minus(Duration.ofMinutes(1)).toString()))
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
@@ -230,8 +232,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 HttpMethod.DELETE, outsider, "/workspaces/{slug}/team-projects/" + team + "/members/me", slug)));
         answers.add(refusal(request(HttpMethod.GET, outsider, "/workspaces/{slug}/admin/team-projects", slug)));
         answers.add(refusal(request(HttpMethod.GET, outsider, "/workspaces/{slug}/practices/reviewed", slug)));
-        answers.add(refusal(request(
-                HttpMethod.GET, outsider, "/workspaces/{slug}/team-projects/" + team + "/reviews", slug)));
+        answers.add(refusal(
+                request(HttpMethod.GET, outsider, "/workspaces/{slug}/team-projects/" + team + "/reviews", slug)));
 
         assertThat(answers).containsOnly(notMember);
         assertThat(membership(outsider)).isNull();
@@ -341,8 +343,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("role", "MEMBER")
                 .containsEntry("left_at", null)
                 .containsEntry("hidden", false);
-        var joinedWorkspace = (Timestamp)
-                Objects.requireNonNull(Objects.requireNonNull(membership(newcomer)).get("joined_at"));
+        var joinedWorkspace = (Timestamp) Objects.requireNonNull(
+                Objects.requireNonNull(membership(newcomer)).get("joined_at"));
         assertThat(joinedWorkspace.toInstant()).isAfterOrEqualTo(before.minusSeconds(1));
         assertThat(rows.members(team)).containsExactly(newcomer);
         request(HttpMethod.GET, newcomer, "/workspaces/{slug}/members/me", course.getWorkspaceSlug())
@@ -376,7 +378,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(again.teamId()).isEqualTo(first.teamId());
         assertThat(again.joinedAt()).isEqualTo(first.joinedAt());
         assertThat(again.disclosures()).as("the person is a member now").isEqualTo(FOR_A_MEMBER);
-        assertThat(Objects.requireNonNull(membership(newcomer)).get("joined_at")).isEqualTo(joinedWorkspace);
+        assertThat(Objects.requireNonNull(membership(newcomer)).get("joined_at"))
+                .isEqualTo(joinedWorkspace);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM membership WHERE workspace_id = ? AND account_id = ?",
                         Long.class,
@@ -402,7 +405,9 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(staff(admin, owner, student)).isEqualTo(before);
         assertThat(membership(newcomer)).containsEntry("role", "MEMBER");
-        assertThat(membership(operator)).as("an instance admin joins as a person").containsEntry("role", "MEMBER");
+        assertThat(membership(operator))
+                .as("an instance admin joins as a person")
+                .containsEntry("role", "MEMBER");
         assertThat(rows.members(team)).containsExactlyInAnyOrder(admin, owner, student, newcomer, operator);
     }
 
@@ -464,13 +469,17 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .createJoinLink(workspace, lapsed, rows.databaseTime().plus(Duration.ofDays(1)))
                 .link()
                 .token();
-        jdbc.update("UPDATE project_team_join_link SET expires_at = clock_timestamp() - interval '1 second'"
-                + " WHERE team_id = ?", lapsed);
+        jdbc.update(
+                "UPDATE project_team_join_link SET expires_at = clock_timestamp() - interval '1 second'"
+                        + " WHERE team_id = ?",
+                lapsed);
         Workspace neighbour = course("neighbour");
         long neighbourWorkspace = Objects.requireNonNull(neighbour.getId());
         UUID theirs = rows.team(neighbourWorkspace, "Cups");
-        String ofNeighbour =
-                teamProjects.createJoinLink(neighbourWorkspace, theirs, null).link().token();
+        String ofNeighbour = teamProjects
+                .createJoinLink(neighbourWorkspace, theirs, null)
+                .link()
+                .token();
         String unknown = "A".repeat(43);
         long newcomer = person("Nia Newcomer");
 

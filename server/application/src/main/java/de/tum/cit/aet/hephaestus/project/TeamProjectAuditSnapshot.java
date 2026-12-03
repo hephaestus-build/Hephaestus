@@ -15,7 +15,8 @@ record TeamProjectAuditSnapshot(
         String name,
         int memberCount,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant joinLinkCreatedAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant joinLinkExpiresAt) implements ConfigAuditSnapshot {
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant joinLinkExpiresAt)
+        implements ConfigAuditSnapshot {
 
     TeamProjectAuditSnapshot(String name, int memberCount) {
         this(name, memberCount, null, null);

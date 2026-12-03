@@ -203,7 +203,10 @@ public class TeamProjectService {
                 teamId,
                 workspaceId,
                 new TeamProjectAuditSnapshot(
-                        team.getName(), count, link.get().createdAt(), link.get().expiresAt()),
+                        team.getName(),
+                        count,
+                        link.get().createdAt(),
+                        link.get().expiresAt()),
                 new TeamProjectAuditSnapshot(team.getName(), count)));
     }
 

@@ -191,7 +191,8 @@ public class WorkspaceContextFilter implements Filter {
             Set<WorkspaceRole> roles = membership.roles();
 
             // A signed-in person who is not a member reaches the two routes of a team join link, and no other route:
-            // the link is what admits them (TeamProjectJoinService#join), and each refusal there is this filter's answer
+            // the link is what admits them (TeamProjectJoinService#join), and each refusal there is this filter's
+            // answer
             // to a workspace that does not exist. They act as themselves, so no elevation applies. The routes open
             // only once the consent gate admits the person: its refusal comes after this filter and would tell that
             // the workspace exists.

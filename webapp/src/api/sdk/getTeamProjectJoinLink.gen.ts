@@ -12,6 +12,8 @@ import type {
 
 /**
  * Read a team project's join link
+ *
+ * Also a link that expired: it stays the team's link until it is revoked.
  */
 export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<GetTeamProjectJoinLinkData, ThrowOnError>,

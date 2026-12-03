@@ -86,8 +86,14 @@ class TeamLinkMemberReachIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     void shouldReadOwnTeamsReviewsAndNotAnotherTeamsAsAMemberAddedByAnAdminDoes() {
         for (long reader : List.of(newcomer, student)) {
-            get(reader, "/team-projects/" + cups + "/reviews").expectStatus().isOk().expectBody(Void.class);
-            get(reader, "/team-projects/" + mugs + "/reviews").expectStatus().isNotFound().expectBody(Void.class);
+            get(reader, "/team-projects/" + cups + "/reviews")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+            get(reader, "/team-projects/" + mugs + "/reviews")
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
         }
     }
 

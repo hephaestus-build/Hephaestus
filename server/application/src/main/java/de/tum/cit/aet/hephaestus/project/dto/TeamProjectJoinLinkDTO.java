@@ -15,6 +15,5 @@ public record TeamProjectJoinLinkDTO(
 
         @NonNull Instant createdAt,
 
-        @Schema(description = "When the link stops working; absent for a link that works until it is revoked")
-        @Nullable
+        @Schema(description = "When the link stops working; absent for a link that works until it is revoked") @Nullable
         Instant expiresAt) {}

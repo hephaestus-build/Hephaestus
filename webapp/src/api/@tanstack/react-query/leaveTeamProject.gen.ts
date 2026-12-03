@@ -13,7 +13,7 @@ import type {
 /**
  * Leave a team project
  *
- * The caller loses access to the team at once. Joining again is a new act and restores nothing.
+ * The caller loses access to the team at once and stays a member of the workspace. Joining again is a new act and restores nothing.
  */
 export const leaveTeamProjectMutation = (
 	options?: Partial<Options<LeaveTeamProjectData>>,
