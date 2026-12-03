@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+// oxlint-disable-next-line no-restricted-imports -- how long a step takes is the behavior under test: the loop sizes its room from it
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { composeReview, type Session } from "../../../main/resources/agent/review-composer.ts";
