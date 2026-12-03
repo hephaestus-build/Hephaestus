@@ -217,3 +217,95 @@ void test("a composition starts no step that its longest step so far cannot fini
 		"/composition/close",
 	]);
 });
+
+/** A gateway whose first session ends 1000 ms after a 400 ms read, so a step of 700 ms leaves no room for another. */
+function slowGateway(first: Session, tools: (name: string) => Response | Promise<Response>) {
+	return gateway(async (path) => {
+		if (path.endsWith("/next")) {
+			await sleep(400);
+			return json({
+				session: first,
+				unavailable: null,
+				deadline: new Date(Date.now() + 1000).toISOString(),
+				lastAttempt: false,
+			});
+		}
+		if (path.endsWith("/chat/completions")) {
+			return json({
+				choices: [
+					{
+						message: {
+							role: "assistant",
+							content: null,
+							tool_calls: [toolCall(), { ...toolCall(), id: "call-2" }],
+						},
+					},
+				],
+			});
+		}
+		if (path.includes("/tools/")) {
+			return tools(path.slice(path.lastIndexOf("/") + 1));
+		}
+		if (path.endsWith("/close")) {
+			return json({ handedOn: "DEADLINE" });
+		}
+		return new Response(null, { status: 204 });
+	});
+}
+
+const compose = (fetch: typeof globalThis.fetch) =>
+	composeReview({
+		compositionUrl: "http://gateway/composition",
+		proxyUrl: "http://gateway/llm",
+		headers: {},
+		fetch,
+	});
+
+void test("a reply's second call does not start when the first left no room for it", async () => {
+	const { paths, fetch } = slowGateway(session, async () => {
+		await sleep(700);
+		return json({ text: "checked", published: false, ending: null, stop: null });
+	});
+
+	await compose(fetch);
+
+	assert.deepEqual(paths, [
+		"/composition/next",
+		"/llm/chat/completions",
+		"/composition/tools/check_package",
+		"/composition/stop",
+		"/composition/close",
+	]);
+});
+
+void test("a private session that leaves no room ends the loop without reading the next session", async () => {
+	const { paths, fetch } = slowGateway({ ...session, destination: "PRACTICE_PAGE" }, async () => {
+		await sleep(700);
+		return json({ text: "checked", published: false, ending: null, stop: null });
+	});
+
+	await compose(fetch);
+
+	assert.deepEqual(paths, [
+		"/composition/next",
+		"/llm/chat/completions",
+		"/composition/tools/check_package",
+		"/composition/close",
+	]);
+});
+
+void test("a review on the work that leaves no room closes without reading the private session", async () => {
+	const { paths, fetch } = slowGateway(session, async () => {
+		await sleep(700);
+		return json({ text: "published", published: true, ending: "STORED", stop: null });
+	});
+
+	await compose(fetch);
+
+	assert.deepEqual(paths, [
+		"/composition/next",
+		"/llm/chat/completions",
+		"/composition/tools/check_package",
+		"/composition/close",
+	]);
+});

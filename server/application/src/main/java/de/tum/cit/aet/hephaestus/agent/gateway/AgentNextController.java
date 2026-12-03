@@ -66,8 +66,9 @@ public class AgentNextController {
                 .map(SandboxRunKind::kind)
                 .collect(Collectors.toUnmodifiableSet());
         return waits.claim(sandbox, offered, startedAtNanos, remaining -> lease(sandbox, offered, remaining))
-                // A TURN binds its work deadline in claimed(), after this immutable lease snapshot was read.
-                // Its gateway writes and renewals enforce the stored deadline even when this field is null.
+                // A TURN binds its work deadline in claimed() on the conversation clock, so this field stays null for
+                // it; its gateway writes and renewals enforce the stored deadline. Other runs carry the deadline that
+                // their claim wrote.
                 .map(lease -> ResponseEntity.ok(new Assignment(
                         lease.runId(), lease.epoch(), lease.kind(), lease.leasedUntil(), lease.deadline())))
                 .orElseGet(() -> sandboxes.isLive(sandbox)

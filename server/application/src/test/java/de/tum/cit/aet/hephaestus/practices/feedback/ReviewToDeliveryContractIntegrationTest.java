@@ -3758,8 +3758,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             composeRun(job);
             var current = claimAgain(job);
             UUID overdue = current.getRunId();
-            double before =
-                    count(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "handed_on");
+            double before = count(
+                    AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "overrun_continued");
             jdbc.update(
                     "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", overdue);
 
@@ -3786,8 +3786,48 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.reviewId()))
                     .containsEntry("status", "QUEUED")
                     .containsEntry("stop_reason", null);
-            assertThat(count(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "handed_on"))
+            assertThat(count(
+                            AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED,
+                            "cause",
+                            "deadline",
+                            "outcome",
+                            "overrun_continued"))
                     .isGreaterThanOrEqualTo(before + 1);
+        }
+    }
+
+    @Test
+    void shouldCloseACompositionThatNoSandboxClaimedWithinItsStartWindowAsUnconfirmed() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var sealed = resultIds(review);
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            UUID queued = composeRun(job);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, queued))
+                    .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+            // No sandbox claimed it while its retained inputs lasted.
+            jdbc.update("UPDATE agent_run SET available_at = now() - interval '25 hours' WHERE id = ?", queued);
+
+            reaper.reap();
+            ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+            completion.tick();
+
+            assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id = ?", queued))
+                    .containsEntry("state", "ENDED")
+                    .containsEntry("stop_reason", "NOT_STARTED");
+            assertThat(Objects.requireNonNull(
+                                    jobs.findById(job.getId()).orElseThrow().getOutput())
+                            .path("outcome")
+                            .asString())
+                    .isEqualTo("COMPOSITION_UNCONFIRMED");
+            assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
+            assertThat(jdbc.queryForMap(
+                            "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsEntry("status", "PARTIAL")
+                    .containsEntry("stop_reason", "COMPOSITION_UNCONFIRMED");
         }
     }
 
@@ -4214,7 +4254,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     Duration.between(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant(),
-                            deadline));
+                            deadline),
+                    null);
             assertThat(jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), composing.id()))
                     .isOne();
             agentRuns.retire(fence.run());

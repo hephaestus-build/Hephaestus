@@ -220,6 +220,11 @@ class Run {
 			}
 			await this.#composePrivateDestination(session);
 			this.#finished.add(session.destination);
+			// A session that the deadline stopped ends the loop, and the next session's read is a step too.
+			if (this.#stop === "DEADLINE" || this.#expired()) {
+				this.#stopFor("DEADLINE");
+				break;
+			}
 			next = await this.#next();
 		}
 		const ended = this.#ended();
@@ -408,15 +413,16 @@ class Run {
 				reply = await model.send(session.finish);
 				continue;
 			}
-			if (this.#expired()) {
-				return { ending: await this.#stopped("DEADLINE"), published };
-			}
 			const results: ToolResult[] = [];
 			let ending: Ending | null = null;
 			for (const call of reply.toolCalls) {
 				if (ending !== null && TOOLS.has(call.name)) {
 					results.push({ callId: call.id, text: REVIEW_FINAL });
 					continue;
+				}
+				// Each call of a reply is a step: one that may not end before the deadline does not start.
+				if (this.#expired()) {
+					return { ending: await this.#stopped("DEADLINE"), published };
 				}
 				const result = await this.#tool(session, call);
 				results.push({ callId: call.id, text: result.text });
@@ -493,18 +499,24 @@ class Run {
 				reply = await model.send(session.finish);
 				continue;
 			}
-			if (this.#expired()) {
-				this.#stopFor("DEADLINE");
-				break;
-			}
 			const results: ToolResult[] = [];
+			let outOfTime = false;
 			for (const call of reply.toolCalls) {
+				// Each call of a reply is a step: one that may not end before the deadline does not start.
+				if (this.#expired()) {
+					outOfTime = true;
+					break;
+				}
 				const result = await this.#tool(session, call);
 				results.push({ callId: call.id, text: result.text });
 				accepted ||= result.published;
 			}
 			if (accepted) {
 				return;
+			}
+			if (outOfTime) {
+				this.#stopFor("DEADLINE");
+				break;
 			}
 			if (!room || this.#expired()) {
 				this.#stopFor(this.#limitReached());

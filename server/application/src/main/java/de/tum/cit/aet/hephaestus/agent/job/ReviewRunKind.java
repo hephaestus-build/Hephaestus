@@ -304,7 +304,8 @@ public class ReviewRunKind implements AgentRunHandler {
             throw new IllegalStateException("A review whose producer is not LEGACY never composes");
         if (runs.end(fence, AgentRunStopReason.HANDED_OFF) != AgentRuns.EndOutcome.ENDED) return Optional.empty();
         AgentRunRef ended = new AgentRunRef(fence.runId(), fence.workspaceId());
-        AgentRunRef composing = runs.continueAs(ended, fence.epoch(), AgentRunKind.REVIEW_COMPOSE, null);
+        AgentRunRef composing = runs.continueAs(
+                ended, fence.epoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
         if (jobs.handOffToRun(jobId, fence.runId(), attempt(fence.epoch()), composing.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock, or it already handed off");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -386,9 +387,10 @@ public class ReviewRunKind implements AgentRunHandler {
             throw new IllegalStateException("The attempt's job moved under its lock");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
         runs.retire(fence.run());
-        // The same series as the hand-on of a loop that stopped for its deadline and closed in time.
-        var handedOn =
-                meters.counter(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "handed_on");
+        // Apart from the hand-on of a loop that stopped for its deadline and closed in time: this run overran its
+        // close.
+        var handedOn = meters.counter(
+                AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "overrun_continued");
         UUID reviewId = job.getReviewId();
         UUID jobId = job.getId();
         TransactionCallbacks.afterCommit(() -> {
@@ -435,7 +437,8 @@ public class ReviewRunKind implements AgentRunHandler {
         // A review that composed on its review run, before composition had a run of its own, resumes on one. That run
         // ended COMPLETED long ago and does not change, so it is resumed work like any other, not a hand-off.
         // A repair is new work, requested now: it runs under the access of now, not of the review that it resumes.
-        AgentRunRef next = runs.resume(ended, resumable.getEpoch(), AgentRunKind.REVIEW_COMPOSE, null);
+        AgentRunRef next = runs.resume(
+                ended, resumable.getEpoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
         jobs.queueOnRun(resumable.getId(), workspaceId, next.id());
         reviewStart.requeue(workspaceId, reviewId);
         runs.retire(ended);

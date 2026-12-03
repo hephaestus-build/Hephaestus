@@ -209,10 +209,16 @@ public class AgentRuns {
      * Queues the next step of work whose earlier run ended, as a run of another kind: a review's composition after its
      * measurement. Its epochs go on from {@code lastEpoch}, as a continuation's do. It is no retry, so it spends no
      * attempt: the work's attempts count across both steps.
+     *
+     * @param startWithin how long the run may wait for its first claim; null for no bound
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AgentRunRef continueAs(
-            AgentRunRef ended, int lastEpoch, AgentRunKind kind, @Nullable Duration executionWindow) {
+            AgentRunRef ended,
+            int lastEpoch,
+            AgentRunKind kind,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
         AgentRun previous = ended(ended);
         if (previous.getKind() == kind) throw new IllegalArgumentException("A run of the same kind continues it");
         return insert(
@@ -223,7 +229,7 @@ public class AgentRuns {
                 previous.getAuthorizationStamp(),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
                 previous.getAttempt(),
-                null,
+                startWithin,
                 Duration.ZERO,
                 executionWindow);
     }
@@ -232,9 +238,17 @@ public class AgentRuns {
      * Queues completed work again because something asks for it now, such as the repair of a review's delivered
      * feedback. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
      * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
+     *
+     * @param startWithin how long a run of another kind than the ended one may wait for its first claim; a run of the
+     *     same kind keeps the ended run's bound
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef resume(AgentRunRef ended, int lastEpoch, AgentRunKind kind, @Nullable Duration executionWindow) {
+    public AgentRunRef resume(
+            AgentRunRef ended,
+            int lastEpoch,
+            AgentRunKind kind,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
         AgentRun previous = ended(ended);
         boolean again = previous.getKind() == kind;
         return insert(
@@ -245,7 +259,7 @@ public class AgentRuns {
                 generations.stamp(previous.getWorkspaceId()),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
                 previous.getAttempt() + (again ? 1 : 0),
-                again ? startWithin(previous) : null,
+                again ? startWithin(previous) : startWithin,
                 Duration.ZERO,
                 executionWindow);
     }

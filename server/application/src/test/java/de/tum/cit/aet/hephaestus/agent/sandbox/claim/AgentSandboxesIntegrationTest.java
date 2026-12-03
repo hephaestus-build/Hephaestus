@@ -35,6 +35,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -426,6 +427,18 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
             if (enclosing == null) MDC.clear();
             else MDC.setContextMap(enclosing);
         }
+    }
+
+    @Test
+    void shouldAnswerTheDeadlineThatTheClaimHookWroteSoTheDriverTimesTheRun() {
+        String subject = "review:" + UUID.randomUUID();
+        queueRun(subject);
+        var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(sandbox));
+        var bound = Instant.now().plus(Duration.ofMinutes(11)).truncatedTo(ChronoUnit.MICROS);
+
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> runs.limit(lease.fence(), bound)))
+                .hasValueSatisfying(lease -> assertThat(lease.deadline()).isEqualTo(bound));
     }
 
     @Test

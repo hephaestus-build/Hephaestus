@@ -210,6 +210,28 @@ final class ReviewJobTelemetry {
         return age.isNegative() ? Duration.ZERO : age;
     }
 
+    /**
+     * A composition whose review spent every attempt before it confirmed each destination: its results stay, and the
+     * review closes as Partial with {@code COMPOSITION_UNCONFIRMED}.
+     */
+    void compositionUnconfirmed(ReviewJob job, AgentRunFence claim) {
+        registry.counter(
+                        AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED,
+                        "cause",
+                        "retries_exhausted",
+                        "outcome",
+                        "unrecorded")
+                .increment();
+        log.atWarn()
+                .addKeyValue("event.name", "practice_review.composition.unconfirmed")
+                .addKeyValue(StructuredLogKeys.REVIEW_ID, job.getReviewId())
+                .addKeyValue(StructuredLogKeys.JOB_ID, job.getId())
+                .addKeyValue(StructuredLogKeys.RUN_ID, claim.runId())
+                .addKeyValue("run.stop_reason", "ATTEMPTS_EXHAUSTED")
+                .log(
+                        "A review's composition spent every attempt before it confirmed each destination; its results stay");
+    }
+
     /** How long a measurement waited from its submission until its model pool first admitted it. */
     void poolAdmitted(String pool, Duration waited) {
         Timer.builder(AgentMetrics.AGENT_REVIEW_POOL_ADMISSION_WAIT)
