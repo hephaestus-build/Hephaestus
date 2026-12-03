@@ -77,7 +77,7 @@ export const OverflowAddsANamedTabStop = meta.story({
 
 		// Native keys are sent by the browser runner, since synthetic key events cannot scroll.
 		if (Reflect.has(globalThis, "__vitest_browser__")) {
-			const { userEvent: browserUser } = await import("@vitest/browser/context");
+			const { userEvent: browserUser } = await import("vite-plus/test/browser/context");
 			await browserUser.keyboard("{ArrowRight}");
 			await waitFor(() => {
 				void expect(scroller.scrollLeft).toBeGreaterThan(0);
