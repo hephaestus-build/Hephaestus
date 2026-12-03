@@ -50,14 +50,13 @@ function refusal(error: string, detail: string): SandboxRefusal {
 
 /**
  * One turn's context folder. The first tool that needs it empties what an earlier turn left and extracts this turn's
- * documents, so no turn reads what another turn loaded. Loads run one at a time, so a second load of a repository
- * knows whether the first one made it.
+ * documents, so no turn reads what another turn loaded. Loads run one at a time, and each load replaces what its path
+ * held: an earlier load, a part that a failed load left, or a link.
  */
 export class ContextFolder {
 	readonly root: string;
 	readonly #server: FolderServer;
 	#ready: Promise<SandboxRefusal | undefined> | undefined;
-	#loaded = new Set<string>();
 	#loading: Promise<undefined> = Promise.resolve(undefined);
 
 	constructor(root: string, server: FolderServer) {
@@ -94,7 +93,6 @@ export class ContextFolder {
 				await rm(target, { recursive: true, force: true });
 			}),
 		);
-		this.#loaded = new Set();
 		let documents: Buffer;
 		try {
 			documents = await this.#server.documents(signal);
@@ -167,17 +165,14 @@ export class ContextFolder {
 			await loaded.cancel();
 			return refusal("INVALID_ARGUMENT", `${request.path} is not a path in the context folder.`);
 		}
-		if (this.#loaded.has(dir)) {
-			await writable(dir);
-			await rm(dir, { recursive: true, force: true });
-		}
+		await writable(dir);
+		await rm(dir, { recursive: true, force: true });
 		await mkdir(dir, { recursive: true });
 		if (!(await extract(loaded.archive, dir, signal))) {
 			signal.throwIfAborted();
 			return refusal("UNAVAILABLE", "The context folder could not be prepared. Try again once.");
 		}
 		await readOnly(dir);
-		this.#loaded.add(dir);
 		const summary = await summarize(dir, loaded.summary, signal);
 		return {
 			ok: true,

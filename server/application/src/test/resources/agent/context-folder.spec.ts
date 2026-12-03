@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { ChildProcess, execFileSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -342,8 +343,37 @@ await test("a link in a loaded repository changes no mode outside the context fo
 			close();
 		}
 	} finally {
+		// A failed run can leave both read-only.
 		chmodSync(outside, 0o700);
+		chmodSync(path.join(outside, "kept"), 0o700);
 		rmSync(outside, { recursive: true, force: true });
 		rmSync(source, { recursive: true, force: true });
+	}
+});
+
+await test("a load replaces a link at its path and extracts nothing through it", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	try {
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async (requested) => loaded({ "README.md": "api\n" }, { path: requested })),
+		);
+		try {
+			const first = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+			assert.ok(first.ok);
+			const web = path.join(root, "repos/github.com/acme/web");
+			symlinkSync(outside, web);
+
+			const second = await folder.load({ path: "repos/github.com/acme/web" }, signal);
+			assert.ok(second.ok);
+
+			assert.equal(lstatSync(web).isDirectory(), true);
+			assert.equal(readFileSync(path.join(web, "README.md"), "utf8"), "api\n");
+			assert.equal(existsSync(path.join(outside, "README.md")), false);
+			assert.equal(permissions(outside), "700");
+		} finally {
+			close();
+		}
+	} finally {
+		rmSync(outside, { recursive: true, force: true });
 	}
 });
