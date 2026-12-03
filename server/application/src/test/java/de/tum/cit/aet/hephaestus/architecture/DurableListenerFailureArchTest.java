@@ -81,12 +81,14 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemEventRecorded)",
                     new Escape(
                             Set.of(
+                                    "core.exception.EntityNotFoundException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "core.exception.InvalidInputException",
                                     "integration.core.spi.ItemCaptureException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
-                            "#5196: review request failures, and capture faults that #5190 retries while the occasion stays open")),
+                            "#5196: missing dependencies while the item is visible, other request failures,"
+                                    + " and capture faults that #5190 retries while the occasion stays open")),
             Map.entry(
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemSourceObserved)",
                     new Escape(

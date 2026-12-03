@@ -2369,35 +2369,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
-    void shouldWithholdAnOccasionWhenItsItemLeavesTheIndexDuringSelection() throws Exception {
-        var prepared = prepare(IdentityProviderType.GITHUB, false);
-        var item = prepared.item();
-        var occasion = waitingOccasion(prepared);
-        var read = blockFirstFingerprintRead(item);
-        var executor = Executors.newSingleThreadExecutor();
-        try {
-            var offered = executor.submit(() -> offerAgain(prepared, occasion));
-            awaitLatch(read.reading());
-            jdbc.update(
-                    "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
-                    item.itemId(),
-                    item.workspaceId());
-            read.release().countDown();
-            offered.get(30, TimeUnit.SECONDS);
-
-            var decided = events.findById(occasion.getId()).orElseThrow();
-            assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
-            assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
-            assertThat(decided.getRetryAt()).isNull();
-            assertThat(itemReviews(prepared)).isEmpty();
-            assertThat(incompletePublications(occasion)).isEmpty();
-        } finally {
-            read.release().countDown();
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
     void shouldLeaveAnOccasionOpenWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
@@ -5308,6 +5279,75 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @Nested
     @TestPropertySource(properties = "hephaestus.item-event-ledger.quiet-window=2m")
     class QuietWindow {
+        @Test
+        void shouldWithholdOnlyTheNewestOccasionWhenItsItemLeavesTheIndexDuringSelection() throws Exception {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            var item = prepared.item();
+            publish(prepared);
+            var older = event(prepared);
+            var newest = Objects.requireNonNull(transactions.execute(ignored -> itemEvents.record(new ItemEventInput(
+                    item.workspaceId(),
+                    item.itemId(),
+                    ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
+                    prepared.version().value(),
+                    null,
+                    older.getOccurredAt().plusSeconds(1),
+                    FoundBy.WEBHOOK,
+                    null,
+                    null,
+                    source.retain(item, prepared.version(), FoundBy.WEBHOOK)))));
+            jdbc.update(
+                    "UPDATE item_event SET decided_at = now() - interval '3 minutes' WHERE workspace_id=? AND id IN"
+                            + " (?,?)",
+                    item.workspaceId(),
+                    older.getId(),
+                    newest);
+
+            var missingItem = new AtomicReference<@Nullable EntityNotFoundException>();
+            doAnswer(call -> {
+                        try {
+                            return call.callRealMethod();
+                        } catch (EntityNotFoundException missing) {
+                            missingItem.set(missing);
+                            throw missing;
+                        }
+                    })
+                    .when(productItems)
+                    .require(item.workspaceId(), item.itemId());
+            var read = blockFirstFingerprintRead(item);
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                var offered = executor.submit(() -> offerAgain(prepared, older));
+                awaitLatch(read.reading());
+                // The window and first admission read the visible item. The second admission must read it again.
+                jdbc.update(
+                        "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                        item.itemId(),
+                        item.workspaceId());
+                read.release().countDown();
+                offered.get(30, TimeUnit.SECONDS);
+
+                assertThat(missingItem.get()).isNotNull();
+                var waiting = events.findById(older.getId()).orElseThrow();
+                assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+                assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
+                var decided = events.findById(newest).orElseThrow();
+                assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+                assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
+                assertThat(decided.getRetryAt()).isNull();
+                assertThat(itemReviews(prepared)).isEmpty();
+                assertThat(incompletePublications(older)).isEmpty();
+            } finally {
+                read.release().countDown();
+                executor.shutdownNow();
+            }
+        }
+
         @Test
         @ExtendWith(OutputCaptureExtension.class)
         void shouldReofferAFailedWindowWithoutWritingAPublication(CapturedOutput output) {
