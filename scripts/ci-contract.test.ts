@@ -37,10 +37,12 @@ import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 
 // Check scripts that are local tools, not verdicts: `check:ports` reports the ports of a developer's
-// stack, `check:push` is the pre-push hook, which runs checks that CI also runs, and `check:affected`
-// selects the checks of a local change.
+// stack, `check:push` is the pre-push hook, which runs checks that CI also runs, `check-install`
+// compares a local install with the lockfile before that hook, and `check:affected` selects the checks
+// of a local change.
 const LOCAL_CHECK_SCRIPTS = new Set([
 	"scripts/check-affected.ts",
+	"scripts/check-install.ts",
 	"scripts/check-ports.ts",
 	"scripts/check-push.ts",
 ]);
