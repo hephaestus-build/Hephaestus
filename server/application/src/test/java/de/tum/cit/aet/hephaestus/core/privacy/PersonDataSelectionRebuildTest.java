@@ -6,7 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.DefersSelectedRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -200,6 +202,30 @@ class PersonDataSelectionRebuildTest {
         assertThat(stored.get("grew"))
                 .as("the unerased rows are stored with the selection")
                 .isEqualTo(rebuilt.get("grew"));
+    }
+
+    /** A step that leaves selected rows for later runs again over its whole selection, also when nothing was added. */
+    @Test
+    void shouldRunADeferringStepAgainOverItsWholeSelection() {
+        var frozenScope = new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of());
+        when(scopes.resolve(1L, List.of())).thenReturn(frozenScope);
+        var deferring = mock(PersonDataContributor.class, withSettings().extraInterfaces(DefersSelectedRows.class));
+        when(deferring.store()).thenReturn("deferring");
+        when(deferring.selectionMustStayUnchanged()).thenReturn(true);
+        var stores = List.of(deferring);
+        when(registry.stores()).thenReturn(stores);
+        when(registry.select(any())).thenReturn(Map.of("deferring", selection("a")));
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+        request.setCompletedJson(
+                mapper.writeValueAsString(Map.of("deferring", new PersonDataStoreReceipt(1, Instant.EPOCH, null))));
+
+        var rebuilt = PersonDataSelectionRebuild.rebuild(
+                scopes, registry, mapper, request, frozenScope, Map.of("deferring", selection("a", "b")));
+
+        assertThat(rebuilt.get("deferring")).isEqualTo(unerased(selection("a", "b"), 1, "a", "b"));
+        assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
+                .doesNotContainKey("deferring");
     }
 
     private static PersonDataSelection unerased(PersonDataSelection selection, long erasedBefore, String... ids) {

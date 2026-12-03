@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.DefersSelectedRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
@@ -65,18 +66,18 @@ final class PersonDataSelectionRebuild {
             }
             var rows = union(before.rows(), now.rows());
             // A live store erases its current matches on every pass and has no unerased rows. A store whose step has
-            // not
-            // run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of the
-            // selection. Without one, an earlier Resume left unerased rows, and the other rows are erased. Only the
-            // rest
-            // stays unerased, so a second Resume never adds a row twice.
+            // not run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of
+            // the selection. Without one, an earlier Resume left unerased rows, and the other rows are erased. Only the
+            // rest stays unerased, so a second Resume never adds a row twice.
             var receipt = receipts.get(store.store());
             List<PersonDataSelection.RowKey> unerased = List.of();
             long erasedBefore = 0;
             if (store.selectionMustStayUnchanged()
                     && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
-                if (receipt == null) erased.removeAll(before.unerased());
+                // A step that defers selected rows erased only some of them, so all of them run again.
+                if (store instanceof DefersSelectedRows) erased.clear();
+                else if (receipt == null) erased.removeAll(before.unerased());
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
                 erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
                 if (!unerased.isEmpty()) receipts.remove(store.store());

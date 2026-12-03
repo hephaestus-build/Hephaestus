@@ -27,8 +27,8 @@ public interface PersonDataContributor extends Ordered {
     /**
      * Erase the selection and return the count for the store's receipt. After a Resume, a store whose step already ran
      * gets only the rows that the Resume added ({@link PersonDataSelection#unerased()}), and its count adds to the
-     * earlier one, so it counts only what it erases for those rows. A store that defers a selected row to a later state also erases what matches
-     * the frozen scope now, so a pass that runs it again after a Resume also reaches that row.
+     * earlier one, so it counts only what it erases for those rows. A store that leaves selected rows for later implements
+     * {@link DefersSelectedRows}.
      */
     long erase(PersonDataSelection selection, PersonScope frozenScope);
 

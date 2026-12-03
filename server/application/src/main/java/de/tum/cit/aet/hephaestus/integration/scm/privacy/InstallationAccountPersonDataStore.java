@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.DefersSelectedRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -19,9 +20,10 @@ import tools.jackson.databind.ObjectMapper;
  * The connections of workspaces installed on the person's own provider account. Their login is the namespace of the
  * workspace's repositories, like a repository's {@code owner/name}, so it stays while the workspace exists. Erasure
  * removes it from a purged workspace: its login, slug, display name and connection names give way to
- * {@code erased-<id>}, and {@link WorkspaceNamespaceReservation} tokens keep its slugs reserved.
+ * {@code erased-<id>}, and {@link WorkspaceNamespaceReservation} tokens keep its slugs reserved. A selected
+ * connection of a workspace that still exists keeps its login until the workspace is purged, so the store defers it.
  */
-final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
+final class InstallationAccountPersonDataStore extends JdbcPersonDataStore implements DefersSelectedRows {
     static final String ERASED_DISPLAY_NAME = "Erased workspace";
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -55,17 +57,20 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
     }
 
     /**
-     * A selected connection of a workspace that still exists keeps its login and waits for the workspace's purge. So the
-     * erasure also takes every connection of the person that is in a purged workspace now: a pass after a Resume gets
-     * only the added rows, and an earlier row whose workspace was purged since is not among them. An erased workspace
-     * no longer names the login, so it is not taken twice.
+     * Takes the selected connections, and the person's connections that match now, in purged workspaces. After a Resume
+     * the step gets its whole frozen selection again, so a workspace renamed and purged since is reached by its key. It
+     * skips a workspace that it already erased: only this erase gives a purged workspace the slug {@code erased-<id>},
+     * the same login and the erased display name, with each connection named after the slug.
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         Map<Long, Namespace> purged = new LinkedHashMap<>();
         for (JsonNode row : querySelectedOrMatching(
                 "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug)::text",
-                "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED'",
+                "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED' AND NOT ("
+                        + "(w.slug = 'erased-' || w.id OR w.slug LIKE 'erased-' || w.id || '-%')"
+                        + " AND w.account_login = w.slug AND w.display_name = '" + ERASED_DISPLAY_NAME + "'"
+                        + " AND t.display_name = w.slug)",
                 selection,
                 frozenScope)) {
             purged.computeIfAbsent(
