@@ -2,7 +2,6 @@ import { logout } from "@/api/sdk.gen";
 import type { CurrentUserView } from "@/api/types.gen";
 import environment from "@/environment";
 import { hasText } from "@/lib/text";
-import { holdReturnFragment } from "@/runtime/auth/return-fragment";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { withSessionLock } from "./session-lock";
 
@@ -48,7 +47,7 @@ export const authClient = {
 		const provider = hasText(idpHint) && idpHint.length > 0 ? idpHint : "github";
 		const url = new URL(`${serverUrl()}/auth/login`);
 		url.searchParams.set("provider", provider);
-		url.searchParams.set("returnTo", holdReturnFragment(safeReturnTo(returnTo)));
+		url.searchParams.set("returnTo", safeReturnTo(returnTo));
 		window.location.assign(url.toString());
 	},
 
@@ -56,7 +55,7 @@ export const authClient = {
 		const url = new URL(`${serverUrl()}/auth/login`);
 		url.searchParams.set("provider", providerAlias);
 		url.searchParams.set("mode", "link");
-		url.searchParams.set("returnTo", holdReturnFragment(safeReturnTo(returnTo)));
+		url.searchParams.set("returnTo", safeReturnTo(returnTo));
 		window.location.assign(url.toString());
 	},
 

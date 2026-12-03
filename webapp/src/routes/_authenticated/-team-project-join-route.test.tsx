@@ -4,11 +4,13 @@ import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vit
 
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
-import { holdReturnFragment } from "@/runtime/auth/return-fragment";
+import { readJoinToken, storeJoinToken } from "@/routes/-team-project-join-token";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx";
+const OTHER = "b3RoZXJvdGhlcm90aGVyb3RoZXJvdGhlcm90aGVyb3R";
 const LINK = `/join/acme#${TOKEN}`;
+const PAGE = "/join/acme/confirm";
 
 const team = {
 	teamId: "6f1c2a40-7d1e-4b6a-9a51-3c2d1e0f9a8b",
@@ -17,22 +19,6 @@ const team = {
 };
 
 const notFound = () => HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 });
-
-/** Every URL that the page requests, so a test can show that the token is in none of them. */
-function recordRequestUrls(): string[] {
-	const urls: string[] = [];
-	const record = ({ request }: { request: Request }) => {
-		urls.push(request.url);
-	};
-	server.events.on("request:start", record);
-	onTestFinished(() => {
-		server.events.removeListener("request:start", record);
-	});
-	return urls;
-}
-
-/** Whatever this tab holds for sign-in, as text. */
-const heldText = () => JSON.stringify(Object.entries(sessionStorage));
 
 /** Serves the two join routes and records each body that reaches them. */
 function serveJoin({
@@ -53,7 +39,22 @@ function serveJoin({
 	return calls;
 }
 
-beforeAll(async () => loadRouteCode("/join/acme", "/login"), ROUTE_RENDER_WAIT.timeout);
+/** Every URL that the page requests, so a test can show that the token is in none of them. */
+function recordRequestUrls(): string[] {
+	const urls: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		urls.push(request.url);
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
+	return urls;
+}
+
+const stored = (storage: Storage) => JSON.stringify(Object.entries(storage));
+
+beforeAll(async () => loadRouteCode(PAGE, "/login"), ROUTE_RENDER_WAIT.timeout);
 
 beforeEach(() => {
 	sessionStorage.clear();
@@ -102,98 +103,112 @@ describe("team project join page", () => {
 		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
 	});
 
-	it("starts a second link on the same path fresh, without the first link's join", async () => {
-		const other = "b3RoZXJvdGhlcm90aGVyb3RoZXJvdGhlcm90aGVyb3R";
+	it("starts a second link to the same workspace fresh, without the first link's join", async () => {
 		const calls = serveJoin();
 		const { router } = renderRouteAtWithRouter(LINK);
 		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
 		await screen.findByRole("link", { name: "Open the workspace" });
 
-		await router.navigate({
-			to: "/join/$workspaceSlug",
-			params: { workspaceSlug: "acme" },
-			hash: other,
-		});
+		await router.navigate({ href: `/join/acme#${OTHER}` });
 
 		await screen.findByRole("button", { name: "Join" });
-		expect(calls.preview).toStrictEqual([{ token: TOKEN }, { token: other }]);
+		expect(calls.preview).toStrictEqual([{ token: TOKEN }, { token: OTHER }]);
 		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
-	});
-
-	it("asks the server nothing for a link without its token", async () => {
-		const calls = serveJoin();
-		renderRouteAtWithRouter("/join/acme");
-
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
-		expect(calls.preview).toStrictEqual([]);
 	});
 });
 
-// One test per row of the case table in the pull request: the token across sign-in.
-describe("team project join link while signed out", () => {
-	it("sends sign-in the path only and keeps the token in this tab", async () => {
+// One test per row of the case table in the pull request: the token out of every URL.
+describe("team project join token", () => {
+	it("leaves the URL and the history before any gate runs", async () => {
+		serveJoin();
+		const { router } = renderRouteAtWithRouter(LINK);
+
+		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
+		// Sign-in, consent, a passkey step and an expired session all copy this address.
+		expect(router.state.location.pathname).toBe(PAGE);
+		expect(router.state.location.href).not.toContain(TOKEN);
+		expect(router.history).toHaveLength(1);
+	});
+
+	it("goes to no sign-in URL, request URL, cookie or local storage while signed out", async () => {
 		server.use(unauthenticatedUser);
 		const urls = recordRequestUrls();
 		const { router } = renderRouteAtWithRouter(LINK);
 
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/login");
-		expect(router.state.location.search).toMatchObject({ returnTo: "/join/acme" });
-		expect(router.state.location.href).not.toContain(TOKEN);
+		expect(router.state.location.search.returnTo).toMatch(/^\/join\/acme\/confirm\?arrival=\d+$/u);
 		expect(urls.filter((url) => url.includes(TOKEN))).toStrictEqual([]);
 		// Session storage belongs to this tab and this origin; local storage and cookies do not.
-		expect(heldText()).toContain(TOKEN);
-		expect(JSON.stringify(Object.entries(localStorage))).not.toContain(TOKEN);
+		expect(stored(sessionStorage)).toContain(TOKEN);
+		expect(stored(localStorage)).not.toContain(TOKEN);
 		expect(document.cookie).not.toContain(TOKEN);
 	});
 
-	it("opens the preview of the same link after sign-in, sends the token only in a body, and forgets it", async () => {
+	it("opens the preview after sign-in returns to the page, with the token only in a body", async () => {
 		server.use(unauthenticatedUser);
 		renderRouteAtWithRouter(LINK);
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 		cleanup();
-		// The server sends the signed-in browser back to the path.
+		// The server sends the signed-in browser back to the address that sign-in was given.
 		server.resetHandlers();
 		server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 		const calls = serveJoin();
 		const urls = recordRequestUrls();
-		const { router } = renderRouteAtWithRouter("/join/acme");
+		renderRouteAtWithRouter(PAGE);
 
 		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
-		expect(router.state.location.hash).toBe(TOKEN);
 		expect(calls.preview).toStrictEqual([{ token: TOKEN }]);
 		expect(calls.join).toStrictEqual([]);
 		expect(urls.filter((url) => url.includes(TOKEN))).toStrictEqual([]);
-		expect(heldText()).not.toContain(TOKEN);
 	});
 
-	it("forgets the token when the restored link is refused", async () => {
-		holdReturnFragment(LINK);
+	it("is forgotten after the join", async () => {
+		serveJoin();
+		renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+
+		await screen.findByRole("link", { name: "Open the workspace" });
+		expect(stored(sessionStorage)).not.toContain(TOKEN);
+	});
+
+	it("is forgotten when the server refuses it", async () => {
 		serveJoin({ preview: notFound });
-		renderRouteAtWithRouter("/join/acme");
+		renderRouteAtWithRouter(LINK);
 
 		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
-		expect(heldText()).not.toContain(TOKEN);
+		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
 
-	it("never gives a token held for one link to another", async () => {
-		holdReturnFragment(`/join/other#${TOKEN}`);
+	it("is forgotten when a link without a token opens, so an abandoned sign-in leaves nothing", async () => {
+		storeJoinToken("acme", OTHER);
 		const calls = serveJoin();
 		renderRouteAtWithRouter("/join/acme");
 
 		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
 		expect(calls.preview).toStrictEqual([]);
-		expect(heldText()).not.toContain(TOKEN);
+		expect(stored(sessionStorage)).not.toContain(OTHER);
 	});
 
-	it("drops a stale token when the person opens a link that carries its own", async () => {
-		const stale = "c3RhbGVzdGFsZXN0YWxlc3RhbGVzdGFsZXN0YWxlc3R";
-		holdReturnFragment(`/join/acme#${stale}`);
+	it("never serves another workspace's link", async () => {
+		storeJoinToken("other", OTHER);
 		const calls = serveJoin();
-		renderRouteAtWithRouter(LINK);
+		renderRouteAtWithRouter(PAGE);
 
-		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
-		expect(calls.preview).toStrictEqual([{ token: TOKEN }]);
-		expect(heldText()).not.toContain(stale);
+		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		expect(calls.preview).toStrictEqual([]);
+	});
+
+	it("is not used once it is older than its lifetime", async () => {
+		sessionStorage.setItem(
+			"hephaestus-team-join:acme",
+			JSON.stringify({ token: TOKEN, storedAt: 0 }),
+		);
+		const calls = serveJoin();
+		renderRouteAtWithRouter(PAGE);
+
+		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		expect(readJoinToken("acme")).toBeUndefined();
+		expect(calls.preview).toStrictEqual([]);
 	});
 });

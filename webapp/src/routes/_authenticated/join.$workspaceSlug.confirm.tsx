@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
 import {
 	joinTeamProjectMutation,
@@ -14,8 +14,7 @@ import {
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
-/** The secret part of a team project join link, as the server issues it. */
-const TOKEN = /^[A-Za-z0-9_-]{43}$/u;
+import { forgetJoinToken, readJoinToken } from "@/routes/-team-project-join-token";
 
 /** A malformed token and a link that leads nowhere get the same answer. */
 const refuses = (error: unknown) => {
@@ -24,12 +23,16 @@ const refuses = (error: unknown) => {
 };
 
 /**
- * A team project join link opens `/join/<workspaceSlug>#<token>`. The token stays in the fragment, so
- * the browser never sends it in a request line. The page sits outside the workspace layout because
- * that layout sends a person who is not a member of the workspace away.
+ * The join page that a team project join link opens through its public entry, `/join/<workspaceSlug>`. That entry
+ * moved the link's token into this tab's storage, so this address holds no secret. The page sits outside the
+ * workspace layout because that layout sends a person who is not a member of the workspace away.
  */
-export const Route = createFileRoute("/_authenticated/join/$workspaceSlug")({
+export const Route = createFileRoute("/_authenticated/join/$workspaceSlug/confirm")({
 	staticData: { surface: "auth" },
+	// When the link's entry stored its token: a second link to the same workspace is a new arrival.
+	validateSearch: (search): { arrival?: number } => ({
+		arrival: typeof search.arrival === "number" ? search.arrival : undefined,
+	}),
 	head: () => ({
 		meta: [
 			{ title: pageTitle("Join a team project") },
@@ -41,35 +44,36 @@ export const Route = createFileRoute("/_authenticated/join/$workspaceSlug")({
 
 function TeamProjectJoinRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const hash = useLocation({ select: (location) => location.hash });
-	const token = TOKEN.test(hash) ? hash : undefined;
-	// A new link on the same path changes only the fragment, so the page would stay mounted with the
-	// last link's preview and join. The key starts each link fresh.
+	const { arrival } = Route.useSearch();
+	// A second link to the same workspace starts fresh, without the last link's preview or join.
 	return (
-		<TeamProjectJoinFlow
-			key={`${workspaceSlug}#${token ?? ""}`}
-			workspaceSlug={workspaceSlug}
-			token={token}
-		/>
+		<TeamProjectJoinFlow key={`${workspaceSlug}:${arrival ?? ""}`} workspaceSlug={workspaceSlug} />
 	);
 }
 
-function TeamProjectJoinFlow({
-	workspaceSlug,
-	token,
-}: {
-	workspaceSlug: string;
-	token: string | undefined;
-}) {
+function TeamProjectJoinFlow({ workspaceSlug }: { workspaceSlug: string }) {
 	const queryClient = useQueryClient();
+	// Read once per arrival: forgetting the token after the join must not change what this arrival shows.
+	const [token] = useState(() => readJoinToken(workspaceSlug)?.token);
+	const forgetOnRefusal = (error: unknown) => {
+		if (refuses(error)) {
+			forgetJoinToken(workspaceSlug);
+		}
+	};
 
 	// The preview is a POST so that the token stays out of the URL. It reads and changes nothing.
-	const preview = useMutation({ ...previewTeamProjectJoinMutation(), retry: false });
+	const preview = useMutation({
+		...previewTeamProjectJoinMutation(),
+		retry: false,
+		onError: forgetOnRefusal,
+	});
 	const join = useMutation({
 		...joinTeamProjectMutation(),
 		onSuccess: async () => {
+			forgetJoinToken(workspaceSlug);
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
+		onError: forgetOnRefusal,
 	});
 	const { mutate: loadPreview } = preview;
 	useEffect(() => {

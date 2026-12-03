@@ -7,7 +7,6 @@ import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 
 import { applyStateChangingHeaders, authClient, toUserProfile } from "./auth-client";
-import { takeReturnFragment } from "./return-fragment";
 
 function makeCurrentUser(overrides: Partial<CurrentUserView> = {}): CurrentUserView {
 	return {
@@ -149,33 +148,6 @@ describe("authClient.login — returnTo forwarding (safeReturnTo guard)", () => 
 		const url = new URL(target);
 		expect(url.searchParams.get("provider")).toBe("github");
 		expect(url.searchParams.get("returnTo")).toBe("/dashboard");
-	});
-
-	it("keeps the fragment in the tab, so a secret in it never reaches the server", () => {
-		const assigned = captureNavigation();
-		authClient.login("staging", "/join/acme#secret-token");
-		const [target] = assigned;
-		assert(hasText(target));
-		expect(target).not.toContain("secret-token");
-		expect(new URL(target).searchParams.get("returnTo")).toBe("/join/acme");
-		expect(takeReturnFragment("/elsewhere")).toBeUndefined();
-	});
-
-	it("keeps the fragment in the tab when an account links another sign-in", () => {
-		const assigned = captureNavigation();
-		authClient.linkAccount("staging", "/join/acme#secret-token");
-		const [target] = assigned;
-		assert(hasText(target));
-		expect(target).not.toContain("secret-token");
-		expect(new URL(target).searchParams.get("returnTo")).toBe("/join/acme");
-		expect(takeReturnFragment("/join/acme")).toBe("secret-token");
-	});
-
-	it("gives the held fragment back once, for the path it was held for", () => {
-		captureNavigation();
-		authClient.login("staging", "/join/acme#secret-token");
-		expect(takeReturnFragment("/join/acme")).toBe("secret-token");
-		expect(takeReturnFragment("/join/acme")).toBeUndefined();
 	});
 });
 
