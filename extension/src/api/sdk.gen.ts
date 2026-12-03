@@ -9655,7 +9655,13 @@ export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
 		GetReviewTabCountsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/tab-counts",
 		...options,
 	});

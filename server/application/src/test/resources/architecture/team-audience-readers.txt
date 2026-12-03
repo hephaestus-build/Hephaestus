@@ -98,6 +98,8 @@ ResultCommunicationRepository#ownFeedback CHECKED_IN_JAVA ResultPresentation rea
 ResultHistoryRepository#forAssignment CHECKED_IN_JAVA its own SQL keeps results of reviews with the assignment review's own team, or with none
 ResultHistoryRepository#forDeveloper CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
 ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
+ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
+ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies TeamAudience.RESULT
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the feedback_basis trigger keeps a basis on its feedback's side of a team boundary
@@ -120,6 +122,7 @@ ResultRepository#lockByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock a res
 ResultRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention, the withdrawal job and advice redaction lock results in id order
 ResultRepository#ordered ALL_ROWS NEVER_SERVED ResultQueriesImpl.ordered has no production caller
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.REVIEW to the reviews it reads
+ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies TeamAudience.RESULT_READABLE with the reader's readable teams
 ResultRepository#problems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
 ResultRepository#selection CHECKED_IN_JAVA the private WHERE builder of list and problems applies TeamAudience.RESULT_READABLE with the reader's readable teams; it passes the FROM part only to the currentness filter
 ResultRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED advice rows key-share-lock results in id order; the lock serves no row
