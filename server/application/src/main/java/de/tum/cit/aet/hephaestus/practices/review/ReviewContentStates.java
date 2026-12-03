@@ -150,7 +150,8 @@ public class ReviewContentStates {
     }
 
     /** A review of a submitted version, as the version check reads it: its id, its item and the version it read. */
-    public record SubmittedReview(UUID id, long itemId, @Nullable String itemVersion) {}
+    public record SubmittedReview(
+            UUID id, long itemId, @Nullable String itemVersion) {}
 
     /** The reviewed work as a read that does not show the review's content names it: its id and kind only. */
     public static ItemRefDTO withheld(ItemRefDTO item) {

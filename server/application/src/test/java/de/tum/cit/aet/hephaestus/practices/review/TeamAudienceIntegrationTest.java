@@ -193,8 +193,11 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         new TeamReviewRows(jdbc).audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
         var candidates = reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of(team)));
 
-        assertThat(candidates).extracting(ReviewRepository.SubmittedReviewRow::getId).containsExactly(ofTeam.getReviewId());
-        assertThat(reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of()))).isEmpty();
+        assertThat(candidates)
+                .extracting(ReviewRepository.SubmittedReviewRow::getId)
+                .containsExactly(ofTeam.getReviewId());
+        assertThat(reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of())))
+                .isEmpty();
     }
 
     private UUID feedbackOn(UUID review, Result basis) {
