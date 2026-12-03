@@ -1,0 +1,160 @@
+{
+  "version": "4.2.0",
+  "title": "Synthetic shop",
+  "type": "ClassDiagram",
+  "nodes": [
+    {
+      "id": "c-order",
+      "type": "class",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 260,
+      "height": 100,
+      "measured": {
+        "width": 260,
+        "height": 100
+      },
+      "data": {
+        "name": "Order",
+        "attributes": [
+          {
+            "id": "a-order-total",
+            "name": "- total: Money"
+          }
+        ],
+        "methods": [
+          {
+            "id": "m-order-pay",
+            "name": "+ pay(): void"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c-line",
+      "type": "class",
+      "position": {
+        "x": 480,
+        "y": 0
+      },
+      "width": 260,
+      "height": 70,
+      "measured": {
+        "width": 260,
+        "height": 70
+      },
+      "data": {
+        "name": "OrderLine",
+        "attributes": [
+          {
+            "id": "a-line-qty",
+            "name": "- quantity: int"
+          }
+        ],
+        "methods": []
+      }
+    },
+    {
+      "id": "c-pay",
+      "type": "class",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "width": 260,
+      "height": 80,
+      "measured": {
+        "width": 260,
+        "height": 80
+      },
+      "data": {
+        "name": "PaymentService",
+        "attributes": [],
+        "methods": [
+          {
+            "id": "m-pay-charge",
+            "name": "+ charge(amount: Money): boolean"
+          }
+        ],
+        "stereotype": "interface"
+      }
+    },
+    {
+      "id": "c-card",
+      "type": "class",
+      "position": {
+        "x": 480,
+        "y": 300
+      },
+      "width": 260,
+      "height": 70,
+      "measured": {
+        "width": 260,
+        "height": 70
+      },
+      "data": {
+        "name": "CardPayment",
+        "attributes": [],
+        "methods": [
+          {
+            "id": "m-card-charge",
+            "name": "+ charge(amount: Money): boolean"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-lines",
+      "type": "ClassComposition",
+      "source": "c-line",
+      "target": "c-order",
+      "sourceHandle": "left",
+      "targetHandle": "right",
+      "data": {
+        "points": [],
+        "sourceMultiplicity": "1..*",
+        "targetMultiplicity": "",
+        "sourceRole": "",
+        "targetRole": "",
+        "label": ""
+      }
+    },
+    {
+      "id": "e-uses",
+      "type": "ClassUnidirectional",
+      "source": "c-order",
+      "target": "c-pay",
+      "sourceHandle": "bottom",
+      "targetHandle": "top",
+      "data": {
+        "points": [],
+        "sourceMultiplicity": "",
+        "targetMultiplicity": "",
+        "sourceRole": "",
+        "targetRole": "",
+        "label": "uses"
+      }
+    },
+    {
+      "id": "e-realizes",
+      "type": "ClassRealization",
+      "source": "c-card",
+      "target": "c-pay",
+      "sourceHandle": "left",
+      "targetHandle": "right",
+      "data": {
+        "points": [],
+        "sourceMultiplicity": "",
+        "targetMultiplicity": "",
+        "sourceRole": "",
+        "targetRole": "",
+        "label": ""
+      }
+    }
+  ],
+  "assessments": {}
+}

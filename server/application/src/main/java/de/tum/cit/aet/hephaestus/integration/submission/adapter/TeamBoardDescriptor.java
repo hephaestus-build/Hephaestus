@@ -13,8 +13,8 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * A board that a project team submitted: a FigJam board, a Figma design or an Apollon model, as the version that the
- * team previewed (ADR 0165). A member requests its review; no provider event starts one. It names no person, so its
+ * A FigJam board or Figma design, as the project team previewed and submitted it (ADR 0165).
+ * A member requests its review. It names no person, so its
  * results belong to the team, and it has no copy on the work or on a practice page: team feedback reaches the team.
  */
 @Component

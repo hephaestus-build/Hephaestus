@@ -1,0 +1,31 @@
+## Element 1
+Class "Order"
+## Element 2
+Attribute of class "Order": "- total: Money"
+## Element 3
+Method of class "Order": "+ pay(): void"
+## Element 4
+Class "OrderLine"
+## Element 5
+Attribute of class "OrderLine": "- quantity: int"
+## Element 6
+Interface "PaymentService"
+## Element 7
+Method of interface "PaymentService": "+ charge(amount: Money): boolean"
+## Element 8
+Class "CardPayment"
+## Element 9
+Method of class "CardPayment": "+ charge(amount: Money): boolean"
+## Element 10
+Relationship from "OrderLine" to "Order". Composition: a filled diamond at the target end.
+Source end "OrderLine": multiplicity "1..*", role not written.
+Target end "Order": multiplicity not written, role not written.
+## Element 11
+Relationship from "Order" to "PaymentService". Directed association: an arrow at the target end.
+Source end "Order": multiplicity not written, role not written.
+Target end "PaymentService": multiplicity not written, role not written.
+Label "uses"
+## Element 12
+Relationship from "CardPayment" to "PaymentService". Realization: a dashed line with a hollow triangle at the target end.
+Source end "CardPayment": multiplicity not written, role not written.
+Target end "PaymentService": multiplicity not written, role not written.
