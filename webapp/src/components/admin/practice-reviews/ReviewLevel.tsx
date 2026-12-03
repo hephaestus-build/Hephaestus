@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, Suspense } from "react";
 
 import type {
 	FeedbackCheck,
@@ -19,6 +19,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { definitionFor, type StatusDef, statusToneClass } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
+import { DetailStackAnchors } from "@/components/layout/detail-drawer/DetailStackAnchors";
 import { Section } from "@/components/layout/Section";
 import { SectionStack } from "@/components/layout/SectionStack";
 import { FeedbackChecks } from "@/components/practice-trace/FeedbackChecks";
@@ -39,10 +40,15 @@ import {
 	reviewProgressWords,
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
+import type {
+	FileCoverageState,
+	FileCoverageTreeProps,
+} from "@/components/review-coverage/FileCoverageTree";
 import { buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { durationText } from "@/lib/dates";
 import { itemKindNoun, itemName } from "@/lib/item-kinds";
+import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { formatCostUsd } from "@/lib/money";
 import { hasText } from "@/lib/text";
 
@@ -59,6 +65,7 @@ import {
 } from "./RecordSheet";
 import { RequestReviewAction } from "./RequestReviewAction";
 import { reviewCacheUsage } from "./review-cache-usage";
+import { resultLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
@@ -88,6 +95,8 @@ export interface ReviewLevelProps {
 	 * it created. This review stays as it is either way.
 	 */
 	requestOutcome?: ReactNode;
+	/** Which files each practice covered; each observation opens over this review. */
+	coverage?: FileCoverageState;
 }
 
 function kindLabel(review: ReviewDetail): string {
@@ -142,6 +151,7 @@ export function ReviewLevel({
 	requestingReview = false,
 	requestBlocked,
 	requestOutcome,
+	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
 	const header = (
@@ -199,6 +209,7 @@ export function ReviewLevel({
 					>
 						<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} />
 					</SheetSection>
+					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
 					{scripted.length > 0 && (
 						<SheetSection
@@ -891,6 +902,41 @@ function GeneratedPaths({ review }: { review: ReviewDetail }) {
 					)}
 				</>
 			)}
+		</Section>
+	);
+}
+
+// The tree's code loads with the first review sheet, not with every Practice reviews tab.
+const fileCoverageTree = lazyComponent<FileCoverageTreeProps>(async () => {
+	const tree = await import("@/components/review-coverage/FileCoverageTree");
+	return tree.FileCoverageTree;
+});
+
+/** Loads the files tree ahead of its first use, so it then renders in the same pass. */
+export const loadFileCoverageTree = fileCoverageTree.preload;
+
+/** Folds while it has files to show; a saved fold never hides a failed read or its retry. */
+function ReviewFiles({ state }: { state: FileCoverageState }) {
+	const FileCoverageTree = useLazyComponent(fileCoverageTree);
+	return (
+		<Section
+			level={3}
+			size="lg"
+			title="Files"
+			description="What became of each practice, file by file."
+			foldKey={state.status === "error" ? undefined : levelFoldKey("review", "files")}
+			className="min-w-0"
+		>
+			<Suspense fallback={<LevelBodySkeleton />}>
+				<DetailStackAnchors>
+					{(href) => (
+						<FileCoverageTree
+							state={state}
+							observationHref={(resultId) => href(resultLevel(resultId))}
+						/>
+					)}
+				</DetailStackAnchors>
+			</Suspense>
 		</Section>
 	);
 }

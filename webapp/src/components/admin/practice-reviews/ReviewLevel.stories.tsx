@@ -1,7 +1,12 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PracticeScriptRun, ReviewDetail, ReviewJob } from "@/api/types.gen";
+import type {
+	PracticeScriptRun,
+	ReviewDetail,
+	ReviewFileCoverage,
+	ReviewJob,
+} from "@/api/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
@@ -983,6 +988,70 @@ export const FoldedFeedbackChecksFail = meta.story({
 		await expect(restored).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
+	},
+});
+
+const COVERED: ReviewFileCoverage = {
+	reviewId: reviewDetailCompleted.id,
+	status: reviewDetailCompleted.status,
+	contentState: "SHOWN",
+	practices: [
+		{
+			practiceSlug: "thin-controllers",
+			practiceName: "Thin controllers",
+			level: "MEMBER",
+			item: null,
+			counts: { listed: 0, notReviewed: 1, reused: 0, reviewed: 1, withheld: 0 },
+		},
+	],
+	files: [
+		{
+			path: "server/src/review/ReviewController.java",
+			pairs: [
+				{ practiceSlug: "thin-controllers", status: "JUDGED", reason: null, resultId: "result-1" },
+			],
+		},
+		{
+			path: "server/src/review/ReviewService.java",
+			pairs: [
+				{ practiceSlug: "thin-controllers", status: "NOT_REVIEWED", reason: null, resultId: null },
+			],
+		},
+	],
+	fileCount: 2,
+	truncated: false,
+	excluded: [],
+	excludedCount: 0,
+	excludedTruncated: false,
+};
+
+/** The files each practice covered sit under every practice, and fold like the other sections. */
+export const WithFiles = meta.story({
+	args: { coverage: { status: "ready", coverage: COVERED } },
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		panel.getByRole("heading", { name: "Files" });
+		const server = await panel.findByRole("treeitem", { name: "server" });
+		// Its own headings sit under the section's.
+		panel.getByRole("heading", { level: 4, name: "Per file" });
+		await expect(server).toHaveTextContent("Partly reviewed");
+		await userEvent.click(panel.getByRole("button", { name: "Files" }));
+		await expect(panel.getByRole("button", { name: "Files" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+	},
+});
+
+export const FilesFailed = meta.story({
+	args: { coverage: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		// Not foldable while it fails, so a saved fold cannot hide the failure.
+		await expect(panel.queryByRole("button", { name: "Files" })).toBeNull();
+		await expect(
+			await panel.findByText("We could not find the files this review covered"),
+		).toBeVisible();
 	},
 });
 

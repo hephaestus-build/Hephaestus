@@ -53,6 +53,11 @@ describe("coverageOf", () => {
 		});
 	});
 
+	it("is at most Partly reviewed when a pair has a status this build does not know", () => {
+		const unknown = Object.assign(pair("tests", "JUDGED"), { status: "SKIPPED_LATER" });
+		expect(coverageOf([unknown, pair("docs", "JUDGED")]).mark).toBe("PARTLY_REVIEWED");
+	});
+
 	it("is only Withheld when every pair was withheld", () => {
 		expect(coverageOf([pair("tests", "WITHHELD"), pair("docs", "WITHHELD")])).toStrictEqual({
 			mark: "WITHHELD",

@@ -49,7 +49,7 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="Could not load the files this review covered"
+				title="We could not load the files this review covered"
 				onRetry={state.onRetry}
 			/>
 		);
@@ -83,9 +83,9 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 		<div className="flex flex-col gap-6">
 			{wholeRepository.length > 0 && (
 				<section aria-labelledby={`${id}-repository`} className="flex flex-col gap-2">
-					<h3 id={`${id}-repository`} className="text-sm font-medium">
+					<h4 id={`${id}-repository`} className="text-sm font-medium">
 						Whole repository
-					</h3>
+					</h4>
 					<ul className="flex flex-col gap-1">
 						{wholeRepository.map(({ name, pair }) => (
 							<li
@@ -112,9 +112,9 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 			)}
 			{tree.items.length > 0 && (
 				<section aria-labelledby={`${id}-files`} className="flex flex-col gap-2">
-					<h3 id={`${id}-files`} className="text-sm font-medium">
+					<h4 id={`${id}-files`} className="text-sm font-medium">
 						Per file
-					</h3>
+					</h4>
 					<Tree
 						aria-labelledby={`${id}-files`}
 						items={tree.items}
@@ -207,9 +207,9 @@ function ExcludedFiles({ coverage }: { coverage: ReviewFileCoverage }) {
 				});
 	return (
 		<section aria-labelledby={`${id}-excluded`} className="flex flex-col gap-1 text-sm">
-			<h3 id={`${id}-excluded`} className="font-medium">
+			<h4 id={`${id}-excluded`} className="font-medium">
 				Left out before the review
-			</h3>
+			</h4>
 			{reasons.length === 0 && (
 				<p className="text-muted-foreground">
 					{formatNumber(total)} {total === 1 ? "file was" : "files were"} too large or binary.
