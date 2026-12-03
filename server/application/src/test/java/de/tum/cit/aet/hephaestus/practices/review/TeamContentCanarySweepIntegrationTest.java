@@ -222,6 +222,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "PublicActivityDTO: provider activity counts by login (ADR 0045)."),
             Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
             Map.entry("/user/ai-choice", "AccountAiChoiceDTO: one choice and its time."),
+            Map.entry(
+                    "/user/check-ins",
+                    "CheckInDTO: the account's weekly check-ins, their schedule and state; no review content."),
             Map.entry("/user/consent", "ConsentStatusDTO: the notice version and consent flags."),
             Map.entry(
                     "/user/exports/{id}",
