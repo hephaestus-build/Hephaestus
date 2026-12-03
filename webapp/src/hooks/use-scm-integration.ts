@@ -284,6 +284,7 @@ export function useScmIntegration(
 			onSelectionChange: handleSelectionChange,
 		} satisfies ComponentProps<typeof WorkspaceGitLabProjectSelection>,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
+		syncHeaderRetry: sync.headerRetry,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		tokenSettingsProps: {

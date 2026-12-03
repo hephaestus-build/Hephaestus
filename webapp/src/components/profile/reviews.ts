@@ -37,10 +37,15 @@ export const EMPTY_REVIEW_FEED = {
 
 export function reviewFeedState(
 	query: InfiniteQueryLike<{ content?: ProfileReview[] }>,
+	pausedNextPage: boolean,
 ): ReviewFeedState {
-	return infiniteListState(query, (pages) => ({
-		reviews: pages.flatMap((page) => page.content ?? []),
-	}));
+	return infiniteListState(
+		query,
+		(pages) => ({
+			reviews: pages.flatMap((page) => page.content ?? []),
+		}),
+		pausedNextPage,
+	);
 }
 
 /**

@@ -10,6 +10,7 @@ import { useFeedbackResponseWrite } from "@/hooks/use-feedback-response-write";
 import { REVIEW_PAGE_SIZE } from "@/hooks/use-practice-group-detail";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
+import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 
 const ITEM_ID = /^[1-9]\d{0,18}$/u;
@@ -41,9 +42,10 @@ function ItemFeedbackRoute() {
 	useQueryReadRefusal(listOptions.queryKey, reviews.isError, reviews.error);
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviews.fetchStatus);
 	return (
 		<ItemFeedbackPage
-			feed={reviewFeedState(reviews)}
+			feed={reviewFeedState(reviews, pausedNextPage)}
 			responses={responses}
 			profileLink={
 				practicesEnabled === true ? (

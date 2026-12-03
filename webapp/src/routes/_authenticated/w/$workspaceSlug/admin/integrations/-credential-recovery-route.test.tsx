@@ -1561,6 +1561,51 @@ describe("source-control connection Retry", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
 
+	it("keeps the connection Retry in place until both reads settle", async () => {
+		const { workspace, entry } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		const workspaceRead = serveScmRead("*/workspaces/acme", { status: 200, body: workspace });
+		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+			status: 200,
+			body: [entry],
+		});
+		const client = renderRouteAt("/w/acme/admin/integrations/scm");
+		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+
+		const path = { workspaceSlug: "acme" };
+		const workspaceKey = getWorkspaceQueryKey({ path });
+		const catalogKey = getIntegrationCatalogQueryKey({ path });
+		workspaceRead.answer({ status: 503 });
+		catalog.answer({ status: 503 });
+		await reread(client, workspaceKey, catalogKey);
+
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		const held = deferred();
+		workspaceRead.answer({ status: 403 });
+		catalog.answer({ status: 200, body: [entry] }, held.promise);
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(client.getQueryState(workspaceKey)?.fetchStatus).toBe("idle");
+				expect(client.getQueryData(workspaceKey)).toBeUndefined();
+				expect(client.getQueryState(catalogKey)?.fetchStatus).toBe("fetching");
+			});
+			expect(retry.isConnected).toBe(true);
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			screen.getByText("We could not load the GitLab connection");
+		} finally {
+			held.resolve();
+		}
+
+		await screen.findByText("You do not have access to the Source control connection");
+		expect(retry.isConnected).toBe(false);
+		expect(screen.queryByRole("button", { name: /Retry/u })).toBeNull();
+	});
+
 	it("reads only the failed GitLab sync status on Retry and shows it once it loads", async () => {
 		const { entry, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;

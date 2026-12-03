@@ -25,7 +25,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { apiPathOf } from "@/test/api-path";
-import { deferred } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
 import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
@@ -1387,6 +1387,61 @@ describe("instance administrator workspace settings", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Resume workspace" }));
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
 		expect(resumed).toStrictEqual([{ status: "ACTIVE" }]);
+	});
+
+	it("keeps the publication settings Retry in place until both reads settle", async () => {
+		serveTarget();
+		const policy = serveRead<{ allowed: boolean }>("*/admin/settings/public-activity", {
+			status: 503,
+		});
+		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
+		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const section = within(
+			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
+		);
+		await section.findByText("We could not load the public activity page settings");
+
+		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
+			path: { workspaceSlug: "tutors" },
+		});
+		const policyKey = getPublicActivityPolicyQueryKey();
+		settings.answer = { status: 503 };
+		await reread(queryClient, settingsKey);
+		const retry = section.getByRole("button", { name: "Retry" });
+		const held = deferred();
+		const recovered = deferred();
+		policy.answer = { status: 200, body: { allowed: true } };
+		policy.hold = recovered.promise;
+		settings.answer = { status: 200, body };
+		settings.hold = held.promise;
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(policyKey)?.fetchStatus).toBe("fetching");
+				expect(queryClient.getQueryState(settingsKey)?.fetchStatus).toBe("fetching");
+			});
+			await act(async () => {
+				const read = queryClient.refetchQueries({ queryKey: policyKey }, { cancelRefetch: false });
+				recovered.resolve();
+				await read;
+			});
+			await act(nextFrame);
+			expect(retry.isConnected).toBe(true);
+			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+		} finally {
+			recovered.resolve();
+			held.resolve();
+		}
+
+		await section.findByRole("switch", { name: "Publish the page" });
+		expect(retry.isConnected).toBe(false);
+		expect(section.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 
 	it("withdraws refused instance publication policy instead of showing cached public status", async () => {

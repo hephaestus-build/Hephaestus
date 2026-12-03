@@ -13,6 +13,7 @@ import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/components/admin/catalog/CatalogPracticeForm";
 import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -41,11 +42,18 @@ export function CatalogPracticeCreateLevel({
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const failure = combineReadFailures(
+	const readFailure = combineReadFailures(
 		[catalogQuery, definitionOptionsQuery],
 		(problem) => !queryErrorIsRetryable(problem),
 	);
-	const refused = failure !== undefined && !queryErrorIsRetryable(failure.error);
+	const refused = readFailure !== undefined && !queryErrorIsRetryable(readFailure.error);
+	const { view: editor, failure } = useRetryView(
+		undefined,
+		!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined
+			? { groups: catalogQuery.data.groups, definitionOptions: definitionOptionsQuery.data }
+			: undefined,
+		readFailure,
+	);
 
 	const createPractice = useMutation({
 		...createCatalogPracticeMutation(),
@@ -59,14 +67,14 @@ export function CatalogPracticeCreateLevel({
 	});
 
 	let body: ReactNode;
-	if (!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined) {
+	if (editor !== undefined) {
 		body = (
 			<CatalogPracticeForm
 				mode="create"
 				cancel={<LevelCancel />}
-				groups={catalogQuery.data.groups.map(({ slug, name }) => ({ slug, name }))}
+				groups={editor.groups.map(({ slug, name }) => ({ slug, name }))}
 				pending={createPractice.isPending}
-				definitionOptions={definitionOptionsQuery.data}
+				definitionOptions={editor.definitionOptions}
 				refreshAlert={
 					failure === undefined ? undefined : (
 						<QueryErrorAlert

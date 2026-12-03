@@ -20,6 +20,7 @@ import { WorkspaceSyncResourcesTable } from "@/components/admin/integrations/Wor
 import { WorkspaceSyncStatusHeader } from "@/components/admin/integrations/WorkspaceSyncStatusHeader";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -139,6 +140,18 @@ function ScmIntegrationPage() {
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
+	const { view: shownHeader, failure: headerRetry } = useRetryView(
+		slug,
+		{
+			connectionId,
+			label,
+			header,
+			isAppInstallationWorkspace,
+			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
+		},
+		scm.syncHeaderRetry,
+	);
+
 	let credentialRecovery = "Reconnect this source-control integration before you replace its token";
 	if (isAppInstallationWorkspace) {
 		credentialRecovery = "Reconnect through the GitHub App installation";
@@ -165,10 +178,10 @@ function ScmIntegrationPage() {
 			)}
 
 			<WorkspaceSyncStatusHeader
-				key={connectionId}
-				label={label}
+				key={shownHeader.connectionId}
+				label={shownHeader.label}
 				actions={
-					isAppInstallationWorkspace ? (
+					shownHeader.isAppInstallationWorkspace ? (
 						<a
 							href="https://github.com/settings/installations"
 							target="_blank"
@@ -180,12 +193,10 @@ function ScmIntegrationPage() {
 						</a>
 					) : undefined
 				}
-				{...header}
-				syncRun={{
-					job: followedJob,
-					details: runDetails,
-					historyHref: `#${SYNC_HISTORY_ID}`,
-				}}
+				{...shownHeader.header}
+				pending={headerRetry?.pending ?? false}
+				onRetry={headerRetry?.onRetry}
+				syncRun={shownHeader.syncRun}
 			/>
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (

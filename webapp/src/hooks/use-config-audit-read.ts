@@ -13,7 +13,7 @@ import {
 	configAuditQuery,
 } from "@/components/admin/audit/config-audit-filters";
 import type { ConfigAuditPanelProps } from "@/components/admin/audit/ConfigAuditPanel";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -36,7 +36,11 @@ export function useAdminConfigAuditRead(search: ConfigAuditSearch): ConfigAuditR
 	const countQuery = useQuery(countOptions);
 	useQueryReadRefusal(countOptions.queryKey, countQuery.isError, countQuery.error);
 	return {
-		list: infiniteListState(listQuery, auditRows),
+		list: infiniteListState(
+			listQuery,
+			auditRows,
+			usePausedNextPage(listOptions.queryKey, listQuery.fetchStatus),
+		),
 		total: countQuery.data?.total,
 		read: hashKey(listOptions.queryKey),
 	};
@@ -64,7 +68,11 @@ export function useWorkspaceConfigAuditRead(
 	const countQuery = useQuery(countOptions);
 	useQueryReadRefusal(countOptions.queryKey, countQuery.isError, countQuery.error);
 	return {
-		list: infiniteListState(listQuery, auditRows),
+		list: infiniteListState(
+			listQuery,
+			auditRows,
+			usePausedNextPage(listOptions.queryKey, listQuery.fetchStatus),
+		),
 		total: countQuery.data?.total,
 		read: hashKey(listOptions.queryKey),
 	};

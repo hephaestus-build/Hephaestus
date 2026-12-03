@@ -23,6 +23,7 @@ import type {
 } from "@/components/admin/settings/WorkspacePublicActivitySettings";
 import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import { problemDetailOf } from "@/lib/problem-detail";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
@@ -135,6 +136,7 @@ export function useWorkspacePublicActivity({
 					refreshFailure: contributors.refreshFailure,
 				};
 
+	const readFailure = combineReadFailures([settings, live === undefined ? policyQuery : undefined]);
 	let state: WorkspacePublicActivityState = { status: "loading" };
 	const publication =
 		live ??
@@ -158,13 +160,16 @@ export function useWorkspacePublicActivity({
 					? update.variables.change
 					: undefined,
 		};
-	} else if (settings.isError || (live === undefined && policyQuery.isError)) {
-		state = combineReadFailures([settings, live === undefined ? policyQuery : undefined]) ?? {
-			status: "loading",
-		};
+	} else if (readFailure !== undefined) {
+		state = readFailure;
 	}
-	return {
+	const { view, failure: retry } = useRetryView(
+		workspaceSlug,
 		state,
+		state.status === "error" ? readFailure : undefined,
+	);
+	return {
+		state: view.status === "error" && retry !== undefined ? retry : view,
 		onEnabledChange: (publicActivityEnabled: boolean) =>
 			change("enabled", { publicActivityEnabled }),
 		onSearchEnginesChange: (allowSearchEngines: boolean) =>
