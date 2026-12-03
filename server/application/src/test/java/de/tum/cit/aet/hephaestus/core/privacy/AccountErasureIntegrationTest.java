@@ -881,6 +881,66 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A person's purged workspace whose names look erased, chosen by the person, and one whose connection has no name.
+     * Users choose a workspace's names, so the erasure trusts none of them: both lose the login (#5258).
+     */
+    @Test
+    void shouldEraseAPurgedWorkspaceWhoseNamesLookErased() {
+        Account administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        Account target = accounts.saveAndFlush(new Account("Target"));
+        long targetId = Objects.requireNonNull(target.getId());
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        long lookalike = installation("lookalike-pending", "lookalike-pending", AccountType.USER);
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, lookalike));
+        String chosen = "erased-" + workspaceId + "-x";
+        jdbc.update(
+                "UPDATE workspace SET slug=?, account_login=?, display_name='Erased workspace', status='PURGED'"
+                        + " WHERE id=?",
+                chosen,
+                chosen,
+                workspaceId);
+        jdbc.update("UPDATE connection SET display_name=? WHERE id=?", chosen, lookalike);
+        long unnamed = installation("unnamed-connection", chosen, AccountType.USER);
+        jdbc.update("UPDATE connection SET display_name=NULL WHERE id=?", unnamed);
+        jdbc.update(
+                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?",
+                unnamed);
+        users.saveAndFlush(TestUserFactory.createUser(4545L, chosen, github));
+        link(target, github, "4545", null);
+
+        UUID requestId = personData
+                .preview(administratorId, targetId, List.of())
+                .request()
+                .getId();
+        personData.requestErasure(requestId, administratorId, false, false);
+        personData.run(requestId);
+
+        var request = personData.get(requestId).request();
+        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
+                        .get("installation_account"))
+                .isEqualTo(2L);
+        for (long connection : List.of(lookalike, unnamed)) {
+            var workspace = jdbc.queryForMap(
+                    "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
+                            + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                    connection);
+            assertThat(workspace.get("account_login"))
+                    .as("the purged workspace keeps no login")
+                    .isNotEqualTo(chosen)
+                    .isEqualTo(workspace.get("slug"));
+            assertThat(workspace.get("connection_name")).isEqualTo(workspace.get("slug"));
+        }
+    }
+
     /** A workspace installed on a provider account with this login, and its GitHub connection. */
     private long installation(String slug, String login, AccountType type) {
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);

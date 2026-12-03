@@ -204,7 +204,10 @@ class PersonDataSelectionRebuildTest {
                 .isEqualTo(rebuilt.get("grew"));
     }
 
-    /** A step that leaves selected rows for later runs again over its whole selection, also when nothing was added. */
+    /**
+     * A step that leaves selected rows for later runs again over its whole selection, also when nothing was added. It
+     * counts every row again, so it carries no earlier count.
+     */
     @Test
     void shouldRunADeferringStepAgainOverItsWholeSelection() {
         var frozenScope = new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of());
@@ -223,7 +226,7 @@ class PersonDataSelectionRebuildTest {
         var rebuilt = PersonDataSelectionRebuild.rebuild(
                 scopes, registry, mapper, request, frozenScope, Map.of("deferring", selection("a", "b")));
 
-        assertThat(rebuilt.get("deferring")).isEqualTo(unerased(selection("a", "b"), 1, "a", "b"));
+        assertThat(rebuilt.get("deferring")).isEqualTo(unerased(selection("a", "b"), 0, "a", "b"));
         assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
                 .doesNotContainKey("deferring");
     }

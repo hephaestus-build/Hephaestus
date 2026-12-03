@@ -58,19 +58,16 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
 
     /**
      * Takes the selected connections, and the person's connections that match now, in purged workspaces. After a Resume
-     * the step gets its whole frozen selection again, so a workspace renamed and purged since is reached by its key. It
-     * skips a workspace that it already erased: only this erase gives a purged workspace the slug {@code erased-<id>},
-     * the same login and the erased display name, with each connection named after the slug.
+     * the step gets its whole frozen selection again, so a workspace renamed and purged since is reached by its key. A
+     * workspace erased by an earlier run is erased again: users choose a workspace's names, so no stored name proves an
+     * earlier erasure, and a second rename keeps no personal data.
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         Map<Long, Namespace> purged = new LinkedHashMap<>();
         for (JsonNode row : querySelectedOrMatching(
                 "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug)::text",
-                "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED' AND NOT ("
-                        + "(w.slug = 'erased-' || w.id OR w.slug LIKE 'erased-' || w.id || '-%')"
-                        + " AND w.account_login = w.slug AND w.display_name = '" + ERASED_DISPLAY_NAME + "'"
-                        + " AND t.display_name = w.slug)",
+                "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED'",
                 selection,
                 frozenScope)) {
             purged.computeIfAbsent(

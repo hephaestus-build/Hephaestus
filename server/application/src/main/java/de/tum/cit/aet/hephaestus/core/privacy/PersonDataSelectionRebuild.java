@@ -79,7 +79,10 @@ final class PersonDataSelectionRebuild {
                 if (store instanceof DefersSelectedRows) erased.clear();
                 else if (receipt == null) erased.removeAll(before.unerased());
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
-                erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
+                // A deferring step counts every selected row again, so it carries no earlier count.
+                erasedBefore = store instanceof DefersSelectedRows
+                        ? 0
+                        : receipt == null ? before.erasedBefore() : receipt.count();
                 if (!unerased.isEmpty()) receipts.remove(store.store());
             }
             merged.put(
