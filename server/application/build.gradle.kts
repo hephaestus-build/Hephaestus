@@ -518,9 +518,10 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 // thread's initializer of a library class is left out: it lasts one computation,
                 // once per JVM. A wait of 100 ms or more, or for one of our classes, still fails
                 // (PinnedParks.shortLibraryInitializationWait is the tested form of this rule).
-                // JDK 25 can report code 2 on a monitor wait while the VM holds a lock to link or
-                // load a class. A wait under 100 ms is left out because the VM does this work once
-                // per class. PinnedParks.shortVmLockWait is the tested form of this rule.
+                // JDK 25 reports freeze result 2 on a contended monitor enter while the VM pins the
+                // thread for one of its own locks, as it does to link or load a class. A wait under
+                // 100 ms for such a JDK lock is left out; a longer one still fails
+                // (PinnedParks.shortVmLockWait is the tested form of this rule).
                 // On Linux, JDK 25 runs its socket sub-pollers as virtual threads, and JFR reports
                 // their loop as a pinned park. That park is the JDK's own too
                 // (PinnedParks.ownedByJdk leaves it out as well).

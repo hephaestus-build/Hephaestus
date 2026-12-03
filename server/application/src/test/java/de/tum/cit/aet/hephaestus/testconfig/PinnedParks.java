@@ -30,8 +30,9 @@ public final class PinnedParks {
      * Whether the integration tier leaves a pinned park out as the first use of a library class: a virtual thread waited
      * for another thread to run the class's initializer, which happens once per JVM, for less than
      * {@link #SHORT_WAIT_LIMIT}. A park inside an initializer, a longer wait, and a wait for one of our classes still
-     * count. A blocking initializer can wait for a host lookup or file read. {@code application/build.gradle.kts}
-     * applies the same rule to the integration tier's recording; this method is its tested form.
+     * count: a longer wait can mean an initializer that blocks on a host lookup or a file read.
+     * {@code application/build.gradle.kts} applies the same rule to the integration tier's recording; this method is its
+     * tested form.
      */
     public static boolean shortLibraryInitializationWait(@Nullable String pinnedReason, Duration duration) {
         if (pinnedReason == null) return false;
@@ -42,12 +43,12 @@ public final class PinnedParks {
     }
 
     /**
-     * Whether the integration tier leaves a pinned park out as a wait for a lock that the VM takes to link or load a
-     * class. While the VM holds such a lock ({@code ObjectLocker}), it pins the virtual thread, so a thread that contends
-     * for the lock cannot unmount. JDK 25 reports that as freeze result 2 ({@code freeze_pinned_cs}) on a contended
-     * monitor enter. The VM links or loads each class once per JVM, so a wait under {@link #SHORT_WAIT_LIMIT} is left
-     * out. A longer wait still counts. If a later JDK renumbers the result, this rule matches nothing and the check
-     * counts every such park.
+     * Whether the integration tier leaves a pinned park out as a short wait for a JDK lock. Before the VM takes one of its
+     * own locks ({@code ObjectLocker}, as to link or load a class), it pins the current virtual thread, so a thread that
+     * contends for the lock cannot unmount. A few JDK library locks are taken under a pin too. JDK 25 reports such a
+     * wait as freeze result 2 ({@code freeze_pinned_cs}) on a contended monitor enter. Our own {@code synchronized}
+     * blocks unmount and record no park. A wait under {@link #SHORT_WAIT_LIMIT} is left out; a longer wait still counts.
+     * The result number belongs to JDK 25: a JDK upgrade must check that 2 still means {@code freeze_pinned_cs}.
      */
     public static boolean shortVmLockWait(
             @Nullable String pinnedReason, @Nullable String blockingOperation, Duration duration) {
