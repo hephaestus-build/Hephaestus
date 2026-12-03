@@ -54,13 +54,9 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     /** What the provider holds: one entry per write, by the action that wrote it. */
     private final Map<UUID, AtomicInteger> provider = new ConcurrentHashMap<>();
 
-    /**
-     * A provider with readback, such as an issue found by its marker, for the drill's own action. The executor's claim
-     * spans every lane, so an action that another test left is put off, and never reaches this provider or its outage.
-     */
-    private ActionAdapter readingBack(UUID drilled, Runnable afterWrite) {
+    /** A provider with readback, such as an issue found by its marker. */
+    private ActionAdapter readingBack(Runnable afterWrite) {
         return ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
-            if (!attempt.id().equals(drilled)) return new ActionResult.Defer(Duration.ofHours(1));
             if (attempt.writeStarted()) {
                 AtomicInteger written = provider.get(attempt.id());
                 return written == null ? new ActionResult.Retry(Duration.ZERO) : new ActionResult.Done("found");
@@ -82,7 +78,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         String lane = "failover:" + UUID.randomUUID();
         UUID id = enqueue(lane);
         var lost = new boolean[1];
-        var executor = ActionTestSupport.withAdapter(context, readingBack(id, () -> {
+        var executor = ActionTestSupport.withAdapter(context, readingBack(() -> {
             try {
                 outage(true);
                 lost[0] = !canLogIn();
@@ -97,12 +93,30 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
         assertThat(state(id)).as("the receipt did not commit").isEqualTo("EXECUTING");
         ActionTestSupport.expireLease(jdbc, lane);
-        // The executor's own claim takes the expired action again, as a replica does after the failover.
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            executor.runDue();
-            executor.awaitIdle(ActionExecutor.LEASE);
-            return "DONE".equals(state(id));
-        });
+        // The executor's own claim takes the expired action again, as a replica does after the failover. Its claim
+        // spans
+        // every lane of the shared database, so the live actions that other tests left wait meanwhile.
+        var aside = jdbc.queryForList(
+                "SELECT id, next_attempt_at, leased_until FROM agent_action WHERE ended_at IS NULL AND id <> ?", id);
+        try {
+            jdbc.update(
+                    "UPDATE agent_action SET next_attempt_at = now() + interval '1 day',"
+                            + " leased_until = CASE WHEN state = 'EXECUTING' THEN now() + interval '1 day' ELSE leased_until END"
+                            + " WHERE ended_at IS NULL AND id <> ?",
+                    id);
+            await().atMost(Duration.ofSeconds(30)).until(() -> {
+                executor.runDue();
+                executor.awaitIdle(ActionExecutor.LEASE);
+                return "DONE".equals(state(id));
+            });
+        } finally {
+            jdbc.batchUpdate(
+                    "UPDATE agent_action SET next_attempt_at = ?, leased_until = ? WHERE id = ?",
+                    aside.stream()
+                            .map(row ->
+                                    new Object[] {row.get("next_attempt_at"), row.get("leased_until"), row.get("id")})
+                            .toList());
+        }
 
         assertThat(state(id)).isEqualTo("DONE");
         assertThat(jdbc.queryForObject("SELECT readback_ref FROM agent_action WHERE id = ?", String.class, id))

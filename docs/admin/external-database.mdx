@@ -112,19 +112,14 @@ Hephaestus supports one primary with one synchronous standby.
 Set `synchronous_commit = on` and name the standby in `synchronous_standby_names`.
 Then a commit that the server saw is also on the standby, and survives a failover.
 
-The server sends each provider write through its outbox, such as a comment, an issue, a Slack message or an email.
-The outbox commits a record before the write. After a failover, the server finds that record:
-
-- It reads the provider back when the provider allows it, and then records the write once.
-- When it cannot prove whether the write arrived, it does not send it again. The action ends as uncertain, and the log names it.
-
 While the database is unavailable, the server fails closed:
 
 - A provider event that the server cannot store gets HTTP 503.
   Slack delivers it again, and Hephaestus asks GitHub to deliver it again.
   For GitLab and Outline, see [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again).
 - No new outbox write starts, because its record cannot commit.
-  A write whose record committed before the loss can still reach the provider. The rules above then apply to it.
+  A write that may have reached a provider before the loss is read back or ends uncertain.
+  See [Read back or send at most once](/contributor/outbox#read-back-or-send-at-most-once).
 - The leases of outbox writes and agent runs run out on the database clock.
   Then another server takes the work, and a late result of the first server changes nothing.
 - When the connection comes back, each server looks at the queued work again. A lost notification does not delay it.
