@@ -5,12 +5,16 @@ import { test } from "node:test";
 
 import { contrast, measure } from "./check-theme-tokens.ts";
 
-const WASHES = `
+const TINTS = `
 	--highlight-wash: color-mix(in oklab, var(--highlight) 5%, transparent);
 	--success-wash: color-mix(in oklab, var(--success) 10%, transparent);
+	--success-pressed: color-mix(in oklab, var(--success) 10%, transparent);
+	--success-pressed-hover: color-mix(in oklab, var(--success) 15%, transparent);
+	--destructive-pressed: color-mix(in oklab, var(--destructive) 10%, transparent);
+	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 15%, transparent);
 `;
-const css = (light: string, dark = "", darkWashes = WASHES) =>
-	`:root,\n.light {\n${light}${WASHES}\n}\n\n.dark {\n${dark}${darkWashes}\n}\n`;
+const css = (light: string, dark = "", darkTints = TINTS) =>
+	`:root,\n.light {\n${light}${TINTS}\n}\n\n.dark {\n${dark}${darkTints}\n}\n`;
 const GROUNDS = `
 	--background: oklch(1 0 0);
 	--card: oklch(1 0 0);
@@ -85,7 +89,7 @@ void test("an edge needs 3:1, not 4.5:1", () => {
 });
 
 void test("a wash is measured over its ground and needs a value in both themes", () => {
-	const tint = WASHES.replace("5%", "100%");
+	const tint = TINTS.replace("5%", "100%");
 	const { failing } = measure(css(GROUNDS, "", tint), new Set());
 	assert.ok(
 		failing.some(
@@ -98,6 +102,27 @@ void test("a wash is measured over its ground and needs a value in both themes",
 	);
 	const { unmeasured } = measure(css(GROUNDS, "", ""), new Set());
 	assert.ok(unmeasured.includes("dark foreground on success-wash over card"));
+});
+
+void test("pressed tints check their text on every ground in both themes", () => {
+	const darkTints = TINTS.replace("var(--destructive) 15%", "var(--destructive) 100%");
+	const { pairs, failing } = measure(css(GROUNDS, "", darkTints), new Set());
+	const grounds = ["background", "card", "popover"];
+	for (const foreground of ["success", "destructive"]) {
+		for (const tint of [`${foreground}-pressed`, `${foreground}-pressed-hover`]) {
+			const checked = pairs.filter((pair) => pair.ground.startsWith(`${tint} over `));
+			assert.deepEqual(
+				checked.map((pair) => [pair.theme, pair.foreground, pair.ground, pair.minimum]),
+				["light", "dark"].flatMap((theme) =>
+					grounds.map((ground) => [theme, foreground, `${tint} over ${ground}`, 4.5]),
+				),
+			);
+		}
+	}
+	assert.deepEqual(
+		failing.map(({ theme, ground }) => [theme, ground]),
+		grounds.map((ground) => ["dark", `destructive-pressed-hover over ${ground}`]),
+	);
 });
 
 void test("a value it cannot read fails, and a value with alpha is skipped", () => {

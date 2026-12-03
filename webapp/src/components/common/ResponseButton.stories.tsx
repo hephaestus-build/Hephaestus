@@ -1,6 +1,7 @@
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectFocusRing, paintedLayers } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
 import { ResponseButton, type ResponseTone } from "./ResponseButton";
@@ -64,7 +65,7 @@ export const Responses = meta.story({
 			))}
 		</div>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		for (const tone of TONES) {
 			const [rest, pressed] = restAndPressed(
 				canvas.getAllByRole("button", { name: TONE_LABELS[tone] }),
@@ -75,6 +76,19 @@ export const Responses = meta.story({
 			await expect(pressed).toHaveAttribute("data-pressed");
 			await expect(groundOf(rest)).toBe(themeColor(rest, "button-outline"));
 			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
+			await userEvent.tab();
+			await expect(rest).toHaveFocus();
+		}
+		for (const tone of TONES) {
+			const pressed = canvas.getByRole("button", { name: TONE_LABELS[tone], pressed: true });
+			await userEvent.tab();
+			const ring = themeColor(pressed, "ring");
+			await waitFor(async () => {
+				await expectFocusRing(pressed);
+				const { borderTopColor, boxShadow } = getComputedStyle(pressed);
+				await expect(borderTopColor).toBe(ring);
+				await expect(paintedLayers(boxShadow).join(" ")).toContain(ring);
+			});
 		}
 	},
 });

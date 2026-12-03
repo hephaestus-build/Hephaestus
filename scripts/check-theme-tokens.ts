@@ -5,7 +5,7 @@
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
  * on the grounds it sits on. The ring and the edge of a control need 3:1 against those grounds
  * (SC 1.4.11). The ratio is WCAG's relative luminance, from the OKLCH values through linear sRGB,
- * clipped to the sRGB gamut as a browser draws it. Washes are measured over their grounds.
+ * clipped to the sRGB gamut as a browser draws it. Tints are measured over their grounds.
  * Other values with alpha are skipped, because their contrast depends on what is under them.
  * Any other value that the check cannot read, such as a hex color or a missing token, fails it.
  *
@@ -30,12 +30,16 @@ const TEXT_TONES = [
 	"warning",
 	"highlight",
 ] as const;
-const WASH_TEXT = {
+const TINT_TEXT = {
 	"highlight-wash": ["foreground", "muted-foreground", "highlight"],
 	"success-wash": ["foreground"],
+	"success-pressed": ["success"],
+	"success-pressed-hover": ["success"],
+	"destructive-pressed": ["destructive"],
+	"destructive-pressed-hover": ["destructive"],
 } as const;
-const WASH_SURFACES = Object.entries(WASH_TEXT).flatMap(([wash, tones]) =>
-	GROUNDS.map((ground) => ({ wash, ground, tones })),
+const TINT_SURFACES = Object.entries(TINT_TEXT).flatMap(([tint, tones]) =>
+	GROUNDS.map((ground) => ({ tint, ground, tones })),
 );
 /** Lines that identify a control or show focus. */
 const EDGES = ["ring", "control-edge"] as const;
@@ -129,7 +133,7 @@ const encodeSrgb = (channel: number): number =>
 const decodeSrgb = (channel: number): number =>
 	channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 
-function washLuminance(
+function tintLuminance(
 	tokens: ReadonlyMap<string, string>,
 	tint: string,
 	ground: string,
@@ -204,10 +208,10 @@ export function measure(
 				pairs.push({ theme, foreground, ground, minimum, ratio });
 			}
 		}
-		for (const { wash, ground, tones } of WASH_SURFACES) {
-			const surface = washLuminance(tokens, themeTokens.get(wash) ?? "", ground);
+		for (const { tint, ground, tones } of TINT_SURFACES) {
+			const surface = tintLuminance(tokens, themeTokens.get(tint) ?? "", ground);
 			for (const foreground of tones) {
-				const pair = { theme, foreground, ground: `${wash} over ${ground}`, minimum: TEXT };
+				const pair = { theme, foreground, ground: `${tint} over ${ground}`, minimum: TEXT };
 				const text = linearSrgb(resolve(tokens, foreground) ?? "");
 				if (surface === undefined || text === undefined) {
 					unmeasured.push(label(pair));
@@ -247,7 +251,7 @@ if (import.meta.main) {
 	}
 	for (const entry of unmeasured) {
 		console.error(
-			`${TOKEN_FILE}: ${entry} cannot be measured. Use opaque oklch(L C H) colors and a color-mix tint for a wash.`,
+			`${TOKEN_FILE}: ${entry} cannot be measured. Use opaque oklch(L C H) colors and color-mix for tints.`,
 		);
 	}
 	if (failing.length > 0 || stale.length > 0 || unmeasured.length > 0) {

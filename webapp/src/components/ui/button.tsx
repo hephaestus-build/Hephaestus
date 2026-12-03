@@ -96,6 +96,12 @@ const buttonVariants = cva(
 				pill: "rounded-full",
 			},
 		},
+		compoundVariants: [
+			{
+				pressedTone: ["success", "destructive", "neutral"],
+				className: "data-pressed:focus-visible:border-ring data-pressed:focus-visible:ring-ring",
+			},
+		],
 		defaultVariants: {
 			variant: "default",
 			size: "default",

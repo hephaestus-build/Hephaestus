@@ -66,9 +66,9 @@
 	--highlight-wash: color-mix(in oklab, var(--highlight) 5%, transparent);
 	--success-wash: color-mix(in oklab, var(--success) 10%, transparent);
 	--success-pressed: color-mix(in oklab, var(--success) 10%, transparent);
-	--success-pressed-hover: color-mix(in oklab, var(--success) 15%, transparent);
-	--destructive-pressed: color-mix(in oklab, var(--destructive) 10%, transparent);
-	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 15%, transparent);
+	--success-pressed-hover: color-mix(in oklab, var(--success) 13%, transparent);
+	--destructive-pressed: color-mix(in oklab, var(--destructive) 6%, transparent);
+	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 9%, transparent);
 
 	/* Group colors distinguish groups on practice surfaces and in the catalog. */
 	--group-red: oklch(93.6% 0.032 17.717);
@@ -176,8 +176,8 @@
 	--success-wash: color-mix(in oklab, var(--success) 15%, transparent);
 	--success-pressed: color-mix(in oklab, var(--success) 20%, transparent);
 	--success-pressed-hover: color-mix(in oklab, var(--success) 25%, transparent);
-	--destructive-pressed: color-mix(in oklab, var(--destructive) 20%, transparent);
-	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 25%, transparent);
+	--destructive-pressed: color-mix(in oklab, var(--destructive) 15%, transparent);
+	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 19%, transparent);
 
 	--group-red: oklch(25.8% 0.092 26.042);
 	--group-red-foreground: oklch(88.5% 0.062 18.334);
