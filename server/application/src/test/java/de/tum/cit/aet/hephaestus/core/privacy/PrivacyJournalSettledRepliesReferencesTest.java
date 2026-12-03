@@ -75,6 +75,12 @@ class PrivacyJournalSettledRepliesReferencesTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A journal written by one release must replay on the next: the digest's input and encoding never change. */
+    @Test
+    void shouldDigestTheWorkspaceALineBreakAndTheLocator() {
+        assertThat(DIGEST).isEqualTo("397590a8c2a0a1fef5647122a9f062c50fe69088aeca1f65ee1b40cfc00db5be");
+    }
+
     @Test
     void shouldNameTheSameLocatorInAnotherWorkspaceByAnotherDigest() {
         assertThat(PersonDataReplyDeletions.digest(4, "slack:T0/C0/1700000000.000100"))
