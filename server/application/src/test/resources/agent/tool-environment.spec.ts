@@ -131,6 +131,31 @@ void test("the sandbox's entrypoint gives the driver the claim's token on standa
 	]);
 });
 
+void test(
+	"a program that cannot start reports its spawn error to the caller, not a missing input",
+	{ skip: process.platform === "win32" ? "ulimit is a POSIX shell's" : false },
+	() => {
+		const sandbox = new URL("../../../main/resources/agent/pi-agent-sandbox.ts", import.meta.url);
+		// Every descriptor is taken, so the spawn fails with EMFILE before the child has streams.
+		const program = `
+			import { closeSync, openSync } from "node:fs";
+			const { spawnWithCredential } = await import(${JSON.stringify(sandbox.href)});
+			const held = [];
+			try { for (;;) held.push(openSync("/dev/null", "r")); } catch {}
+			const child = spawnWithCredential("true", [], {}, "credential");
+			for (const descriptor of held) closeSync(descriptor);
+			child.on("error", (error) => console.log("error event", error.code));
+		`;
+		const started = spawnSync(
+			"/bin/sh",
+			["-c", 'ulimit -n 128; exec "$0" --input-type=module -e "$1"', process.execPath, program],
+			{ encoding: "utf8" },
+		);
+		assert.equal(started.status, 0, started.stderr);
+		assert.match(started.stdout, /^error event E[MN]FILE$/mu);
+	},
+);
+
 void test("the file tools open the workspace and bash's own output files, and a link out of the workspace counts where it leads", (t) => {
 	const root = mkdtempSync(path.join(tmpdir(), "pi-workspace-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));

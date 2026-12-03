@@ -813,4 +813,5 @@ Every tool is a descendant of the processes that hold the token. So the token ca
 Under runc, the node sets the Yama ptrace scope, and the admin guide requires 1 or higher ([The sandbox token](../admin/sandboxes.mdx#the-sandbox-token)).
 The driver does not refuse a lower scope: the local k3d clusters on Docker Desktop have no Yama, and their sandboxes must still run.
 
-`tool-environment.spec.ts` and the sandbox security replay run a tool that reads every process environment that it can, and that signals the runner to open its inspector. Neither finds the token.
+`tool-environment.spec.ts` and the sandbox security replay run a tool that reads every process environment that it can, and neither finds the token.
+The replay also signals the runner, and its inspector stays closed.

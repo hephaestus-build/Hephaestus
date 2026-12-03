@@ -867,7 +867,7 @@ Each pass also releases the inputs of review attempts whose run no longer holds 
 
 The agent image's entrypoint is the driver, `agent/driver.ts`. A sandbox's container runs it, and the kind of each run is its parameter (`agent/driver-kinds.ts`).
 The driver pulls the subject's next run, keeps its lease, and ends it with `POST …/runs/{runId}/end`. A kind runner never renews the lease and never ends the run.
-No tool can read the sandbox token ([ADR 0079 § Update — no tool can read the sandbox token](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-02-no-tool-can-read-the-sandbox-token)).
+On a node that meets the [sandbox prerequisites](../admin/sandboxes#sandbox-prerequisites), no tool can read the sandbox token ([ADR 0079 § Update — no tool can read the sandbox token](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-02-no-tool-can-read-the-sandbox-token)).
 The driver gives it to each program of a review on that program's standard input (`takeCredential` in `agent/pi-agent-sandbox.ts`), never in an environment.
 Each process that holds it runs with `--disable-sigusr1`, so a tool cannot open its inspector.
 Each gateway write still enforces its own guardrails on the server.

@@ -6,6 +6,7 @@ import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process"
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import type { Writable } from "node:stream";
 
 import type { BashSpawnHook, SettingsManagerCreateOptions } from "@earendil-works/pi-coding-agent";
 
@@ -63,9 +64,12 @@ export function spawnWithCredential(
 	credential: string,
 ): ChildProcess {
 	const child = spawn(command, args, { ...options, stdio: ["pipe", "inherit", "inherit"] });
+	// A spawn that fails at once, as on EMFILE, returns the child without its streams, which Node's types omit. Its error
+	// event reports the failure to the caller, which listens before the event comes.
+	const input = child.stdin as Writable | undefined;
 	// A program that exits before it reads its input leaves the write without a reader; its exit reports that.
-	child.stdin.on("error", () => undefined);
-	child.stdin.end(credential);
+	input?.on("error", () => undefined);
+	input?.end(credential);
 	return child;
 }
 
