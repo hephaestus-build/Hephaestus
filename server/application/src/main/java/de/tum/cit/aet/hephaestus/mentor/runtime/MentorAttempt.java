@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -119,6 +120,17 @@ public class MentorAttempt {
     private @Nullable Long routeModelId;
 
     private @Nullable Long routeConnectionId;
+
+    /** A personal route's frozen data-handling tier, price row and limits, so a reclaim rebuilds the same route. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private @Nullable DataHandlingTier routeTier;
+
+    private @Nullable Long routePriceId;
+
+    private @Nullable Integer routeContextWindowTokens;
+
+    private @Nullable Integer routeMaxOutputTokens;
 
     /** The provider observation that proved the asker, bound to the lease epoch it was taken for. */
     private @Nullable Long observedEpoch;

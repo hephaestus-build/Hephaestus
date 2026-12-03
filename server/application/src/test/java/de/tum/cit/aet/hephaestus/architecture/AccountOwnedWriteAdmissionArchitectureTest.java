@@ -29,8 +29,10 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.spi.AttemptBasisWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
@@ -296,6 +298,22 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
         fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", MentorReviewIntake.SealedReview.class));
+    }
+
+    /**
+     * What a personal attempt read is recorded only by the personal commitments reader, which the attempt's prepare
+     * calls after it locked the caller's own lease. A second caller would record on whatever lease the attempt names.
+     */
+    @Test
+    void shouldRecordWhatAnAttemptReadOnlyFromThePersonalCommitmentsReader() {
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(AttemptBasisWrites.class)
+                                && call.getName().equals("record"))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class))
+                        .map(call -> call.getDescription()))
+                .as("Record an attempt's basis only from PersonalCommitments.forTurn, inside the attempt's prepare")
+                .isEmpty();
     }
 
     /** A team's transaction holds its workspace before it binds the team, and it never binds an account. */

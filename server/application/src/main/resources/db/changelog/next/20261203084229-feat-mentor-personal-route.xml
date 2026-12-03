@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796056586991-1" author="hephaestus">
+        <comment>A personal route's frozen data-handling tier, price row and limits on its mentor attempt, so a reclaim rebuilds the same route.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.mentor_attempt
+    ADD COLUMN route_tier VARCHAR(16)
+        CONSTRAINT ck_mentor_attempt_route_tier CHECK (route_tier IN ('IN_HOUSE', 'CLOUD', 'UNDECLARED')),
+    ADD COLUMN route_price_id BIGINT,
+    ADD COLUMN route_context_window_tokens INTEGER
+        CONSTRAINT ck_mentor_attempt_route_context_window CHECK (route_context_window_tokens > 0),
+    ADD COLUMN route_max_output_tokens INTEGER
+        CONSTRAINT ck_mentor_attempt_route_max_output CHECK (route_max_output_tokens > 0),
+    -- A personal purse pays only a fully frozen route, on a declared tier: admission never admits an undeclared one.
+    -- A workspace route is frozen by the workspace's own assignment.
+    ADD CONSTRAINT ck_mentor_attempt_route_personal CHECK (
+        route_payer IS DISTINCT FROM 'PERSONAL_PURSE'
+        OR (route_tier IS NOT NULL AND route_tier <> 'UNDECLARED' AND route_price_id IS NOT NULL
+            AND route_context_window_tokens IS NOT NULL AND route_max_output_tokens IS NOT NULL));
+        ]]></sql>
+        <rollback>
+            <sql>ALTER TABLE public.mentor_attempt DROP COLUMN route_max_output_tokens, DROP COLUMN route_context_window_tokens, DROP COLUMN route_price_id, DROP COLUMN route_tier</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

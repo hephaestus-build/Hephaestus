@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -182,20 +183,25 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 .orElseThrow();
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
         @Nullable
-        End refused = rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request);
+        End refused =
+                rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request, attempt);
         if (refused != null) return refuse(lease, refused, request, rules);
-        @Nullable FrozenRoute frozen = frozen(attempt);
-        if (frozen != null) return new PrepareResult.Prepared(frozen);
-        return switch (Objects.requireNonNull(rules).admit(request, attempt)) {
-            case RouteAdmission.Refused ignored ->
-                refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED), request, rules);
-            case RouteAdmission.Admitted(FrozenRoute route) -> {
-                if (attempts.freeze(lease, route) != 1) {
-                    throw new IllegalStateException("The held attempt " + lease.attemptId() + " froze no route");
+        @Nullable FrozenRoute route = frozen(attempt);
+        if (route == null) {
+            switch (Objects.requireNonNull(rules).admit(request, attempt)) {
+                case RouteAdmission.Refused ignored -> {
+                    return refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED), request, rules);
                 }
-                yield new PrepareResult.Prepared(route);
+                case RouteAdmission.Admitted(FrozenRoute admitted) -> {
+                    if (attempts.freeze(lease, admitted) != 1) {
+                        throw new IllegalStateException("The held attempt " + lease.attemptId() + " froze no route");
+                    }
+                    route = admitted;
+                }
             }
-        };
+        }
+        // Each claim reads its packet again, in this transaction, so what it read is recorded before any call.
+        return new PrepareResult.Prepared(route, Objects.requireNonNull(rules).packetItems(request, attempt));
     }
 
     /**
@@ -253,6 +259,26 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return new CommitResult.Settled(end.attempt(), state);
     }
 
+    /**
+     * The account's personal attempt while a live lease holds it at its request's version, shared until the caller's
+     * transaction ends, so a claim, renew or commit that would fence it waits. Empty once it is fenced. It locks the
+     * lease that the attempt names now, and reads the time only after the lock, as {@link #isCurrent} does, so a lease
+     * that lapsed or was reclaimed while the lock waited is not live. It runs in the caller's transaction, which the
+     * basis writes require.
+     */
+    Optional<MentorAttempt> shareLivePersonal(long account, UUID attempt) {
+        @Nullable
+        MentorAttempt held =
+                attempts.attemptOf(account, OwnerKind.PERSONAL, attempt).orElse(null);
+        @Nullable UUID token = held == null ? null : held.getLeaseToken();
+        if (held == null
+                || token == null
+                || attempts.shareHeldLease(account, attempt, held.getLeaseEpoch(), token)
+                        .isEmpty()
+                || !attempts.leaseLive(account, attempt)) return Optional.empty();
+        return Optional.of(held);
+    }
+
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
     private PrepareResult refuse(
             AttemptLease lease, End end, MentorRequest request, @Nullable MentorRequestKindRules rules) {
@@ -269,7 +295,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /** The owner's authority, then what the attempt read: the first end they call for, or null when both hold. */
     private static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        @Nullable End refused = authority(rules, request);
+        @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
         boolean read = outcome instanceof Outcome.Answered || outcome instanceof Outcome.Reviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
@@ -277,8 +303,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return null;
     }
 
-    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request) {
-        return rules.authorityRefusal(request).map(End::failed).orElse(null);
+    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
+        return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
     /** § 2.2's rules that come before any outcome: the request settled or moved on, or its deadline passed. */
@@ -301,11 +327,20 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
         AttemptCredential.@Nullable PayerKind payer = attempt.getRoutePayer();
         if (payer == null) return null;
+        // A reclaim rebuilds the route that the first claim froze, the personal terms included.
+        FrozenRoute.@Nullable PersonalTerms personal = payer == AttemptCredential.PayerKind.PERSONAL_PURSE
+                ? new FrozenRoute.PersonalTerms(
+                        Objects.requireNonNull(attempt.getRouteTier()),
+                        Objects.requireNonNull(attempt.getRoutePriceId()),
+                        Objects.requireNonNull(attempt.getRouteContextWindowTokens()),
+                        Objects.requireNonNull(attempt.getRouteMaxOutputTokens()))
+                : null;
         return new FrozenRoute(
                 FrozenRoute.Payer.valueOf(payer.name()),
                 attempt.getRouteWorkspaceId(),
                 Objects.requireNonNull(attempt.getRouteModelId()),
-                Objects.requireNonNull(attempt.getRouteConnectionId()));
+                Objects.requireNonNull(attempt.getRouteConnectionId()),
+                personal);
     }
 
     /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
@@ -421,7 +456,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 || attempts.shareHeldRoute(credential).isEmpty()) return false;
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, answers.getRequest())
                 .orElseThrow();
-        return rules.authorityRefusal(request).isEmpty();
+        var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, credential.attemptId())
+                .orElseThrow();
+        return rules.authorityRefusal(request, attempt).isEmpty();
     }
 
     /**
