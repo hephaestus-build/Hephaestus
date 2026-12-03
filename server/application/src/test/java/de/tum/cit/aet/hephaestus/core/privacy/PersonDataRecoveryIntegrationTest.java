@@ -43,7 +43,9 @@ import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -1377,6 +1379,53 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(expiresAt(version))
                 .as("never a later end")
                 .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+    }
+
+    /**
+     * The producer writes the facts, a restore loses the changes and the journal rows, and recovery replays the facts
+     * that the journal recorded. The course end and the version's end come back exactly as the live installation had
+     * them.
+     */
+    @Test
+    void shouldRestoreTheExactEndAndExpiryFromTheFactsThatTheServiceRecorded() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end-live");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", course);
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID backupVersion = teamVersion(course, student);
+        Instant backupEnd = expiresAt(backupVersion);
+        long mark = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+        var retention = beans.getBean(TeamWorkRetentionService.class);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        retention.set(course, today.minusMonths(6).plusDays(5), true);
+        retention.set(course, today.minusMonths(6).plusDays(20), true);
+        Instant liveEnd = expiresAt(backupVersion);
+        LocalDate liveCourseEnd = courseEnd(course);
+        assertThat(liveEnd).as("the first set shortened the version").isBefore(backupEnd);
+        // The facts as the journal recorded them: the bucket object, or the log events without a bucket.
+        String facts = String.join(
+                ",",
+                jdbc.query(
+                        "SELECT entry_id, refs::text, recorded_at FROM privacy_journal"
+                                + " WHERE id > ? AND kind = 'TEAM_WORK_END_CHANGED' ORDER BY id",
+                        (row, index) -> """
+                                {"kind":"TEAM_WORK_END_CHANGED","entryId":"%s","recordedAt":"%s","refs":%s}"""
+                                .formatted(
+                                        row.getObject(1, UUID.class),
+                                        Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                                        row.getString(2)),
+                        mark));
+
+        // The restore: the backup's journal, no course end, and the version with the backup's end.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+        jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", course);
+        UUID restoredVersion = teamVersion(course, student);
+        recoverCourseEnds(facts);
+
+        assertThat(courseEnd(course)).isEqualTo(liveCourseEnd);
+        assertThat(expiresAt(restoredVersion)).isEqualTo(liveEnd);
     }
 
     /** A workspace that the restore does not hold, or that is purged, gets no course end: the fact has no target. */
