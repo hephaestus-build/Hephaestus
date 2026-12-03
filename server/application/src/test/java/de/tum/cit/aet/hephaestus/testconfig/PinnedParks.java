@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import jdk.jfr.consumer.RecordedFrame;
 import jdk.jfr.consumer.RecordedStackTrace;
 import jdk.jfr.consumer.RecordingStream;
@@ -16,7 +18,29 @@ import org.jspecify.annotations.Nullable;
  */
 public final class PinnedParks {
 
+    /** How the JDK names a virtual thread's wait for another thread to run a class initializer. */
+    private static final Pattern INITIALIZATION_WAIT =
+            Pattern.compile("Waited for initialization of (\\S+) by another thread");
+
+    /** A wait this long hides an initializer that blocks, as one that looks a host up or reads a file does. */
+    static final Duration LIBRARY_INITIALIZATION_WAIT_LIMIT = Duration.ofMillis(100);
+
     private PinnedParks() {}
+
+    /**
+     * Whether the integration tier leaves a pinned park out as the first use of a library class: a virtual thread waited
+     * for another thread to run the class's initializer, which happens once per JVM, for less than
+     * {@link #LIBRARY_INITIALIZATION_WAIT_LIMIT}. A park inside an initializer, a longer wait, and a wait for one of our
+     * classes still count. {@code application/build.gradle.kts} applies the same rule to the integration tier's
+     * recording; this method is its tested form.
+     */
+    public static boolean shortLibraryInitializationWait(@Nullable String pinnedReason, Duration duration) {
+        if (pinnedReason == null) return false;
+        Matcher wait = INITIALIZATION_WAIT.matcher(pinnedReason);
+        return wait.matches()
+                && !wait.group(1).startsWith("de.tum.cit.aet.hephaestus.")
+                && duration.compareTo(LIBRARY_INITIALIZATION_WAIT_LIMIT) < 0;
+    }
 
     /** Work that may throw, run on a virtual thread. */
     @FunctionalInterface

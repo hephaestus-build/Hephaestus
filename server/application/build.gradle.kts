@@ -514,17 +514,33 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 // A virtual thread that resolves a class calls the class loader through a VM
                 // upcall. While another thread loads the same class, it waits pinned for the
                 // loader's lock of that class, for one class load. The JDK causes that wait, so
-                // it is left out. A park in a class initializer, or a wait for one, has a frame
-                // of its own on top and fails. On Linux, JDK 25 runs its socket sub-pollers as
-                // virtual threads, and JFR reports their loop as a pinned park. That park is the
-                // JDK's own too (PinnedParks.ownedByJdk leaves it out as well).
+                // it is left out. A park in a class initializer fails. A short wait for another
+                // thread's initializer of a library class is left out: it lasts one computation,
+                // once per JVM. A wait of 100 ms or more, or for one of our classes, still fails
+                // (PinnedParks.shortLibraryInitializationWait is the tested form of this rule).
+                // On Linux, JDK 25 runs its socket sub-pollers as virtual threads, and JFR reports
+                // their loop as a pinned park. That park is the JDK's own too
+                // (PinnedParks.ownedByJdk leaves it out as well).
+                val initializationWait =
+                    Regex("Waited for initialization of (\\S+) by another thread")
                 val pinned =
                     jdk.jfr.consumer.RecordingFile.readAllEvents(pinnedParks.toPath()).filter {
                         val frames = it.stackTrace?.frames.orEmpty()
                         val top = frames.firstOrNull()?.method
+                        val waitedFor =
+                            if (it.hasField("pinnedReason")) {
+                                it.getString("pinnedReason")?.let { reason ->
+                                    initializationWait.matchEntire(reason)?.groupValues?.get(1)
+                                }
+                            } else {
+                                null
+                            }
                         it.eventType.name == "jdk.VirtualThreadPinned" &&
                             !(top?.type?.name == "jdk.internal.loader.BuiltinClassLoader" &&
                                 top.name == "loadClassOrNull") &&
+                            !(waitedFor != null &&
+                                !waitedFor.startsWith("de.tum.cit.aet.hephaestus.") &&
+                                it.duration < Duration.ofMillis(100)) &&
                             frames.none { frame ->
                                 frame.method.type.name == "sun.nio.ch.Poller" &&
                                     frame.method.name == "subPollerLoop"
