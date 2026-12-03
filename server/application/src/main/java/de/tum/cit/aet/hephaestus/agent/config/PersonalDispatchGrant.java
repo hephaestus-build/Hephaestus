@@ -37,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The dispatch grant of one personal model call, in one transaction with its locks in a fixed order: the account's
  * person-data write fence and then its row, the attempt's lease, the instance settings row, then the frozen model and
- * its connection. The open usage row that it writes is the grant and the hold; it commits before the call leaves, so a
- * change that commits first refuses the call, and one that commits after leaves the granted call billable.
+ * its connection. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
+ * Which changes refuse the call, and the cutoff for each: docs/contributor/transactions.mdx § 6, Concurrent writers.
  */
 @Service
 @RequiredArgsConstructor
@@ -117,7 +117,7 @@ class PersonalDispatchGrant {
         // Nobody knows what such a call cost, so nothing bounds this month's spend until a trusted measurement prices
         // it
         // or the month ends.
-        if (spend.getUnknown()) return refused(PersonalGrant.Reason.UNBOUNDED);
+        if (spend.getUnknown()) return refused(PersonalGrant.Reason.UNKNOWN_SPEND);
         LlmUsageEvent sameMonth = reused != null && !reused.getOccurredAt().isBefore(month.from()) ? reused : null;
         // A resend in the same month counts once: only what its bound adds to the held one.
         BigDecimal increment = sameMonth == null

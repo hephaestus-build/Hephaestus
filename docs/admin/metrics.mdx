@@ -813,7 +813,7 @@ No series names an account, an attempt or a model.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `llm_personal_grants_total` | Counter | `result` | Grants of personal model calls. `granted`: the call can go to the model. A refusal names its reason. `person_unavailable`: the account is not active, or a processing control stops its data. `stale_attempt`: the conversation's attempt lost its lease. `consent_changed`: the person's AI choice no longer covers the call. `operator_stopped`: an admin changed or disabled the personal model, or cleared or paused a cap. `unbounded`: the call has no cost bound, or a personal call of this month has an unknown cost. `capacity`: the call does not fit under a cap. `HephaestusPersonalGrantsUnbounded` reads `unbounded` |
+| `llm_personal_grants_total` | Counter | `result` | Grants of personal model calls. `granted`: the call can go to the model. A refusal names its reason. `person_unavailable`: the account is not active, or a processing control stops its data. `stale_attempt`: the conversation's attempt lost its lease. `consent_changed`: the person's AI choice no longer covers the call. `operator_stopped`: an admin changed or disabled the personal model, or cleared or paused a cap. `unbounded`: the server sent the call without a valid cost bound. `unknown_spend`: a personal call of this month has an unknown cost, which refuses every personal call. `capacity`: the call does not fit under a cap. `HephaestusPersonalGrantsUnbounded` reads `unbounded`, and `HephaestusPersonalSpendUnknown` reads `unknown_spend` |
 
 ## Outbox metrics
 

@@ -397,7 +397,9 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         var credential = credential(account);
         unknownCall(activeAccount(), "date_trunc('month', timezone('UTC', now())) AT TIME ZONE 'UTC'");
 
-        assertThat(grant(credential, ONE, null)).isEqualTo(refused(PersonalGrant.Reason.UNBOUNDED));
+        assertThat(grant(credential, ONE, null))
+                .as("another person's call of an unknown cost stops this person's call too")
+                .isEqualTo(refused(PersonalGrant.Reason.UNKNOWN_SPEND));
         assertThat(callsOf(credential)).isZero();
     }
 

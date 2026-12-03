@@ -77,7 +77,8 @@ public final class AgentMetrics {
     public static final String LLM_BUDGET_ALERT_FAILURE = "llm.budget.alert.failure";
     /**
      * Dispatch grants of personal model calls, by {@code result}: {@code granted} or the refusal's reason in lower case.
-     * A steady {@code unbounded} means that a personal call's cost is unknown or a bound is missing.
+     * A steady {@code unbounded} means that the server sends calls without a valid bound; any {@code unknown_spend}
+     * means that a personal call of this month has an unknown cost, which stops every personal call.
      */
     public static final String LLM_PERSONAL_GRANTS = "llm.personal.grants";
 

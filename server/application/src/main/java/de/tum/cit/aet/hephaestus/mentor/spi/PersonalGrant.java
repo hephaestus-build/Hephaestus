@@ -24,10 +24,15 @@ public sealed interface PersonalGrant {
          */
         OPERATOR_STOPPED,
         /**
-         * No finite bound holds the call: it has no bound, a personal call of this month has a cost that nobody knows,
-         * or the row it names for reuse is not its attempt's open row.
+         * The caller gave no valid bound: none, a negative one, one above the ledger maximum, or a reuse row that is not
+         * its attempt's open row of this or last month.
          */
         UNBOUNDED,
+        /**
+         * A personal call of this month has a cost that nobody knows, so no cap bounds the month. It refuses every
+         * personal call until a trusted measurement prices that call, or until the month ends.
+         */
+        UNKNOWN_SPEND,
         /** The call's bound does not fit under the shared cap or the account's share. */
         CAPACITY
     }

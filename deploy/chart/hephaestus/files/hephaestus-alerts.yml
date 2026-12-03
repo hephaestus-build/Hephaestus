@@ -310,7 +310,14 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Personal AI calls kept being refused because no cost bound held
+          summary: Personal AI calls kept being refused because the server sent no valid cost bound
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusPersonalSpendUnknown
+        expr: sum(increase(llm_personal_grants_total{job="hephaestus",result="unknown_spend"}[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusModelRefusalsReachCallers
         expr: >-
