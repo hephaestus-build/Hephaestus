@@ -320,7 +320,7 @@ public class PersonDataService {
         });
         if (request == null) return;
         var id = request.getId();
-        runSteps(id, false, false);
+        runSteps(id, null);
         var current = Objects.requireNonNull(tx.execute(status -> require(id)));
         // A request that waits for Slack to delete its replies continues on the erasure runner's passes.
         if (current.getState() == PersonDataRequest.State.ERASING && current.getWaitingFor() != null) return;
@@ -337,7 +337,7 @@ public class PersonDataService {
             return;
         }
         try {
-            runSteps(id, false, false);
+            runSteps(id, null);
         } catch (JournalPendingException pending) {
             // The committed store receipt and its privacy facts will be retried independently.
         }
@@ -345,11 +345,12 @@ public class PersonDataService {
 
     /**
      * The recovery role replays as an isolated process with the shipment schedule disabled. No outbox runs, so a frozen
-     * reply that is not gone needs the manifest's resolution ({@code manifestResolved}).
+     * reply that is not gone needs the replayed facts' {@code evidence}; without it the request waits for an
+     * administrator.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void runRecovery(UUID id, boolean manifestResolved) {
-        runSteps(id, true, manifestResolved);
+    public void runRecovery(UUID id, PersonDataReplyDeletions.Evidence evidence) {
+        runSteps(id, evidence);
     }
 
     private void requireJournalProof(UUID id, boolean recovery) {
@@ -357,8 +358,9 @@ public class PersonDataService {
         else if (shipping.erasurePending(id)) throw new JournalPendingException();
     }
 
-    private void runSteps(UUID id, boolean recovery, boolean manifestResolved) {
-        requireJournalProof(id, recovery);
+    /** {@code recovery} is null outside a recovery run. */
+    private void runSteps(UUID id, PersonDataReplyDeletions.@Nullable Evidence recovery) {
+        requireJournalProof(id, recovery != null);
         TransactionTemplate tx = new TransactionTemplate(transactions);
         // The store whose call runs, so an event names a store only when the failure came from it.
         var activeStore = new AtomicReference<@Nullable String>();
@@ -366,7 +368,7 @@ public class PersonDataService {
             var admission = hold.erase();
             try (admission) {
                 // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
-                requireJournalProof(id, recovery);
+                requireJournalProof(id, recovery != null);
                 var admitted = tx.execute(status -> {
                     PersonDataRequest r = lockAdmittedErasure(id);
                     return r == null ? null : new FrozenErasure(selections(r), scope(r));
@@ -393,11 +395,8 @@ public class PersonDataService {
                         if (PersonDataStoreReceipt.stillRuns(store, completed)) {
                             activeStore.set(store.store());
                             if (store.store().equals(SlackReplyDeletion.STORE)) {
-                                var gate = replies.gate(
-                                        id,
-                                        Objects.requireNonNull(frozen.get(store.store())),
-                                        recovery,
-                                        manifestResolved);
+                                var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
+                                var gate = replies.gate(id, frozenReplies, recovery);
                                 if (gate == PersonDataReplyDeletions.Gate.WAITING) {
                                     // The database clock, which every runtime shares.
                                     Instant now = Objects.requireNonNull(
@@ -418,6 +417,12 @@ public class PersonDataService {
                                     return false;
                                 }
                                 r.stopWaiting();
+                                // The first pass that settles frozen replies records it for a later recovery (#5979).
+                                if (recovery == null
+                                        && !completed.containsKey(store.store())
+                                        && !frozenReplies.rows().isEmpty())
+                                    ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
+                                            .run(() -> replies.settled(id, scope(r)));
                             }
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                     .call(() ->
@@ -438,7 +443,7 @@ public class PersonDataService {
                         return true;
                     });
                     if (!Boolean.TRUE.equals(proceed)) return;
-                    requireJournalProof(id, recovery);
+                    requireJournalProof(id, recovery != null);
                 }
                 tx.executeWithoutResult(status -> {
                     PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());

@@ -44,6 +44,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -360,6 +363,15 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(unredactedAnswers(asked.turn())).isZero();
         assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
         assertThat(replyRecords(request)).isZero();
+        // #5979: the pass that settled the reply recorded it once, for a later recovery; the waiting pass did not. The
+        // fact names the reply by digest only.
+        assertThat(jdbc.queryForList(
+                        "SELECT refs->>'accountId' || ' ' || (refs->'replyDigests')::text FROM privacy_journal"
+                                + " WHERE kind='SLACK_REPLIES_SETTLED' AND erasure_request_id=?",
+                        String.class,
+                        request))
+                .containsExactly(developer + " [\""
+                        + PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)) + "\"]");
     }
 
     /**
@@ -770,30 +782,99 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
-     * #5447 C1 rows 14 and 20: a recovery run never waits, because no outbox runs during it. The manifest's resolution
-     * covers a frozen reply that the restored database does not show as deleted, also for a request that waited.
+     * #5447 C1 rows 14 and 20, as #5979 narrows them: a recovery run never waits, because no outbox runs during it. A
+     * replayed fact that the original timeline passed the reply gate settles a reply that no delete settled in the
+     * restored database, also for a request that waited (R2). The same holds when a replayed disconnect left the reply
+     * no way to Slack (R9): the gate reads only the replayed facts.
      */
     @Test
-    void shouldFinishARecoveryRunWithTheManifestsResolutionWithoutWaiting() {
-        delivered(main);
+    void shouldFinishARecoveryRunWhoseReplyTheOriginalTimelineSettled() {
+        Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
         assertThat(personData.get(request).request().getWaitingFor()).isNotNull();
 
-        personData.runRecovery(request, true);
+        personData.runRecovery(
+                request,
+                new PersonDataReplyDeletions.Evidence(
+                        true, Set.of(PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)))));
 
         assertComplete(request);
     }
 
-    /** #5447 C1 row 14: without the manifest's resolution, a recovery run stops for the frozen reply. */
+    /**
+     * #5979: a settled fact names a reply by the digest of its workspace and locator. The same locator in another
+     * workspace is another reply, so a fact that names it settles nothing here, and the request waits.
+     */
+    @Test
+    void shouldNotSettleAReplyWithTheDigestOfTheSameLocatorInAnotherWorkspace() {
+        Asked asked = delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        personData.runRecovery(
+                request,
+                new PersonDataReplyDeletions.Evidence(
+                        true,
+                        Set.of(PersonDataReplyDeletions.digest(workspace.getId() + 1, postedReply(CHANNEL, asked)))));
+
+        var stopped = personData.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(resolvedReplies(request)).containsExactly(Map.entry(postedReply(CHANNEL, asked), false));
+    }
+
+    /**
+     * #5979 R3 and R10: a replayed resolution alone, often the admission's, does not settle a reply that no delete
+     * settled. Recovery stops the request for an administrator and clears the restored attempt time, so the 24 h cap
+     * starts again when the administrator resumes. Resume needs no confirmation for a reply that Hephaestus deletes; the
+     * delete then runs, and the erasure completes.
+     */
+    @Test
+    void shouldStopARecoveryRunForAReplyThatNoDeleteSettledAndDeleteItAfterResume() {
+        Asked asked = delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+        jdbc.update(
+                "UPDATE person_data_reply_deletion SET first_attempt_at = now() - interval '2 days' WHERE request_id=?",
+                request);
+
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, Set.of()));
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome, resolved_at, first_attempt_at FROM person_data_reply_deletion"
+                                + " WHERE request_id=?",
+                        request))
+                .singleElement()
+                .satisfies(reply -> assertThat(reply)
+                        .containsEntry("outcome", null)
+                        .containsEntry("resolved_at", null)
+                        .containsEntry("first_attempt_at", null));
+
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+    }
+
+    /** #5447 C1 row 14 and #5979 R4: with no evidence, a recovery run stops for the frozen reply and enqueues nothing. */
     @Test
     void shouldStopARecoveryRunWhoseFrozenReplyHasNoResolution() {
         delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
 
-        personData.runRecovery(request, false);
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
 
         var stopped = personData.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -801,6 +882,67 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE lane_key LIKE ?", Long.class, lanePattern(request)))
                 .isZero();
+    }
+
+    /**
+     * #5979 R5, R6 and R8: the restored database shows one delete that failed and one reply with no outcome. A replayed
+     * resolution covers the failed one, because only a Resume after the recovery point can have recorded it. It does not
+     * cover the other, so the request stops either way, and without a resolution both stay unresolved.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldResolveOnlyTheFailedDeleteWithAReplayedResolution(boolean resolution) {
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
+        Asked failed = delivered(main);
+        Asked pending = delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+        String failedLane = laneOf(request, postedReply(CHANNEL, failed));
+        answerLane(failedLane);
+
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(resolution, Set.of()));
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(resolvedReplies(request))
+                .containsEntry(postedReply(CHANNEL, failed), resolution)
+                .containsEntry(postedReply(CHANNEL, pending), false);
+    }
+
+    /** #5979 R7: a reply that the restored database shows as deleted needs no evidence; the recovery run completes. */
+    @Test
+    void shouldFinishARecoveryRunWhoseReplyTheRestoredDatabaseShowsDeleted() {
+        delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+        answerDeletes(request);
+
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
+
+        assertComplete(request);
+    }
+
+    /** Whether each of the request's replies is resolved, by locator. */
+    private Map<String, Boolean> resolvedReplies(UUID request) {
+        Map<String, Boolean> resolved = new HashMap<>();
+        jdbc.query(
+                "SELECT locator, resolved_at IS NOT NULL FROM person_data_reply_deletion WHERE request_id=?",
+                rs -> {
+                    resolved.put(rs.getString(1), rs.getBoolean(2));
+                },
+                request);
+        return resolved;
+    }
+
+    /** The outbox lane of the delete of one reply. */
+    private String laneOf(UUID request, String locator) {
+        return PersonDataReplyDeletions.LANE_PREFIX + request + ":"
+                + jdbc.queryForObject(
+                        "SELECT id FROM person_data_reply_deletion WHERE request_id=? AND locator=?",
+                        UUID.class,
+                        request,
+                        locator);
     }
 
     /**
