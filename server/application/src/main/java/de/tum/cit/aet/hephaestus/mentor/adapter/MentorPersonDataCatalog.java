@@ -27,8 +27,9 @@ import tools.jackson.databind.ObjectMapper;
  * belongs to the team, so the member's binding cannot read it: the owner functions {@code mentor_member_rows} and
  * {@code mentor_erase_member} list and erase those rows, only for the account that the job binds. A list holds every
  * column but a row's account, an attempt's lease token and its readers' native IDs, and an effect's marker and route
- * fingerprint; an ordering row keeps its account. An effect's route names the person who asked, so its export names no
- * one else: the schema holds its linked account to the row's account, and the writer routes to the asker.
+ * fingerprint; an ordering row keeps its account. An effect's route names the person who asked, or the notice's
+ * person, so its export names no one else: the schema holds its linked account to the row's account, and the writer
+ * routes to that person.
  * A team's sealed review, its request, the request's attempt and what that attempt read name no person, so they stay
  * with the review and the team.
  *
