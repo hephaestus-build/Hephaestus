@@ -11,11 +11,13 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
- * The link through which a current workspace member joins a team project by their own act. A team has at most one.
- * It names no person. Staff revoke it, a team's removal deletes it, and a recovery start deletes every link, so a
- * restore cannot bring back one that staff revoked.
+ * The link through which a signed-in person joins a team project by their own act. A person who is not a member of the
+ * workspace becomes a member in the same act. A team has at most one link. It names no person. It works until it
+ * expires or staff revoke it; a team's removal deletes it, and a recovery start deletes every link, so a restore cannot
+ * bring back one that staff revoked.
  */
 @Entity
 @Table(
@@ -38,4 +40,8 @@ public class ProjectTeamJoinLink {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** When the link stops working; null for a link that works until staff revoke it. */
+    @Column(name = "expires_at")
+    private @Nullable Instant expiresAt;
 }

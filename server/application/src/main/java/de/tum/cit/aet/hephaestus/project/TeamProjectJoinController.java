@@ -29,8 +29,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * A workspace member's own team project acts: see where a join link leads, join through it, and leave a team. Every
- * refusal of a link is the same answer. Every route answers 404 while team mentoring is off in the workspace.
+ * A person's own team project acts: see where a join link leads, join through it, and leave a team. A signed-in person
+ * who is not a member of the workspace reaches the preview and the join, and no other route (WorkspaceContextFilter);
+ * the join makes them a member. Every refusal of a link is the answer to a workspace that does not exist. Every route
+ * answers 404 while team mentoring is off in the workspace.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -46,8 +48,8 @@ public class TeamProjectJoinController {
             operationId = "previewTeamProjectJoin",
             summary = "See the team project that a join link leads to",
             description =
-                    "Answers the team's name and what joining it means. It joins nothing and changes nothing for the"
-                            + " team. An instance admin's elevation is audited, as on every workspace route.")
+                    "Answers the team's name and what joining it means for the caller: a caller who is not a member of"
+                            + " the workspace hears that joining makes them one. It joins nothing and changes nothing.")
     @ApiResponse(
             responseCode = "200",
             description = "Where the link leads",
@@ -58,19 +60,22 @@ public class TeamProjectJoinController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "The link leads to no team project that the caller can join",
+            description = "The link leads to no team project that the caller can join: the answer to a workspace that"
+                    + " does not exist",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public TeamProjectJoinPreviewDTO previewJoin(
             WorkspaceContext workspace, @Valid @RequestBody TeamProjectJoinRequestDTO request) {
-        return teamProjects.previewJoin(workspace.id(), request.token());
+        return teamProjects.previewJoin(workspace.id(), CurrentAccount.requireId(), request.token());
     }
 
     @PostMapping("/joins")
     @Operation(
             operationId = "joinTeamProject",
             summary = "Join a team project through its join link",
-            description = "The caller becomes a member of the team now. Joining again changes nothing and answers the"
-                    + " same membership.")
+            description = "The caller becomes a member of the team now. A caller who is not a member of the workspace"
+                    + " becomes one with the MEMBER role in the same act; a member keeps their role. Leaving the team"
+                    + " keeps the workspace membership. Joining again changes nothing and answers the same team"
+                    + " membership.")
     @ApiResponse(
             responseCode = "200",
             description = "The caller is a member of the team project",
@@ -81,7 +86,8 @@ public class TeamProjectJoinController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "The link leads to no team project that the caller can join",
+            description = "The link leads to no team project that the caller can join: the answer to a workspace that"
+                    + " does not exist",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
@@ -96,7 +102,8 @@ public class TeamProjectJoinController {
             operationId = "leaveTeamProject",
             summary = "Leave a team project",
             description =
-                    "The caller loses access to the team at once. Joining again is a new act and restores nothing.")
+                    "The caller loses access to the team at once and stays a member of the workspace. Joining again"
+                            + " is a new act and restores nothing.")
     @ApiResponse(responseCode = "204", description = "The caller is not a member of the team project")
     @ApiResponse(
             responseCode = "404",

@@ -69,6 +69,9 @@ public class WorkspaceContextFilter implements Filter {
      */
     static final Set<String> REGISTRY_SEGMENTS = Set.of("providers", "gitlab");
 
+    /** The routes of a team join link, after the slug: compared whole and with POST only. */
+    static final Set<String> JOIN_LINK_ROUTES = Set.of("/team-projects/join-preview", "/team-projects/joins");
+
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;
     private final CurrentAccountUsers currentAccountUsers;
@@ -183,8 +186,17 @@ public class WorkspaceContextFilter implements Filter {
             MembershipResolution membership = fetchUserRoles(workspace, currentUsers);
             Set<WorkspaceRole> roles = membership.roles();
 
+            // A signed-in person who is not a member reaches the two routes of a team join link, and no other route:
+            // the link is what admits them (TeamProjectService#join), and each refusal there is this filter's answer
+            // to a workspace that does not exist. They act as themselves, so no elevation applies.
+            boolean joinsByLink = roles.isEmpty()
+                    && !workspace.isPersonal()
+                    && SecurityUtils.getCurrentAccountId().isPresent()
+                    && "POST".equalsIgnoreCase(method)
+                    && JOIN_LINK_ROUTES.contains(remainingPath);
+
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
-            if (roles.isEmpty() && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
+            if (roles.isEmpty() && !joinsByLink && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
                 try {
                     passkeyAccess.requireWorkspaceAdmin(workspace.isAdminPasskeyRequired(), true, !isReadRequest);
                 } catch (ErrorResponseException challenge) {
@@ -205,7 +217,7 @@ public class WorkspaceContextFilter implements Filter {
                         .ifPresent(accountId -> elevationAudit.recordElevatedAccess(accountId, workspace.getId()));
             }
 
-            if (roles.isEmpty()) {
+            if (roles.isEmpty() && !joinsByLink) {
                 // A signed-in account without a linked provider identity is still signed in: it lacks membership.
                 if (SecurityUtils.getCurrentAccountId().isEmpty()) {
                     sendWorkspaceUnauthorizedError(httpResponse, slug);
@@ -326,9 +338,8 @@ public class WorkspaceContextFilter implements Filter {
 
     private void sendWorkspaceNotFoundError(HttpServletResponse response, String slug) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
-        problem.setTitle("Resource not found");
-        problem.setDetail(
-                "We could not find the workspace “" + slug + "”. Check the address, or choose another workspace.");
+        problem.setTitle(WorkspaceNotFound.TITLE);
+        problem.setDetail(WorkspaceNotFound.detail(slug));
         response.setStatus(HttpServletResponse.SC_NOT_FOUND);
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));

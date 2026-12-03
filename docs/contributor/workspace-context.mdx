@@ -72,6 +72,12 @@ No publication setting opens member endpoints to non-members.
 `WorkspaceContextFilter` answers a signed-in non-member with the 404 of an unknown workspace, so a request cannot tell which workspaces exist ([ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)).
 A member without the required role gets 403.
 
+One exception opens two routes of a team workspace to a signed-in non-member: `POST …/team-projects/join-preview` and `POST …/team-projects/joins`.
+The filter compares the method and the whole path after the slug. Every other route stays closed (`TeamProjectJoinIntegrationTest`).
+The context of such a request has no role, and the filter does not elevate an instance admin on these routes: the person acts as themselves.
+A valid team join link is what admits the person. The join makes them a `MEMBER` through `MembershipRoster.ensureMember`, the one admission without a provider.
+Each refusal on the two routes is the 404 of an unknown workspace (`WorkspaceNotFound`), so the opening tells no more about which workspaces exist.
+
 The privilege and audit policy lives in [Instance administration](./instance-admin.mdx#who-is-an-instance-admin).
 
 ## Workspace kinds

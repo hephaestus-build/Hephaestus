@@ -17,7 +17,10 @@ import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinLinkDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinPreviewDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectMemberDTO;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceNotFound;
+import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -37,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * What a workspace admin does with team projects, and how a member joins one through its link and leaves it. Each
+ * What a workspace admin does with team projects, and how a person joins one through its link and leaves it. Each
  * change takes the workspace row first, reads the team mentoring setting again under it, and then takes the team: a
  * purge, a suspension and the setting turned off come before the change or after it, never in the middle. No change
  * waits for another longer than the database's lock bound.
@@ -50,8 +53,13 @@ public class TeamProjectService {
 
     private static final String UNNAMED = "Unnamed account";
 
-    /** What joining means, in the order the page states it. */
-    private static final List<TeamProjectDisclosure> DISCLOSURES = List.of(TeamProjectDisclosure.values());
+    /** What joining means, in the order the page states it, for a person who is not a member of the workspace yet. */
+    private static final List<TeamProjectDisclosure> FOR_A_NEWCOMER = List.of(TeamProjectDisclosure.values());
+
+    /** What joining means for a person who is a member of the workspace already. */
+    private static final List<TeamProjectDisclosure> FOR_A_MEMBER = FOR_A_NEWCOMER.stream()
+            .filter(disclosure -> disclosure != TeamProjectDisclosure.JOINING_ADDS_WORKSPACE_MEMBERSHIP)
+            .toList();
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -60,6 +68,8 @@ public class TeamProjectService {
     private final ProjectTeamJoinLinkRepository links;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
+    private final WorkspaceMemberships memberships;
+    private final MembershipRoster roster;
     private final AccountReferenceService accounts;
     private final ConfigAuditPort audit;
     private final PrivacyJournal journal;
@@ -162,23 +172,27 @@ public class TeamProjectService {
         if (audited) recordMembers(workspaceId, teamId, team.getName(), before, before - 1);
     }
 
-    /** The team's join link, which staff can read again. */
+    /** The team's join link, which staff can read again, also after it expired. */
     @Transactional(readOnly = true)
     public TeamProjectJoinLinkDTO joinLink(long workspaceId, UUID teamId) {
         requireTeamMentoring(workspaceId);
         return links.findOfTeam(workspaceId, teamId)
-                .map(link -> new TeamProjectJoinLinkDTO(link.token(), link.createdAt()))
+                .map(TeamProjectService::linkOf)
                 .orElseThrow(() -> new EntityNotFoundException("join link", teamId.toString()));
     }
 
     /** A made or found join link, and whether this call made it. */
     public record MadeLink(TeamProjectJoinLinkDTO link, boolean created) {}
 
-    /** Makes the team's join link, or answers the one it has: a repeated call changes nothing. */
-    public MadeLink createJoinLink(long workspaceId, UUID teamId) {
+    /**
+     * Makes the team's join link, which stops working at {@code expiresAt} unless that is null, or answers the link the
+     * team has: a repeated call changes nothing, also its expiry. An expired link stays the team's link until staff
+     * revoke it.
+     */
+    public MadeLink createJoinLink(long workspaceId, UUID teamId, @Nullable Instant expiresAt) {
         holdForChange(workspaceId);
         var team = standingTeam(workspaceId, teamId);
-        boolean created = links.insertIfAbsent(workspaceId, teamId, newToken()) == 1;
+        boolean created = links.insertIfAbsent(workspaceId, teamId, newToken(), expiresAt) == 1;
         var link = links.findOfTeam(workspaceId, teamId).orElseThrow();
         if (created) {
             int count = memberCount(workspaceId, teamId);
@@ -187,9 +201,9 @@ public class TeamProjectService {
                     teamId,
                     workspaceId,
                     new TeamProjectAuditSnapshot(team.getName(), count),
-                    new TeamProjectAuditSnapshot(team.getName(), count, link.createdAt())));
+                    new TeamProjectAuditSnapshot(team.getName(), count, link.createdAt(), link.expiresAt())));
         }
-        return new MadeLink(new TeamProjectJoinLinkDTO(link.token(), link.createdAt()), created);
+        return new MadeLink(linkOf(link), created);
     }
 
     /** Ends the team's join link at commit. A join that holds the link finishes first. */
@@ -203,46 +217,68 @@ public class TeamProjectService {
                 ConfigAuditEntityType.TEAM_PROJECT,
                 teamId,
                 workspaceId,
-                new TeamProjectAuditSnapshot(team.getName(), count, link.get().createdAt()),
+                new TeamProjectAuditSnapshot(
+                        team.getName(), count, link.get().createdAt(), link.get().expiresAt()),
                 new TeamProjectAuditSnapshot(team.getName(), count)));
     }
 
-    /**
-     * The team that the link leads to, and what joining it means. It locks and writes nothing. The person's own
-     * standing is checked at the join: an instance admin whom the workspace filter lets in sees the team here, and the
-     * join refuses them.
-     */
-    @Transactional(readOnly = true)
-    public TeamProjectJoinPreviewDTO previewJoin(long workspaceId, String token) {
-        if (!teamMentoring(workspaceId)) throw joinRefused();
-        UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(TeamProjectService::joinRefused);
-        String name = teams.findStandingName(workspaceId, teamId).orElseThrow(TeamProjectService::joinRefused);
-        return new TeamProjectJoinPreviewDTO(teamId, name, DISCLOSURES);
+    private static TeamProjectJoinLinkDTO linkOf(ProjectTeamJoinLinkRepository.Link link) {
+        return new TeamProjectJoinLinkDTO(link.token(), link.createdAt(), link.expiresAt());
     }
 
     /**
-     * The caller joins the team that the link leads to, in the locking order of an admin's add, and holds the link
-     * until commit so that a revoke comes before the join or after it. A repeat answers the same membership and writes
-     * nothing. Every refusal is the same answer, so it tells nothing about the link, the team or the account.
+     * The team that the link leads to, and what joining it means for the caller. It locks and writes nothing. The
+     * caller's own standing is checked at the join: a person whom the join refuses can still see where the link leads.
+     */
+    @Transactional(readOnly = true)
+    public TeamProjectJoinPreviewDTO previewJoin(long workspaceId, long accountId, String token) {
+        String slug = slugIfTeamMentoring(workspaceId);
+        UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(() -> joinRefused(slug));
+        String name = teams.findStandingName(workspaceId, teamId).orElseThrow(() -> joinRefused(slug));
+        boolean member = memberships.activeRole(workspaceId, accountId).isPresent();
+        return new TeamProjectJoinPreviewDTO(teamId, name, member ? FOR_A_MEMBER : FOR_A_NEWCOMER);
+    }
+
+    /**
+     * The caller joins the team that the link leads to. A caller who is not a member of the workspace becomes a
+     * {@code MEMBER} first, through the roster admission that every admission without a provider uses: it never makes a
+     * staff role, never changes a role, and refuses a person whose membership ended, by their own act or an admin's.
+     * Both memberships commit together or neither does.
+     *
+     * <p>The locks go as in an admin's add, but the workspace row is taken exclusively, as every roster change takes
+     * it: from the workspace over the account and its membership to the team, and the link is held until commit so
+     * that a revoke comes before the join or after it. A repeat answers the same team membership and writes nothing.
+     * Every refusal is the answer to a workspace that does not exist, which a person who is not a member also gets on
+     * every other route of the workspace, so it tells nothing about the link, the team, the account or the workspace.
      */
     public TeamProjectJoinDTO join(long workspaceId, long accountId, String token) {
-        if (!workspaceLocks.holdActive(workspaceId) || !teamMentoring(workspaceId)) throw joinRefused();
-        UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(TeamProjectService::joinRefused);
-        if (!personData.holdForAccountRecordWrite(accountId) || !workspaceLocks.holdMember(workspaceId, accountId)) {
-            throw joinRefused();
-        }
+        String slug = slugIfTeamMentoring(workspaceId);
+        // Before any lock: a token that leads nowhere takes no lock that others wait for.
+        UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(() -> joinRefused(slug));
+        // Read the setting again after the lock: it can have been turned off while this waited.
+        if (!workspaceLocks.lockActive(workspaceId) || !teamMentoring(workspaceId)) throw joinRefused(slug);
+        if (!personData.holdForAccountRecordWrite(accountId)) throw joinRefused(slug);
+        boolean admitted = !workspaceLocks.holdMember(workspaceId, accountId);
+        if (admitted && !roster.ensureMember(workspaceId, accountId)) throw joinRefused(slug);
         var team = teams.lockForChange(workspaceId, teamId)
                 .filter(held -> !held.getRemoved())
-                .orElseThrow(TeamProjectService::joinRefused);
-        if (links.holdLink(workspaceId, teamId, token).isEmpty()) throw joinRefused();
+                .orElseThrow(() -> joinRefused(slug));
+        if (links.holdLink(workspaceId, teamId, token).isEmpty()) throw joinRefused(slug);
         members.insertIfAbsent(UUID.randomUUID(), workspaceId, teamId, accountId);
         Instant joinedAt = members.findJoinedAt(workspaceId, teamId, accountId).orElseThrow();
-        return new TeamProjectJoinDTO(teamId, team.getName(), joinedAt, DISCLOSURES);
+        return new TeamProjectJoinDTO(teamId, team.getName(), joinedAt, admitted ? FOR_A_NEWCOMER : FOR_A_MEMBER);
+    }
+
+    /** The workspace's slug while team mentoring is on in it; otherwise the join's one refusal. */
+    private String slugIfTeamMentoring(long workspaceId) {
+        var workspace = workspaces.findById(workspaceId).orElseThrow(TeamProjectService::teamProjectsUnavailable);
+        if (!workspace.features().teamMentorEnabled()) throw joinRefused(workspace.slug());
+        return workspace.slug();
     }
 
     /** The one answer to every refused join or preview. It names no team, link or account. */
-    private static EntityNotFoundException joinRefused() {
-        return new EntityNotFoundException("This join link does not lead to a team project you can join.");
+    private static EntityNotFoundException joinRefused(String slug) {
+        return WorkspaceNotFound.of(slug);
     }
 
     /** 32 random bytes, base64url without padding: 43 characters. */

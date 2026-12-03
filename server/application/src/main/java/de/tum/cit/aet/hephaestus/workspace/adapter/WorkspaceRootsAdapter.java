@@ -83,6 +83,14 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public boolean lockActive(long workspaceId) {
+        return workspaces
+                .findByIdForUpdate(workspaceId)
+                .map(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+                .orElse(false);
+    }
+
+    @Override
     public void holdForErasure(Collection<Long> workspaceIds) {
         if (!workspaceIds.isEmpty()) workspaces.lockIdsForShare(workspaceIds);
     }

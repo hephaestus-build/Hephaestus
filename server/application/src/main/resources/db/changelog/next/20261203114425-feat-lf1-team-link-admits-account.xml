@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796298265216-1" author="hephaestus">
+        <comment>A team project's join link can expire. An admin sets the time when they make the link; NULL is a link that works until staff revoke it, as every existing link does. A nullable column with no default changes no row.</comment>
+        <addColumn tableName="project_team_join_link">
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

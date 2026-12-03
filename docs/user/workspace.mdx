@@ -143,6 +143,21 @@ Members and teams come from the connected service:
 If a member or team is wrong, correct it in GitHub or GitLab and wait for the next sync.
 To configure teams, open **Team setup**.
 
+### Join through a team project link
+
+While team mentoring is on, a person can also join through the join link of a team project.
+No page makes or opens a join link yet. Owners and admins make it through the API, and it can have an end time.
+The link makes the person a member of that team.
+If the person is not a member of the workspace, it also makes them a member with the **Member** role, and it says so before they join.
+It never gives the **Admin** or **Owner** role, and it does not change the role of someone who is a member already.
+A person who left the workspace, or whom an admin removed, cannot come back through a link. An admin adds them back.
+A person who leaves the team stays a member of the workspace.
+Where GitHub or GitLab is connected, a member that the service does not list leaves at the next sync, as every member does.
+
+Turning off AI in your settings applies to your own conversations only.
+To stop taking part in a team, leave the team.
+What you contributed before you leave stays in the team's reviews.
+
 A member has one role: **Owner**, **Admin**, or **Member**.
 To change a role:
 

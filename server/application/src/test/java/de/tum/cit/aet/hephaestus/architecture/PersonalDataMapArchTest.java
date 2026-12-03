@@ -81,7 +81,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "restore_barrier",
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
             "project_team",
-            // A team's join link: a team, a token and a time, no creator and no account.
+            // A team's join link: a team, a token and its times, no creator and no account.
             "project_team_join_link",
             // A team, a kind and times, no account and no title: the title and the submitter are on each version.
             "team_item",

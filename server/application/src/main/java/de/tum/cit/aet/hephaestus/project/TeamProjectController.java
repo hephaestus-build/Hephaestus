@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.project.dto.CreateTeamProjectJoinLinkRequestDTO;
 import de.tum.cit.aet.hephaestus.project.dto.CreateTeamProjectRequestDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinLinkDTO;
@@ -22,6 +23,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -163,7 +165,10 @@ public class TeamProjectController {
     }
 
     @GetMapping("/{teamId}/join-link")
-    @Operation(operationId = "getTeamProjectJoinLink", summary = "Read a team project's join link")
+    @Operation(
+            operationId = "getTeamProjectJoinLink",
+            summary = "Read a team project's join link",
+            description = "Also a link that expired: it stays the team's link until it is revoked.")
     @ApiResponse(
             responseCode = "200",
             description = "The team's join link",
@@ -180,8 +185,10 @@ public class TeamProjectController {
     @Operation(
             operationId = "createTeamProjectJoinLink",
             summary = "Make a team project's join link",
-            description = "Any current member of the workspace who has the link can join the team. A team has one link;"
-                    + " a repeated call answers it unchanged. To replace a link, revoke it and make a new one.")
+            description = "Any signed-in person who has the link can join the team until the link expires or is"
+                    + " revoked. A person who is not a member of the workspace becomes a member with the MEMBER role in the"
+                    + " same act. A team has one link; a repeated call answers it unchanged, with its expiry. To"
+                    + " replace a link, revoke it and make a new one.")
     @ApiResponse(
             responseCode = "201",
             description = "The new join link",
@@ -190,6 +197,10 @@ public class TeamProjectController {
             responseCode = "200",
             description = "The team's existing join link",
             content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The expiry is not in the future",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "The workspace has no such team project, or team mentoring is off",
@@ -200,8 +211,11 @@ public class TeamProjectController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
     public ResponseEntity<TeamProjectJoinLinkDTO> createJoinLink(
-            WorkspaceContext workspace, @PathVariable UUID teamId) {
-        var made = teamProjects.createJoinLink(workspace.id(), teamId);
+            WorkspaceContext workspace,
+            @PathVariable UUID teamId,
+            @Valid @RequestBody(required = false) @Nullable CreateTeamProjectJoinLinkRequestDTO request) {
+        var made = teamProjects.createJoinLink(
+                workspace.id(), teamId, request == null ? null : request.expiresAt());
         return ResponseEntity.status(made.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(made.link());
     }
