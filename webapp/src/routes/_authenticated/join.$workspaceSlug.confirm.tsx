@@ -47,17 +47,27 @@ function TeamProjectJoinRoute() {
 	const { arrival } = Route.useSearch();
 	// A second link to the same workspace starts fresh, without the last link's preview or join.
 	return (
-		<TeamProjectJoinFlow key={`${workspaceSlug}:${arrival ?? ""}`} workspaceSlug={workspaceSlug} />
+		<TeamProjectJoinFlow
+			key={`${workspaceSlug}:${arrival ?? ""}`}
+			workspaceSlug={workspaceSlug}
+			arrival={arrival}
+		/>
 	);
 }
 
-function TeamProjectJoinFlow({ workspaceSlug }: { workspaceSlug: string }) {
+function TeamProjectJoinFlow({
+	workspaceSlug,
+	arrival,
+}: {
+	workspaceSlug: string;
+	arrival: number | undefined;
+}) {
 	const queryClient = useQueryClient();
 	// Read once per arrival: forgetting the token after the join must not change what this arrival shows.
-	const [token] = useState(() => readJoinToken(workspaceSlug)?.token);
+	const [token] = useState(() => readJoinToken(workspaceSlug, arrival));
 	const forgetOnRefusal = (error: unknown) => {
 		if (refuses(error)) {
-			forgetJoinToken(workspaceSlug);
+			forgetJoinToken(workspaceSlug, arrival);
 		}
 	};
 
@@ -70,7 +80,7 @@ function TeamProjectJoinFlow({ workspaceSlug }: { workspaceSlug: string }) {
 	const join = useMutation({
 		...joinTeamProjectMutation(),
 		onSuccess: async () => {
-			forgetJoinToken(workspaceSlug);
+			forgetJoinToken(workspaceSlug, arrival);
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 		onError: forgetOnRefusal,

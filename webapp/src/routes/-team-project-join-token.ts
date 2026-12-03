@@ -45,26 +45,46 @@ export function storeJoinToken(workspaceSlug: string, fragment: string): number 
 	return storedAt;
 }
 
-/** The token waiting for this workspace, if it is recent. */
-export function readJoinToken(workspaceSlug: string): StoredJoinToken | undefined {
-	let stored: unknown = null;
+function stored(workspaceSlug: string): StoredJoinToken | undefined {
+	let value: unknown = null;
 	try {
-		stored = JSON.parse(sessionStorage.getItem(keyOf(workspaceSlug)) ?? "null");
+		value = JSON.parse(sessionStorage.getItem(keyOf(workspaceSlug)) ?? "null");
 	} catch {
 		// Storage can be unavailable, and a stored value need not be JSON. Then no token waits.
 	}
-	const held = storedSchema.safeParse(stored).data;
-	if (held === undefined) {
+	return storedSchema.safeParse(value).data;
+}
+
+/**
+ * The token that this arrival stored, while it is recent. A later link to the same workspace replaced the token of
+ * an older arrival, so going back to that arrival finds none. An expired token is removed.
+ */
+export function readJoinToken(
+	workspaceSlug: string,
+	arrival: number | undefined,
+): string | undefined {
+	const held = stored(workspaceSlug);
+	if (held === undefined || held.storedAt !== arrival) {
 		return undefined;
 	}
 	// oxlint-disable-next-line no-restricted-properties -- The token expires in wall-clock time, across sign-in.
 	const age = Date.now() - held.storedAt;
 	// A token from the future, after the clock was set back, is not recent.
-	return age >= 0 && age < JOIN_TOKEN_LIFETIME_MS ? held : undefined;
+	if (age >= 0 && age < JOIN_TOKEN_LIFETIME_MS) {
+		return held.token;
+	}
+	forgetJoinToken(workspaceSlug, arrival);
+	return undefined;
 }
 
-/** Forgets the token once the person joined or the server refused it. */
-export function forgetJoinToken(workspaceSlug: string): void {
+/**
+ * Forgets this arrival's token once the person joined or the server refused it. A late answer for an older arrival
+ * leaves a newer link's token alone.
+ */
+export function forgetJoinToken(workspaceSlug: string, arrival: number | undefined): void {
+	if (stored(workspaceSlug)?.storedAt !== arrival) {
+		return;
+	}
 	try {
 		sessionStorage.removeItem(keyOf(workspaceSlug));
 	} catch {

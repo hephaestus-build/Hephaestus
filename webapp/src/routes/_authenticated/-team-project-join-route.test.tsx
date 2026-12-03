@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
+
 import { readJoinToken, storeJoinToken } from "@/routes/-team-project-join-token";
+import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx";
@@ -147,15 +149,17 @@ describe("team project join token", () => {
 
 	it("opens the preview after sign-in returns to the page, with the token only in a body", async () => {
 		server.use(unauthenticatedUser);
-		renderRouteAtWithRouter(LINK);
+		const signedOut = renderRouteAtWithRouter(LINK);
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
+		const { returnTo } = signedOut.router.state.location.search;
 		cleanup();
 		// The server sends the signed-in browser back to the address that sign-in was given.
 		server.resetHandlers();
 		server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 		const calls = serveJoin();
 		const urls = recordRequestUrls();
-		renderRouteAtWithRouter(PAGE);
+		assert(typeof returnTo === "string");
+		renderRouteAtWithRouter(returnTo);
 
 		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
 		expect(calls.preview).toStrictEqual([{ token: TOKEN }]);
@@ -191,9 +195,9 @@ describe("team project join token", () => {
 	});
 
 	it("never serves another workspace's link", async () => {
-		storeJoinToken("other", OTHER);
+		const arrival = storeJoinToken("other", OTHER);
 		const calls = serveJoin();
-		renderRouteAtWithRouter(PAGE);
+		renderRouteAtWithRouter(`${PAGE}?arrival=${arrival}`);
 
 		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
 		expect(calls.preview).toStrictEqual([]);
@@ -205,10 +209,50 @@ describe("team project join token", () => {
 			JSON.stringify({ token: TOKEN, storedAt: 0 }),
 		);
 		const calls = serveJoin();
-		renderRouteAtWithRouter(PAGE);
+		renderRouteAtWithRouter(`${PAGE}?arrival=0`);
 
 		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
-		expect(readJoinToken("acme")).toBeUndefined();
 		expect(calls.preview).toStrictEqual([]);
+		expect(stored(sessionStorage)).not.toContain(TOKEN);
+	});
+
+	it("never previews a newer link when the person goes back to an older arrival", async () => {
+		const calls = serveJoin();
+		const { router } = renderRouteAtWithRouter(LINK);
+		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
+		const first = router.state.location.href;
+		await router.navigate({ href: `/join/acme#${OTHER}` });
+		await screen.findByRole("button", { name: "Join" });
+
+		await router.navigate({ href: first });
+
+		await screen.findByText("This link does not work");
+		expect(calls.preview).toStrictEqual([{ token: TOKEN }, { token: OTHER }]);
+	});
+
+	it("keeps a newer link's token when a late answer for an older link arrives", async () => {
+		const late = deferred();
+		serveJoin();
+		// The first link's preview answers late, after the second link opened.
+		server.use(
+			http.post(
+				"*/workspaces/acme/team-projects/join-preview",
+				async () => {
+					await late.promise;
+					return notFound();
+				},
+				{ once: true },
+			),
+		);
+		const { router } = renderRouteAtWithRouter(LINK);
+		await waitFor(() => expect(router.state.location.pathname).toBe(PAGE), ROUTE_RENDER_WAIT);
+		await router.navigate({ href: `/join/acme#${OTHER}` });
+		await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		const { arrival } = router.state.location.search;
+
+		late.resolve();
+
+		await waitFor(() => expect(stored(sessionStorage)).not.toContain(`"token":"${TOKEN}"`));
+		expect(readJoinToken("acme", arrival)).toBe(OTHER);
 	});
 });
