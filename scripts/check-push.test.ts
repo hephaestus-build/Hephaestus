@@ -29,6 +29,7 @@ import {
 	skipsImportedTests,
 	toolingScopes,
 } from "./check-push.ts";
+import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asRecord, asStringArray } from "./lib/json.ts";
 import { pushStaticTasks } from "./lib/push-gates.ts";
@@ -391,7 +392,7 @@ async function fixture() {
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "fixture");
 	await installCli(directory);
 	const calls = path.join(directory, ".git/calls");
-	const run = (cwd = directory, base = "HEAD", failTask?: string) =>
+	const run = (cwd = directory, base = "HEAD", failTask?: string, prBaseSha?: string) =>
 		spawnSync(process.execPath, [path.join(cwd, "scripts/check-push.ts"), "--base", base], {
 			cwd,
 			encoding: "utf8",
@@ -399,6 +400,7 @@ async function fixture() {
 				CALLS: calls,
 				FAIL_TASK: failTask,
 				NODE_TEST_CONTEXT: undefined,
+				PR_BASE_SHA: prBaseSha,
 				GIT_DIR: path.join(directory, ".git"),
 				GIT_WORK_TREE: directory,
 			}),
@@ -432,14 +434,57 @@ void test("a migration that sorts before the base's newest blocks the push befor
 		await writeFile(path.join(next, "20261103000000-merged.xml"), "<databaseChangeLog/>\n");
 		f.git("add", ".");
 		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "main's migration");
+		f.git("update-ref", "refs/remotes/origin/main", "HEAD");
 		await writeFile(path.join(next, "20261102000000-mine.xml"), "<databaseChangeLog/>\n");
-		const result = f.run();
+		const result = f.run(f.directory, "origin/main");
 		assert.equal(result.status, 1, result.stdout + result.stderr);
 		assert.match(result.stderr, /20261102000000-mine\.xml/u);
 		assert.match(result.stderr, /vp run db:reorder/u);
 		await assert.rejects(readFile(f.calls, "utf8"), { code: "ENOENT" });
 	} finally {
 		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("the hook checks only the stacked branch's own migrations when given its base SHA", async (t) => {
+	const f = await fixture();
+	t.after(async () => {
+		await rm(f.directory, { recursive: true, force: true });
+	});
+	const next = path.join(f.directory, NEXT_CHANGELOG_DIRECTORY);
+	const addMigration = async (name: string) => {
+		await mkdir(next, { recursive: true });
+		await writeFile(path.join(next, name), "<databaseChangeLog/>\n");
+		f.git("add", ".");
+		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", name);
+	};
+	await addMigration("20261103000000-merged.xml");
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD");
+	f.git("checkout", "--quiet", "-b", "stack-base", "HEAD^");
+	await addMigration("20261101000000-parent.xml");
+	const base = f.git("rev-parse", "HEAD").toString().trim();
+	f.git("checkout", "--quiet", "-b", "stacked");
+	await mkdir(path.join(f.directory, ".changeset"));
+	await writeFile(
+		path.join(f.directory, ".changeset/migrations.md"),
+		'---\n"hephaestus": patch\n---\n\nApply the new migrations.\n',
+	);
+	await addMigration("20261104000000-mine.xml");
+
+	const withoutBase = f.run(f.directory, "origin/main");
+	assert.equal(withoutBase.status, 1, withoutBase.stdout + withoutBase.stderr);
+	assert.match(withoutBase.stderr, /20261101000000-parent\.xml/u);
+
+	const withBase = f.run(f.directory, "origin/main", undefined, base);
+	assert.equal(withBase.status, 0, withBase.stdout + withBase.stderr);
+	assert.match(withBase.stdout, /Push checks passed/u);
+
+	const blob = f.git("rev-parse", "HEAD:package.json").toString().trim();
+	for (const invalid of ["stack-base", blob]) {
+		const result = f.run(f.directory, "origin/main", undefined, invalid);
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, /Ignoring PR_BASE_SHA/u);
+		assert.match(result.stderr, /20261101000000-parent\.xml/u);
 	}
 });
 

@@ -126,7 +126,9 @@ const env = environmentForGitFixture({
 });
 const script = path.join(import.meta.dirname, "reorder-migrations.ts");
 
-async function fixture(): Promise<{ cwd: string; git: (...args: string[]) => string }> {
+async function fixture(
+	stacked = false,
+): Promise<{ cwd: string; git: (...args: string[]) => string }> {
 	const root = await mkdtemp(path.join(tmpdir(), "reorder-migrations-"));
 	const origin = path.join(root, "origin.git");
 	const cwd = path.join(root, "work");
@@ -147,6 +149,10 @@ async function fixture(): Promise<{ cwd: string; git: (...args: string[]) => str
 	await add("20261101000000-released.xml", "released");
 	git("tag", "v1.0.0");
 	git("push", "--quiet", "origin", "main", "v1.0.0");
+	if (stacked) {
+		git("checkout", "--quiet", "-b", "stack-base");
+		await add("20261101120000-parent.xml", "stack base migration");
+	}
 	git("checkout", "--quiet", "-b", "feature");
 	await add("20261102000000-mine.xml", "mine");
 	git("checkout", "--quiet", "main");
@@ -202,6 +208,30 @@ void test("the command moves the branch's file after main and the merge-queue gu
 	assert.deepEqual(violations(snapshot(git, "origin/main"), snapshot(git, "HEAD")), []);
 	assert.equal(reorderIn(cwd, "--check").status, 0);
 	assert.match(reorderIn(cwd).stdout, /nothing to rename/u);
+});
+
+void test("a stacked branch moves only its own migration after the latest on main", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	const before = reorderIn(cwd, "--check", "--base", base);
+	const run = reorderIn(cwd, "--base", base);
+	assert.equal(run.status, 0, run.stderr);
+	const [renamed = ""] = git("ls-files", "--", `${NEXT_CHANGELOG_DIRECTORY}/*-mine.xml`).split(
+		"\n",
+	);
+	assert.ok(path.basename(renamed) > "20261103000000-merged.xml", run.stdout);
+	assert.equal(
+		git("diff", "--cached", "--name-status", "-M"),
+		`R100\t${next("20261102000000-mine.xml")}\t${renamed}`,
+	);
+	assert.equal(before.status, 1, before.stdout + before.stderr);
+	assert.match(before.stderr, /20261103000000-merged\.xml/u);
+	assert.match(before.stderr, /20261102000000-mine\.xml/u);
+	assert.doesNotMatch(before.stderr, /parent\.xml/u);
+	assert.equal(reorderIn(cwd, "--check", "--base", base).status, 0);
 });
 
 void test("the command refuses to rename a file that main or a release has, whatever base it is given", async (t) => {
