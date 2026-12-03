@@ -1,15 +1,28 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { SectionLabel } from "@/components/common/SectionLabel";
 import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
 import { useNow } from "@/components/common/use-now";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime } from "@/lib/dates";
 
+import {
+	COMMAND_LABEL,
+	COMMAND_PREVIEW,
+	type CopyCommandChoice,
+	type CopyCommandOutcome,
+	type CopyCommands,
+	outcomeText,
+	PENDING_TEXT,
+	problemPreview,
+} from "./copy-commands";
 import {
 	COPY_STATE_TEXT,
 	type CopyOnTheWork as CopyOnTheWorkData,
@@ -21,17 +34,24 @@ import {
 	withdrawnText,
 } from "./copy-on-the-work";
 
+type CopyCard = CopyOnTheWorkData & CopyCommands;
+
 export interface CopyOnTheWorkProps {
 	/** The card read of one piece of the person's own feedback. */
-	state: PanelState<{ copy: CopyOnTheWorkData }>;
+	state: PanelState<{ copy: CopyCard }>;
+	/** What the last confirmation came back with, when it changed nothing. */
+	outcome?: CopyCommandOutcome;
+	/** Called once the person confirms a command after its preview. */
+	onConfirm: (choice: CopyCommandChoice) => void;
 }
 
 /**
  * The copy on the work of one piece of feedback, on its owner's practice page: what state it is in,
- * its exact words and the problems it states. Every value comes from the card read; nothing here
- * derives a state.
+ * its exact words, the problems it states, and the commands that apply now. Every value comes from
+ * the card read; nothing here derives a state or a command. Each command shows what it does and its
+ * reverse before the person confirms it.
  */
-export function CopyOnTheWork({ state }: CopyOnTheWorkProps) {
+export function CopyOnTheWork({ state, outcome, onConfirm }: CopyOnTheWorkProps) {
 	const labelId = useId();
 	return (
 		<section aria-labelledby={labelId} className="flex flex-col gap-3">
@@ -50,12 +70,98 @@ export function CopyOnTheWork({ state }: CopyOnTheWorkProps) {
 					pending={state.pending}
 				/>
 			)}
-			{state.status === "ready" && <CopyBody copy={state.copy} />}
+			{state.status === "ready" && (
+				<ReadyCopy copy={state.copy} outcome={outcome} onConfirm={onConfirm} />
+			)}
 		</section>
 	);
 }
 
-function CopyBody({ copy }: { copy: CopyOnTheWorkData }) {
+function ReadyCopy({
+	copy,
+	outcome,
+	onConfirm,
+}: { copy: CopyCard } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
+	const [choice, setChoice] = useState<CopyCommandChoice | null>(null);
+	const { pendingCommand, allowedCommands } = copy;
+	return (
+		<>
+			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? setChoice : undefined} />
+			{pendingCommand !== undefined && (
+				<p role="status" className="text-sm text-muted-foreground">
+					{PENDING_TEXT[pendingCommand.command]}
+				</p>
+			)}
+			{outcome !== undefined && (
+				<Alert variant="warning">
+					<AlertDescription>{outcomeText(outcome)}</AlertDescription>
+				</Alert>
+			)}
+			{pendingCommand === undefined && allowedCommands.length > 0 && (
+				<div className="flex flex-wrap gap-2">
+					{allowedCommands.map((command) => (
+						<Button key={command} variant="outline" onClick={() => setChoice({ command })}>
+							{COMMAND_LABEL[command]}
+						</Button>
+					))}
+				</div>
+			)}
+			<ConfirmDialog
+				subject={choice}
+				title={(chosen) => previewOf(copy, chosen).title}
+				description={(chosen) => <CommandPreview copy={copy} choice={chosen} />}
+				confirmLabel={(chosen) => previewOf(copy, chosen).confirm}
+				confirmVariant={(chosen) => (chosen.command === "WITHDRAW" ? "destructive" : "default")}
+				onConfirm={onConfirm}
+				onClose={() => setChoice(null)}
+			/>
+		</>
+	);
+}
+
+function previewOf(copy: CopyCard, choice: CopyCommandChoice) {
+	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
+		return problemPreview(choice.command, copy.copyState === "POSTED");
+	}
+	return { ...COMMAND_PREVIEW[choice.command], confirm: COMMAND_LABEL[choice.command] };
+}
+
+/** What a command acts on, from the card's own fields. */
+function previewScope(copy: CopyCard, choice: CopyCommandChoice): string | undefined {
+	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
+		return "problems" in copy
+			? copy.problems.find(({ problemId }) => problemId === choice.problemId)?.label
+			: undefined;
+	}
+	if (choice.command === "WITHDRAW" && "copies" in copy) {
+		const count = copy.copies.length;
+		return `${count === 1 ? "1 copy" : `${count} copies`} on ${copy.item.label}.`;
+	}
+	return `On ${copy.item.label}.`;
+}
+
+/** The scope of a command, then its result and its reverse. */
+function CommandPreview({ copy, choice }: { copy: CopyCard; choice: CopyCommandChoice }) {
+	const { result, reverse } = previewOf(copy, choice);
+	const scope = previewScope(copy, choice);
+	return (
+		<span className="flex flex-col gap-2">
+			{scope !== undefined && <span className="font-medium break-words">{scope}</span>}
+			{choice.command === "POST_EXACT" && "words" in copy && <Words words={copy.words} />}
+			<span>{result}</span>
+			<span>{reverse}</span>
+		</span>
+	);
+}
+
+function CopyBody({
+	copy,
+	onChoose,
+}: {
+	copy: CopyCard;
+	/** Absent while a command runs: nothing else applies then. */
+	onChoose?: (choice: CopyCommandChoice) => void;
+}) {
 	const now = new Date(useNow());
 	const at = (date: Date) => formatDayTime(date, now);
 	switch (copy.copyState) {
@@ -66,7 +172,7 @@ function CopyBody({ copy }: { copy: CopyOnTheWorkData }) {
 			return (
 				<>
 					<Lead text={COPY_STATE_TEXT.PENDING} detail={`It is due by ${at(copy.deadlineAt)}.`} />
-					<Problems problems={copy.problems} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
 				</>
 			);
 		}
@@ -75,7 +181,7 @@ function CopyBody({ copy }: { copy: CopyOnTheWorkData }) {
 				<>
 					<Lead text={COPY_STATE_TEXT.STAGED} detail={`It posts by ${at(copy.deadlineAt)}.`} />
 					<Words words={copy.words} />
-					<Problems problems={copy.problems} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
 				</>
 			);
 		}
@@ -84,7 +190,7 @@ function CopyBody({ copy }: { copy: CopyOnTheWorkData }) {
 				<>
 					<Lead text={COPY_STATE_TEXT.AWAITING_APPROVAL} />
 					<Words words={copy.words} />
-					<Problems problems={copy.problems} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
 				</>
 			);
 		}
@@ -114,7 +220,7 @@ function CopyBody({ copy }: { copy: CopyOnTheWorkData }) {
 								</li>
 							))}
 					</ul>
-					<Problems problems={copy.problems} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
 				</>
 			);
 		}
@@ -190,7 +296,13 @@ function Words({ words }: { words: CopyWords }) {
 	);
 }
 
-function Problems({ problems }: { problems: CopyProblem[] }) {
+function Problems({
+	problems,
+	onChoose,
+}: {
+	problems: CopyProblem[];
+	onChoose?: (choice: CopyCommandChoice) => void;
+}) {
 	if (problems.length === 0) {
 		return null;
 	}
@@ -202,6 +314,21 @@ function Problems({ problems }: { problems: CopyProblem[] }) {
 					<li key={problem.problemId} className="flex flex-wrap items-center gap-2">
 						<span className="min-w-0 break-words">{problem.label}</span>
 						{problem.excluded && <Badge variant="outline">Left out</Badge>}
+						{onChoose !== undefined && problem.exclusionAllowed && (
+							<Button
+								size="sm"
+								variant="outline"
+								aria-label={`${problem.excluded ? "Include again" : "Exclude"}: ${problem.label}`}
+								onClick={() =>
+									onChoose({
+										command: problem.excluded ? "INCLUDE_PROBLEM" : "EXCLUDE_PROBLEM",
+										problemId: problem.problemId,
+									})
+								}
+							>
+								{problem.excluded ? "Include again" : "Exclude"}
+							</Button>
+						)}
 					</li>
 				))}
 			</ul>

@@ -60,6 +60,8 @@ export interface CopyProblem {
 	/** Server-owned text: the problem's summary. */
 	label: string;
 	excluded: boolean;
+	/** Whether Exclude, or Include again for a left-out problem, applies now. The server decides it. */
+	exclusionAllowed: boolean;
 }
 
 /** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
@@ -77,13 +79,13 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = 
 };
 
 /** Who took the copy off the work; an unknown actor, an open code, gets the sentence that names none. */
-const WITHDRAWN_TEXT: Record<string, string> = {
-	PERSON: "You took the copy off the work.",
-	ADMIN: "An admin took the copy off the work.",
-};
+const WITHDRAWN_TEXT = new Map([
+	["PERSON", "You took the copy off the work."],
+	["ADMIN", "An admin took the copy off the work."],
+]);
 
 export function withdrawnText(withdrawnBy: string): string {
-	return WITHDRAWN_TEXT[withdrawnBy] ?? "The copy was taken off the work.";
+	return WITHDRAWN_TEXT.get(withdrawnBy) ?? "The copy was taken off the work.";
 }
 
 /** A state that this build does not know yet: the card says only what is certain. */
@@ -91,16 +93,16 @@ export const UNKNOWN_COPY_STATE_TEXT =
 	"The copy on the work has a state that this page cannot show.";
 
 /** Why a copy was not posted, where the person can act on it or the reason is plain. Others say nothing more. */
-const WITHHELD_REASON_TEXT: Record<string, string> = {
-	REJECTED: "An admin did not approve it.",
-	DELIVERY_FAILED: "Hephaestus checked, and it is not on the work.",
-	ITEM_MERGED: "The work was merged first.",
-	ITEM_CLOSED: "The work was closed first.",
-	ITEM_GONE: "The work no longer exists.",
-};
+const WITHHELD_REASON_TEXT = new Map([
+	["REJECTED", "An admin did not approve it."],
+	["DELIVERY_FAILED", "Hephaestus checked, and it is not on the work."],
+	["ITEM_MERGED", "The work was merged first."],
+	["ITEM_CLOSED", "The work was closed first."],
+	["ITEM_GONE", "The work no longer exists."],
+]);
 
 export function withheldReasonText(reason: string): string | undefined {
-	return WITHHELD_REASON_TEXT[reason];
+	return WITHHELD_REASON_TEXT.get(reason);
 }
 
 /** Where a note sits in the work: a path, with its lines for a line note. */
