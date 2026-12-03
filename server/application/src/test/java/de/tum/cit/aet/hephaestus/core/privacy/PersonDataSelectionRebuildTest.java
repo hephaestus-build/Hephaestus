@@ -19,13 +19,17 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /** #5258: Resume keeps every frozen row and id, and names the rows that a store whose step ran gained since. */
 @Tag("unit")
 class PersonDataSelectionRebuildTest {
-    private final ObjectMapper mapper = JsonMapper.builder().build();
+    // As the application's mapper: a stored selection omits erasedBefore when it is 0 (application.yml).
+    private final ObjectMapper mapper = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .build();
     private final PersonDataScopeResolver scopes = mock(PersonDataScopeResolver.class);
     private final PersonDataRegistry registry = mock(PersonDataRegistry.class);
 
