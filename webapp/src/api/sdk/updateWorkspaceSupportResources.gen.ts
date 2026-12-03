@@ -24,7 +24,13 @@ export const updateWorkspaceSupportResources = <ThrowOnError extends boolean = f
 		UpdateWorkspaceSupportResourcesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-resources",
 		...options,
 		headers: {

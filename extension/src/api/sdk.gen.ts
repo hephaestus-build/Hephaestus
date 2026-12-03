@@ -10702,7 +10702,13 @@ export const updateWorkspaceSupportResources = <ThrowOnError extends boolean = f
 		UpdateWorkspaceSupportResourcesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-resources",
 		...options,
 		headers: {
@@ -10922,7 +10928,13 @@ export const withdrawTeamVersion = <ThrowOnError extends boolean = false>(
 		WithdrawTeamVersionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}",
 		...options,
 	});
