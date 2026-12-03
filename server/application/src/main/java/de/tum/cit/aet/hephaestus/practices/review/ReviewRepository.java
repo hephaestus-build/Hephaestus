@@ -27,7 +27,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
     String SUBMITTED_TEAM_REVIEWS_WITH_RESULTS = """
-        SELECT q.* FROM review q
+        SELECT q.id AS "id", q.item_id AS "itemId", q.item_version AS "itemVersion" FROM review q
         WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.version_kind = 'SUBMITTED_VERSION'
           AND q.audience_team_id = ANY(CAST(:teamIds AS uuid[]))
           AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = q.workspace_id AND r.review_id = q.id)
@@ -35,7 +35,17 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /** The submitted versions whose results can appear on the reader's shared routes. */
     @Query(value = SUBMITTED_TEAM_REVIEWS_WITH_RESULTS, nativeQuery = true)
-    List<Review> findSubmittedTeamReviewsWithResults(long workspaceId, String teamIds);
+    List<SubmittedReviewRow> findSubmittedTeamReviewsWithResults(long workspaceId, String teamIds);
+
+    /** A review of a submitted version as the version check reads it, without loading the review. */
+    interface SubmittedReviewRow {
+        UUID getId();
+
+        long getItemId();
+
+        @Nullable
+        String getItemVersion();
+    }
 
     /** The review's pinned producer, NULL until its first seal chooses one. */
     @Query(

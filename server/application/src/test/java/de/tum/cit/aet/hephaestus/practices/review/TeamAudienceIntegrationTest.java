@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
@@ -194,7 +193,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         new TeamReviewRows(jdbc).audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
         var candidates = reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of(team)));
 
-        assertThat(candidates).extracting(Review::getId).containsExactly(ofTeam.getReviewId());
+        assertThat(candidates).extracting(ReviewRepository.SubmittedReviewRow::getId).containsExactly(ofTeam.getReviewId());
         assertThat(reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of()))).isEmpty();
     }
 
