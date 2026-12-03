@@ -20,6 +20,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
@@ -56,6 +57,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigUtils;
 import org.springframework.context.support.GenericApplicationContext;
@@ -86,6 +89,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final AtomicLong epoch = new AtomicLong();
     private final RecordingEmitter emitter = new RecordingEmitter();
     private final ObjectMapper mapper = new ObjectMapper();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ConversationLiveHub hub = new ConversationLiveHub(
             mock(ConversationLedgerNotifications.class),
             timeline,
@@ -95,7 +99,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             TransactionOperations.withoutTransaction(),
             TransactionOperations.withoutTransaction(),
             mapper,
-            new SimpleMeterRegistry(),
+            meters,
             1);
 
     /** Stubs are set before the hub's reader thread runs: Mockito stubbing is not safe while another thread calls the mock. */
@@ -472,6 +476,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
             assertThat(emitter.names()).containsExactly("snapshot");
             assertThat(emitter.frames()).doesNotContain(":ping");
+            assertThat(emitter.retryTime()).isBetween(1_500L, 2_000L);
             assertThat(appender.list).singleElement().satisfies(event -> {
                 assertThat(event.getFormattedMessage()).doesNotContain(privateFailureText);
                 assertThat(event.getThrowableProxy()).isNull();
@@ -490,6 +495,77 @@ class ConversationLiveHubTest extends BaseUnitTest {
         assertThat(snapshot.activeTurns()).isEmpty();
         verify(timeline, times(3)).conversation(WORKSPACE, ACCOUNT);
         verifyNoMoreInteractions(timeline);
+    }
+
+    @Test
+    void shouldIncreaseTheRetryTimeUntilASnapshotSucceeds() {
+        var failure = new DataAccessResourceFailureException("The read is unavailable.");
+        when(timeline.conversation(WORKSPACE, ACCOUNT))
+                .thenThrow(failure)
+                .thenThrow(failure)
+                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null))
+                .thenThrow(failure);
+
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.retryTime()).isBetween(1_500L, 2_000L);
+
+        var second = new RecordingEmitter();
+        hub.subscribe(WORKSPACE, ACCOUNT, second);
+        await().atMost(WAIT).untilTrue(second.completed);
+        assertThat(second.retryTime()).isBetween(3_000L, 4_000L);
+        verify(authorization, never()).recheck(eq(STAMP), any());
+
+        var recovered = new RecordingEmitter();
+        hub.subscribe(WORKSPACE, ACCOUNT, recovered);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(recovered.names()).containsExactly("snapshot"));
+
+        var afterRecovery = new RecordingEmitter();
+        hub.subscribe(WORKSPACE, ACCOUNT, afterRecovery);
+        await().atMost(WAIT).untilTrue(afterRecovery.completed);
+        assertThat(afterRecovery.retryTime()).isBetween(1_500L, 2_000L);
+        assertThat(meters.get(AgentMetrics.CONVERSATION_LIVE_READ_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCloseBothStreamsWhenAChangeReadFails(boolean turnChange) {
+        UUID changeId = UUID.randomUUID();
+        var failure = new DataAccessResourceFailureException("The read is unavailable.");
+        when(timeline.liveTurn(WORKSPACE, ACCOUNT, changeId)).thenThrow(failure);
+        when(timeline.liveEntry(WORKSPACE, ACCOUNT, changeId)).thenThrow(failure);
+        var second = new RecordingEmitter();
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.subscribe(WORKSPACE, ACCOUNT, second);
+        await().atMost(WAIT).untilAsserted(() -> {
+            assertThat(emitter.names()).containsExactly("snapshot");
+            assertThat(second.names()).containsExactly("snapshot");
+        });
+
+        if (turnChange) {
+            hub.turnChanged(new ConversationLedgerEvents.TurnChanged(
+                    WORKSPACE,
+                    UUID.randomUUID(),
+                    ACCOUNT,
+                    changeId,
+                    ConversationTurn.Status.RUNNING,
+                    ConversationTurn.Surface.APP,
+                    0));
+        } else {
+            hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
+                    WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(changeId)));
+        }
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        await().atMost(WAIT).untilTrue(second.completed);
+        assertThat(emitter.retryTime()).isBetween(1_500L, 2_000L).isEqualTo(second.retryTime());
+        assertThat(meters.get(AgentMetrics.CONVERSATION_LIVE_READ_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
     }
 
     @Test
@@ -623,6 +699,14 @@ class ConversationLiveHubTest extends BaseUnitTest {
                     .filter(frame -> frame.startsWith("event:"))
                     .map(frame -> frame.substring("event:".length()))
                     .toList();
+        }
+
+        long retryTime() {
+            return frames().stream()
+                    .filter(frame -> frame.startsWith("retry:"))
+                    .mapToLong(frame -> Long.parseLong(frame.substring("retry:".length())))
+                    .findFirst()
+                    .orElseThrow();
         }
     }
 }

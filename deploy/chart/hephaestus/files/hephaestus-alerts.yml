@@ -1056,6 +1056,14 @@ groups:
         annotations:
           summary: More than a fifth of the conversation turns of the last hour failed or lost their server
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusConversationLiveReadsFailing
+        expr: sum(increase(conversation_live_read_failures_total{job="hephaestus"}[5m])) >= 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Live conversation reads fail at least three times per five minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPageExperiencePoor
         expr: >-
           sum(rate(web_vital_duration_seconds_bucket{job="hephaestus",vital="lcp",le="2.5"}[6h]))
