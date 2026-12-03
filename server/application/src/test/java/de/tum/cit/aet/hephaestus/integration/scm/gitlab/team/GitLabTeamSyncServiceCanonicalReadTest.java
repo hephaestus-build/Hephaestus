@@ -26,7 +26,7 @@ import reactor.core.publisher.Mono;
 @Tag("unit")
 class GitLabTeamSyncServiceCanonicalReadTest {
 
-    private static final String GROUP = "hephaestustest/introcourse";
+    private static final String GROUP = "course.fixture.invalid/workshop";
 
     private final GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
     private final GitLabGraphQlResponseHandler handler = mock(GitLabGraphQlResponseHandler.class);

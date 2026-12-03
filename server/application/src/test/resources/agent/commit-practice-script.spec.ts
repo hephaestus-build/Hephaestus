@@ -205,7 +205,7 @@ void test("one authored commit is still a history to judge, and an unread commit
 
 const renamed = (name: string) => ({
 	status: "R",
-	oldPath: `IntrocourseApp/${name}`,
+	oldPath: `SampleApp/${name}`,
 	path: `PillApp/${name}`,
 	additions: 0,
 	deletions: 0,

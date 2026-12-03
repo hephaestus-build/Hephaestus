@@ -75,7 +75,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
     @Test
     void shouldCarryGitLabsBotFlagOfEachApproverAndLeaveItUnknownWhereTheReadLacksIt() {
         Map<String, @Nullable Object> node = mergeRequest();
-        Map<String, @Nullable Object> tutor = user(90393, "heph_introcourse_tutor_e2e");
+        Map<String, @Nullable Object> tutor = user(90393, "heph_course_fixture_tutor_e2e");
         tutor.put("bot", true);
         Map<String, @Nullable Object> student = user(90001, "ab12cde");
         student.put("bot", false);
@@ -197,7 +197,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
                 provider,
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 new GitLabProperties(
-                        "https://gitlab.lrz.de",
+                        "https://gitlab.fixture.invalid",
                         Duration.ofSeconds(30),
                         Duration.ofSeconds(60),
                         Duration.ZERO,

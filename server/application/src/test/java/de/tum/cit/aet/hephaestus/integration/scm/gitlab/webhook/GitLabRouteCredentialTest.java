@@ -26,8 +26,9 @@ class GitLabRouteCredentialTest {
 
     private static final String KEY = "routing-key-for-tests-0123456789abcdef-long-enough-for-hs512-signing";
     private static final String NEXT_KEY = "next-routing-key-for-tests-0123456789ab";
+    private static final String ORIGIN = "https://gitlab.fixture.invalid";
     private static final GitLabRouteCredential.Route ROUTE =
-            new GitLabRouteCredential.Route(7L, 3L, "https://gitlab.lrz.de", 42L, "hephaestustest/introcourse");
+            new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop");
 
     private static GitLabRouteCredential credential(@Nullable String secret, @Nullable String previous) {
         return new GitLabRouteCredential(
@@ -53,8 +54,8 @@ class GitLabRouteCredentialTest {
         GitLabRouteCredential credential = credential(KEY, null);
         GitLabRouteCredential.Issued issued = credential.issue(ROUTE);
 
-        GitLabRouteCredential.Issued renamed = credential.issue(new GitLabRouteCredential.Route(
-                7L, 3L, "https://gitlab.lrz.de", 42L, "hephaestustest/introcourse-2026"));
+        GitLabRouteCredential.Issued renamed = credential.issue(
+                new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop-previous"));
 
         assertThat(renamed.keyId()).isEqualTo(issued.keyId());
         assertThat(renamed.routeId()).isNotEqualTo(issued.routeId());
@@ -141,7 +142,11 @@ class GitLabRouteCredentialTest {
         // The origin exactly as normalized.
         assertRejected(
                 credential,
-                sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("origin", "HTTPS://GitLab.lrz.de/"))));
+                sign(
+                        JWSAlgorithm.HS256,
+                        keyId,
+                        h -> h,
+                        claims(b -> b.claim("origin", "HTTPS://Gitlab.fixture.invalid/"))));
 
         // Correctly signed and shaped, the token still verifies.
         assertThat(credential.verify(sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> {})), 7L, keyId, routeId))
@@ -152,20 +157,20 @@ class GitLabRouteCredentialTest {
     void shouldRefuseToIssueWhatItWouldNotVerify() {
         GitLabRouteCredential credential = credential(KEY, null);
 
-        assertThatThrownBy(() -> credential.issue(
-                        new GitLabRouteCredential.Route(7L, 3L, "https://gitlab.lrz.de", 42L, "g".repeat(513))))
+        assertThatThrownBy(
+                        () -> credential.issue(new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "g".repeat(513))))
                 .isInstanceOf(IllegalArgumentException.class);
         // A zero id in any position is no route.
         for (var zero : List.of(
-                new GitLabRouteCredential.Route(0L, 3L, "https://gitlab.lrz.de", 42L, "group"),
-                new GitLabRouteCredential.Route(7L, 0L, "https://gitlab.lrz.de", 42L, "group"),
-                new GitLabRouteCredential.Route(7L, 3L, "https://gitlab.lrz.de", 0L, "group"))) {
+                new GitLabRouteCredential.Route(0L, 3L, ORIGIN, 42L, "group"),
+                new GitLabRouteCredential.Route(7L, 0L, ORIGIN, 42L, "group"),
+                new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 0L, "group"))) {
             assertThatThrownBy(() -> credential.issue(zero)).isInstanceOf(IllegalArgumentException.class);
         }
         // A group path within its 512 characters can still make a token too long to verify: each character of a
         // non-ASCII path takes several bytes once encoded.
-        assertThatThrownBy(() -> credential.issue(
-                        new GitLabRouteCredential.Route(7L, 3L, "https://gitlab.lrz.de", 42L, "中".repeat(512))))
+        assertThatThrownBy(
+                        () -> credential.issue(new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "中".repeat(512))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
     }
@@ -174,11 +179,11 @@ class GitLabRouteCredentialTest {
     void shouldIssueAndVerifyTheSmallestIdsAndTheLongestGroupPath() {
         GitLabRouteCredential credential = credential(KEY, null);
 
-        var smallest = new GitLabRouteCredential.Route(1L, 1L, "https://gitlab.lrz.de", 1L, "g");
+        var smallest = new GitLabRouteCredential.Route(1L, 1L, ORIGIN, 1L, "g");
         GitLabRouteCredential.Issued issued = credential.issue(smallest);
         assertThat(credential.verify(issued.token(), 1L, issued.keyId(), issued.routeId()))
                 .contains(smallest);
-        var longest = new GitLabRouteCredential.Route(7L, 3L, "https://gitlab.lrz.de", 42L, "g".repeat(512));
+        var longest = new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "g".repeat(512));
         GitLabRouteCredential.Issued longIssued = credential.issue(longest);
         assertThat(credential.verify(longIssued.token(), 7L, longIssued.keyId(), longIssued.routeId()))
                 .contains(longest);
@@ -204,9 +209,9 @@ class GitLabRouteCredentialTest {
                 .audience(GitLabRouteCredential.AUDIENCE)
                 .subject("7")
                 .claim("wid", 3L)
-                .claim("origin", "https://gitlab.lrz.de")
+                .claim("origin", ORIGIN)
                 .claim("gid", 42L)
-                .claim("gpath", "hephaestustest/introcourse");
+                .claim("gpath", "course.fixture.invalid/workshop");
         change.accept(builder);
         return builder.build();
     }
