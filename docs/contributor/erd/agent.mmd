@@ -264,6 +264,8 @@ erDiagram
         UUID copy_id "NOT NULL"
         TIMESTAMPTZ expires_at "NOT NULL"
         JSONB payload "NOT NULL"
+        JSONB copies "NOT NULL"
+        JSONB tools "NOT NULL"
     }
 
     ReviewJob {
