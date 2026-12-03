@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
@@ -27,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -87,8 +89,57 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         var practice = version.map(PracticeVersion::getPractice);
         var ref = itemQuery.find(workspaceId, id.itemId());
         if (version.isEmpty() || practice.isEmpty() || ref.isEmpty()) return Optional.empty();
-        if (!version.orElseThrow().getDefinition().has("about")) return Optional.empty();
-        var definition = json.convertValue(version.orElseThrow().getDefinition(), PracticeDefinition.class);
+        return snapshot(id, parent, pinned, member, version.orElseThrow(), ref.orElseThrow());
+    }
+
+    @Override
+    public Map<Long, ReviewAssignmentSnapshot> findForItem(
+            long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId);
+        var ref = itemQuery.find(workspaceId, itemId);
+        if (review.isEmpty() || ref.isEmpty()) return Map.of();
+        var parent = review.orElseThrow();
+        var item = ref.orElseThrow();
+        var pinned = assignments.findByWorkspaceIdAndReviewIdAndPracticeIdIn(workspaceId, reviewId, practiceIds);
+        var pins = pinned.stream().collect(Collectors.toMap(ReviewPractice::getPracticeId, Function.identity()));
+        var versionIds = pinned.stream()
+                .map(ReviewPractice::getPracticeVersionId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (versionIds.isEmpty()) return Map.of();
+        var byVersion = versions.findWithPractices(workspaceId, versionIds).stream()
+                .collect(Collectors.toMap(PracticeVersion::getId, Function.identity()));
+        Map<Long, ReviewAssignmentSnapshot> result = new HashMap<>();
+        for (var member : items.findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(
+                workspaceId, reviewId, itemId, practiceIds)) {
+            long practiceId = member.getPracticeId();
+            var pin = pins.get(practiceId);
+            if (pin == null || pin.getPracticeVersionId() == null) continue;
+            var version = byVersion.get(pin.getPracticeVersionId());
+            if (version == null || !version.getPractice().getId().equals(practiceId)) continue;
+            snapshot(new ReviewAssignmentId(reviewId, practiceId, itemId), parent, pin, member, version, item)
+                    .ifPresent(value -> result.put(practiceId, value));
+        }
+        return Map.copyOf(result);
+    }
+
+    private Optional<ReviewAssignmentSnapshot> snapshot(
+            ReviewAssignmentId id,
+            Review parent,
+            ReviewPractice pinned,
+            ReviewItem member,
+            PracticeVersion version,
+            ItemRef ref) {
+        Long versionId = pinned.getPracticeVersionId();
+        var method = pinned.getMethod();
+        String itemVersion = member.getItemVersion();
+        if (versionId == null
+                || method == null
+                || itemVersion == null
+                || !version.getDefinition().has("about")) return Optional.empty();
+        var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
         var detail = member.getDetail();
         if (parent.getKind() == ReviewKind.ITEM && (detail == null || !detail.has("developerId")))
             return Optional.empty();
@@ -101,20 +152,15 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             return Optional.empty();
         return Optional.of(new ReviewAssignmentSnapshot(
                 id,
-                ref.orElseThrow(),
+                ref,
                 // A file of a scan is versioned within the scanned commit; the item itself keeps its own version.
                 new ItemVersion(
-                        member.getItemVersion(),
+                        itemVersion,
                         pinned.getLevel() == PracticeLevel.MEMBER ? parent.getItemVersion() : parent.getBaseVersion()),
                 developer,
-                practice.orElseThrow().getSlug(),
+                version.getPractice().getSlug(),
                 new PinnedPractice(
-                        id.practiceId(),
-                        pinned.getPracticeVersionId(),
-                        definition,
-                        version.orElseThrow().getReviewDigest(),
-                        pinned.getMethod(),
-                        pinned.getLevel())));
+                        id.practiceId(), versionId, definition, version.getReviewDigest(), method, pinned.getLevel())));
     }
 
     /**

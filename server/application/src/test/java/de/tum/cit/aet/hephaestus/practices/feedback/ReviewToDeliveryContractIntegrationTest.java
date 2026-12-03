@@ -552,7 +552,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                             AppliesWhenCheck.Result.NOT_FOUND)))));
             jobs.saveAndFlush(job);
 
-            assertThat(assignments.readyToSeal(job)).isTrue();
+            assertThat(assignments.readyToSeal(job, assignments.load(job))).isTrue();
             if (interrupted) admission.finishInterrupted(review.identity(), ReviewStopReason.EXECUTION_INCOMPLETE);
             else assertThat(admission.sealIfComplete(review.identity())).isTrue();
 
@@ -4123,8 +4123,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /* A developer who allows AI reviews, or not, bound to the model that the review's job froze. */
     private static ReviewMemberAiPolicy composingPolicy(boolean permits) {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any())).thenReturn(permits);
-        when(policy.binding(any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
+        when(policy.permitsReview(any(), any())).thenReturn(permits);
+        when(policy.binding(any(), any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
         return policy;
     }
 

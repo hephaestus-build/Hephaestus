@@ -20,6 +20,12 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<PracticeVersion> findByWorkspaceIdAndIdIn(long workspaceId, Collection<Long> ids);
 
     @Query("""
+        SELECT v FROM PracticeVersion v JOIN FETCH v.practice p
+        WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
+        """)
+    List<PracticeVersion> findWithPractices(long workspaceId, Collection<Long> ids);
+
+    @Query("""
         SELECT v FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.tried = false
         AND NOT EXISTS (SELECT newer.id FROM PracticeVersion newer

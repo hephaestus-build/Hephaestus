@@ -211,15 +211,10 @@ public class ReviewJobClaimService {
     private ClaimAttempt claimLocked(ReviewJob job, AgentRunFence fence) {
         int maxRetries = runs.capacity().reviewRetries();
 
-        if (memberAiPolicy.isProcessingSuppressed(job)) {
-            job.cancel(
-                    ReviewJobCancellationReason.PERSON_DATA_ERASED,
-                    "A personal-data erasure request blocks this job.",
-                    Instant.now());
-            jobRepository.save(job);
-            jobTelemetry.claimRefused("person_data_erased");
-            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
-        }
+        if (memberAiPolicy.isJobSuppressed(job)) return cancelErased(job);
+        // The claim holds the review and job. Reuse its frozen assignments, but read every policy live.
+        var assigned = assignments.load(job);
+        if (memberAiPolicy.hasSuppressedAssignment(job, assigned)) return cancelErased(job);
 
         // A seal that chose another producer than LEGACY handed its review off and composes nothing. A lost lease that
         // queued it again ends it here, before any model, budget or composition check.
@@ -256,7 +251,7 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
         if (refused) {
-            if (composing) return claimToWithhold(job, fence, CompositionStop.TEAM_AI_NOT_PERMITTED);
+            if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
             job.cancel(
                     ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED,
                     "The review is team work, and no team AI rule lets a model read it.",
@@ -266,8 +261,8 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
-        if (!memberAiPolicy.permitsReview(job)) {
-            if (composing) return claimToWithhold(job, fence, CompositionStop.NO_AI);
+        if (!memberAiPolicy.permitsReview(job, assigned)) {
+            if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
             job.cancel(
                     ReviewJobCancellationReason.MEMBER_AI_DECLINED,
                     "The developer has not enabled AI practice reviews in this workspace.",
@@ -316,29 +311,29 @@ public class ReviewJobClaimService {
         }
         // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
         if (job.spentAttempts() > maxRetries && (composing || retained))
-            return claimToWithhold(job, fence, CompositionStop.RETRIES_EXHAUSTED);
+            return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
         LlmBudgetBlockReason blockReason =
-                llmBudgetService.decide(job.getWorkspaceId()).forFunding(claimedFundingSource(job));
+                llmBudgetService.decide(job.getWorkspaceId()).forFunding(claimedFundingSource(job, assigned));
         if (blockReason != LlmBudgetBlockReason.NONE) {
-            if (composing || assignments.readyToSeal(job)) return claimToWithhold(job, fence, CompositionStop.BUDGET);
+            if (composing || assignments.readyToSeal(job, assigned))
+                return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
             return holdOrCancelOverBudget(job, blockReason);
         }
 
         // Live-revalidate the catalog binding immediately before RUNNING. Submit-time behaviour
         // stays frozen; only availability/grants and the price are refreshed, and a changed binding
         // is refused rather than silently switching the queued job to another model.
-        WorkspaceModelAssignment binding = memberAiPolicy.binding(job).orElse(null);
+        WorkspaceModelAssignment binding = memberAiPolicy.binding(job, assigned).orElse(null);
         if (binding == null) {
             return composing || retained
-                    ? claimToWithhold(job, fence, CompositionStop.MODEL_UNAVAILABLE)
+                    ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         }
-        var assigned = assignments.load(job);
         ConfigSnapshot snapshot = admitModels(job, binding, assigned);
         if (snapshot == null)
             return composing || retained
-                    ? claimToWithhold(job, fence, CompositionStop.MODEL_UNAVAILABLE)
+                    ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         String itemKind = assigned.getFirst().item().kind().value();
         ObjectNode config = objectMapper.valueToTree(snapshot);
@@ -391,8 +386,9 @@ public class ReviewJobClaimService {
     }
 
     /** Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
-    private ClaimAttempt claimToWithhold(ReviewJob job, AgentRunFence fence, CompositionStop cause) {
-        String itemKind = assignments.load(job).getFirst().item().kind().value();
+    private ClaimAttempt claimToWithhold(
+            ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
+        String itemKind = assigned.getFirst().item().kind().value();
         if (!(ResultAdmissionService.isContinuation(job)
                 ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
                 : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
@@ -478,9 +474,19 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    private @Nullable UsageFundingSource claimedFundingSource(ReviewJob job) {
+    private TerminalClaim cancelErased(ReviewJob job) {
+        job.cancel(
+                ReviewJobCancellationReason.PERSON_DATA_ERASED,
+                "A personal-data erasure request blocks this job.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused("person_data_erased");
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    private @Nullable UsageFundingSource claimedFundingSource(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return memberAiPolicy
-                .binding(job)
+                .binding(job, assigned)
                 .map(WorkspaceModelAssignment::getFundingSource)
                 .orElse(null);
     }

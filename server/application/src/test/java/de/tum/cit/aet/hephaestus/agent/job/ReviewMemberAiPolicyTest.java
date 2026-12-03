@@ -72,7 +72,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 assignments,
                 (workspaceId, reviewId) -> true);
 
-        assertThat(policy.isProcessingSuppressed(job)).isTrue();
+        assertThat(policy.isJobSuppressed(job)).isTrue();
         assertThat(policy.permitsReview(job)).isFalse();
         assertThat(policy.allows(RuntimeJobTestData.call(job), LlmModelResolver.ConnectionRef.NONE))
                 .isFalse();
