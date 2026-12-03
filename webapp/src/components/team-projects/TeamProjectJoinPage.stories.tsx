@@ -1,0 +1,141 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { TeamProjectJoinPage, type TeamProjectJoinView } from "./TeamProjectJoinPage";
+
+const team: TeamProjectJoinView = {
+	name: "Team Lighthouse",
+	disclosures: [
+		"TEAM_HISTORY_IS_SHARED",
+		"STAFF_CAN_READ_TEAM_WORK",
+		"COURSE_AI_RULE",
+		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+	],
+};
+
+const meta = preview.meta({
+	component: TeamProjectJoinPage,
+	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	args: { state: { status: "preview", team, onJoin: fn() } },
+});
+
+/** The link leads to a team. Nothing changes until the person selects Join. */
+export const Preview = meta.story({
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getByText("Team Lighthouse")).toBeVisible();
+		await expect(canvas.getByText(/applies to your own conversations only/u)).toBeVisible();
+		await expect(canvas.getByText(/stays in the team’s reviews/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		if (args.state.status === "preview") {
+			await expect(args.state.onJoin).toHaveBeenCalledOnce();
+		}
+	},
+});
+
+export const Joining = meta.story({
+	args: {
+		state: {
+			status: "preview",
+			team,
+			pending: true,
+			onJoin: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Joining…" })).toBeVisible();
+	},
+});
+
+/** The join failed in a way that trying again can fix, such as another change at the same time. */
+export const JoinFailed = meta.story({
+	args: {
+		state: {
+			status: "preview",
+			team,
+			joinError: "Another change got in the way. Try again.",
+			onJoin: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You did not join")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Join" })).toBeEnabled();
+	},
+});
+
+export const Joined = meta.story({
+	args: {
+		state: {
+			status: "joined",
+			team,
+			workspaceSlug: "practice-lab",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "You joined the team" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open the workspace" })).toHaveAttribute(
+			"href",
+			"/w/practice-lab",
+		);
+		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+	},
+});
+
+/**
+ * Every link that leads nowhere looks the same: a link without its token, an unknown, expired or
+ * revoked token, or a team that the person cannot join.
+ */
+export const Refused = meta.story({
+	args: { state: { status: "refused" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This link does not work")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+	},
+});
+
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Join a team project" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+	},
+});
+
+export const LoadError = meta.story({
+	args: {
+		state: { status: "error", message: "The server did not answer.", onRetry: fn() },
+	},
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		if (args.state.status === "error") {
+			await expect(args.state.onRetry).toHaveBeenCalledOnce();
+		}
+	},
+});
+
+/** A team that the server names with no facts: the page shows no empty fact list. */
+export const NoFacts = meta.story({
+	args: { state: { status: "preview", team: { ...team, disclosures: [] }, onJoin: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading", { name: "As a member of the team" })).toBeNull();
+	},
+});
+
+export const LongTeamName = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		state: {
+			status: "preview",
+			team: {
+				...team,
+				name: "Interdisciplinary Accessibility Research Collective for Inclusive Interface Design",
+			},
+			onJoin: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Join" })).toBeVisible();
+	},
+});

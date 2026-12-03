@@ -1,0 +1,168 @@
+import { Link } from "@tanstack/react-router";
+import { useId } from "react";
+
+import type { TeamProjectDisclosure } from "@/api/types.gen";
+import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { PageLayout } from "@/components/layout/PageLayout";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** The team project that a join link leads to, as the server answers its preview or the join. */
+export interface TeamProjectJoinView {
+	name: string;
+	disclosures: TeamProjectDisclosure[];
+}
+
+/**
+ * `refused` is every link that leads nowhere: no token, an unknown, expired or revoked token, or a team
+ * that the person cannot join. The page says the same thing for each, so it never tells whether the
+ * team or the workspace exists.
+ */
+export type TeamProjectJoinState =
+	| { status: "loading" }
+	| { status: "error"; message: string; onRetry: () => void }
+	| { status: "refused" }
+	| {
+			status: "preview";
+			team: TeamProjectJoinView;
+			pending?: boolean;
+			/** Why the last join failed, when trying again can help. */
+			joinError?: string;
+			onJoin: () => void;
+	  }
+	| { status: "joined"; team: TeamProjectJoinView; workspaceSlug: string };
+
+export interface TeamProjectJoinPageProps {
+	state: TeamProjectJoinState;
+}
+
+const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
+	TEAM_HISTORY_IS_SHARED: "You can read the team’s whole history, also from before you joined.",
+	STAFF_CAN_READ_TEAM_WORK:
+		"The workspace’s admins can read the team’s submitted work, reviews, feedback and decisions.",
+	COURSE_AI_RULE:
+		"The workspace sets the AI that reviews the team’s work. Joining asks you no question about AI.",
+	PERSONAL_CONVERSATIONS_STAY_PRIVATE:
+		"Your own conversations with Hephaestus stay private. Joining shares none of them.",
+};
+
+/**
+ * The page that a team project join link opens. It shows where the link leads and what joining means,
+ * and joins only when the person asks.
+ */
+export function TeamProjectJoinPage({ state }: TeamProjectJoinPageProps) {
+	const id = useId();
+	return (
+		<PageLayout className="max-w-xl py-10">
+			<HephaestusLogo className="h-8 w-auto" />
+			<section
+				aria-labelledby={`${id}-heading`}
+				aria-busy={state.status === "loading"}
+				className="space-y-4"
+			>
+				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
+					{state.status === "joined" ? "You joined the team" : "Join a team project"}
+				</h1>
+				<Body state={state} />
+			</section>
+		</PageLayout>
+	);
+}
+
+function Body({ state }: TeamProjectJoinPageProps) {
+	switch (state.status) {
+		case "loading": {
+			return <Skeleton className="h-64 w-full" />;
+		}
+		case "error": {
+			return (
+				<Alert variant="destructive">
+					<AlertTitle>We could not open this link</AlertTitle>
+					<AlertDescription>
+						<p>{state.message}</p>
+						<Button variant="outline" className="mt-2" onClick={state.onRetry}>
+							Retry
+						</Button>
+					</AlertDescription>
+				</Alert>
+			);
+		}
+		case "refused": {
+			return (
+				<Alert>
+					<AlertTitle>This link does not work</AlertTitle>
+					<AlertDescription>Ask the person who sent it for a new link.</AlertDescription>
+				</Alert>
+			);
+		}
+		case "preview": {
+			return <Preview {...state} />;
+		}
+		case "joined": {
+			return (
+				<div className="space-y-4">
+					<p className="text-lg font-medium">{state.team.name}</p>
+					<p>You are a member of this team now.</p>
+					<Facts team={state.team} />
+					<Button
+						render={<Link to="/w/$workspaceSlug" params={{ workspaceSlug: state.workspaceSlug }} />}
+					>
+						Open the workspace
+					</Button>
+				</div>
+			);
+		}
+	}
+}
+
+function Preview({
+	team,
+	pending = false,
+	joinError,
+	onJoin,
+}: Extract<TeamProjectJoinState, { status: "preview" }>) {
+	return (
+		<div className="space-y-4">
+			<p className="text-lg font-medium">{team.name}</p>
+			<p>Nothing changes until you select Join.</p>
+			<Facts team={team} />
+			<div className="space-y-1">
+				<h2 className="font-medium">If you change your mind</h2>
+				<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+					<li>Turning off AI in your settings applies to your own conversations only.</li>
+					<li>To stop taking part, leave the team.</li>
+					<li>What you contributed before you leave stays in the team’s reviews.</li>
+				</ul>
+			</div>
+			{/* The one announcer of a failed join: it exists before a message lands in it. */}
+			<div aria-live="polite" aria-atomic="true">
+				{joinError !== undefined && !pending && (
+					<Alert role="none" variant="destructive">
+						<AlertTitle>You did not join</AlertTitle>
+						<AlertDescription>{joinError}</AlertDescription>
+					</Alert>
+				)}
+			</div>
+			<Button onClick={onJoin} pending={pending}>
+				{pending ? "Joining…" : "Join"}
+			</Button>
+		</div>
+	);
+}
+
+function Facts({ team }: { team: TeamProjectJoinView }) {
+	if (team.disclosures.length === 0) {
+		return null;
+	}
+	return (
+		<div className="space-y-1">
+			<h2 className="font-medium">As a member of the team</h2>
+			<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+				{team.disclosures.map((disclosure) => (
+					<li key={disclosure}>{DISCLOSURES[disclosure]}</li>
+				))}
+			</ul>
+		</div>
+	);
+}
