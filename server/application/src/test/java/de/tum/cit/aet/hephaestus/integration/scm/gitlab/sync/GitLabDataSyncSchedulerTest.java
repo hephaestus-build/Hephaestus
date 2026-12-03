@@ -263,16 +263,16 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRunUnrecordedWhenNoActiveConnection() {
-        when(connectionQueries.findActive(eq(WORKSPACE_ID), eq(IntegrationKind.GITLAB)))
-                .thenReturn(Optional.empty());
-        when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), isNull()))
-                .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
+    void shouldSkipSyncWhenConnectionDisappearsAfterEnumeration() {
+        when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
 
         scheduler.syncDataCron();
 
+        var order = inOrder(syncTargetProvider, connectionQueries);
+        order.verify(syncTargetProvider).getSyncSessions(IntegrationKind.GITLAB);
+        order.verify(connectionQueries).findActive(WORKSPACE_ID, IntegrationKind.GITLAB);
         verify(syncJobService, never()).run(any(), any());
-        verify(deletionSweepService).sweepScope(eq(WORKSPACE_ID), isNull());
+        verifyNoInteractions(syncContextProvider, initializationService, deletionSweepService);
     }
 
     @Test

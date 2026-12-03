@@ -116,7 +116,7 @@ public class GitLabScopeSync {
      * caller threads the live {@link SyncExecutionHandle} so the per-repository phase reports coarse
      * repos-done/repos-total progress and honors a cooperative cancel between repositories — parity with
      * the SCM manual runner. A cancel observed during the repo phase skips the remaining post-repo/team
-     * phases. The unrecorded fallback passes {@code null} and simply runs to completion.
+     * phases.
      */
     void run(SyncSession session, @Nullable SyncExecutionHandle handle, SyncJobType type) {
         Long scopeId = session.scopeId();

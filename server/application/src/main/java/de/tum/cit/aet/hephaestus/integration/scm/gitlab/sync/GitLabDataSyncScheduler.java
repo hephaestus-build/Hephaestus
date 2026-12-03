@@ -112,12 +112,8 @@ public class GitLabDataSyncScheduler {
     }
 
     /**
-     * Wraps {@link GitLabScopeSync#run} in the {@code SyncJobService} template when the scope has an ACTIVE
-     * GitLab {@link ConnectionQueries.ConnectionSnapshot} — the cron's per-scope fan-out is the {@code SCHEDULED}/
-     * {@code RECONCILIATION} trigger path. A scope without an ACTIVE
-     * connection (e.g. a stale sync target left over from a disconnected workspace) still syncs,
-     * just without a job row — the sync-target enumeration and the connection registry are not
-     * kept aligned, and skipping would leave that target unsynced.
+     * Runs scheduled reconciliation through {@link SyncJobService} for the scope's active GitLab connection.
+     * The connection can disappear after the scheduler collects its sync sessions.
      *
      * <p>A {@link SyncJobConflictException} (this connection already has an active job — most
      * plausibly a manual "Sync now" the admin triggered) skips this scope's cron run entirely rather
@@ -127,7 +123,7 @@ public class GitLabDataSyncScheduler {
         Optional<ConnectionQueries.ConnectionSnapshot> connection =
                 connectionQueries.findActive(session.scopeId(), IntegrationKind.GITLAB);
         if (connection.isEmpty()) {
-            syncScope(session);
+            log.info("Skipped scheduled GitLab sync, no active connection: scopeId={}", session.scopeId());
             return;
         }
 
@@ -147,11 +143,5 @@ public class GitLabDataSyncScheduler {
                     session.scopeId(),
                     connection.get().id());
         }
-    }
-
-    /** Unrecorded fallback (no ACTIVE connection to attach a job to): run to completion, no handle. */
-    private void syncScope(SyncSession session) {
-        // The unrecorded cron fallback is still a reconciliation pass — sweep deletions like the recorded one.
-        scopeSync.run(session, null, SyncJobType.RECONCILIATION);
     }
 }
