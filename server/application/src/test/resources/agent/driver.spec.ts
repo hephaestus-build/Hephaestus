@@ -368,19 +368,29 @@ void test("a next answered 410 stops the driver, which asks no more", async () =
 });
 
 /**
- * The pauses between three `next` calls that each answer no run after `holdMs`, as a gateway holds a waiting `next`,
- * in milliseconds from one answer to the following call.
+ * The gaps between the `next` calls of a driver whose gateway answers no run after `holdMs`: from each answer to the
+ * next call, and from each call to the next call. The idle wait is the least time from one call to the next, so a slow
+ * answer shortens the gap after it.
  */
-async function pausesBetweenEmptyNexts(holdMs: number, idleWaitMs: number): Promise<number[]> {
+async function pausesBetweenEmptyNexts(
+	holdMs: number,
+	idleWaitMs: number,
+): Promise<{ sinceAnswer: number[]; sinceCall: number[] }> {
 	const stop = new AbortController();
+	const called: number[] = [];
 	const answered: number[] = [];
-	const pauses: number[] = [];
+	const sinceAnswer: number[] = [];
+	const sinceCall: number[] = [];
 	const fetch: typeof globalThis.fetch = async (input) => {
 		assert.ok(url(input).endsWith("/internal/agent/next"));
-		const last = answered.at(-1);
-		if (last !== undefined) {
-			pauses.push(performance.now() - last);
+		const now = performance.now();
+		const lastAnswer = answered.at(-1);
+		const lastCall = called.at(-1);
+		if (lastAnswer !== undefined && lastCall !== undefined) {
+			sinceAnswer.push(now - lastAnswer);
+			sinceCall.push(now - lastCall);
 		}
+		called.push(now);
 		await sleep(holdMs);
 		answered.push(performance.now());
 		if (answered.length === 3) {
@@ -398,25 +408,33 @@ async function pausesBetweenEmptyNexts(holdMs: number, idleWaitMs: number): Prom
 		log: quiet,
 		isolation: ISOLATED,
 	});
-	return pauses;
+	return { sinceAnswer, sinceCall };
 }
 
 void test("a next that the gateway held until it ended with no run is asked again at once", async () => {
 	// Held longer than the idle wait, so no part of that wait is left: a driver that still waited it pauses 1 s.
-	const pauses = await pausesBetweenEmptyNexts(1100, 1000);
+	const { sinceAnswer } = await pausesBetweenEmptyNexts(1100, 1000);
 
-	assert.equal(pauses.length, 2);
-	for (const pause of pauses) {
+	assert.equal(sinceAnswer.length, 2);
+	for (const pause of sinceAnswer) {
 		assert.ok(pause < 900, `paused ${String(pause)} ms`);
 	}
 });
 
 void test("a next that answers no run at once is asked again only after the idle wait", async () => {
-	const pauses = await pausesBetweenEmptyNexts(0, 200);
+	// Also when the answer takes a while, as a timer on a loaded runner does: the wait counts from the call.
+	for (const holdMs of [0, 15]) {
+		const { sinceCall } = await pausesBetweenEmptyNexts(holdMs, 200);
 
-	assert.equal(pauses.length, 2);
-	for (const pause of pauses) {
-		assert.ok(pause >= 190, `paused ${String(pause)} ms`);
+		assert.equal(sinceCall.length, 2);
+		for (const pause of sinceCall) {
+			// Node truncates a timer's delay to whole milliseconds and schedules it on a millisecond loop clock, so it
+			// can fire up to about 2 ms before the exact fractional wait.
+			assert.ok(
+				pause >= 198,
+				`asked again ${String(pause)} ms after the call (answer held ${holdMs} ms)`,
+			);
+		}
 	}
 });
 
