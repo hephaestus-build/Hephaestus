@@ -450,11 +450,6 @@ public class ReviewRunKind implements AgentRunHandler {
                 .register(meters);
     }
 
-    /** The run leaves time after composition to record its stop and close the attempt. */
-    public static Instant compositionRunDeadline(Instant workDeadline) {
-        return workDeadline.plus(COMPOSITION_CLOSE_WINDOW);
-    }
-
     /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */
     public static Instant compositionWorkDeadline(Instant runDeadline) {
         return runDeadline.minus(COMPOSITION_CLOSE_WINDOW);
@@ -463,11 +458,14 @@ public class ReviewRunKind implements AgentRunHandler {
     /**
      * Starts a composition's window at its first claim, so the time that its run waited in the queue does not count
      * against its work. A later claim of the same run keeps the window: a deadline never moves later. A composition run
-     * is queued without a deadline for this reason.
+     * is queued without a deadline for this reason. The run leaves time after its work to record its stop and close
+     * the attempt.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void startCompositionWindow(AgentRunLease lease) {
-        runs.limit(lease.fence(), compositionRunDeadline(lease.leasedAt().plus(properties.compositionTimeout())));
+        runs.limit(
+                lease.fence(),
+                lease.leasedAt().plus(properties.compositionTimeout()).plus(COMPOSITION_CLOSE_WINDOW));
     }
 
     /** Whether the claim of {@code fence} still runs the job. */
