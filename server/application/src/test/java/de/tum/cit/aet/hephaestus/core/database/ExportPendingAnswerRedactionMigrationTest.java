@@ -82,7 +82,7 @@ class ExportPendingAnswerRedactionMigrationTest {
                                     + "')) AS o(account_id)"))
                     .contains("978003");
 
-            // Codex review of #5950: a resume that finds more of a person keeps the larger selection and stays FAILED.
+            // A resume that finds more of a person keeps the larger selection and stays FAILED.
             // The owners that the new selection names lose their ready exports then, not only on entry to ERASING.
             String refused = "00000000-0000-0000-0000-000000978092";
             PracticeMigrationFixture.execute(owner, """
@@ -94,9 +94,11 @@ class ExportPendingAnswerRedactionMigrationTest {
             readyExport(owner, 978003);
             readyExport(owner, 978007);
             PracticeMigrationFixture.execute(
-                    owner, "UPDATE person_data_request SET state='FAILED' WHERE id='" + REQUEST + "'");
+                    owner,
+                    "UPDATE person_data_request SET state='FAILED', selections_json=selections_json WHERE id='"
+                            + REQUEST + "'");
             assertThat(PracticeMigrationFixture.column(owner, EXPORTS))
-                    .as("a stop without a new selection expires nothing")
+                    .as("a stop that writes the same selection, as Hibernate writes every column, expires nothing")
                     .containsExactly("978003:READY", "978007:READY");
             PracticeMigrationFixture.execute(owner, """
                     UPDATE person_data_request SET selections_json =
