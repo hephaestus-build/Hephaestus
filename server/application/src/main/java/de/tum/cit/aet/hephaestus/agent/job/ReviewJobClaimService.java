@@ -251,7 +251,7 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
         if (refused) {
-            if (composing) return claimToWithhold(job, fence, CompositionStop.TEAM_AI_NOT_PERMITTED);
+            if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
             job.cancel(
                     ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED,
                     "The review is team work, and no team AI rule lets a model read it.",
@@ -262,7 +262,7 @@ public class ReviewJobClaimService {
         }
 
         if (!memberAiPolicy.permitsReview(job, assigned)) {
-            if (composing) return claimToWithhold(job, fence, CompositionStop.NO_AI);
+            if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
             job.cancel(
                     ReviewJobCancellationReason.MEMBER_AI_DECLINED,
                     "The developer has not enabled AI practice reviews in this workspace.",
@@ -311,13 +311,13 @@ public class ReviewJobClaimService {
         }
         // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
         if (job.spentAttempts() > maxRetries && (composing || retained))
-            return claimToWithhold(job, fence, CompositionStop.RETRIES_EXHAUSTED);
+            return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
         LlmBudgetBlockReason blockReason =
                 llmBudgetService.decide(job.getWorkspaceId()).forFunding(claimedFundingSource(job, assigned));
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
-                return claimToWithhold(job, fence, CompositionStop.BUDGET);
+                return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
             return holdOrCancelOverBudget(job, blockReason);
         }
 
@@ -327,13 +327,13 @@ public class ReviewJobClaimService {
         WorkspaceModelAssignment binding = memberAiPolicy.binding(job, assigned).orElse(null);
         if (binding == null) {
             return composing || retained
-                    ? claimToWithhold(job, fence, CompositionStop.MODEL_UNAVAILABLE)
+                    ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         }
         ConfigSnapshot snapshot = admitModels(job, binding, assigned);
         if (snapshot == null)
             return composing || retained
-                    ? claimToWithhold(job, fence, CompositionStop.MODEL_UNAVAILABLE)
+                    ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         String itemKind = assigned.getFirst().item().kind().value();
         ObjectNode config = objectMapper.valueToTree(snapshot);
@@ -386,8 +386,9 @@ public class ReviewJobClaimService {
     }
 
     /** Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
-    private ClaimAttempt claimToWithhold(ReviewJob job, AgentRunFence fence, CompositionStop cause) {
-        String itemKind = assignments.load(job).getFirst().item().kind().value();
+    private ClaimAttempt claimToWithhold(
+            ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
+        String itemKind = assigned.getFirst().item().kind().value();
         if (!(ResultAdmissionService.isContinuation(job)
                 ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
                 : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);

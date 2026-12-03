@@ -201,9 +201,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private ReviewMemberAiPolicy memberAiPolicy;
-
-    @Autowired
     private ReviewJobAssignments frozenAssignments;
 
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
@@ -2614,6 +2611,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimedBySandbox(job, claims)).isFalse();
         assertThat(claimLeased(job, claims))
                 .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isEqualTo(CompositionStop.BUDGET));
+        verify(assignmentSnapshots, times(2)).load(any(ReviewJob.class));
 
         var claimed = jobs.findById(job.getId()).orElseThrow();
         assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
@@ -2624,16 +2622,19 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isAfter(Instant.now().plus(runs().leaseTtl()).minusSeconds(60));
     }
 
-    @Test
-    void shouldFailAJobWhoseFrozenAssignmentIsMissingOnItsFirstClaimAndNotClaimItAgain() {
-        // The fixture pins an assignment that no row holds; the real policy reads it inside the claim transaction.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndAClaimWhenItsFrozenAssignmentIsMissingOrTheJobIsUnderErasure(boolean erased) {
+        // The fixture pins an assignment that no row holds.
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        when(policy.isJobSuppressed(any())).thenReturn(erased);
+        var assignments = spy(frozenAssignments);
         var metrics = new SimpleMeterRegistry();
         var claims = new ReviewJobClaimService(
                 jobs,
-                memberAiPolicy,
+                policy,
                 methods,
-                frozenAssignments,
+                assignments,
                 mapper,
                 context.getBean(ReviewStart.class),
                 mock(LlmBudgetService.class),
@@ -2646,6 +2647,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(job, claims)).isEmpty();
 
         var failed = jobs.findById(job.getId()).orElseThrow();
+        if (erased) {
+            assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+            assertThat(failed.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+            verifyNoInteractions(assignments);
+            return;
+        }
         assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(failed.getErrorMessage()).isNotBlank();
         assertThat(Objects.requireNonNull(failed.getCapture())
