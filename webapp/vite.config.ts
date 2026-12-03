@@ -130,6 +130,9 @@ const viteConfig = defineConfig({
 				resolve: {
 					tsconfigPaths: true,
 				},
+				// The browser server would otherwise take the app server's `strictPort`. Story runs in
+				// other worktrees on the same host hold the default port; this one takes the next.
+				server: { strictPort: false },
 				optimizeDeps: {
 					noDiscovery: true,
 					include: [
