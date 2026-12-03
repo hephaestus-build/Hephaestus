@@ -33,7 +33,7 @@ export const KeyboardNavigation = meta.story({
 				.getAllByRole("columnheader")
 				.map((header) => header.getAttribute("aria-label")),
 		).toEqual(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
-		const today = within(grid).getByRole("gridcell", { name: /July 15,/u });
+		const today = within(grid).getByRole("gridcell", { name: /\b15 July 2026/u });
 		await expect(
 			within(grid)
 				.getAllByRole("gridcell")
@@ -43,14 +43,14 @@ export const KeyboardNavigation = meta.story({
 		await userEvent.tab();
 		await expect(today).toHaveFocus();
 		const moves = [
-			["{ArrowRight}", /July 16,/u],
-			["{ArrowDown}", /July 23,/u],
-			["{ArrowLeft}", /July 22,/u],
-			["{ArrowUp}", /July 15,/u],
-			["{Home}", /July 12,/u],
-			["{End}", /July 18,/u],
-			["{PageUp}", /June 18,/u],
-			["{PageDown}", /July 18,/u],
+			["{ArrowRight}", /\b16 July 2026/u],
+			["{ArrowDown}", /\b23 July 2026/u],
+			["{ArrowLeft}", /\b22 July 2026/u],
+			["{ArrowUp}", /\b15 July 2026/u],
+			["{Home}", /\b12 July 2026/u],
+			["{End}", /\b18 July 2026/u],
+			["{PageUp}", /\b18 June 2026/u],
+			["{PageDown}", /\b18 July 2026/u],
 		] as const;
 		for (const [key, name] of moves) {
 			await userEvent.keyboard(key);
@@ -58,11 +58,11 @@ export const KeyboardNavigation = meta.story({
 		}
 
 		await userEvent.keyboard("{Enter}{ArrowRight}");
-		await expect(canvas.getByRole("gridcell", { name: /July 18,/u })).toHaveAttribute(
+		await expect(canvas.getByRole("gridcell", { name: /\b18 July 2026/u })).toHaveAttribute(
 			"data-range-start",
 		);
 		await userEvent.keyboard("{Escape}");
-		await expect(canvas.getByRole("gridcell", { name: /July 18,/u })).not.toHaveAttribute(
+		await expect(canvas.getByRole("gridcell", { name: /\b18 July 2026/u })).not.toHaveAttribute(
 			"data-range-start",
 		);
 		await expect(args.onAnchorChange).toHaveBeenLastCalledWith(
@@ -72,19 +72,19 @@ export const KeyboardNavigation = meta.story({
 		await expect(args.onValueChange).not.toHaveBeenCalled();
 
 		await userEvent.keyboard("{Enter}{ArrowRight}{ArrowRight}{Enter}");
-		await expect(canvas.getByRole("gridcell", { name: /July 19,/u })).toHaveAttribute(
+		await expect(canvas.getByRole("gridcell", { name: /\b19 July 2026/u })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-		await expect(canvas.getByRole("gridcell", { name: /July 20,/u })).toHaveAttribute(
+		await expect(canvas.getByRole("gridcell", { name: /\b20 July 2026/u })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-		await expect(canvas.getByRole("gridcell", { name: /July 21,/u })).toHaveAttribute(
+		await expect(canvas.getByRole("gridcell", { name: /\b21 July 2026/u })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-		await expect(canvas.getByRole("gridcell", { name: /July 22,/u })).toHaveAttribute(
+		await expect(canvas.getByRole("gridcell", { name: /\b22 July 2026/u })).toHaveAttribute(
 			"aria-selected",
 			"false",
 		);
@@ -103,12 +103,12 @@ export const RightToLeft = meta.story({
 				<day value="2026-07-16">16</day>
 			</week></grid></root>`,
 		);
-		const today = canvas.getByRole("gridcell", { name: /July 15,/u });
+		const today = canvas.getByRole("gridcell", { name: /\b15 July 2026/u });
 		today.focus();
 		await userEvent.keyboard("{ArrowLeft}");
-		await expect(canvas.getByRole("gridcell", { name: /July 16,/u })).toHaveFocus();
+		await expect(canvas.getByRole("gridcell", { name: /\b16 July 2026/u })).toHaveFocus();
 		await userEvent.keyboard("{ArrowDown}");
-		await expect(canvas.getByRole("gridcell", { name: /July 23,/u })).toHaveFocus();
+		await expect(canvas.getByRole("gridcell", { name: /\b23 July 2026/u })).toHaveFocus();
 		await userEvent.keyboard("{ArrowRight}{ArrowUp}");
 		await expect(today).toHaveFocus();
 	},

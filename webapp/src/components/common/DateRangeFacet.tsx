@@ -28,10 +28,12 @@ export interface DateRangeFacetProps {
 	onChange: (range: DateRange | undefined) => void;
 }
 
+/** The applied range as the facet shows it, for a pill that names the same range. */
 export function dateRangeLabel(range: DateRange): string {
 	if (!range.to) {
 		return `From ${format(range.from, "d MMM yyyy")}`;
 	}
+	// Day before month, as every other date in the app.
 	return `${format(range.from, "d MMM")} – ${format(range.to, "d MMM yyyy")}`;
 }
 
@@ -90,15 +92,16 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 				}
 			/>
 			<PopoverContent
-				className="w-auto gap-0 p-0"
+				className="max-h-(--available-height) w-auto gap-0 p-0"
 				align="start"
 				initialFocus="[data-slot='calendar-day'][tabindex='0']"
 			>
 				<PopoverTitle className="sr-only">Choose a {title.toLowerCase()} date range</PopoverTitle>
-				<div className="p-2">
+				<div className="min-h-0 overflow-y-auto p-2">
 					<Calendar
 						{...calendarDefaults}
 						today={today}
+						// This facet filters events that already happened.
 						max={today}
 						defaultMonth={value ? format(value.from, "yyyy-MM") : undefined}
 						// SDK anchors only exist while a grid is open. A start from the URL needs one more pick.
@@ -113,7 +116,7 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 							const from = fromDayParam(day ?? undefined);
 							if (from) {
 								beforeAnchor.current = { range: value };
-								onChange({ from });
+								onChange({ from, to: from });
 							}
 						}}
 						onValueChange={(next) => {
@@ -141,6 +144,7 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 						<CalendarMonth />
 					</Calendar>
 				</div>
+				{/* Picking another range replaces this one. Clear selection removes it. */}
 				{applied !== undefined && (
 					<>
 						<Separator />
@@ -149,7 +153,7 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 								<Button
 									variant="ghost"
 									size="sm"
-									className="h-8 w-full rounded-t-none font-normal"
+									className="h-8 w-full shrink-0 rounded-t-none font-normal"
 								/>
 							}
 							onClick={() => onChange(undefined)}

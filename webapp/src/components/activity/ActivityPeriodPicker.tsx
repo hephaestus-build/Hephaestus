@@ -30,6 +30,7 @@ export interface ActivityPeriodPickerProps {
 
 type CustomPeriod = Extract<ActivityPeriod, { kind: "custom" }>;
 
+/** A preset applies on press. The calendar waits for Apply so a draft cannot change the count. */
 export function ActivityPeriodPicker({
 	period,
 	onPeriodChange,
@@ -78,6 +79,7 @@ export function ActivityPeriodPicker({
 	);
 }
 
+/** The popover mounts this draft on open so it starts from the applied range each time. */
 function CustomRange({
 	initial,
 	onApply,

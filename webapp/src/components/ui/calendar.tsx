@@ -13,7 +13,8 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 
-const calendarDefaults = { locale: "en-US", weekStartsOn: 0, showOutsideDays: true };
+// The accessible name puts the visible day number before the month, as elsewhere in the app.
+const calendarDefaults = { locale: "en-GB", weekStartsOn: 0, showOutsideDays: true };
 const calendarStepClassName = cn(
 	buttonVariants({ variant: "ghost", size: "icon-sm" }),
 	"data-[disabled]:opacity-50",

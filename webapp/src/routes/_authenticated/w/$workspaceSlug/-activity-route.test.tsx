@@ -365,7 +365,7 @@ describe("Activity", () => {
 		const march = within(picker.getByRole("grid", { name: "March 2026" }));
 		const apply = picker.getByRole<HTMLButtonElement>("button", { name: "Apply" });
 		picker.getByText("1–31 March 2026");
-		const start = march.getByRole("gridcell", { name: /March 12,/u });
+		const start = march.getByRole("gridcell", { name: /\b12 March 2026/u });
 		await user.click(start);
 		expect(apply.disabled).toBe(false);
 		expect(start.dataset.rangeStart).toBe("");
@@ -375,7 +375,7 @@ describe("Activity", () => {
 		picker.getByText("1–31 March 2026");
 		expect(apply.disabled).toBe(false);
 		await user.click(start);
-		await user.click(march.getByRole("gridcell", { name: /March 14,/u }));
+		await user.click(march.getByRole("gridcell", { name: /\b14 March 2026/u }));
 		expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-01&to=2026-03-31");
 		await user.click(apply);
 		await waitFor(() => {
@@ -390,7 +390,7 @@ describe("Activity", () => {
 			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
 		);
 		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
-		await user.click(picker.getByRole("gridcell", { name: "Thursday, March 12, 2026" }));
+		await user.click(picker.getByRole("gridcell", { name: "Thursday, 12 March 2026" }));
 		expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-01&to=2026-03-31");
 		await user.click(picker.getByRole("button", { name: "Apply" }));
 		await waitFor(() => {

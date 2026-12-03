@@ -1,8 +1,10 @@
-import { expect, fn, mocked, screen, waitFor } from "storybook/test";
+import { expect, fn, mocked, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { fromDateRange } from "@/lib/date-range-search";
 import { stringifySearch } from "@/lib/router-search";
+import { settledPopup } from "@/stories/overlay";
+import { expectControlOnScreen, expectWithinViewport } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import { DateRangeFacet } from "./DateRangeFacet";
@@ -42,8 +44,9 @@ export const StartOnly = meta.story({
 	args: { value: { from: new Date(2026, 6, 1) } },
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Recorded: From 1 Jul 2026" });
+		await expect(canvas.getByText("From 1 Jul 2026")).toBeVisible();
 		await userEvent.click(trigger);
-		const start = await screen.findByRole("gridcell", { name: /July 1,/u });
+		const start = await screen.findByRole("gridcell", { name: /\b1 July 2026/u });
 		await waitFor(async () => expect(start).toHaveFocus());
 		await userEvent.keyboard("{ArrowRight}{Enter}");
 		await expect(args.onChange).toHaveBeenCalledOnce();
@@ -56,12 +59,14 @@ export const CancelUnfinishedRange = meta.story({
 	args: { value: { from: new Date(2026, 6, 1), to: new Date(2026, 6, 24) } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Recorded: 1 Jul – 24 Jul 2026" }));
-		const start = await screen.findByRole("gridcell", { name: /July 1,/u });
+		const start = await screen.findByRole("gridcell", { name: /\b1 July 2026/u });
 		await waitFor(async () => expect(start).toHaveFocus());
 		await userEvent.keyboard("{ArrowRight}{Enter}");
-		await expect(canvas.getByRole("button", { name: "Recorded: From 2 Jul 2026" })).toBeVisible();
+		await expect(
+			canvas.getByRole("button", { name: "Recorded: 2 Jul – 2 Jul 2026" }),
+		).toBeVisible();
 		await expect(stringifySearch(fromDateRange(mocked(args.onChange).mock.lastCall?.[0]))).toBe(
-			"?from=2026-07-02",
+			"?from=2026-07-02&to=2026-07-02",
 		);
 		await userEvent.keyboard("{Escape}");
 		await expect(
@@ -97,6 +102,22 @@ export const ClearAPickedRange = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(await canvas.findByRole("button", { name: /^Recorded:/u }));
 		await userEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
+		await expect(args.onChange).toHaveBeenCalledWith(undefined);
+	},
+});
+
+export const Reflow = meta.story({
+	args: { value: { from: new Date(2026, 7, 1), to: new Date(2026, 7, 24) } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect([window.innerWidth, window.innerHeight]).toStrictEqual([320, 568]);
+		await userEvent.click(canvas.getByRole("button", { name: "Recorded: 1 Aug – 24 Aug 2026" }));
+		const popup = await settledPopup();
+		const clear = within(popup).getByRole("button", { name: "Clear selection" });
+		await expectWithinViewport(popup);
+		await expectControlOnScreen(clear);
+		await userEvent.click(clear);
 		await expect(args.onChange).toHaveBeenCalledWith(undefined);
 	},
 });

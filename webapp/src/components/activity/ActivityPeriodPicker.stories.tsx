@@ -85,7 +85,7 @@ export const PickCustomRange = meta.story({
 		const thisMonth = startOfMonth(new Date(STORY_NOW));
 		const lastMonth = subMonths(thisMonth, 1);
 		const firstDay = setDate(lastMonth, 20);
-		const firstDayName = format(firstDay, "EEEE, MMMM d, yyyy");
+		const firstDayName = format(firstDay, "EEEE, d MMMM yyyy");
 
 		await userEvent.click(trigger);
 		const dismissedElement = await openCalendar();
@@ -132,7 +132,7 @@ export const PickCustomRange = meta.story({
 		await userEvent.click(
 			within(popup.getByRole("grid", { name: format(thisMonth, "MMMM yyyy") })).getByRole(
 				"gridcell",
-				{ name: format(thisMonth, "EEEE, MMMM d, yyyy") },
+				{ name: format(thisMonth, "EEEE, d MMMM yyyy") },
 			),
 		);
 		await expect(args.onPeriodChange).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ export const Reflow = meta.story({
 		await expectControlOnScreen(apply);
 
 		const first = within(thisMonthGrid).getByRole("gridcell", {
-			name: format(firstDay, "EEEE, MMMM d, yyyy"),
+			name: format(firstDay, "EEEE, d MMMM yyyy"),
 		});
 		await userEvent.click(first);
 		await expect(apply).toBeEnabled();
