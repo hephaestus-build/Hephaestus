@@ -98,6 +98,14 @@ export function problemIsRetryable(err: unknown): boolean {
 	return kind === "no-answer" || kind === "rate-limited" || kind === "server";
 }
 
+const labelCodeSchema = z.object({ label: z.object({ code: z.string() }) });
+
+/** The catalog key that names why the server refused, such as `check-in.rejected.stopped`. */
+export function problemLabelCodeOf(err: unknown): string | undefined {
+	const parsed = labelCodeSchema.safeParse(err);
+	return parsed.success ? parsed.data.label.code : undefined;
+}
+
 /**
  * `undefined` is meaningful here and must not be collapsed to a number: it means the request never
  * got an HTTP answer (offline, DNS failure, CORS, an aborted fetch), which is a different situation

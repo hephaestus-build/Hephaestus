@@ -35,7 +35,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatZonedDayTime } from "@/lib/dates";
 
-import { TimeZoneCombobox } from "./TimeZoneCombobox";
+import { TimeZoneCombobox } from "@/components/settings/TimeZoneCombobox";
 
 /** An agreed weekly check-in. `state` and `weekday` are open codes. */
 export interface CheckIn {
@@ -71,12 +71,14 @@ export interface CheckInDraft extends CheckInSchedule {
 
 /**
  * Why the last write did not apply. `stale` and `unavailable` come with the current list; `stopped`
- * refuses any change to a stopped check-in, its schedule included.
+ * refuses any change to a stopped check-in, its schedule included; `no-goal` refuses a new check-in
+ * that follows up a goal the person no longer keeps.
  */
 export type CheckInProblem =
 	| { kind: "stale" }
 	| { kind: "stopped" }
 	| { kind: "unavailable" }
+	| { kind: "no-goal" }
 	| { kind: "failed"; error: unknown };
 
 export type CheckInsSectionState =
@@ -141,6 +143,10 @@ const PROBLEM_TEXT: Record<
 	unavailable: {
 		title: "This check-in is no longer available",
 		text: "It does not show here any more.",
+	},
+	"no-goal": {
+		title: "You have no goal to check in on",
+		text: "Save a goal first, or set up the check-in without it.",
 	},
 };
 

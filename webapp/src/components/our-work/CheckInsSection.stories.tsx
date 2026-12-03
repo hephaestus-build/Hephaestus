@@ -197,6 +197,18 @@ export const Unavailable = meta.story({
 	},
 });
 
+/**
+ * The goal was forgotten elsewhere before a check-in that follows it up was added. Nothing was added,
+ * and with the goal gone, the form no longer offers the follow-up.
+ */
+export const GoalGone = meta.story({
+	args: { state: { ...ready, hasGoal: false, problem: { kind: "no-goal" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You have no goal to check in on")).toBeVisible();
+		await expect(canvas.queryByRole("checkbox")).toBeNull();
+	},
+});
+
 export const SaveFailed = meta.story({
 	args: {
 		state: { ...ready, problem: { kind: "failed", error: { status: 500, title: "Server error" } } },
