@@ -170,8 +170,11 @@ declare global {
 function listenToStorybook() {
 	const state: FrameState = { outcome: "", detail: "" };
 	window.__storyPlays = state;
-	const fail = (outcome: Outcome) => (error?: { message?: unknown }) => {
-		const message = error?.message;
+	const fail = (outcome: Outcome) => (payload?: unknown) => {
+		// `unhandledErrorsWhilePlaying` sends a list of errors, the other events send one.
+		const error: unknown = Array.isArray(payload) ? Reflect.get(payload, 0) : payload;
+		const message: unknown =
+			typeof error === "object" && error !== null ? Reflect.get(error, "message") : undefined;
 		state.detail ||= typeof message === "string" ? message.slice(0, 400) : "";
 		state.outcome ||= outcome;
 	};
@@ -183,7 +186,7 @@ function listenToStorybook() {
 			setTimeout(hook, 10);
 			return;
 		}
-		const listen = (event: string, listener: (payload?: { message?: unknown }) => void) => {
+		const listen = (event: string, listener: (payload?: unknown) => void) => {
 			Reflect.apply(on, channel, [event, listener]);
 		};
 		// Storybook announces a rendered story after its play function finished.
@@ -191,6 +194,9 @@ function listenToStorybook() {
 			state.outcome ||= "passed";
 		});
 		listen("playFunctionThrewException", fail("play-failed"));
+		// A rejected promise or a thrown timer callback during the play. Storybook still announces the
+		// story as rendered afterwards, so this event must decide the outcome first.
+		listen("unhandledErrorsWhilePlaying", fail("play-failed"));
 		listen("storyThrewException", fail("render-failed"));
 		listen("storyErrored", fail("render-failed"));
 		listen("storyMissing", fail("missing"));
@@ -352,6 +358,9 @@ async function main(args: readonly string[]): Promise<number> {
 		storyIds(readJsonFileSync(path.join(root, "index.json"))).filter((id) => id.includes(only)),
 		option("--shard") ?? "1/1",
 	);
+	if (ids.length === 0) {
+		throw new Error(`No story to open: the index, --only "${only}" and the shard select none.`);
+	}
 	const { server, origin } = await serve(root);
 	const browser = await chromium.launch();
 	try {

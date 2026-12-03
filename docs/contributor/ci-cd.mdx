@@ -54,7 +54,7 @@ Workflow lint
 Security / Dependencies, secrets and policy
 Image advisories
 Pinned upstream images
-Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories
+Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories, Webapp story plays (1) … Webapp story plays (4)
 Server package
 Build / Generated API, Database migrations, PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (1 of 8) … Integration (8 of 8)
@@ -215,9 +215,12 @@ A change outside the filter, such as a component or a dependency, can still brea
 `CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure opens or updates its [scheduled-failure issue](#scheduled-failures).
 
 Each shard builds Storybook, then opens its quarter of the stories at their own viewport, or at 1440 × 900.
+The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s, about 1.5 times the slowest measured shard.
+
 A story that names a viewport which the preview does not define fails: the story tests would render it at another width than it claims.
+A play fails when it throws, or when an error escapes it, such as a rejected promise or a timer callback that throws.
 A story that fails once fails the job. It opens once more alone, only to label the failure intermittent or consistent.
-The step runs under `scripts/ci-deadline.ts` with STORY_PLAYS_DEADLINE_TEXT, about 1.5 times the slowest measured shard.
+A shard that selects no story fails too.
 
 To check one story, build Storybook and run `node scripts/ci-browser.ts node scripts/check-story-plays.ts webapp/storybook-static --only <story-id>`.
 
