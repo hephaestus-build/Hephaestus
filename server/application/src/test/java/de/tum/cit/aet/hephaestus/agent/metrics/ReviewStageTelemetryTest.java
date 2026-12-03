@@ -79,9 +79,13 @@ class ReviewStageTelemetryTest extends BaseUnitTest {
             assertThat(logs.events("practice_review.stage.ended"))
                     .singleElement()
                     .satisfies(fields -> {
-                        assertThat(fields).containsEntry("review.stage", "capture");
+                        assertThat(fields).containsEntry("review.stage.name", "capture");
                         assertThat(fields).containsEntry("review.stage.outcome", "failed");
                         assertThat(fields).containsKey("duration.ms");
+                        // The log context nests a dotted name, so a name that prefixes another would lose its value.
+                        assertThat(fields.keySet())
+                                .noneMatch(name ->
+                                        fields.keySet().stream().anyMatch(other -> other.startsWith(name + ".")));
                     });
         }
     }
