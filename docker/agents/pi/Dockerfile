@@ -128,9 +128,10 @@ COPY --from=gateway /opt/pi-sdk/dist/ /opt/pi-sdk/
 
 # A SandboxTemplate's container runs the image's entrypoint; every other user of the image names its own command.
 RUN node --input-type=module -e 'await import("/opt/pi-sdk/driver.js")'
-ENTRYPOINT ["node", "/opt/pi-sdk/driver.js"]
+COPY --chmod=0555 pi/sandbox-entry.sh /opt/pi-sdk/sandbox-entry.sh
+ENTRYPOINT ["/opt/pi-sdk/sandbox-entry.sh"]
 
-LABEL hephaestus.agent.runtime-contract=19
+LABEL hephaestus.agent.runtime-contract=20
 LABEL hephaestus.agent.node-version=${NODE_VERSION}
 LABEL hephaestus.agent.pi-version=${PI_VERSION}
 

@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { guardIsolation, type Isolation } from "./driver-isolation.ts";
 import { KINDS } from "./driver-kinds.ts";
+import { takeCredential } from "./pi-agent-sandbox.ts";
 
 /** A run that the gateway leased to this sandbox (`POST /internal/agent/next`). */
 export interface Assignment {
@@ -394,15 +395,16 @@ function errorName(error: unknown): string {
 }
 
 /**
- * The sandbox's entry: the claim's environment names the gateway and the sandbox token. The loop is the container's
+ * The sandbox's entry: the claim names the gateway and the sandbox token. The loop is the container's
  * first process, so it stops on SIGTERM itself; otherwise a claim's delete waits out the grace period.
  */
 async function main(): Promise<void> {
 	const gatewayUrl = process.env.HEPHAESTUS_GATEWAY_URL;
-	const token = process.env.HEPHAESTUS_SANDBOX_TOKEN;
-	if (gatewayUrl === undefined || gatewayUrl === "" || token === undefined || token === "") {
-		throw new Error("HEPHAESTUS_GATEWAY_URL and HEPHAESTUS_SANDBOX_TOKEN are required");
+	if (gatewayUrl === undefined || gatewayUrl === "") {
+		throw new Error("HEPHAESTUS_GATEWAY_URL is required");
 	}
+	// The image's entrypoint (sandbox-entry.sh) moves the claim's token from the environment to standard input.
+	const token = takeCredential();
 	const stop = new AbortController();
 	process.once("SIGTERM", () => stop.abort());
 	// From the start, while the first pull waits for the gateway.

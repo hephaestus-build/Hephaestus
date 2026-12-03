@@ -14,7 +14,7 @@ import {
 	recordProgramFailure,
 } from "./gateway-capabilities.ts";
 import { upload } from "./gateway-run.ts";
-import { toolEnvironment } from "./pi-agent-sandbox.ts";
+import { takeCredential, toolEnvironment } from "./pi-agent-sandbox.ts";
 import { parseProxyClaim } from "./pi-provider.ts";
 
 /**
@@ -196,10 +196,10 @@ function deriveChangeView(): void {
 function runInputs() {
 	const claim = parseProxyClaim(process.env.LLM_PROXY_CLAIM);
 	const endpoint = process.env.SANDBOX_RUNTIME_URL;
-	const token = process.env.LLM_PROXY_TOKEN;
-	if (!present(endpoint) || !present(token)) {
-		throw new Error("Gateway credential and runtime endpoint are required");
+	if (!present(endpoint)) {
+		throw new Error("The runtime endpoint is required");
 	}
+	const token = takeCredential();
 	const workDeadline = Number(process.env.SANDBOX_WORK_DEADLINE_MS);
 	if (!Number.isSafeInteger(workDeadline) || workDeadline <= 0) {
 		throw new Error("The workspace requires its admitted work deadline");

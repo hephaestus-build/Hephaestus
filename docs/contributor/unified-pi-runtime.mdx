@@ -543,7 +543,9 @@ A command that a tool starts gets only the tool environment: the shell's basics 
 The file tools open only the workspace (`outsideWorkspace`).
 What leaves the sandbox to be stored carries no credential-shaped string (`redactCredentials`).
 
-Code in the sandbox can still read the sandbox credential ([the sandbox token](../admin/sandboxes#the-sandbox-token)).
+On a node that meets the [sandbox prerequisites](../admin/sandboxes#sandbox-prerequisites), no command that a tool starts can read the sandbox credential ([the sandbox token](../admin/sandboxes#the-sandbox-token)).
+The runner reads its workers' code once, at its start (`loadedWorker` in `pi-verified-search.ts`), so a command that changes a staged file runs nothing in the runner.
+Code in the sandbox can still act through the sandbox's own programs.
 So the server checks the subject, workspace, run and epoch on every proposal.
 A sandbox cannot use another subject's run.
 

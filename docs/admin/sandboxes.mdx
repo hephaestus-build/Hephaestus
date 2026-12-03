@@ -119,6 +119,9 @@ The sandbox nodes need these items:
    Without it, a sandbox can use all free process IDs of its node.
    Then no Pod on the node can start a process.
    The one-host platform sets 4096 in `k3s-kubelet.yaml`.
+7. Under the default runtime, a Yama ptrace scope of 1 or higher on each sandbox node (`kernel.yama.ptrace_scope`).
+   Without it, a sandbox command can read the memory of the sandbox token's holder ([The sandbox token](#the-sandbox-token)).
+   gVisor enforces scope 1 itself.
 
 The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4 and 6 on your cluster.
 It checks item 6 only for a template whose runtime is not gVisor.
@@ -159,13 +162,17 @@ The sandbox can reach only the gateway. It has no provider credential and no Kub
 
 ### The sandbox token
 
-The driver holds the sandbox token in its environment.
-A command that a tool starts gets only an allowed set of variables, so it does not inherit the token.
+No process in the sandbox holds the sandbox token in its environment.
+The image's entrypoint gives it to the driver on standard input, and the driver gives it to each review program the same way.
+A command that a tool starts gets only an allowed set of variables.
+The kernel keeps a command from reading the memory of the program that started it.
+gVisor enforces this rule itself. Under runc, the host's Yama ptrace scope must be 1 or higher.
+
 The file tools open only the sandbox's workspace.
 Before the sandbox sends text to be stored or published, it replaces each credential-shaped string.
 
-Code inside a sandbox can still read that sandbox's token.
-The token limits what such code can do with it:
+A command can still act through the programs of its own sandbox.
+The token limits what the sandbox can do:
 
 - The gateway takes it only from an address in the cluster network.
 - It works only for the routes of the runs that its sandbox holds.

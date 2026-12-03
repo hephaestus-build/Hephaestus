@@ -40,6 +40,7 @@ import {
 	redactCredentials,
 	SANDBOX_SETTINGS_MANAGER_OPTIONS,
 	TOOL_SPAWN_HOOK,
+	takeCredential,
 } from "./pi-agent-sandbox.ts";
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
@@ -708,11 +709,10 @@ async function runReview(): Promise<void> {
 	const AGENT_BUDGET_MS = positiveIntegerEnv("AGENT_BUDGET_MS");
 	const AGENT_DIR = requiredEnv("PI_CODING_AGENT_DIR");
 	const LLM_PROXY_URL = requiredEnv("LLM_PROXY_URL");
-	const LLM_PROXY_TOKEN = requiredEnv("LLM_PROXY_TOKEN");
+	// The runner passes its credential where it is used. No process that it starts inherits it.
+	const LLM_PROXY_TOKEN = takeCredential();
 	// The claim of the run that the sandbox's driver started this runner for.
 	const LLM_PROXY_CLAIM = parseProxyClaim(process.env.LLM_PROXY_CLAIM);
-	// The runner passes its credential where it is used. No process that it starts inherits it.
-	delete process.env.LLM_PROXY_TOKEN;
 	delete process.env.LLM_PROXY_CLAIM;
 	// Refusal exhaustion leaves the practice NOT_REACHED.
 	const MAX_REFUSALS_PER_PRACTICE = 8;

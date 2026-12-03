@@ -748,7 +748,12 @@ async function review(index: number): Promise<ReviewRun> {
 		...RLIMITS.slice(1),
 		"sh",
 		"-c",
-		'ln -s /opt/pi-sdk/node_modules /workspace/node_modules && node /opt/pi-sdk/gateway-init.js && exec "$@"',
+		// Each program takes the sandbox token on its standard input, as the review kind passes it (review-measure.ts).
+		`ln -s /opt/pi-sdk/node_modules /workspace/node_modules && node /opt/pi-sdk/gateway-init.js <<TOKEN && exec "$@" <<TOKEN
+$LLM_PROXY_TOKEN
+TOKEN
+$LLM_PROXY_TOKEN
+TOKEN`,
 		"--",
 		"node",
 		"--disable-sigusr1",

@@ -4,10 +4,12 @@ import path from "node:path";
 import { createFindToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import type { GlobJob } from "./pi-glob-worker.ts";
-import { onWorker } from "./pi-verified-search.ts";
+import { loadedWorker, onWorker } from "./pi-verified-search.ts";
 
 const FIND_TIMEOUT_MS = 20_000;
-const GLOB_WORKER = new URL(`pi-glob-worker${path.extname(import.meta.filename)}`, import.meta.url);
+const GLOB_WORKER = loadedWorker(
+	new URL(`pi-glob-worker${path.extname(import.meta.filename)}`, import.meta.url),
+);
 
 /** Matches on a worker: a pattern that backtracks for ever must not stop the loop. */
 export async function globApart(job: GlobJob): Promise<string[]> {

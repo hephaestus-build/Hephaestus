@@ -325,6 +325,9 @@ export interface RunnerExit {
 }
 
 // Run in a child process so the test process can keep answering proxy requests.
+/** The credential that `runRunner` gives the runner. */
+export const RUNNER_CREDENTIAL = "job-token";
+
 export async function runRunner(
 	cwd: string,
 	sessions: Record<string, SessionBehaviour>,
@@ -349,18 +352,14 @@ export async function runRunner(
 				PI_PRACTICE_INPUT_TOKENS: "342000",
 				PI_SESSION_LIMIT: "64",
 				LLM_PROXY_URL: "https://unused.invalid",
-				LLM_PROXY_TOKEN: "job-token",
 				LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
 				...env,
 			},
-			stdio: [
-				"ignore",
-				"ignore",
-				"pipe",
-				...(firstCompletion === undefined ? [] : ["ipc" as const]),
-			],
+			stdio: ["pipe", "ignore", "pipe", ...(firstCompletion === undefined ? [] : ["ipc" as const])],
 		},
 	);
+	// The runner takes its credential on standard input, as the review's run program passes it.
+	child.stdin?.end(RUNNER_CREDENTIAL);
 	let stderr = "";
 	let released = false;
 	assert.ok(child.stderr !== null);
