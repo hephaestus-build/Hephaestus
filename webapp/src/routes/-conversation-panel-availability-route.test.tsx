@@ -238,6 +238,11 @@ it("shares the conversation with the conversation page and sends the page it was
 	await waitFor(() => expect(acme.submissions).toHaveLength(2));
 	expect(acme.submissions[1]?.pageContext).toBeUndefined();
 
+	// Closing the panel undoes the removal: the page is offered again on the next open.
+	await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
+	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await screen.findByText("From Teams");
+
 	await user.click(screen.getByRole("button", { name: "Open full page" }));
 	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
 	await screen.findByText("Who is on my team?");

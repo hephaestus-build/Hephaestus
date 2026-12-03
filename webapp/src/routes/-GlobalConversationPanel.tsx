@@ -184,6 +184,10 @@ function WorkspaceConversationPanel({
 			open={open}
 			onOpenChange={(next) => {
 				setOpen(next);
+				// Removing the page chip lasts while the panel stays open; the next open offers the page again.
+				if (!next) {
+					setPageContextRemoved(false);
+				}
 				// The thread stays open, but where Reply in thread put focus applied once: opening the panel
 				// again is an ordinary open, which raises no keyboard on a touch screen.
 				if (next) {
