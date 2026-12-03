@@ -275,12 +275,13 @@ void describe("ci-contract: release", () => {
 		assert.ok(at("Enforce the release vulnerability policy") < at("Upload digests"));
 		const enforce = namedStep(workflow, build, "Enforce the release vulnerability policy");
 		assert.match(String(enforce.get("run")), /node scripts\/resolve-image-scan-subject\.ts/u);
-		// The same script and the same policy file the release and the rescan call. A second
+		// The same scan, script and policy file the release and the rescan call (lib/image-scan.ts). A second
 		// copy of the policy is the failure this gate exists to prevent.
 		assert.match(
 			String(enforce.get("run")),
-			/node scripts\/check-release-vulnerabilities\.ts "\$image" "\$SCAN_PLATFORM"[\s\S]*security\/vulnerability-policy\.json/u,
+			/node scripts\/scan-built-image\.ts "\$image" "\$SCAN_PLATFORM" "\$digest" "\$repository" reports/u,
 		);
+		assert.match(await readFile("scripts/scan-built-image.ts", "utf8"), /\bscanAll\(/u);
 		assert.equal(enforce.getIn(["env", "SCAN_PLATFORM"]), `\${{ env.IMAGE_PLATFORM }}`);
 		assert.doesNotMatch(String(enforce.get("run")), /github\.(?:run_id|run_attempt)/u);
 		// The scans run on freed disk, with their temporary files on the roomiest volume.
@@ -340,9 +341,9 @@ void describe("ci-contract: release", () => {
 				);
 			}
 		}
-		// The build gate invokes the evaluator directly. Release verification and both rescan owners
-		// reach the same evaluator through TypeScript rather than another workflow call site.
-		assert.equal(callSites, 1);
+		// The build gate, release verification and both rescan owners reach the same evaluator through
+		// TypeScript (lib/image-scan.ts) rather than a workflow call site.
+		assert.equal(callSites, 0);
 
 		// The evaluator runs Syft itself for a subject an exception binds by component inventory
 		// (check-release-vulnerabilities.ts), so every job that reaches it installs the pinned Syft. Only
@@ -353,7 +354,7 @@ void describe("ci-contract: release", () => {
 		// scans an image installs Syft, whichever script it runs. The jobs are derived, not listed: the
 		// scheduled platform rescan once ran without Syft and failed every platform image.
 		const scansImages =
-			/node scripts\/(?:check-release-vulnerabilities|scan-main-images|scan-upstream-images|rescan-release-images|scan-deployed-images|generate-release-evidence)\.ts|node scripts\/scan-platform-images\.ts(?! --check-pins| --plan)/u;
+			/node scripts\/(?:check-release-vulnerabilities|scan-built-image|scan-main-images|scan-upstream-images|rescan-release-images|scan-deployed-images|generate-release-evidence)\.ts|node scripts\/scan-platform-images\.ts(?! --check-pins| --plan)/u;
 		const scanning: string[] = [];
 		for (const [file, source] of await workflowSources()) {
 			const jobs = asRecord(asRecord(parse(source), file).jobs, `${file} jobs`);

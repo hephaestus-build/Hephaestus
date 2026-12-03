@@ -894,8 +894,7 @@ jobs:
             image-scan:
               - 'scripts/prepare-image-scan-runner.ts'
               - 'scripts/lib/runner-disk.ts'
-              - 'scripts/scan-jvm-runtime.ts'
-              - 'scripts/scan-web-app.ts'
+              - 'scripts/scan-built-image.ts'
             pmd-canary:
               - 'scripts/check-pmd-canary.ts'
               - 'scripts/check-pmd-canary.test.ts'

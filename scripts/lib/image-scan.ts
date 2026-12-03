@@ -65,6 +65,8 @@ export interface ScanOptions {
 	readonly continueOnError?: boolean;
 	/** The server image must carry the web app, as every image built since the web app moved into it does. */
 	readonly requireWebApp?: boolean;
+	/** The images were built from this checkout, so a JRE in them must be the pinned one. */
+	readonly pinned?: boolean;
 }
 
 /**
@@ -159,6 +161,7 @@ async function scan(
 	platform: string,
 	annotate: boolean,
 	requireWebApp: boolean,
+	pinned: boolean,
 ): Promise<ScanOutcome> {
 	const digest = subject.digest ?? (await resolvePlatformDigest(subject.reference, platform));
 	if (
@@ -191,7 +194,7 @@ async function scan(
 		platform,
 		reference: `${subject.repository}@${digest}`,
 		report,
-		pinned: false,
+		pinned,
 	});
 	const result = path.join(directory, `${stem}.policy.json`);
 	await rm(result, { force: true });
@@ -299,6 +302,7 @@ export async function scanAll(
 					platform,
 					options.annotate ?? false,
 					options.requireWebApp ?? false,
+					options.pinned ?? false,
 				),
 			);
 		} catch (error) {
