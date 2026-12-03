@@ -146,7 +146,10 @@ import { hasText, isBlank } from "./pi-text.ts";
 import { proveSearches } from "./pi-verified-search.ts";
 import { parseDiff } from "./work/practice-scripts/kits/scm/diff-parser.ts";
 import { spawnedLines } from "./work/practice-scripts/kits/scm/grep.ts";
-import { fileRecordSchema } from "./work/practice-scripts/kits/scm/records.ts";
+import {
+	fileRecordSchema,
+	repositoryRecordSchema,
+} from "./work/practice-scripts/kits/scm/records.ts";
 import type { DiffFile } from "./work/practice-scripts/kits/scm/types.ts";
 import {
 	parseCandidate,
@@ -378,16 +381,28 @@ function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: b
 	);
 }
 
+/**
+ * The pinned tree that a practice judges without a change: a scan's assigned file, or a repository at the scanned
+ * commit. Null for work that has a change or a record of its own.
+ */
+function pinnedTree(inputs: PracticeInputs | undefined): "file" | "repository" | null {
+	if (inputs?.scope.kind === "SCAN") {
+		return "file";
+	}
+	return inputs?.kind === "scm.repository" ? "repository" : null;
+}
+
 function validateDomainBasis(
 	submission: { problems?: readonly Problem[] },
 	assignment: PracticeInputs | undefined,
 ): void {
-	const scan = assignment?.scope.kind === "SCAN";
+	const tree = pinnedTree(assignment);
+	const scan = tree !== null;
 
 	for (const [index, problem] of (submission.problems ?? []).entries()) {
 		if (scan && problem.basis.type !== "state") {
 			throw new Error(
-				`basis_not_allowed: problems.${index}.basis: a scan needs state basis. Corrected field example: ${JSON.stringify({ basis: { type: "state", explanation: problem.basis.explanation } })}. Use only when the pinned file supports the claim.`,
+				`basis_not_allowed: problems.${index}.basis: ${tree === "file" ? "a scan" : "a repository at its commit"} needs state basis. Corrected field example: ${JSON.stringify({ basis: { type: "state", explanation: problem.basis.explanation } })}. Use only when the pinned ${tree === "file" ? "file" : "tree"} supports the claim.`,
 			);
 		}
 		if (!scan && assignment?.kind === "scm.pull_request" && problem.basis.type === "state") {
@@ -623,6 +638,9 @@ function assignmentText(inputs: PracticeInputs | undefined): string {
 	let subject = `This result is about the ${inputs.kind} item; its assignment names no person.`;
 	if (inputs.scope.kind === "SCAN") {
 		subject = "This scan judges the assigned file at its pinned commit; it is about no person.";
+	} else if (pinnedTree(inputs) === "repository") {
+		subject =
+			"This review judges the repository's files at the pinned commit as a whole; it is about no person.";
 	} else if (inputs.kind === "chat.thread" && inputs.about !== null) {
 		subject = `This result is about one participant of this chat.thread item, as the ${inputs.about.role} of their own turns: the turns in \`${CONVERSATION_THREAD}\` whose \`accountId\` is ${inputs.about.developerId}. Assess that participant's turns; the other turns are context.`;
 	} else if (inputs.about?.role === "ASSIGNEE") {
@@ -1145,9 +1163,9 @@ async function runReview(): Promise<void> {
 
 	function citationSources(slug: string): CitationSources {
 		const scan =
-			assignedInputs.get(slug)?.scope.kind === "SCAN"
-				? sourcesForPractice(slug, captureSources())
-				: null;
+			pinnedTree(assignedInputs.get(slug)) === null
+				? null
+				: sourcesForPractice(slug, captureSources());
 		return {
 			sourceFiles: sourceFileSources,
 			capturedTexts,
@@ -1160,13 +1178,35 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateCitationScope(citations: readonly Citation[], slug: string): void {
-		const scope = assignedInputs.get(slug)?.scope;
-		if (scope?.kind !== "SCAN") {
+		const inputs = assignedInputs.get(slug);
+		const tree = pinnedTree(inputs);
+		if (inputs === undefined || tree === null) {
 			return;
 		}
 		const head = citationSources(slug).headRevision;
 		if (citations.some((citation) => citation.commit !== head)) {
-			throw new Error("a scan citation must cite the pinned repository commit");
+			throw new Error(
+				`a ${tree === "file" ? "scan" : "repository"} citation must cite the pinned repository commit`,
+			);
+		}
+		const { scope } = inputs;
+		if (scope.kind !== "SCAN") {
+			// The repository's own pair reads its whole captured tree, and only that tree.
+			if (
+				citations.some(
+					(citation) =>
+						citation.sourceKind === TREE_SOURCE &&
+						!capturedTexts.some(
+							(text) =>
+								text.source === TREE_SOURCE && text.path === citation.path && text.commit === head,
+						),
+				)
+			) {
+				throw new Error(
+					"a repository citation is outside the captured tree. Cite a file that read() returns at the pinned commit, by its path in the repository.",
+				);
+			}
+			return;
 		}
 		const contextPaths = practiceIndex.find((practice) => practice.slug === slug)?.contextPaths;
 		const allowed = new Set([scope.item.path, ...(contextPaths ?? [])]);
@@ -1535,6 +1575,13 @@ async function runReview(): Promise<void> {
 	}
 
 	function citationRepository(citation: Citation): string {
+		// A pinned tree without a checkout is witnessed by its tree record, and staged at the task's repository root.
+		if (
+			citation.sourcePath === `${taskEnvelope.paths.contextRoot}/item.json` &&
+			sourceFileSources.get(citation.sourcePath) === TREE_SOURCE
+		) {
+			return nodePath.resolve(CWD, taskEnvelope.paths.repositoryRoot);
+		}
 		const match = /^repos\/(?<repository>[A-Za-z0-9_-]+)\/\.git\/HEAD$/u.exec(citation.sourcePath);
 		if (!match?.groups || typeof match.groups.repository !== "string") {
 			throw new Error("Repository citation requires a captured repository HEAD");
@@ -2058,7 +2105,14 @@ async function runReview(): Promise<void> {
 
 	function sourcesForPractice(slug: string, sources: EvidenceSources): EvidenceSources {
 		const inputs = assignedInputs.get(slug);
-		if (inputs?.scope.kind !== "SCAN") {
+		const tree = pinnedTree(inputs);
+		if (inputs === undefined || tree === null) {
+			return sources;
+		}
+		if (tree === "repository") {
+			return repositorySources(inputs, sources);
+		}
+		if (inputs.scope.kind !== "SCAN") {
 			return sources;
 		}
 		const contextPaths = practiceIndex.find((practice) => practice.slug === slug)?.contextPaths;
@@ -2091,6 +2145,33 @@ async function runReview(): Promise<void> {
 		};
 	}
 
+	/**
+	 * A repository's own pair reads the whole tree captured at the scanned commit, from its record and nothing else: no
+	 * checkout, no change, and no repository but the reviewed one.
+	 */
+	function repositorySources(inputs: PracticeInputs, sources: EvidenceSources): EvidenceSources {
+		const treeSourceFile = `${taskEnvelope.paths.contextRoot}/item.json`;
+		if (sourceFileSources.get(treeSourceFile) !== TREE_SOURCE) {
+			throw new UnratedError("unavailable", "the repository has no captured item source witness");
+		}
+		const capturedItem = repositoryRecordSchema.parse(
+			JSON.parse(readFileSync(`${INPUT_PATHS.contextRoot}/item.json`, "utf8")),
+		);
+		if (
+			!isDeepStrictEqual(capturedItem, repositoryRecordSchema.parse(inputs.item)) ||
+			capturedItem.commitId !== inputs.scope.version
+		) {
+			throw new UnratedError("unavailable", "the captured repository contradicts its assignment");
+		}
+		return {
+			...sources,
+			repo: INPUT_PATHS.repositoryRoot,
+			headRevision: capturedItem.commitId,
+			treeSourceFile,
+			change: null,
+		};
+	}
+
 	/** The captured sources, other than the tree, that the practice declares in its reads; as a review session requires them. */
 	function requiredSourcesOf(slug: string): RequiredSource[] {
 		if (assignedInputs.get(slug)?.scope.kind === "SCAN") {
@@ -2103,7 +2184,7 @@ async function runReview(): Promise<void> {
 	}
 
 	function jobFiles(inputs: PracticeInputs, evidence: EvidenceSources): JobFiles | null {
-		if (inputs.scope.kind === "SCAN") {
+		if (pinnedTree(inputs) !== null) {
 			return evidence.headRevision === null
 				? null
 				: { head: { commit: evidence.headRevision }, change: null };
