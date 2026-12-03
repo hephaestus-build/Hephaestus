@@ -64,7 +64,7 @@ public class ApollonModelIndexer implements SnapshotIndexer {
             "BPMN",
             "Sfc");
     private static final Set<String> ROOT_KEYS =
-            Set.of("version", "type", "title", "nodes", "edges", "id", "assessments", "interactive");
+            Set.of("version", "type", "title", "nodes", "edges", "assessments", "interactive");
     private static final Set<String> NODE_KEYS =
             Set.of("id", "type", "position", "width", "height", "parentId", "data", "measured");
     private static final Set<String> EDGE_KEYS =
@@ -130,6 +130,8 @@ public class ApollonModelIndexer implements SnapshotIndexer {
         JsonNode version = root.path("version");
         if (!version.isString() || !VERSION.matcher(version.stringValue()).matches())
             throw new SnapshotRefusedException(UNSUPPORTED_VERSION);
+        // In Apollon Standalone the diagram id reads the live diagram, so it is a share token and is never stored.
+        if (root.has("id")) throw new SnapshotRefusedException(CONTAINS_CREDENTIAL);
         requireKeys(root, ROOT_KEYS);
         if (root.has("assessments")) {
             var assessments = root.path("assessments");
@@ -140,7 +142,6 @@ public class ApollonModelIndexer implements SnapshotIndexer {
         if (!diagram.equals("ClassDiagram"))
             throw new SnapshotRefusedException(DIAGRAM_TYPES.contains(diagram) ? UNSUPPORTED_CONTENT : MALFORMED);
         string(root, "title");
-        optionalString(root, "id");
         checkInteractive(root);
 
         JsonNode nodes = array(root, "nodes");

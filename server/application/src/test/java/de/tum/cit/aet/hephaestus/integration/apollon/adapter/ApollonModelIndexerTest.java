@@ -49,13 +49,18 @@ class ApollonModelIndexerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldIgnoreMeasuredDiagramIdAndInteractiveInEveryElement() {
+    void shouldIgnoreMeasuredAndInteractiveInEveryElement() {
         String measured = ORDER.replace("\"data\":", "\"measured\":{\"width\":90,\"height\":50},\"data\":");
         String metadata = """
-            ,"id":"demo-diagram","interactive":{"elements":{"order":true},"relationships":{}}\
+            ,"interactive":{"elements":{"order":true},"relationships":{}}\
             """;
 
         assertThat(index(model(measured, "", metadata))).isEqualTo(index(model(ORDER, "", "")));
+    }
+
+    @Test
+    void shouldRefuseADiagramIdBecauseItReadsTheLiveDiagram() {
+        assertRefused(model(ORDER, "", ",\"id\":\"demo-diagram\""), SnapshotRefusal.CONTAINS_CREDENTIAL);
     }
 
     @Test

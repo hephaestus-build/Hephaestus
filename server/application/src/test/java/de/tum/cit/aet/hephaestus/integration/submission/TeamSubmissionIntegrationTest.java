@@ -243,9 +243,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         + " team_element WHERE workspace_id = ? AND snapshot_id = ? ORDER BY first_line",
                 id(course),
                 snapshot.get("id"));
-        assertThat(elements)
-                .hasSize(12)
-                .allSatisfy(element -> assertThat(element.toString()).doesNotContain("diagram-synthetic"));
+        assertThat(elements).hasSize(12);
         assertThat(elements.getFirst())
                 .containsEntry("element_id", "c-order")
                 .containsEntry("kind", "uml.class")
@@ -267,6 +265,20 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
         assertRefused(() -> submitApollon(BOARD, "apollon-model/1", content), Reason.UNSUPPORTED_KIND);
         assertRefused(() -> submitApollon(MODEL, "figma-selection/1", content), Reason.UNSUPPORTED_KIND);
+
+        assertThat(count("SELECT count(*) FROM team_item WHERE workspace_id = ?", id(course)))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE workspace_id = ?", id(course)))
+                .isZero();
+    }
+
+    @Test
+    void shouldRefuseAModelThatCarriesItsDiagramIdAndStoreNothing() {
+        var content = new String(document("apollon-v1.json"), StandardCharsets.UTF_8)
+                .replaceFirst("\\{", "{\"id\":\"demo-diagram\",")
+                .getBytes(StandardCharsets.UTF_8);
+
+        assertRefused(() -> submitApollon(MODEL, "apollon-model/1", content), Reason.DOCUMENT_REFUSED);
 
         assertThat(count("SELECT count(*) FROM team_item WHERE workspace_id = ?", id(course)))
                 .isZero();
