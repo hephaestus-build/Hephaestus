@@ -206,6 +206,22 @@ export function ConversationMessage({
 }: ConversationMessageProps) {
 	const author = authorOf(message, developer);
 	const groupedAuthor = grouped && message.kind === "USER";
+	// A link that the reader can no longer read carries no words, and shows nothing until #4919 gives it its line.
+	const links = message.links.flatMap((link) =>
+		link.available && link.text !== undefined && hasText(link.text.trim())
+			? [{ link, text: link.text }]
+			: [],
+	);
+	// So an answer whose only content was such a link shows nothing, not an empty row.
+	if (
+		message.kind === "ANSWER" &&
+		!message.deleted &&
+		!hasText(message.text) &&
+		message.links.length > 0 &&
+		links.length === 0
+	) {
+		return null;
+	}
 	return (
 		<Message className="gap-3">
 			<div className="w-8 shrink-0 pt-0.5">{!groupedAuthor && author.avatar}</div>
@@ -225,17 +241,14 @@ export function ConversationMessage({
 				)}
 				<MessageBody message={message} streaming={streaming} />
 				{!message.deleted &&
-					// An unavailable link carries no words and renders nothing; unit 9 replaces this with its fixed line.
-					message.links.map((link) =>
-						link.text !== undefined && hasText(link.text.trim()) ? (
-							<LinkBody
-								key={`${link.kind}:${link.id}`}
-								link={link}
-								text={link.text}
-								workspaceSlug={workspaceSlug}
-							/>
-						) : null,
-					)}
+					links.map(({ link, text }) => (
+						<LinkBody
+							key={`${link.kind}:${link.id}`}
+							link={link}
+							text={text}
+							workspaceSlug={workspaceSlug}
+						/>
+					))}
 				{!message.deleted && !streaming && message.used !== undefined && (
 					<AnswerUse used={message.used} answeredAt={message.createdAt} text={message.text} />
 				)}

@@ -161,10 +161,30 @@ export const UnavailableLink = meta.story({
 		await expect(
 			canvas.getByText(/add one line on why the cache beats/u, { selector: "p" }),
 		).toBeVisible();
+		await expect(canvas.getByText(/explained its decision well/u)).toBeVisible();
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
 			"/w/aet/feedback/433",
 		]);
+	},
+});
+
+/**
+ * An answer whose only content was a source the developer can no longer read shows nothing: no empty row with only
+ * Hephaestus's name and time.
+ */
+export const AnswerWithOnlyAnUnavailableLink = meta.story({
+	args: {
+		message: {
+			...ANSWER_WITH_FEEDBACK,
+			text: "",
+			links: [{ id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f", kind: "FEEDBACK", available: false }],
+		},
+		workspaceSlug: WORKSPACE_SLUG,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Hephaestus", { exact: true })).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 

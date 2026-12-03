@@ -250,6 +250,21 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 .extracting(SlackConversationPosts.Reply.Shown::id)
                 .doesNotContain(gone);
         assertThat(reply.shownIn(reply.text()).whole()).isEmpty();
+        assertThat(reply.withheld()).isTrue();
+    }
+
+    /** An answer whose only content was a source the reader lost leaves an empty reply that says it withheld it. */
+    @Test
+    void shouldLeaveAnEmptyReplyThatWithheldItsSourceWhenTheOnlyLinkIsUnavailable() {
+        ConversationLinkDTO unavailable =
+                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null);
+
+        SlackConversationPosts.Reply reply =
+                SlackConversationPosts.reply(List.of(hephaestus("", unavailable)), Set.of());
+
+        assertThat(reply.text()).isBlank();
+        assertThat(reply.shown()).isEmpty();
+        assertThat(reply.withheld()).isTrue();
     }
 
     @Test

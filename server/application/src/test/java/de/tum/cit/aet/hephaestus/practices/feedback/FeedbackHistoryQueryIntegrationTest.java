@@ -623,6 +623,22 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         new ConversationLinkDTO(ConversationLinkDTO.Kind.PROBLEM, problemId, false, null, null, null),
                         new ConversationLinkDTO(
                                 ConversationLinkDTO.Kind.FEEDBACK, shown.getId(), false, null, null, null));
+
+        // Each read checks each source again: once the developer can read them again, their words come back.
+        when(permission.findOfProblem(
+                        workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(result));
+        when(visibility.withdrawn(workspace.getId(), shown.getId())).thenReturn(false);
+        when(visibility.withdrawnAt(eq(workspace.getId()), argThat(ids -> ids.contains(shown.getId()))))
+                .thenReturn(Map.of());
+
+        assertThat(timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
+                        .flatMap(entry -> entry.links().stream())
+                        .toList())
+                .extracting(ConversationLinkDTO::kind, ConversationLinkDTO::available, ConversationLinkDTO::text)
+                .containsExactly(
+                        tuple(ConversationLinkDTO.Kind.PROBLEM, true, "The failure case has no test."),
+                        tuple(ConversationLinkDTO.Kind.FEEDBACK, true, "Say why."));
     }
 
     /** Claims turns until this one starts. A turn of another test that starts first is taken along. */

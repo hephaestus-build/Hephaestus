@@ -616,6 +616,41 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         }
     }
 
+    /**
+     * B29: the answer's only content is feedback that the developer can no longer read. The turn did not fail, so Slack
+     * gets no failure notice: the reply is withdrawn, and nothing is posted.
+     */
+    @Test
+    void shouldWithdrawNotFailAReplyWhoseOnlySourceTheDeveloperCanNoLongerRead() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        String call = "call-" + UUID.randomUUID();
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.showFeedback(
+                                        ConversationLedgerFixtures.piId(),
+                                        "",
+                                        Map.of(call, UUID.randomUUID()),
+                                        "Say why you chose the cache."),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), call, "show_feedback", "Shown", false)),
+                        null,
+                        null,
+                        null,
+                        null));
+        posts();
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
     @Test
     void shouldRetryAReplyWhenTheCallIsCancelledDuringAdmissionAndSlackHistoryIsEmpty() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);

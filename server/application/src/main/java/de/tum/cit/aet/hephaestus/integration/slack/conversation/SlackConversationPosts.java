@@ -156,8 +156,9 @@ public final class SlackConversationPosts {
      * Hephaestus's reply in Slack ({@link #reply}).
      *
      * @param shown each result, problem and piece of feedback the reply shows, with the quote that shows it
+     * @param withheld whether the reply leaves out a source that the reader can no longer read
      */
-    record Reply(String text, List<Shown> shown) {
+    record Reply(String text, List<Shown> shown, boolean withheld) {
 
         /** @param start where the quote begins in the reply's text */
         record Shown(ConversationLinkDTO.Kind kind, UUID id, String quote, int start) {}
@@ -213,12 +214,14 @@ public final class SlackConversationPosts {
         StringBuilder raw = new StringBuilder();
         List<ConversationLinkDTO> links = new ArrayList<>();
         List<String> quotes = new ArrayList<>();
+        boolean withheld = false;
         for (ConversationEntryDTO message : messages) {
             paragraph(raw, message.text());
             for (ConversationLinkDTO link : message.links()) {
                 String text = link.text();
-                if (text == null) {
-                    // Unavailable: the reader can no longer read it, so the reply quotes nothing of it.
+                if (!link.available() || text == null) {
+                    // The reader can no longer read it, so the reply quotes nothing of it.
+                    withheld = true;
                     continue;
                 }
                 String quote = quote(text);
@@ -243,7 +246,7 @@ public final class SlackConversationPosts {
             shown.add(new Reply.Shown(link.kind(), link.id(), quote, start));
             from = start + quote.length();
         }
-        return new Reply(text, shown);
+        return new Reply(text, shown, withheld);
     }
 
     private static void paragraph(StringBuilder text, String part) {
