@@ -55,6 +55,24 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
             """, nativeQuery = true)
     int insertSource(@Param("s") NewSource s);
 
+    /**
+     * An app question's source: no binding, and the workspace of its conversation, or none in the person's own. Its
+     * container is the place, and its message id the client event id.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO mentor_source(id, account_id, transport, binding_id, workspace_id, container_id,
+                native_message_id, producer, revision, state)
+            VALUES (:id, :account, 'APP', NULL, :workspace, :container, :event, 'MENTOR', :revision, 'LIVE')
+            """, nativeQuery = true)
+    int insertAppSource(
+            @Param("id") UUID id,
+            @Param("account") long account,
+            @Param("workspace") @Nullable Long workspace,
+            @Param("container") String container,
+            @Param("event") String clientEventId,
+            @Param("revision") String revision);
+
     @Query(value = """
             SELECT s.id AS id, s.producer AS producer, s.state AS state, s.revision AS revision
             FROM mentor_source s

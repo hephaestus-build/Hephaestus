@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
@@ -156,7 +157,15 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
                 effects);
-        intake = new MentorIntake(rows, fence, owners, authorization, effects);
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorAppQuestionRepository.class),
+                mock(MentorPlaceRepository.class),
+                mock(PersonalModelAdmission.class),
+                effects);
         attempts =
                 new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
     }

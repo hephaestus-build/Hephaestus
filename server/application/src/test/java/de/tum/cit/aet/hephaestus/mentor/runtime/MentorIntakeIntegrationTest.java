@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
@@ -124,7 +125,15 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                                     where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
                     .orElse(new MentorAuthorization.Capture.Refused());
         });
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorAppQuestionRepository.class),
+                mock(MentorPlaceRepository.class),
+                mock(PersonalModelAdmission.class),
+                mock(MentorEffects.class));
     }
 
     @Test

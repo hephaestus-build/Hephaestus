@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
@@ -145,7 +146,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.recheck(any(), any())).thenAnswer(call -> recheck());
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorAppQuestionRepository.class),
+                mock(MentorPlaceRepository.class),
+                mock(PersonalModelAdmission.class),
+                mock(MentorEffects.class));
         attempts = wiring(authorization, store(), List.of());
     }
 

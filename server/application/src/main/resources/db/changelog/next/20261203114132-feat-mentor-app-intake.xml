@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796280600000-1" author="hephaestus">
+        <comment>The mentor's app intake. A question that a person asks in their own conversation has no workspace, so its source has none; every other source keeps its workspace. A person's client event id names one app question of theirs. A message gets its place's next sequence number, and a question keeps the page it was asked from. No intake writes these rows before this release, so the new NOT NULL columns meet no rows.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- Only the person's own app question has no workspace. A Slack question keeps its binding's workspace, a team question
+-- its team's, and a question in a workspace conversation that workspace, so the purge of a workspace still finds them.
+ALTER TABLE public.mentor_source
+    ALTER COLUMN workspace_id DROP NOT NULL,
+    ADD CONSTRAINT ck_mentor_source_workspace
+        CHECK (workspace_id IS NOT NULL OR (owner_kind = 'PERSONAL' AND transport = 'APP'));
+-- A retried ask finds the first question by its client event id, in any of the person's places.
+CREATE UNIQUE INDEX uk_mentor_source_app_event ON public.mentor_source (account_id, native_message_id)
+    WHERE transport = 'APP' AND owner_kind = 'PERSONAL';
+
+-- The place's last message number. A writer raises it under the place's row lock, so a place's numbers have no gaps
+-- and no duplicates.
+ALTER TABLE public.mentor_place ADD COLUMN last_seq BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE public.mentor_message
+    ADD COLUMN seq BIGINT NOT NULL,
+    ADD COLUMN page_context VARCHAR(500),
+    ADD CONSTRAINT uk_mentor_message_seq UNIQUE (place_id, seq),
+    ADD CONSTRAINT ck_mentor_message_page_context CHECK (page_context IS NULL OR kind = 'QUESTION');
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+-- Both tables that the check reads are locked first, so no writer adds a row between the check and the drop.
+LOCK TABLE public.mentor_source, public.mentor_message IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_source WHERE workspace_id IS NULL)
+        OR EXISTS (SELECT 1 FROM public.mentor_message) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the mentor app intake with rows.';
+    END IF;
+END
+$$;
+ALTER TABLE public.mentor_message
+    DROP CONSTRAINT ck_mentor_message_page_context,
+    DROP CONSTRAINT uk_mentor_message_seq,
+    DROP COLUMN page_context,
+    DROP COLUMN seq;
+ALTER TABLE public.mentor_place DROP COLUMN last_seq;
+DROP INDEX public.uk_mentor_source_app_event;
+ALTER TABLE public.mentor_source
+    DROP CONSTRAINT ck_mentor_source_workspace,
+    ALTER COLUMN workspace_id SET NOT NULL;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

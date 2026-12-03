@@ -327,11 +327,13 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         as(
                 account,
-                () -> jdbc.update("""
+                () -> jdbc.update(
+                        """
                 INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, parent_message_id,
-                    text, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, now())
-                """, id, account, place, kind, nativeId, request, parent, "Words of " + nativeId));
+                    seq, text, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(max(seq), 0) + 1 FROM mentor_message WHERE place_id = ?),
+                    ?, now())
+                """, id, account, place, kind, nativeId, request, parent, place, "Words of " + nativeId));
         return id;
     }
 

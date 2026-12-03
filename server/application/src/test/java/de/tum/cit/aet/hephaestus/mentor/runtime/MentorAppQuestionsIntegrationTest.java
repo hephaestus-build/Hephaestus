@@ -1,0 +1,485 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
+import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Ask;
+import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Question;
+import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Rejection;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The app's intake on the database: the rows of a question in the person's own conversation (no workspace) and in a
+ * workspace conversation, the place's numbering, the retry of a client event id, the delete that a retry does not
+ * undo, the refusals that store nothing, and the owner policy for both shapes. The authority capture and personal-model
+ * readiness are the real ones: the instance has a personal model, and the person chose AI and confirmed it for their
+ * own use.
+ */
+class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private AppQuestions questions;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
+
+    private final JdbcTemplate tableOwner = PostgreSQLTestContainer.ownerJdbc();
+
+    private long owner;
+    private long workspaceId;
+
+    @BeforeEach
+    void setUp() {
+        personalModel();
+        owner = account();
+        workspaceId = memberOfNewWorkspace(owner);
+    }
+
+    @Test
+    void shouldStoreAQuestionInThePersonsOwnConversationWithNoWorkspace() {
+        UUID event = UUID.randomUUID();
+
+        Ask.Asked asked = asked(questions.ask(new Question(owner, null, event, "How do I start?", null, "Goals")));
+
+        assertThat(asked.replayed()).isFalse();
+        Map<String, @Nullable Object> source = row(
+                "SELECT * FROM mentor_source WHERE account_id = ? AND native_message_id = ?", owner, event.toString());
+        assertThat(source)
+                .containsEntry("transport", "APP")
+                .containsEntry("owner_kind", "PERSONAL")
+                .containsEntry("producer", "MENTOR")
+                .containsEntry("state", "LIVE")
+                .containsEntry("container_id", asked.placeId().toString());
+        assertThat(source.get("workspace_id")).isNull();
+        assertThat(source.get("binding_id")).isNull();
+        assertThat(row("SELECT * FROM mentor_place WHERE id = ?", asked.placeId()))
+                .containsEntry("kind", "APP")
+                .containsEntry("last_seq", 1L);
+        assertThat(row("SELECT * FROM mentor_message WHERE id = ?", asked.questionId()))
+                .containsEntry("kind", "QUESTION")
+                .containsEntry("seq", 1L)
+                .containsEntry("native_id", event.toString())
+                .containsEntry("text", "How do I start?")
+                .containsEntry("page_context", "Goals")
+                .containsEntry("request_id", asked.requestId());
+        assertThat(row("SELECT * FROM mentor_request WHERE id = ?", asked.requestId()))
+                .containsEntry("state", "OPEN")
+                .containsEntry("audience_transport", "APP")
+                .containsEntry("audience_container_id", asked.placeId().toString())
+                .containsEntry("scope_authority", "PERSONAL")
+                .containsEntry("source_id", source.get("id"));
+        assertThat(tableOwner.queryForObject(
+                        "SELECT state FROM mentor_attempt WHERE request_id = ?", String.class, asked.requestId()))
+                .isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldNumberTheMessagesOfEachPlaceAndKeepAWorkspaceQuestionsWorkspace() {
+        Ask.Asked first = asked(questions.ask(question(workspaceId, "First")));
+        Ask.Asked second = asked(questions.ask(question(workspaceId, "Second")));
+        Ask.Asked own = asked(questions.ask(question(null, "Mine")));
+
+        assertThat(second.placeId()).isEqualTo(first.placeId());
+        assertThat(own.placeId()).isNotEqualTo(first.placeId());
+        assertThat(seq(first.questionId())).isEqualTo(1);
+        assertThat(seq(second.questionId())).isEqualTo(2);
+        assertThat(seq(own.questionId()))
+                .as("each place counts its own messages")
+                .isEqualTo(1);
+        assertThat(tableOwner.queryForObject(
+                        "SELECT workspace_id FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id"
+                                + " WHERE r.id = ?",
+                        Long.class,
+                        first.requestId()))
+                .isEqualTo(workspaceId);
+        assertThat(row("SELECT * FROM mentor_request WHERE id = ?", first.requestId()))
+                .containsEntry("scope_authority", "WORKSPACE")
+                .containsEntry("scope_workspace_id", workspaceId);
+    }
+
+    @Test
+    void shouldReturnTheFirstQuestionForTheSameClientEventIdAndRefuseAnotherQuestionWithIt() {
+        UUID event = UUID.randomUUID();
+        Ask.Asked first = asked(questions.ask(new Question(owner, workspaceId, event, "Words", null, null)));
+
+        assertThat(questions.ask(new Question(owner, workspaceId, event, "Words", null, null)))
+                .isEqualTo(new Ask.Asked(first.requestId(), first.questionId(), first.placeId(), true));
+        assertThat(questions.ask(new Question(owner, workspaceId, event, "Other words", null, null)))
+                .isEqualTo(new Ask.Rejected(Rejection.REQUEST_ID_REUSED));
+        assertThat(questions.ask(new Question(owner, null, event, "Words", null, null)))
+                .as("the same id in another conversation")
+                .isEqualTo(new Ask.Rejected(Rejection.REQUEST_ID_REUSED));
+        assertThat(count(
+                        "SELECT count(*) FROM mentor_source WHERE account_id = ? AND native_message_id = ?",
+                        owner,
+                        event.toString()))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE place_id = ?", first.placeId()))
+                .isEqualTo(1);
+
+        unconfirm(owner);
+        assertThat(questions.ask(new Question(owner, null, event, "Other words", null, null)))
+                .as("another question with a known id is refused before the personal model is asked")
+                .isEqualTo(new Ask.Rejected(Rejection.REQUEST_ID_REUSED));
+    }
+
+    @Test
+    void shouldNotAskAgainWhenTheSameClientEventIdComesAfterTheDelete() {
+        UUID event = UUID.randomUUID();
+        Ask.Asked asked = asked(questions.ask(new Question(owner, null, event, "Words", null, null)));
+
+        assertThat(questions.delete(owner, null, asked.questionId())).isTrue();
+
+        assertThat(row(
+                        "SELECT * FROM mentor_source WHERE account_id = ? AND native_message_id = ?",
+                        owner,
+                        event.toString()))
+                .containsEntry("state", "DELETED");
+        assertThat(row("SELECT * FROM mentor_request WHERE id = ?", asked.requestId()))
+                .containsEntry("state", "STOPPED")
+                .containsEntry("end_reason", "SOURCE_DELETED")
+                .containsEntry("delivery_fence", "SOURCE_DELETED");
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE request_id = ?", asked.requestId()))
+                .isZero();
+
+        assertThat(questions.ask(new Question(owner, null, event, "Words", null, null)))
+                .as("a retry after the delete does not recreate the question")
+                .isEqualTo(new Ask.Rejected(Rejection.REQUEST_ID_REUSED));
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE place_id = ?", asked.placeId()))
+                .isZero();
+        assertThat(count(
+                        "SELECT count(*) FROM mentor_request WHERE account_id = ? AND source_id = ?",
+                        owner,
+                        Objects.requireNonNull(row(
+                                        "SELECT id FROM mentor_source WHERE account_id = ? AND native_message_id = ?",
+                                        owner,
+                                        event.toString())
+                                .get("id"))))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldDeleteAQuestionWithItsThreadAndOnlyThePersonsOwnInItsConversation() {
+        Ask.Asked top = asked(questions.ask(question(workspaceId, "Top")));
+        Ask.Asked reply = asked(
+                questions.ask(new Question(owner, workspaceId, UUID.randomUUID(), "Reply", top.questionId(), null)));
+        long other = account();
+        memberships.createMembership(workspaces.findById(workspaceId).orElseThrow(), other, WorkspaceRole.MEMBER);
+        var _ = asked(questions.ask(new Question(other, workspaceId, UUID.randomUUID(), "Theirs", null, null)));
+
+        assertThat(questions.delete(other, workspaceId, top.questionId()))
+                .as("another account")
+                .isFalse();
+        assertThat(questions.delete(owner, null, top.questionId()))
+                .as("another conversation")
+                .isFalse();
+        assertThat(questions.delete(owner, workspaceId, UUID.randomUUID()))
+                .as("an unknown id")
+                .isFalse();
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE place_id = ?", top.placeId()))
+                .isEqualTo(2);
+
+        assertThat(questions.delete(owner, workspaceId, top.questionId())).isTrue();
+
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE place_id = ?", top.placeId()))
+                .isZero();
+        assertThat(row("SELECT * FROM mentor_request WHERE id = ?", reply.requestId()))
+                .as("a thread question goes with its top-level question")
+                .containsEntry("end_reason", "SOURCE_DELETED");
+    }
+
+    @Test
+    void shouldStoreNothingWhenTheAskIsRefused() {
+        long stranger = account();
+        UUID notMember = UUID.randomUUID();
+        UUID notReady = UUID.randomUUID();
+        UUID ownThread = UUID.randomUUID();
+
+        assertThat(questions.ask(new Question(stranger, workspaceId, notMember, "Words", null, null)))
+                .as("a person who is not a member")
+                .isEqualTo(new Ask.Unavailable());
+        assertThat(questions.ask(new Question(owner, null, ownThread, "Words", UUID.randomUUID(), null)))
+                .as("the person's own conversation has no threads")
+                .isEqualTo(new Ask.Rejected(Rejection.NOT_A_THREAD_PARENT));
+        Ask.Asked top = asked(questions.ask(question(workspaceId, "Top")));
+        Ask.Asked reply = asked(
+                questions.ask(new Question(owner, workspaceId, UUID.randomUUID(), "Reply", top.questionId(), null)));
+        assertThat(questions.ask(
+                        new Question(owner, workspaceId, UUID.randomUUID(), "Nested", reply.questionId(), null)))
+                .as("a thread question is no thread parent")
+                .isEqualTo(new Ask.Rejected(Rejection.NOT_A_THREAD_PARENT));
+        unconfirm(owner);
+        assertThat(questions.ask(new Question(owner, null, notReady, "Words", null, null)))
+                .isEqualTo(new Ask.Refused(PersonalReadiness.CONFIRM_SCOPE));
+
+        for (UUID event : List.of(notMember, notReady, ownThread)) {
+            assertThat(count("SELECT count(*) FROM mentor_source WHERE native_message_id = ?", event.toString()))
+                    .isZero();
+        }
+        assertThat(count("SELECT count(*) FROM mentor_owner WHERE account_id = ?", stranger))
+                .as("a refused first ask writes no owner row either")
+                .isZero();
+    }
+
+    @Test
+    void shouldAnswerASettledRequestFromItsReceiptWhateverThePersonalModelAllowsNow() {
+        UUID event = UUID.randomUUID();
+        Ask.Asked asked = asked(questions.ask(new Question(owner, null, event, "Words", null, null)));
+        unconfirm(owner);
+
+        assertThat(questions.ask(new Question(owner, null, event, "Words", null, null)))
+                .as("still running work needs the personal model now")
+                .isEqualTo(new Ask.Refused(PersonalReadiness.CONFIRM_SCOPE));
+
+        tableOwner.update(
+                "UPDATE mentor_request SET state = 'ANSWERED', settled_at = now() WHERE id = ?", asked.requestId());
+        assertThat(questions.ask(new Question(owner, null, event, "Words", null, null)))
+                .isEqualTo(new Ask.Asked(asked.requestId(), asked.questionId(), asked.placeId(), true));
+        assertThat(count("SELECT count(*) FROM mentor_request WHERE account_id = ?", owner))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldShowBothShapesOnlyToTheirOwnPerson() {
+        Ask.Asked own = asked(questions.ask(question(null, "Mine")));
+        Ask.Asked mounted = asked(questions.ask(question(workspaceId, "Ours")));
+        long other = account();
+        UUID team = UUID.randomUUID();
+        tableOwner.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
+                team,
+                workspaceId);
+
+        for (Ask.Asked asked : List.of(own, mounted)) {
+            assertThat(visible(() -> owners.ofJob(other), asked))
+                    .as("another account")
+                    .isZero();
+            assertThat(visible(() -> owners.ofTeamJob(workspaceId, team), asked))
+                    .as("a team of the question's workspace")
+                    .isZero();
+            assertThat(visible(() -> owners.ofTeamJob(unusedWorkspace(), team), asked))
+                    .as("another workspace")
+                    .isZero();
+            assertThat(visible(() -> owners.ofJob(owner), asked)).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void shouldAllowNoWorkspaceOnlyOnThePersonsOwnAppQuestionAndOneQuestionPerClientEventId() {
+        long binding = 7;
+        assertThatThrownBy(() ->
+                        tableOwner.update("""
+                        INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id,
+                            native_message_id, producer, revision, state, transport)
+                        VALUES (gen_random_uuid(), ?, ?, NULL, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
+                        """, owner, binding, UUID.randomUUID().toString()))
+                .as("a Slack question keeps its workspace")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_mentor_source_workspace");
+        UUID team = UUID.randomUUID();
+        tableOwner.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
+                team,
+                workspaceId);
+        assertThatThrownBy(() -> tableOwner.update("""
+                        INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id,
+                            producer, revision, state, transport, owner_kind, team_id)
+                        VALUES (gen_random_uuid(), ?, NULL, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
+                        """, owner, UUID.randomUUID().toString(), team))
+                .as("a team question keeps its workspace")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_mentor_source_workspace");
+
+        UUID event = UUID.randomUUID();
+        var _ = asked(questions.ask(new Question(owner, null, event, "Words", null, null)));
+        assertThatThrownBy(() -> tableOwner.update(
+                        """
+                        INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id,
+                            producer, revision, state, transport)
+                        VALUES (gen_random_uuid(), ?, ?, ?, ?, 'MENTOR', '1', 'LIVE', 'APP')
+                        """, owner, workspaceId, UUID.randomUUID().toString(), event.toString()))
+                .as("one question per client event id, in any of the person's places")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_mentor_source_app_event");
+    }
+
+    /** The question's source, place, message, request and attempt that a binding reads. */
+    private int visible(Runnable bind, Ask.Asked asked) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            bind.run();
+            return appCount(
+                            "SELECT count(*) FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id"
+                                    + " WHERE r.id = ?",
+                            asked.requestId())
+                    + appCount("SELECT count(*) FROM mentor_place WHERE id = ?", asked.placeId())
+                    + appCount("SELECT count(*) FROM mentor_message WHERE id = ?", asked.questionId())
+                    + appCount("SELECT count(*) FROM mentor_request WHERE id = ?", asked.requestId())
+                    + appCount("SELECT count(*) FROM mentor_attempt WHERE request_id = ?", asked.requestId());
+        }));
+    }
+
+    private Question question(@Nullable Long mount, String text) {
+        return new Question(owner, mount, UUID.randomUUID(), text, null, null);
+    }
+
+    private static Ask.Asked asked(Ask ask) {
+        assertThat(ask).isInstanceOf(Ask.Asked.class);
+        return (Ask.Asked) ask;
+    }
+
+    private long seq(UUID message) {
+        return Objects.requireNonNull(
+                tableOwner.queryForObject("SELECT seq FROM mentor_message WHERE id = ?", Long.class, message));
+    }
+
+    private Map<String, @Nullable Object> row(String sql, Object... args) {
+        return tableOwner.queryForMap(sql, args);
+    }
+
+    /** Every row, past row-level security. */
+    private int count(String sql, Object... args) {
+        return Objects.requireNonNull(tableOwner.queryForObject(sql, Integer.class, args));
+    }
+
+    /** Through the application role, so row-level security applies to the binding of the caller's transaction. */
+    private int appCount(String sql, Object... args) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Integer.class, args));
+    }
+
+    private long memberOfNewWorkspace(long account) {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                "ask-" + UUID.randomUUID().toString().substring(0, 8)));
+        memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    /** The person-data write fence admits an account with a linked identity only. */
+    private long linked(Account account) {
+        Account saved = accounts.saveAndFlush(account);
+        IdentityProvider slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        Identity identity = new Identity();
+        identity.setAccount(saved);
+        identity.setProviderId(Objects.requireNonNull(slack.getId()));
+        identity.setProviderUserKey("asker-" + saved.getId());
+        identities.saveAndFlush(identity);
+        return Objects.requireNonNull(saved.getId());
+    }
+
+    /** An active account that chose cloud AI and confirmed it for their own use. */
+    private long account() {
+        long account = linked(new Account("Asker"));
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
+                        + " ai_personal_scope_at = now() WHERE id = ?",
+                account);
+        return account;
+    }
+
+    /** The person's choice stays, but no longer covers their own use. */
+    private void unconfirm(long account) {
+        jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account);
+    }
+
+    /** The instance's cloud personal model, priced, with both personal caps set. */
+    private void personalModel() {
+        var connection = connections.save(LlmCatalogTestFixtures.connection("ask-" + System.nanoTime()));
+        LlmModel model = LlmCatalogTestFixtures.model(connection, "ask-" + System.nanoTime(), "ask-test");
+        model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
+        model.setContextWindow(100_000);
+        model.setMaxOutputTokens(4_000);
+        model = models.save(model);
+        LlmModelPrice price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(BigDecimal.ONE);
+        price.setPer1mOutputUsd(BigDecimal.ONE);
+        price.setPer1mCacheReadUsd(BigDecimal.ONE);
+        price.setPer1mCacheWriteUsd(BigDecimal.ONE);
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
+        jdbc.update(
+                "INSERT INTO personal_model_assignment(tier, llm_model_id, changed_at) VALUES ('CLOUD', ?, now())"
+                        + " ON CONFLICT (tier) DO UPDATE SET llm_model_id = EXCLUDED.llm_model_id,"
+                        + " changed_at = EXCLUDED.changed_at",
+                model.getId());
+        // The test cleanup truncates the seeded singleton, so the test writes the whole row.
+        jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
+                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
+                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
+    }
+
+    private static long unusedWorkspace() {
+        return ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE - 1);
+    }
+}
