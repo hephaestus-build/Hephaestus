@@ -2562,7 +2562,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     meters,
                     mock(FeedbackRepair.class),
                     trace,
-                    new CompositionPlans(admission, continuation, assignments, descriptors, mapper, trace));
+                    new CompositionPlans(
+                            admission,
+                            continuation,
+                            assignments,
+                            descriptors,
+                            mapper,
+                            trace,
+                            new ReviewAttemptCustody(agentRuns),
+                            meters));
             // The sandbox's composer loop finds no time left before its first call, so it closes every destination
             // with the deadline; on the last attempt the server withholds them instead of handing them on.
             var identity = new ResultAdmissionService.AdmissionIdentity(
@@ -3280,15 +3288,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             assertThat(retained.getExpiresAt()).isEqualTo(original.getExpiresAt());
             assertThat(retained.getBasisDigest()).isEqualTo(original.getBasisDigest());
-            assertThat(retained.getPayload().path("tools")).hasSize(1);
-            assertThat(retained.getPayload().path("tools").path(0).path("arguments"))
-                    .isEqualTo(arguments);
-            assertThat(retained.getPayload()
-                            .path("tools")
-                            .path(0)
-                            .path("outcome")
-                            .asString())
-                    .isEqualTo("Placement accepted.");
+            assertThat(retained.getTools()).hasSize(1);
+            assertThat(retained.getTools().path(0).path("arguments")).isEqualTo(arguments);
+            assertThat(retained.getTools().path(0).path("outcome").asString()).isEqualTo("Placement accepted.");
         }
     }
 
@@ -3325,7 +3327,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .findByWorkspaceIdAndJobId(
                             review.workspaceId(), review.identity().jobId())
                     .orElseThrow();
-            assertThat(retained.getPayload().path("tools")).hasSize(1);
+            assertThat(retained.getTools()).hasSize(1);
         }
     }
 
@@ -3467,8 +3469,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             compositionBases
                     .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                     .orElseThrow()
-                    .getPayload()
-                    .path("tools")
+                    .getTools()
                     .forEach(entry -> traced.add(entry.path("tool").asString() + ":"
                             + entry.path("published").asBoolean(false)));
             assertThat(traced)
@@ -3777,8 +3778,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 compositionBases
                         .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                         .orElseThrow()
-                        .getPayload()
-                        .path("tools")
+                        .getTools()
                         .forEach(entry -> {
                             if (entry.path("destination").asString().equals("ON_WORK"))
                                 traced.add(entry.path("tool").asString());
@@ -4007,8 +4007,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(compositionBases
                                 .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                                 .orElseThrow()
-                                .getPayload()
-                                .path("tools")
+                                .getTools()
                                 .valueStream()
                                 .map(entry -> entry.path("tool").asString()))
                         .containsExactly("check_package");
@@ -4213,7 +4212,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionPlans plans() {
-        return new CompositionPlans(admission, continuation, assignments, descriptors, mapper, toolTrace);
+        return new CompositionPlans(
+                admission,
+                continuation,
+                assignments,
+                descriptors,
+                mapper,
+                toolTrace,
+                new ReviewAttemptCustody(agentRuns),
+                meters);
     }
 
     private static CompositionSessions.ToolCall toolCall(

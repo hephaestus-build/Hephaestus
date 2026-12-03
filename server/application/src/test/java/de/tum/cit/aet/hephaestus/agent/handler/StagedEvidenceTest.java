@@ -72,7 +72,8 @@ class StagedEvidenceTest extends BaseUnitTest {
                 .extracting(text -> new String(
                         Base64.getDecoder().decode(files.path(text.stagedPath()).asString()), StandardCharsets.UTF_8))
                 .containsExactly("First captured statement", "Second captured statement");
-        assertThat(basis.getPayload().path("copies")).hasSize(2);
+        assertThat(basis.getCopies()).hasSize(2);
+        assertThat(basis.getPayload().has("copies")).isFalse();
     }
 
     @Test

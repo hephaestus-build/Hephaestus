@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.context;
 
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
@@ -47,6 +48,27 @@ public class ReviewAttemptCustody {
      */
     public PreparedJobInputs hold(AdmissionIdentity attempt, Supplier<PreparedJobInputs> prepare) {
         return held.computeIfAbsent(attempt, key -> new Held()).get(prepare);
+    }
+
+    /**
+     * The retained composition inputs of an attempt that this replica holds, read once while their digest stays the
+     * same. A composition renders from them on every route, and each read decodes and verifies every retained file. The
+     * caller checks their custody before each use; inputs under another digest are read again, and kept under the digest
+     * that the read verified. They go with the attempt's inputs, by the same releases. An attempt that this replica does
+     * not hold reads them every time: that read checks their custody itself.
+     *
+     * @return null when the attempt's inputs were released before or while they were read: they must not be used
+     */
+    public @Nullable Map<String, byte[]> retained(
+            AdmissionIdentity attempt, String digest, Supplier<ReviewCompositionContinuation.Retained> read) {
+        Held inputs = held.get(attempt);
+        return inputs == null ? read.get().files() : inputs.retained(digest, read);
+    }
+
+    /** Keeps the inputs that the attempt's restore verified, so its first composition route reads none again. */
+    public void retain(AdmissionIdentity attempt, ReviewCompositionContinuation.Retained inputs) {
+        Held kept = held.get(attempt);
+        if (kept != null) kept.retain(inputs);
     }
 
     /**
@@ -103,11 +125,12 @@ public class ReviewAttemptCustody {
     /** One attempt's inputs, prepared once. */
     private static final class Held {
         private @Nullable PreparedJobInputs inputs;
+        private ReviewCompositionContinuation.@Nullable Retained retained;
         private boolean closed;
 
         private final ReentrantLock preparation = new ReentrantLock();
 
-        /** Guards {@link #inputs} and {@link #closed}. */
+        /** Guards {@link #inputs}, {@link #retained} and {@link #closed}. */
         private final ReentrantLock state = new ReentrantLock();
 
         PreparedJobInputs get(Supplier<PreparedJobInputs> prepare) {
@@ -138,10 +161,42 @@ public class ReviewAttemptCustody {
             }
         }
 
+        /** The inputs kept under {@code digest}, or read now; null once released, also while they were read. */
+        @Nullable
+        Map<String, byte[]> retained(String digest, Supplier<ReviewCompositionContinuation.Retained> read) {
+            state.lock();
+            try {
+                if (closed) return null;
+                var kept = retained;
+                if (kept != null && kept.digest().equals(digest)) return kept.files();
+            } finally {
+                state.unlock();
+            }
+            var fresh = read.get();
+            state.lock();
+            try {
+                if (closed) return null;
+                retained = fresh;
+                return fresh.files();
+            } finally {
+                state.unlock();
+            }
+        }
+
+        void retain(ReviewCompositionContinuation.Retained inputs) {
+            state.lock();
+            try {
+                if (!closed) retained = inputs;
+            } finally {
+                state.unlock();
+            }
+        }
+
         void close() {
             state.lock();
             try {
                 closed = true;
+                retained = null;
                 if (inputs != null) inputs.close();
             } finally {
                 state.unlock();

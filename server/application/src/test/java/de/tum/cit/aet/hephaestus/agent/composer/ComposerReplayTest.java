@@ -2,10 +2,14 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -37,5 +41,20 @@ class ComposerReplayTest {
             fail(name + " was rewritten: review the diff, then run again without UPDATE_COMPOSITION_REPLAYS");
         }
         assertThat(replay.path("expected")).as(name).isEqualTo(outcome);
+    }
+
+    /**
+     * A composition renders every session and every check from its retained inputs. It reads them once for its
+     * attempt, and it checks their custody on every route, so an erasure still stops the next call.
+     */
+    @Test
+    void shouldReadTheRetainedInputsOnceWhileEverySessionAndCheckRendersFromThem() throws Exception {
+        var replay = ComposerReplay.load("pull-request-recorded");
+        var state = new ComposerReplay.Server(ComposerReplay.basis(replay));
+
+        ComposerReplay.node(state, ComposerReplay.replayed(replay), true);
+
+        verify(state.continuation, times(1)).retained(state.job);
+        verify(state.continuation, atLeast(3)).requireRetained(state.job);
     }
 }
