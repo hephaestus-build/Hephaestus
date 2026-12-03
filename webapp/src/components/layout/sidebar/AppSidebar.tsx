@@ -59,7 +59,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	administrationWorkspaceSlug?: string;
 	administrationWorkspace?: Pick<Workspace, "displayName" | "providerType">;
 	/** Why the administration workspace's details did not load, and how to read them again. Read only without those details. */
-	administrationWorkspaceError?: { error: unknown; onRetry: () => void };
+	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending?: boolean };
 	onWorkspaceChange?: (workspace: WorkspaceListItem) => void;
 	onAddWorkspace?: () => void;
 	workspacesLoading?: boolean;
@@ -137,7 +137,7 @@ export function AppSidebar({
 	} else if (!workspacesLoading && administrationWorkspaceError !== undefined) {
 		// The page reads the same workspace and announces the failure as an alert. The sidebar only
 		// says why its links are missing, so the reader does not hear the failure twice.
-		const { error, onRetry } = administrationWorkspaceError;
+		const { error, onRetry, pending } = administrationWorkspaceError;
 		const copy: ProblemCopy = PROBLEM_COPY[problemKindOf(problemStatusOf(error))];
 		sidebarContent = (
 			<SidebarGroup className="gap-2 px-4 group-data-[collapsible=icon]:hidden">
@@ -146,8 +146,8 @@ export function AppSidebar({
 				</p>
 				{problemIsRetryable(error) && (
 					<div>
-						<Button variant="outline" size="xs" onClick={onRetry}>
-							Retry
+						<Button variant="outline" size="xs" pending={pending} onClick={onRetry}>
+							{pending === true ? "Retrying…" : "Retry"}
 						</Button>
 					</div>
 				)}

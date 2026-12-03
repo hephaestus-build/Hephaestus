@@ -12,6 +12,7 @@ const noSignInAsked = {
 	loading: false,
 	error: false,
 	onSignIn: fn(),
+	retrying: false,
 	onRetry: fn(),
 };
 

@@ -1,6 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { readInFlight } from "@/components/common/panel-state";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { hasText } from "@/lib/text";
 import { authClient } from "@/runtime/auth/auth-client";
@@ -18,6 +19,10 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 	// Both origins, or both OIDC issuers, are canonical on the server, so a registration on another
 	// instance of the same provider type — which would sign into a different account — never matches.
 	const linked = currentUser.data?.linkedProviders ?? [];
+	// Retry reads again only what failed: a healthy read that also ran could finish last and hold
+	// the dialog between states after the failed one recovered.
+	const failed = [instanceProviders, currentUser].filter((query) => query.isError);
+	const retrying = failed.some(readInFlight);
 
 	return {
 		providers: (instanceProviders.data ?? []).filter(
@@ -32,9 +37,14 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 		),
 		loading: instanceProviders.isPending || currentUser.isPending,
 		error: instanceProviders.isError || currentUser.isError,
+		retrying,
 		retry: () => {
-			void instanceProviders.refetch();
-			void currentUser.refetch();
+			if (retrying) {
+				return;
+			}
+			for (const query of failed) {
+				void query.refetch({ cancelRefetch: false });
+			}
 		},
 		signIn: (registrationId: string) => {
 			authClient.login(

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { failedReadInFlight } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -38,6 +39,7 @@ function AdminTeamsContainer() {
 		adminWorkspaceSlug: workspaceSlug,
 		isLoading: isWorkspaceLoading,
 		error: workspaceError,
+		retryPending: workspaceRetryPending,
 		refetch: refetchWorkspace,
 	} = useWorkspaceAccess();
 	const slug = workspaceSlug ?? "";
@@ -209,10 +211,19 @@ function AdminTeamsContainer() {
 		return <NoWorkspaceContainer />;
 	}
 
+	// The Retry belongs to the error it shows: workspace access first, then the teams list.
+	const teamsRetryPending = workspaceRetryPending || failedReadInFlight(teamsQuery);
 	const retry = () => {
-		refetchWorkspace();
-		if (hasWorkspace) {
-			void teamsQuery.refetch();
+		if (teamsRetryPending) {
+			return;
+		}
+		// Only what failed reads again: a healthy workspace read that failed now would take the error
+		// over from the teams read still running, and re-enable Retry before it settles.
+		if (workspaceError !== undefined) {
+			refetchWorkspace();
+		}
+		if (hasWorkspace && teamsQuery.isError) {
+			void teamsQuery.refetch({ cancelRefetch: false });
 		}
 	};
 	// A refresh that failed and may pass on retry keeps the teams; anything else is the read's error.
@@ -224,9 +235,10 @@ function AdminTeamsContainer() {
 			teams={teamsQuery.data ?? []}
 			isLoading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
 			error={workspaceError ?? (refreshFailed ? undefined : teamsQuery.error)}
+			retryPending={teamsRetryPending}
 			refreshFailure={
 				refreshFailed
-					? { error: teamsQuery.error, pending: teamsQuery.isFetching, onRetry: retry }
+					? { error: teamsQuery.error, pending: teamsRetryPending, onRetry: retry }
 					: undefined
 			}
 			search={search.q ?? ""}

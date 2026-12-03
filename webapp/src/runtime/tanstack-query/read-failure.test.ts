@@ -72,6 +72,76 @@ describe("a failed first read", () => {
 		});
 	});
 
+	it("keeps the original error between automatic retry attempts", async () => {
+		const { answer, client, error, options, queryFn } = failedRead();
+		await expect(client.query(options)).rejects.toBe(error);
+		const attempt = deferred<string>();
+		queryFn.mockReturnValueOnce(attempt.promise);
+		const observer = new QueryObserver(client, { ...options, retry: 1, retryDelay: 0 });
+		const unsubscribe = observer.subscribe(noop);
+		const retry = observer.refetch();
+		const next = new Error("The service is busy.");
+		try {
+			attempt.reject(next);
+			await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(3));
+			expect(client.getQueryState(firstKey)).toMatchObject({
+				status: "error",
+				fetchStatus: "fetching",
+				fetchFailureCount: 1,
+				fetchFailureReason: next,
+				error,
+			});
+		} finally {
+			answer.resolve("Ready");
+			await retry;
+			unsubscribe();
+		}
+	});
+
+	it("clears the original error when the query resets and reads again", async () => {
+		const { answer, client, error, options } = failedRead();
+		await expect(client.query(options)).rejects.toBe(error);
+		const observer = new QueryObserver(client, options);
+		const unsubscribe = observer.subscribe(noop);
+		const reset = client.resetQueries({ queryKey: firstKey, exact: true });
+		try {
+			expect(client.getQueryState(firstKey)).toMatchObject({
+				status: "pending",
+				fetchStatus: "fetching",
+				error: null,
+			});
+		} finally {
+			answer.resolve("Ready");
+			await reset;
+			unsubscribe();
+		}
+	});
+
+	it("restores the original idle error when a refetch is canceled and reverted", async () => {
+		const { answer, client, error, options } = failedRead();
+		await expect(client.query(options)).rejects.toBe(error);
+		const observer = new QueryObserver(client, options);
+		const unsubscribe = observer.subscribe(noop);
+		const retry = observer.refetch();
+		try {
+			expect(client.getQueryState(firstKey)).toMatchObject({
+				status: "error",
+				fetchStatus: "fetching",
+				error,
+			});
+			await client.cancelQueries({ queryKey: firstKey, exact: true }, { revert: true });
+			expect(client.getQueryState(firstKey)).toMatchObject({
+				status: "error",
+				fetchStatus: "idle",
+				error,
+			});
+		} finally {
+			answer.resolve("Ready");
+			await retry;
+			unsubscribe();
+		}
+	});
+
 	it("keeps a refusal while a background refetch runs", async () => {
 		const { answer, client, error, options } = failedRead(
 			Object.assign(new Error("Access refused."), { status: 403 }),

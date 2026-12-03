@@ -5,10 +5,8 @@ import {
 	listOwnSupportSharesQueryKey,
 	revokeSupportShareMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	SupportSharesSectionProps,
-	SupportSharesState,
-} from "@/components/settings/SupportSharesSection";
+import { panelState } from "@/components/common/panel-state";
+import type { SupportSharesSectionProps } from "@/components/settings/SupportSharesSection";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
@@ -28,22 +26,8 @@ export function useOwnSupportShares(): SupportSharesSectionProps {
 			await queryClient.invalidateQueries({ queryKey: listOwnSupportSharesQueryKey() });
 		},
 	});
-	let state: SupportSharesState;
-	if (query.isPending) {
-		state = { status: "loading" };
-	} else if (query.isError) {
-		state = {
-			status: "error",
-			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
-		};
-	} else {
-		state = { status: "ready", shares: query.data };
-	}
 	return {
-		state,
+		state: panelState(query, (shares) => ({ status: "ready" as const, shares })),
 		revoking: revoke.isPending ? revoke.variables.path.shareId : undefined,
 		onRevoke: (shareId) => revoke.mutate({ path: { shareId } }),
 	};

@@ -786,7 +786,11 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			administrationWorkspaceSlug={administrationWorkspaceSlug}
 			administrationWorkspaceError={
 				administrationWorkspaceSlug !== undefined && workspaceAccess.error !== undefined
-					? { error: workspaceAccess.error, onRetry: workspaceAccess.refetch }
+					? {
+							error: workspaceAccess.error,
+							onRetry: workspaceAccess.refetch,
+							pending: workspaceAccess.retryPending,
+						}
 					: undefined
 			}
 			onWorkspaceChange={handleWorkspaceChange}

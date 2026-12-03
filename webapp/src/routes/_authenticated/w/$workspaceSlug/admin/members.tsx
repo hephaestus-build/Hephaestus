@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
+import { failedReadInFlight, readInFlight } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -104,6 +105,7 @@ function AdminMembersContainer() {
 		adminWorkspaceSlug: workspaceSlug,
 		isLoading: isWorkspaceLoading,
 		error: workspaceError,
+		retryPending: workspaceRetryPending,
 		refetch: refetchWorkspace,
 		role: readerRole,
 		chromeWorkspace,
@@ -314,6 +316,8 @@ function AdminMembersContainer() {
 
 	const teams = teamsQuery.isError ? [] : (teamsQuery.data ?? []);
 	const isLoading = isWorkspaceLoading || membersQuery.isPending;
+	// The Retry belongs to the error it shows: workspace access first, then the members list.
+	const membersRetryPending = workspaceRetryPending || failedReadInFlight(membersQuery);
 
 	if (!hasText(workspaceSlug) && !isWorkspaceLoading && workspaceError === undefined) {
 		return <NoWorkspaceContainer />;
@@ -329,17 +333,25 @@ function AdminMembersContainer() {
 				isLoading={isLoading || !hasText(workspaceSlug)}
 				updating={membersQuery.isPlaceholderData}
 				error={workspaceError ?? membersQuery.error}
+				retryPending={membersRetryPending}
 				onRetry={() => {
-					refetchWorkspace();
-					if (hasText(workspaceSlug)) {
-						void membersQuery.refetch();
-						void teamsQuery.refetch();
+					if (membersRetryPending) {
+						return;
+					}
+					// Only what failed reads again: a healthy read that failed now would take the error
+					// over from the read still running, and re-enable Retry before it settles.
+					if (workspaceError !== undefined) {
+						refetchWorkspace();
+					}
+					// The teams have their own alert and Retry, so this one leaves them alone.
+					if (hasText(workspaceSlug) && membersQuery.isError) {
+						void membersQuery.refetch({ cancelRefetch: false });
 					}
 				}}
 				teamsError={teamsQuery.error}
-				teamsRetrying={teamsQuery.isFetching}
+				teamsRetrying={readInFlight(teamsQuery)}
 				onRetryTeams={() => {
-					void teamsQuery.refetch();
+					void teamsQuery.refetch({ cancelRefetch: false });
 				}}
 				onToggleHidden={handleToggleHidden}
 				onRoleChange={handleRoleChange}
@@ -402,6 +414,7 @@ function AdminMembersContainer() {
 				loading={confirmAccess.loading}
 				error={confirmAccess.error}
 				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
 				onSignIn={confirmAccess.signIn}
 			/>
 		</>

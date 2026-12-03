@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { toast } from "@/lib/toast";
 
 import { authClient, toUserProfile, type UserProfile } from "./auth-client";
@@ -90,13 +90,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 					)
 				: false,
 	});
-	// A new request without data clears the error, so the last answer is kept until the next one.
-	// Only a page load leaves the signed-in state (sign-out reloads), so it never needs clearing.
-	const [lastError, setLastError] = useState<unknown>(null);
-	if (userQuery.error !== null && userQuery.error !== lastError) {
-		setLastError(userQuery.error);
-	}
-
 	const user = userQuery.data ?? null;
 	const isLoading = userQuery.isPending;
 	const { isError } = userQuery;
@@ -126,7 +119,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 	let session: Session = "signed-out";
 	if (user !== null) {
 		session = "signed-in";
-	} else if (lastError !== null && serverUnreachable(lastError)) {
+	} else if (userQuery.isError && serverUnreachable(userQuery.error)) {
 		session = "unavailable";
 	} else if (isLoading) {
 		session = "loading";

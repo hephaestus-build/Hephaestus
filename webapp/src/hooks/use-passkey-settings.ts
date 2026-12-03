@@ -225,6 +225,7 @@ export function usePasskeySettings({
 			loading: confirmation.loading,
 			error: confirmation.error,
 			onRetry: confirmation.retry,
+			retrying: confirmation.retrying,
 			onSignIn: confirmation.signIn,
 		} satisfies ConfirmAccessDialogProps,
 	};

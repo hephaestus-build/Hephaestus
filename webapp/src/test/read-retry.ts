@@ -22,6 +22,45 @@ function unavailable(detail: string) {
 	return HttpResponse.json({ status: 503, detail }, { status: 503 });
 }
 
+export function holdReadRetry(endpoint: string, success: () => Response) {
+	const release = deferred();
+	let reads = 0;
+	server.use(
+		http.get(endpoint, async () => {
+			reads += 1;
+			if (reads === 1) {
+				return unavailable("The service is starting.");
+			}
+			await release.promise;
+			return success();
+		}),
+	);
+	return { readCount: () => reads, finish: release.resolve };
+}
+
+export async function expectPendingRetry(
+	retry: HTMLElement,
+	readCount: () => number,
+	user = userEvent.setup(),
+	start?: () => void,
+) {
+	const expectedReads = readCount() + 1;
+	retry.focus();
+	expect(document.activeElement).toBe(retry);
+	if (start === undefined) {
+		await user.keyboard("{Enter}");
+	} else {
+		start();
+	}
+	await waitFor(() => expect(readCount()).toBe(expectedReads));
+	await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
+	expect(screen.getAllByRole("button", { name: "Retrying…" })).toContain(retry);
+	expect(document.activeElement).toBe(retry);
+
+	await user.keyboard("{Enter}");
+	expect(readCount()).toBe(expectedReads);
+}
+
 export function testReadRetry(fixture: ReadRetryFixture) {
 	const { path, endpoint, heading, loaded, refusalTitle, prepare, success } = fixture;
 	const attempts = 1 + QUERY_RETRIES;
@@ -47,25 +86,21 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		screen.getByText(new RegExp(firstReason, "u"));
 		expect(reads).toBe(attempts);
-		retry.focus();
-
 		try {
-			if (background) {
-				void client.refetchQueries({
-					type: "active",
-					predicate: (query) => query.state.status === "error",
-				});
-			} else {
-				await user.keyboard("{Enter}");
-			}
-			await waitFor(() => expect(reads).toBe(attempts + 1));
-			await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
-			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
-			expect(document.activeElement).toBe(retry);
+			await expectPendingRetry(
+				retry,
+				() => reads,
+				user,
+				background
+					? () => {
+							void client.refetchQueries({
+								type: "active",
+								predicate: (query) => query.state.status === "error",
+							});
+						}
+					: undefined,
+			);
 			screen.getByText(new RegExp(firstReason, "u"));
-
-			await user.keyboard("{Enter}");
-			expect(reads).toBe(attempts + 1);
 		} catch (error) {
 			release.resolve();
 			throw error;

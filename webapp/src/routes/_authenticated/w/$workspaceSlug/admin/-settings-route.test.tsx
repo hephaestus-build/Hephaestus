@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType, type PathParams } from "msw";
-import { assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
 	getWorkspaceQueryKey,
@@ -23,8 +23,10 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -1281,6 +1283,31 @@ function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
 }
 
 describe("instance administrator workspace settings", () => {
+	it("keeps Retry focused while the administration workspace loads again", async () => {
+		const target = serveTarget();
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+
+		const read = serveRead("*/workspaces/tutors", { status: 503 });
+		await act(async () => {
+			await queryClient.resetQueries({
+				queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
+			});
+		});
+		const main = screen.getByRole("main");
+		const retry = await within(main).findByRole("button", { name: "Retry" });
+		const release = deferred();
+		read.hold = release.promise;
+		read.answer = { status: 200, body: target };
+		try {
+			await expectPendingRetry(retry, () => read.count);
+			expect(screen.getAllByRole("button", { name: "Retrying…" })).toHaveLength(2);
+		} finally {
+			release.resolve();
+		}
+		await screen.findByRole("heading", { name: "Capabilities" });
+	});
+
 	it("renders verified nonmember settings and observes native workspace cache updates without a membership", async () => {
 		const target = serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
@@ -1411,6 +1438,76 @@ describe("instance administrator workspace settings", () => {
 			workspaceListItem("acme"),
 		]);
 	});
+});
+
+it("reads again only the failed membership when Retry is pressed", async () => {
+	server.use(
+		http.get("*/user", () =>
+			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
+		),
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+	);
+	const membership = serveRead("*/workspaces/acme/members/me", {
+		status: 200,
+		body: ownMembership("ADMIN"),
+	});
+	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+
+	// The route guard passed; the page's own membership read now fails, so the page offers Retry.
+	membership.answer = { status: 503 };
+	await act(async () => {
+		await client.resetQueries({ queryKey: workspaceMembershipQueryOptions("acme").queryKey });
+	});
+	const retry = await within(screen.getByRole("main")).findByRole("button", { name: "Retry" });
+
+	const requested: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		requested.push(new URL(request.url).pathname);
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
+	const release = deferred();
+	membership.hold = release.promise;
+	membership.answer = { status: 200, body: ownMembership("ADMIN") };
+	try {
+		await expectPendingRetry(retry, () => membership.count);
+	} finally {
+		release.resolve();
+	}
+	// A healthy workspace list that failed now would take the error over and re-enable Retry.
+	expect(requested).not.toContain("/api/workspaces");
+	await screen.findByRole("heading", { name: "Capabilities" });
+});
+
+it("keeps Retry focused while the member workspace list loads again", async () => {
+	server.use(
+		http.get("*/user", () =>
+			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
+		),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+	);
+	const read = serveRead("*/workspaces", { status: 503 });
+	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	const listKey = listWorkspacesQueryKey();
+	await waitFor(() => {
+		expect(read.count).toBe(2);
+		expect(client.getQueryState(listKey)).toMatchObject({ status: "error", fetchStatus: "idle" });
+		screen.getByRole("button", { name: "Retry" });
+	}, ROUTE_RENDER_WAIT);
+	const retry = screen.getByRole("button", { name: "Retry" });
+
+	const release = deferred();
+	read.hold = release.promise;
+	read.answer = { status: 200, body: [workspaceListItem("acme")] };
+	try {
+		await expectPendingRetry(retry, () => read.count);
+	} finally {
+		release.resolve();
+	}
+	await screen.findByRole("heading", { name: "Capabilities" });
 });
 
 describe("the connected MCP clients", () => {

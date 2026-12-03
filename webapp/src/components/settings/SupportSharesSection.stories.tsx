@@ -48,6 +48,16 @@ export const LoadFailed = meta.story({
 	},
 });
 
+export const RetryPending = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 export const Revoking = meta.story({
 	args: { revoking: activeShare.id },
 	play: async ({ canvas }) => {
