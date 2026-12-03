@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
@@ -59,6 +61,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
@@ -83,7 +86,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-11-27T01:00:00Z");
-    private static final Route ROUTE = new Route(Transport.SLACK, "T1", "D1", null, "100.000001", 7L, 42L, 9L, "U1");
+    private static final Route ROUTE = new Route(
+            Transport.SLACK, "T1", "D1", null, SlackTs.ofInstant(NOW.minus(Duration.ofDays(2))), 7L, 42L, 9L, "U1");
     private static final EffectRef REF = new EffectRef(UUID.randomUUID());
     private static final String KEY = "notice:9:42";
     private static final String MARKER = "opaque";
@@ -108,11 +112,16 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private static final String ORIGINAL_MARKER = "original-marker";
     private static final String RECENT = SlackTs.ofInstant(NOW.minus(Duration.ofHours(23)));
     private static final String OLD = SlackTs.ofInstant(NOW.minus(Duration.ofHours(25)));
+    /** Old enough that Slack may only hide it. */
+    private static final String HIDDEN = SlackTs.ofInstant(NOW.minus(Duration.ofDays(100)));
+
     private static final ProviderObservation NO_READERS =
             new ProviderObservation(REF, ROUTE.fingerprint(), "U1", Set.of(), 5L, NOW);
     private final JsonMapper mapper = JsonMapper.builder().build();
     /** The kind of the claimed effect, as the runtime reports it before any provider read. */
     private EffectKind claimed = EffectKind.RETENTION_NOTICE;
+
+    private Instant now = NOW;
 
     @Mock
     private ObjectProvider<SlackMessageService> messages;
@@ -450,7 +459,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldWaitOutARateLimitedDelete(boolean admitted) {
+    void shouldWaitOutARateLimitedDeleteWithoutSpendingAnAttempt(boolean admitted) {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
         var limited = new SlackSendException(7L, "D1", "ratelimited", 12_345);
@@ -458,8 +467,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         else doThrow(limited).when(bound).delete(eq(RECENT), any());
 
         Duration after = Duration.ofSeconds(13);
-        assertThat(adapter.execute(attempt(false)))
-                .isEqualTo(admitted ? new ActionResult.Retry(after) : new ActionResult.Defer(after));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(after));
     }
 
     @ParameterizedTest
@@ -527,15 +535,106 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
     }
 
-    @Test
-    void shouldWaitWhileTheCredentialKeyIsMissing() {
+    @ParameterizedTest
+    @CsvSource({"ERASURE, false, false", "ERASURE, true, false", "QUESTION_DELETED, true, true"})
+    void shouldWaitWhileTheCredentialKeyIsMissing(RetractReason reason, boolean writeStarted, boolean keepsMarker) {
         var adapter = retracting();
-        var allowed = effect(EffectKind.RETRACT, retract(RetractReason.ERASURE, RECENT), 3_600);
+        var allowed = effect(EffectKind.RETRACT, retract(reason, RECENT), 3_600);
         when(runtime.check(REF, NO_READERS)).thenReturn(allowed);
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("no key"));
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        Duration wait = Duration.ofMinutes(5);
+        assertThat(adapter.execute(attempt(writeStarted)))
+                .isEqualTo(keepsMarker ? new ActionResult.Reread(wait) : new ActionResult.Defer(wait));
+    }
+
+    @Test
+    void shouldClaimNoCodeWhenSlackRefusesTheReadAfterAStartedDelete() {
+        var adapter = connected();
+        retraction(RetractReason.ERASURE, RECENT);
+        when(bound.readPost(ORIGINAL_MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "token_revoked"));
+
+        assertThat(adapter.execute(attempt(true)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        verify(bound, never()).delete(anyString(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNameAnUnreadableCredentialUnlessADeleteHadStarted(boolean writeStarted) {
+        var adapter = retracting();
+        retraction(RetractReason.ERASURE, RECENT);
+        when(messages.getIfAvailable()).thenReturn(slack);
+        CredentialUnreadableException unreadable = mock();
+        when(slack.bind(ROUTE)).thenThrow(unreadable);
+
+        var result = adapter.execute(attempt(writeStarted));
+
+        if (writeStarted) {
+            assertThat(result).isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        } else {
+            assertKept(result, "CREDENTIAL_UNREADABLE");
+        }
+    }
+
+    @Test
+    void shouldLeaveAReceiptThatNamesNoTimeUnconfirmed() {
+        var adapter = retracting();
+        retraction(RetractReason.QUESTION_DELETED, "not-a-timestamp");
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        verify(messages, never()).getIfAvailable();
+    }
+
+    @Test
+    void shouldDeferAfterAStartedDeleteWhenTheReplyIsStillThere() {
+        var adapter = connected();
+        retraction(RetractReason.ERASURE, RECENT);
+        found(false, RECENT);
+
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        verify(bound, never()).delete(anyString(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotCallAReplyAbsentThatSlackMayOnlyHide(boolean afterStartedDelete) {
+        var adapter = connected();
+        retraction(RetractReason.ERASURE, HIDDEN);
+        if (afterStartedDelete) {
+            found(false);
+        } else {
+            doAnswer(call -> {
+                        assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                                .isTrue();
+                        throw new SlackSendException(7L, "D1", "message_not_found");
+                    })
+                    .when(bound)
+                    .delete(eq(HIDDEN), any());
+        }
+
+        assertThat(adapter.execute(attempt(afterStartedDelete)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+    }
+
+    @Test
+    void shouldNotDeleteAReplyThatPassesTheAgeLimitBeforeTheSendBoundary() {
+        var adapter = connected();
+        String ts = SlackTs.ofInstant(NOW.minus(Duration.ofHours(24)).plusSeconds(1));
+        retraction(RetractReason.QUESTION_DELETED, ts);
+        doAnswer(call -> {
+                    now = NOW.plusSeconds(2);
+                    assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                })
+                .when(bound)
+                .delete(eq(ts), any());
+
+        assertKept(adapter.execute(attempt(false)), "TOO_OLD");
+        verify(runtime).check(REF, NO_READERS);
     }
 
     @Test
@@ -801,8 +900,23 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private MentorSlackEffectAdapter adapter() {
-        return new MentorSlackEffectAdapter(
-                messages, links, proof, linkHosts, workspaces, mapper, Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+        var clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now;
+            }
+        };
+        return new MentorSlackEffectAdapter(messages, links, proof, linkHosts, workspaces, mapper, clock, transactions);
     }
 
     private Proof.Allowed effect(EffectKind kind, RenderProjection render) {

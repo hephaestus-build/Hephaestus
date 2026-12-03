@@ -131,7 +131,7 @@ final class MentorSlackWire {
 
     /** The send boundary of one write: the same proof again, then the durable write marker. */
     static final class Fence implements BooleanSupplier {
-        private final ActionAttempt attempt;
+        final ActionAttempt attempt;
         private final MentorEffectProof proof;
         private final ProviderObservation observation;
         private final Proof.Allowed allowed;

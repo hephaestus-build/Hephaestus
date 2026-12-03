@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ObservationTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
@@ -180,8 +181,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldDeleteOnlyOnTheRouteTheOriginalWasPostedOn(boolean connectionReplaced) throws IOException {
+    @ValueSource(strings = {"same connection", "replaced connection", "refused at the fence"})
+    void shouldDeleteOnlyOnTheRouteTheOriginalWasPostedOn(String state) throws IOException {
+        boolean connectionReplaced = state.equals("replaced connection");
+        boolean refusedAtTheFence = state.equals("refused at the fence");
         Workspace workspace =
                 workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("pin-" + UUID.randomUUID()));
         long workspaceId = Objects.requireNonNull(workspace.getId());
@@ -245,8 +248,11 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(jdbc.queryForObject(
                                 "SELECT lease_epoch FROM agent_action WHERE id = ?", Long.class, action)),
                         5L)));
-        // A replaced connection ends the retraction before the write fence asks again.
-        when(runtime.check(any(), any())).thenReturn(allowed);
+        if (refusedAtTheFence) {
+            when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
+        } else {
+            when(runtime.check(any(), any())).thenReturn(allowed);
+        }
 
         var writes = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, writes);
@@ -259,9 +265,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
         }
 
-        if (connectionReplaced) {
+        if (connectionReplaced || refusedAtTheFence) {
             assertThat(writes).isEmpty();
-            verify(runtime).settleAction(action, new EffectOutcome.Refused("NO_CONNECTION"));
+            verify(runtime)
+                    .settleAction(action, new EffectOutcome.Refused(connectionReplaced ? "NO_CONNECTION" : "STOPPED"));
         } else {
             assertThat(writes)
                     .singleElement()
