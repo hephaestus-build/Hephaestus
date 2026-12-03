@@ -46,10 +46,14 @@ class RecoveryOrderTest {
                 UUID.fromString("00000000-0000-4000-8000-000000000007"),
                 PrivacyJournalKind.TEAM_COURSE_END_CHANGED,
                 Map.of(
-                        "workspaceId", 3L,
-                        "cleared", false,
-                        "courseEndsOnDay", LocalDate.of(2027, 2, 28).toEpochDay(),
-                        "keepUntilDay", LocalDate.of(2027, 8, 29).toEpochDay()),
+                        "workspaceId",
+                        3L,
+                        "cleared",
+                        false,
+                        "courseEndsOnDay",
+                        LocalDate.of(2027, 2, 28).toEpochDay(),
+                        "keepUntilDay",
+                        LocalDate.of(2027, 8, 29).toEpochDay()),
                 earlier);
         var clear = new Replay(
                 UUID.fromString("00000000-0000-4000-8000-000000000008"),

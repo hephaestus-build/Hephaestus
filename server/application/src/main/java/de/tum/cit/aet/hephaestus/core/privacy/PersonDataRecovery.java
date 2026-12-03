@@ -108,7 +108,10 @@ final class PersonDataRecovery implements SmartLifecycle {
     record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
 
     /** A course end that was set, with the keep-until it shortened versions to, or cleared: both are then null. */
-    record CourseEndChange(long workspaceId, @Nullable LocalDate courseEndsOn, @Nullable Instant keepUntil) {}
+    record CourseEndChange(
+            long workspaceId,
+            @Nullable LocalDate courseEndsOn,
+            @Nullable Instant keepUntil) {}
 
     /** A conversation message that its developer deleted. */
     record MessageDeletion(long workspaceId, UUID entryId) {}

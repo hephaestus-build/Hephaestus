@@ -56,8 +56,8 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
     void setUp() {
         logger().addAppender(logged);
         logged.start();
-        Workspace workspace =
-                WorkspaceTestFixtures.activeWorkspace("journal-" + UUID.randomUUID().toString().substring(0, 8));
+        Workspace workspace = WorkspaceTestFixtures.activeWorkspace(
+                "journal-" + UUID.randomUUID().toString().substring(0, 8));
         workspace.setPublicActivityEnabled(false);
         course = workspaces.save(workspace);
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", id());
@@ -106,31 +106,29 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
                                         && "team_work.retention.changed".equals(pair.value)))
                 .map(TeamWorkRetentionJournalIntegrationTest::pairs)
                 .toList();
-        List<UUID> entryIds = jdbc.queryForList(
+        List<UUID> entryIds = jdbc.query(
                 "SELECT entry_id FROM privacy_journal WHERE kind = 'TEAM_COURSE_END_CHANGED'"
                         + " AND (refs ->> 'workspaceId')::bigint = ? ORDER BY id",
-                UUID.class,
+                (row, index) -> row.getObject(1, UUID.class),
                 id());
         assertThat(lines).hasSize(2);
         assertThat(lines.get(0))
                 .containsEntry("privacy.journal.entry.id", entryIds.get(0))
                 .containsEntry("team_work.cleared", false)
                 .containsEntry("team_work.course_ends_on_day", courseEndsOn.toEpochDay())
-                .containsEntry("team_work.keep_until_day", LocalDate.of(2099, 8, 29).toEpochDay());
+                .containsEntry(
+                        "team_work.keep_until_day", LocalDate.of(2099, 8, 29).toEpochDay());
         assertThat(lines.get(1))
                 .containsEntry("privacy.journal.entry.id", entryIds.get(1))
                 .containsEntry("team_work.cleared", true);
     }
 
     private List<JsonNode> facts() {
-        return jdbc.queryForList(
-                        "SELECT refs::text FROM privacy_journal WHERE kind = 'TEAM_COURSE_END_CHANGED'"
-                                + " AND (refs ->> 'workspaceId')::bigint = ? ORDER BY id",
-                        String.class,
-                        id())
-                .stream()
-                .map(mapper::readTree)
-                .toList();
+        return jdbc.query(
+                "SELECT refs::text FROM privacy_journal WHERE kind = 'TEAM_COURSE_END_CHANGED'"
+                        + " AND (refs ->> 'workspaceId')::bigint = ? ORDER BY id",
+                (row, index) -> mapper.readTree(row.getString(1)),
+                id());
     }
 
     private static Map<String, Object> pairs(ILoggingEvent event) {

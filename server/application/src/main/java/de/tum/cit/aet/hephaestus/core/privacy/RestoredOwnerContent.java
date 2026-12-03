@@ -65,7 +65,8 @@ final class RestoredOwnerContent {
                     "SELECT EXISTS (SELECT 1 FROM workspace WHERE id = ? AND status <> 'PURGED')",
                     Boolean.class,
                     change.workspaceId()));
-            if (standing) teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
+            if (standing)
+                teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
         }
     }
 

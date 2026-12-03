@@ -127,7 +127,8 @@ public class TeamWorkRetentionService {
             long workspaceId, @Nullable LocalDate courseEndsOn, @Nullable Instant keepUntil, int versionsShortened) {
         UUID entryId = UUID.randomUUID();
         @Nullable Long courseEndsOnDay = courseEndsOn == null ? null : courseEndsOn.toEpochDay();
-        @Nullable Long keepUntilDay = keepUntil == null
+        @Nullable
+        Long keepUntilDay = keepUntil == null
                 ? null
                 : LocalDate.ofInstant(keepUntil, ZoneOffset.UTC).toEpochDay();
         journal.record(

@@ -194,7 +194,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"""
+    @ValueSource(
+            strings = {"""
                 false,[{"kind":"TEAM_VERSION_WITHDRAWN",
                  "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
                 false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""", """
@@ -1319,7 +1320,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldSetTheLastCourseEndAgainAndEndTheVersionsNoLaterThanEveryRecordedKeepUntil() throws Exception {
         Workspace courseWorkspace = workspace("recovery-course-end");
         long course = Objects.requireNonNull(courseWorkspace.getId());
-        long other = Objects.requireNonNull(workspace("recovery-course-end-other").getId());
+        long other =
+                Objects.requireNonNull(workspace("recovery-course-end-other").getId());
         long student = account("Student");
         var memberships = beans.getBean(MembershipService.class);
         memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
@@ -1337,20 +1339,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
                   "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%10$d,"keepUntilDay":%11$d}}
                 """.formatted(
-                course,
-                UUID.randomUUID(),
-                now.minusSeconds(60),
-                UUID.randomUUID(),
-                now.minusSeconds(180),
-                today.plusDays(1).toEpochDay(),
-                today.plusDays(5).toEpochDay(),
-                UUID.randomUUID(),
-                now.minusSeconds(120),
-                today.plusDays(3).toEpochDay(),
-                today.plusDays(20).toEpochDay()));
+                        course,
+                        UUID.randomUUID(),
+                        now.minusSeconds(60),
+                        UUID.randomUUID(),
+                        now.minusSeconds(180),
+                        today.plusDays(1).toEpochDay(),
+                        today.plusDays(5).toEpochDay(),
+                        UUID.randomUUID(),
+                        now.minusSeconds(120),
+                        today.plusDays(3).toEpochDay(),
+                        today.plusDays(20).toEpochDay()));
 
         assertThat(courseEnd(course)).as("the last fact cleared the course end").isNull();
-        assertThat(expiresAt(version)).isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(expiresAt(version))
+                .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
         assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
 
         recoverCourseEnds("""
@@ -1359,16 +1362,20 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
                   "refs":{"workspaceId":%1$d,"cleared":true}}
                 """.formatted(
-                course,
-                UUID.randomUUID(),
-                now.minusSeconds(30),
-                today.plusDays(40).toEpochDay(),
-                today.plusDays(60).toEpochDay(),
-                UUID.randomUUID(),
-                now.minusSeconds(40)));
+                        course,
+                        UUID.randomUUID(),
+                        now.minusSeconds(30),
+                        today.plusDays(40).toEpochDay(),
+                        today.plusDays(60).toEpochDay(),
+                        UUID.randomUUID(),
+                        now.minusSeconds(40)));
 
-        assertThat(courseEnd(course)).as("a later set wins over an earlier clear").isEqualTo(today.plusDays(40));
-        assertThat(expiresAt(version)).as("never a later end").isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(courseEnd(course))
+                .as("a later set wins over an earlier clear")
+                .isEqualTo(today.plusDays(40));
+        assertThat(expiresAt(version))
+                .as("never a later end")
+                .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
     }
 
     /** A workspace that the restore does not hold, or that is purged, gets no course end: the fact has no target. */
@@ -1379,7 +1386,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         beans.getBean(WorkspaceLifecycleService.class).purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
         long absent = Objects.requireNonNull(jdbc.queryForObject("SELECT max(id) + 1000 FROM workspace", Long.class));
         long day = LocalDate.now(ZoneOffset.UTC).plusDays(10).toEpochDay();
-        String recordedAt = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).toString();
+        String recordedAt =
+                Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).toString();
 
         recoverCourseEnds("""
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
@@ -1413,8 +1421,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Instant expiresAt(UUID version) {
-        return Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT expires_at FROM team_item_version WHERE id = ?", Timestamp.class, version))
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT expires_at FROM team_item_version WHERE id = ?", Timestamp.class, version))
                 .toInstant();
     }
 

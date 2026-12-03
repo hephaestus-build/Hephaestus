@@ -19,7 +19,15 @@ class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
     void shouldAdmitASetWithBothDaysAndAClearWithNone() {
         assertThatCode(() -> PrivacyJournalReferences.validate(
                         KIND,
-                        Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L, "keepUntilDay", 21_062L)))
+                        Map.of(
+                                "workspaceId",
+                                3L,
+                                "cleared",
+                                false,
+                                "courseEndsOnDay",
+                                20_877L,
+                                "keepUntilDay",
+                                21_062L)))
                 .doesNotThrowAnyException();
         assertThatCode(() -> PrivacyJournalReferences.validate(KIND, Map.of("workspaceId", 3L, "cleared", true)))
                 .doesNotThrowAnyException();
@@ -41,8 +49,8 @@ class PrivacyJournalCourseEndReferencesTest extends BaseUnitTest {
 
     @Test
     void shouldLogNoneOfTheDays() {
-        assertThat(PrivacyJournalReferences.logTargetIds(
-                        Map.of("workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L, "keepUntilDay", 21_062L)))
+        assertThat(PrivacyJournalReferences.logTargetIds(Map.of(
+                        "workspaceId", 3L, "cleared", false, "courseEndsOnDay", 20_877L, "keepUntilDay", 21_062L)))
                 .containsOnlyKeys("workspaceId");
     }
 }

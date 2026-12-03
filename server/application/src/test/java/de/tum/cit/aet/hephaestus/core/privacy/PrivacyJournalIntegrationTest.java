@@ -477,12 +477,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                                     "privacy.journal.target.ids");
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.value)
-                            .containsExactly(
-                                    "privacy.journal.recorded",
-                                    kind,
-                                    id,
-                                    recordedAt(id),
-                                    targets);
+                            .containsExactly("privacy.journal.recorded", kind, id, recordedAt(id), targets);
                     assertThat(event.getFormattedMessage()).isEqualTo("Recorded a privacy fact");
                 });
     }
