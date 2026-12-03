@@ -431,18 +431,26 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 "The result cites scm.pull-request.comments, which the practice does not declare");
     }
 
+    /**
+     * A pair reads what its level declares: a file of a scan its scan reads, the item itself its own reads, also in a
+     * scan. The SCAN,ITEM rows declare the discussion only as a file's read, which the item itself never makes.
+     */
     @ParameterizedTest
     @CsvSource({
-        "ITEM,search",
-        "ITEM,top",
-        "ITEM,problem",
-        "ITEM,inapplicability",
-        "SCAN,search",
-        "SCAN,top",
-        "SCAN,problem",
-        "SCAN,inapplicability"
+        "ITEM,ITEM,search",
+        "ITEM,ITEM,top",
+        "ITEM,ITEM,problem",
+        "ITEM,ITEM,inapplicability",
+        "SCAN,MEMBER,search",
+        "SCAN,MEMBER,top",
+        "SCAN,MEMBER,problem",
+        "SCAN,MEMBER,inapplicability",
+        "SCAN,ITEM,search",
+        "SCAN,ITEM,top",
+        "SCAN,ITEM,problem",
+        "SCAN,ITEM,inapplicability"
     })
-    void shouldWithholdAResultThatConsultedOnlyAnAppliesWhenSource(ReviewKind kind, String shape) {
+    void shouldWithholdAResultThatConsultedOnlyAnAppliesWhenSource(ReviewKind kind, PracticeLevel level, String shape) {
         pr50Capture(SourceCompleteness.COMPLETE);
         var original = RuntimeReviewTestData.assignment(5L, null);
         var pinned = original.practice();
@@ -457,7 +465,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 new PracticeReads(
                         "3.1.0",
                         List.of(new PracticeReadSource(
-                                kind == ReviewKind.SCAN ? new SourceKind("scm.pull-request.comments") : DIFF,
+                                level == PracticeLevel.MEMBER ? new SourceKind("scm.pull-request.comments") : DIFF,
                                 ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
@@ -467,7 +475,13 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         List.of("**/*.java"),
                         List.of(),
                         List.of(),
-                        new PracticeReads("3.1.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED)))),
+                        new PracticeReads(
+                                "3.1.0",
+                                List.of(new PracticeReadSource(
+                                        level == PracticeLevel.MEMBER
+                                                ? DIFF
+                                                : new SourceKind("scm.pull-request.comments"),
+                                        ReadNeed.REQUIRED)))),
                 d.lineNotes(),
                 d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
@@ -482,7 +496,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition,
                         pinned.reviewDigest(),
                         pinned.method(),
-                        kind == ReviewKind.SCAN ? PracticeLevel.MEMBER : PracticeLevel.ITEM));
+                        level));
         when(assignments.admissible(job)).thenReturn(List.of(assignment));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(kind, assignment));
         // FOUND permits the session to run; it does not add this source to the session's Reads.

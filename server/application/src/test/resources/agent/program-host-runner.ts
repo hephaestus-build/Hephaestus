@@ -751,9 +751,15 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	);
 	assert.ok(typeof contextRoot === "string");
 	const metadataPath = `${contextRoot}/metadata.json`;
-	const recordPath = hasText(process.env.PI_HOST_SCAN_PATH)
-		? `${contextRoot}/item.json`
-		: metadataPath;
+	// A file or a repository has a tree record instead of a work record.
+	const recordPath =
+		hasText(process.env.PI_HOST_SCAN_PATH) ||
+		(!existsSync(nodePath.join(cwd, metadataPath)) &&
+			existsSync(nodePath.join(cwd, contextRoot, "item.json")))
+			? `${contextRoot}/item.json`
+			: metadataPath;
+	// PI_HOST_READ_PATH names the one file a session reads instead of the record.
+	const sessionReadPath = process.env.PI_HOST_READ_PATH ?? recordPath;
 	mkdirSync(nodePath.join(cwd, "captured"), { recursive: true });
 	const capture = (name: string, value: unknown) => {
 		appendFileSync(nodePath.join(cwd, "captured", `${name}.jsonl`), `${JSON.stringify(value)}\n`);
@@ -1151,7 +1157,8 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 							await Promise.withResolvers<never>().promise;
 						}
 						await inspectShell();
-						const readPath = behaviour === "read-change" ? "work/change/diff.patch" : recordPath;
+						const readPath =
+							behaviour === "read-change" ? "work/change/diff.patch" : sessionReadPath;
 						capture("reads", { slug, path: readPath });
 						emit({
 							type: "tool_execution_start",

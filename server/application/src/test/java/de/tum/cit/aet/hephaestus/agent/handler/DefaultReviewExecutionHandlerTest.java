@@ -259,6 +259,54 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verifyNoInteractions(catalog);
     }
 
+    /**
+     * A scan's practice of the item itself is judged as the item: its capture is whole, with no file grant and no
+     * version composer, and the runner gets the item's scope.
+     */
+    @Test
+    void shouldCaptureTheItemWholeWhenAScanJudgesAPracticeOfTheItemItself() {
+        var job = prepare(true);
+        var assignment = RuntimeReviewTestData.assignment(null, null);
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
+        var itemHandler = new DefaultReviewExecutionHandler(
+                assignments,
+                List.of(source),
+                context,
+                files,
+                members,
+                items,
+                List.of(),
+                mapper,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
+                sourceCatalog,
+                new ReadyPracticeInputs(
+                        new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper), history, mapper));
+
+        try (var prepared = itemHandler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNotNull();
+        }
+
+        ArgumentCaptor<CaptureRequest> request = ArgumentCaptor.captor();
+        verify(context).prepare(any(), request.capture());
+        assertThat(request.getValue().scanPaths())
+                .as("the whole item, not a file's grant")
+                .isNull();
+        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
+        verify(files).prepare(eq(job), captured.capture(), any());
+        var staged = captured.getValue().files();
+        assertThat(mapper.readTree(staged.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
+                        .get(0)
+                        .has("contextPaths"))
+                .isFalse();
+        var script =
+                mapper.readTree(staged.get(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json"));
+        assertThat(script.path("scope").path("kind").asString()).isEqualTo("ITEM");
+        assertThat(script.path("about").isNull()).isTrue();
+        assertDecision(job, ReviewPracticeStatus.READY);
+    }
+
     @Test
     void scanStagesTheVersionBoundGrantInsteadOfExpandingCapturedFiles() {
         var job = prepare(true);
