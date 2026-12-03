@@ -10,9 +10,7 @@ The migration also refuses to enable the policies while a run or action has a li
 ## Check for live leases
 
 1. Keep every role stopped as in the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades).
-2. Connect to the source database with `psql`.
-   On a source through 1.0.0-rc.5, use the login in `DATABASE_USERNAME` until you move the database logins.
-   After the move, use `hephaestus_owner`, the migration login from 1.0.0-rc.8.
+2. Connect to the source database with `psql` as `hephaestus_owner`, the migration login.
 3. Run the query. It checks the lease tables and columns that exist in the source release.
 
    ```sql
