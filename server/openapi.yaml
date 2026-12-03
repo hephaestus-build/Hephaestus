@@ -23153,8 +23153,6 @@ components:
           type: boolean
         state:
           $ref: "#/components/schemas/FilingReportState"
-        userAgent:
-          type: string
         waitingForModel:
           type: boolean
         workspace:
@@ -23268,11 +23266,6 @@ components:
           pattern: "/|(/(?:[a-z0-9][a-z0-9-]*|\\$[A-Za-z]*))+"
         share:
           type: boolean
-        userAgent:
-          type: string
-          maxLength: 500
-          minLength: 0
-          pattern: "[^\\p{Cc}]*"
       required:
       - kind
       - message

@@ -25,6 +25,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -34,6 +36,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
 class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String BROWSER = "Synthetic browser";
 
     @BeforeEach
     void setUpAdminIdentity() {
@@ -71,30 +74,33 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldKeepFeedbackContextOptionalAndLetAdministratorsTriageIt() {
+    void shouldStoreWorkspaceFeedbackWithPageAndReleaseAndLetAdministratorsTriageIt() {
         Member member = member("feedback-triage");
         webTestClient
                 .post()
                 .uri(member.path(""))
                 .headers(member.headers())
+                .header(HttpHeaders.USER_AGENT, BROWSER)
                 .bodyValue(Map.of(
                         "kind", "IDEA",
                         "message", "Let me pin a practice",
-                        "pagePath", "/w/feedback-triage/practices",
-                        "userAgent", "Mozilla/5.0 (X11; Linux x86_64)"))
+                        "pagePath", "/w/$workspaceSlug/practices"))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        ProductFeedback stored = feedback.findAll().stream()
-                .filter(item -> item.getAccountId().equals(member.accountId()))
-                .findFirst()
-                .orElseThrow();
+        ProductFeedback stored = feedback.findAllByAccountId(member.accountId()).getFirst();
         assertThat(stored.getKind()).isEqualTo(ProductFeedback.Kind.IDEA);
-        assertThat(stored.getUserAgent()).isEqualTo("Mozilla/5.0 (X11; Linux x86_64)");
+        assertThat(stored.getMessage()).isEqualTo("Let me pin a practice");
+        assertThat(stored.getPagePath()).isEqualTo("/w/$workspaceSlug/practices");
+        assertThat(stored.getWorkspaceId()).isEqualTo(member.workspace().getId());
         assertThat(stored.getAppVersion()).isNotBlank();
         assertThat(stored.isResolved()).isFalse();
+        assertThat(jdbc.queryForMap("SELECT * FROM product_feedback WHERE id = ?", stored.getId()))
+                .doesNotContainKey("user_agent")
+                .doesNotContainValue(BROWSER);
 
+        String row = "$.content[?(@.id == '" + stored.getId() + "')]";
         webTestClient
                 .get()
                 .uri("/admin/product-feedback?status=OPEN")
@@ -103,15 +109,21 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[?(@.id == '" + stored.getId() + "')].account.displayName")
+                .jsonPath(row + ".account.displayName")
                 .isEqualTo("Member feedback-triage")
-                .jsonPath("$.content[?(@.id == '" + stored.getId() + "')].workspace.slug")
+                .jsonPath(row + ".workspace.slug")
                 .isEqualTo("feedback-triage")
-                .jsonPath("$.content[?(@.id == '" + stored.getId() + "')].allowPublic")
+                .jsonPath(row + ".pagePath")
+                .isEqualTo(stored.getPagePath())
+                .jsonPath(row + ".appVersion")
+                .isEqualTo(stored.getAppVersion())
+                .jsonPath(row + ".userAgent")
+                .doesNotHaveJsonPath()
+                .jsonPath(row + ".allowPublic")
                 .isEqualTo(false)
-                .jsonPath("$.content[?(@.id == '" + stored.getId() + "')].filedAfter")
+                .jsonPath(row + ".filedAfter")
                 .doesNotExist()
-                .jsonPath("$.content[?(@.id == '" + stored.getId() + "')].draftTitle")
+                .jsonPath(row + ".draftTitle")
                 .doesNotExist();
         webTestClient
                 .patch()
@@ -123,7 +135,9 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isOk()
                 .expectBody()
                 .jsonPath("$.resolvedBy.id")
-                .isEqualTo(member.accountId());
+                .isEqualTo(member.accountId())
+                .jsonPath("$.userAgent")
+                .doesNotHaveJsonPath();
         webTestClient
                 .get()
                 .uri("/admin/product-feedback?status=OPEN")
@@ -235,13 +249,38 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .post()
                 .uri("/product-feedback")
                 .headers(member.headers())
-                .bodyValue(Map.of("kind", "IDEA", "message", "An idea from the account menu"))
+                .header(HttpHeaders.USER_AGENT, BROWSER)
+                .bodyValue(Map.of("kind", "IDEA", "message", "An idea from the account menu", "pagePath", "/settings"))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
         ProductFeedback stored = feedback.findAllByAccountId(member.accountId()).getFirst();
         assertThat(stored.getWorkspaceId()).isNull();
+        assertThat(stored.getMessage()).isEqualTo("An idea from the account menu");
+        assertThat(stored.getPagePath()).isEqualTo("/settings");
+        assertThat(stored.getAppVersion()).isNotBlank();
+        assertThat(jdbc.queryForMap("SELECT * FROM product_feedback WHERE id = ?", stored.getId()))
+                .doesNotContainKey("user_agent")
+                .doesNotContainValue(BROWSER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreNoBrowserStringThatAClientStillSends(boolean workspaceScoped) {
+        Member member = member("feedback-browser-field-" + workspaceScoped);
+        webTestClient
+                .post()
+                .uri(workspaceScoped ? member.path("") : "/product-feedback")
+                .headers(member.headers())
+                .bodyValue(Map.of("kind", "IDEA", "message", "A report with a browser string", "userAgent", BROWSER))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        ProductFeedback stored = feedback.findAllByAccountId(member.accountId()).getFirst();
+        assertThat(jdbc.queryForMap("SELECT * FROM product_feedback WHERE id = ?", stored.getId()))
+                .doesNotContainValue(BROWSER);
     }
 
     @Test

@@ -4692,9 +4692,6 @@ export const FeedbackItemSchema = {
 		state: {
 			$ref: "#/components/schemas/FilingReportState",
 		},
-		userAgent: {
-			type: "string",
-		},
 		waitingForModel: {
 			type: "boolean",
 		},
@@ -4824,12 +4821,6 @@ export const FeedbackRequestSchema = {
 		},
 		share: {
 			type: "boolean",
-		},
-		userAgent: {
-			type: "string",
-			maxLength: 500,
-			minLength: 0,
-			pattern: "[^\\p{Cc}]*",
 		},
 	},
 	required: ["kind", "message"],

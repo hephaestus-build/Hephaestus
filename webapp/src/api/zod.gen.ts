@@ -3057,7 +3057,6 @@ export const zFeedbackItem = z.object({
 	route: zFilingReportRoute,
 	savedBeforeDisclosure: z.boolean(),
 	state: zFilingReportState,
-	userAgent: z.string().optional(),
 	waitingForModel: z.boolean(),
 	workspace: zFeedbackWorkspaceRef.optional(),
 });
@@ -3072,12 +3071,6 @@ export const zFeedbackRequest = z.object({
 		.regex(/\/|(\/(?:[a-z0-9][a-z0-9-]*|\$[A-Za-z]*))+/)
 		.optional(),
 	share: z.boolean().optional(),
-	userAgent: z
-		.string()
-		.min(0)
-		.max(500)
-		.regex(/[^\p{Cc}]*/u)
-		.optional(),
 });
 
 /**

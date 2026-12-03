@@ -191,8 +191,8 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "page_path",
                 CANARY,
-                "user_agent",
-                CANARY,
+                "app_version",
+                "test-release",
                 "resolved_by_account_id",
                 account);
         row("product_feedback_consent", "account_id", account, "allow_public", false, "mention", false);
