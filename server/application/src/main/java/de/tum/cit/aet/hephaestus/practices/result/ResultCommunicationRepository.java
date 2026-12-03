@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
@@ -19,9 +20,10 @@ public interface ResultCommunicationRepository extends Repository<Result, UUID> 
         SELECT DISTINCT f.id,f.destination,f.state,f.delivered_at AS deliveredAt,
           COALESCE((SELECT d.action='WITHDRAW' FROM feedback_decision d WHERE d.workspace_id=f.workspace_id AND d.feedback_id=f.id AND d.action IN ('WITHDRAW','RESTORE') ORDER BY d.decided_at DESC,d.id::text DESC LIMIT 1),false) AS withdrawn
         FROM feedback f JOIN feedback_basis b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id
-        WHERE f.workspace_id=:ws AND b.result_id=:id ORDER BY f.id
+        WHERE f.workspace_id=:ws AND b.result_id=:id AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
+        ORDER BY f.id
         """, nativeQuery = true)
-    List<BoundFeedback> boundFeedback(long ws, UUID id);
+    List<BoundFeedback> boundFeedback(long ws, UUID id, String endedReviews);
 
     /**
      * Each piece of feedback on a result with its newest response run as {@code s}. The time is that of the first row of
@@ -43,18 +45,21 @@ public interface ResultCommunicationRepository extends Repository<Result, UUID> 
         """;
 
     @Query(
-            value = "SELECT DISTINCT f.id,f.destination,s.comment,s.created_at AS respondedAt " + NEWEST_RESPONSE_RUN
-                    + " WHERE f.workspace_id=:ws AND b.result_id=:id AND s.resolution='DISAGREE' ORDER BY s.created_at",
+            value = "SELECT DISTINCT f.id,f.destination,s.comment,s.created_at AS respondedAt "
+                    + NEWEST_RESPONSE_RUN
+                    + " WHERE f.workspace_id=:ws AND b.result_id=:id AND s.resolution='DISAGREE' AND "
+                    + TeamAudience.FEEDBACK_AVAILABLE + " ORDER BY s.created_at",
             nativeQuery = true)
-    List<Disagreement> disagreements(long ws, UUID id);
+    List<Disagreement> disagreements(long ws, UUID id, String endedReviews);
 
     /** The newest of {@link #disagreements} of each of {@code ids} that has one. */
     @Query(
             value = "SELECT b.result_id AS resultId,max(s.created_at) AS respondedAt " + NEWEST_RESPONSE_RUN
-                    + " WHERE f.workspace_id=:ws AND b.result_id=ANY(CAST(:ids AS uuid[])) AND s.resolution='DISAGREE'"
-                    + " GROUP BY b.result_id",
+                    + " WHERE f.workspace_id=:ws AND b.result_id=ANY(CAST(:ids AS uuid[])) AND"
+                    + " s.resolution='DISAGREE'"
+                    + " AND " + TeamAudience.FEEDBACK_AVAILABLE + " GROUP BY b.result_id",
             nativeQuery = true)
-    List<LatestDisagreement> latestDisagreements(long ws, UUID[] ids);
+    List<LatestDisagreement> latestDisagreements(long ws, UUID[] ids, String endedReviews);
 
     interface LatestDisagreement {
         UUID getResultId();

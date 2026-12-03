@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261203090000-1" author="hephaestus" runInTransaction="false">
+        <comment>Find the submitted-version reviews of readable teams without scanning other reviews in the workspace.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_review_submitted_team; CREATE INDEX CONCURRENTLY idx_review_submitted_team ON public.review (workspace_id, audience_team_id) WHERE audience = 'TEAM' AND version_kind = 'SUBMITTED_VERSION'</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_review_submitted_team</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

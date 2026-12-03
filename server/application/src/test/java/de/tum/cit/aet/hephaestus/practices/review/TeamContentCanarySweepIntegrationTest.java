@@ -592,7 +592,38 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    // --- Routes -------------------------------------------------------------------------------------------------
+    @Test
+    void shouldWithholdEndedSubmittedVersionContentOnEveryStaffRead() {
+        var seeded = seed(true);
+        var account = seeded.account(Reader.STAFF);
+        var staff = seeded.values(Reader.STAFF);
+        var twin = new LinkedHashMap<>(staff);
+        twin.putAll(seeded.twin());
+        Map<String, String> before = new LinkedHashMap<>();
+        for (var route : routes()) {
+            if (NOT_PROBED.containsKey(route.path())) continue;
+            for (var values : List.of(staff, twin)) {
+                if (!resolvable(route, values)) continue;
+                var path = fill(route, values);
+                before.computeIfAbsent(path, key -> get(key, account).body());
+            }
+        }
+        assertThat(before.values()).anyMatch(body -> body.contains(TEAM)).anyMatch(body -> body.contains(TWIN));
+
+        for (var version : seeded.versions())
+            jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", version);
+
+        SoftAssertions.assertSoftly(softly -> before.forEach((path, available) -> {
+            String content = INSTANCE.matcher(get(path, account).body()).replaceAll("");
+            softly.assertThat(content).as(path).doesNotContain(TEAM);
+            for (String id : seeded.teamIds())
+                softly.assertThat(content).as(path).doesNotContain(id);
+            if (available.contains(TWIN)) softly.assertThat(content).as(path).contains(TWIN);
+        }));
+    }
+
+    // --- Routes
+    // -------------------------------------------------------------------------------------------------
 
     /** Every GET route of the API, by its path below the API prefix. */
     private List<Route> routes() {
@@ -711,7 +742,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<Reader, String> deliveries,
             Map<String, String> twin,
             Map<String, String> own,
-            Set<String> teamIds) {
+            Set<String> teamIds,
+            List<UUID> versions) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
 
@@ -764,6 +796,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     private Seeded seed() {
+        return seed(false);
+    }
+
+    private Seeded seed(boolean guidanceRestsOnVersion) {
         var scenario = data.scenario();
         Workspace course = scenario.workspace();
         long ws = Objects.requireNonNull(course.getId());
@@ -806,6 +842,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 course, team, Objects.requireNonNull(scenario.practice().getId()));
         UUID revision = teams.revision(course, team, advice);
         replica("UPDATE team_advice_revision SET text = ? WHERE id = ?", TEAM, revision);
+        if (guidanceRestsOnVersion) {
+            replica("UPDATE team_advice_revision SET review_id = ? WHERE id = ?", teamReview, revision);
+            teams.source(course, team, revision, teamResult, teams.problemOf(teamResult), version);
+        }
 
         // The twin: a person's review of other work, addressed to the plain member.
         var other = data.onOtherWork(scenario);
@@ -889,7 +929,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 deliveries,
                 twinIds,
                 Map.of("feedbackId", ownFeedback.toString()),
-                teamIds);
+                teamIds,
+                List.of(version, baseVersion));
     }
 
     /** Puts {@code marker} in every text column of the result and its problem. */

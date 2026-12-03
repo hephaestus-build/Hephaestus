@@ -73,7 +73,8 @@ interface ReviewLineageRepository extends Repository<Feedback, UUID> {
     List<FeedbackRow> findFeedback(
             @Param("workspaceId") long workspaceId,
             @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     interface FeedbackRow {
         UUID getId();
@@ -106,7 +107,8 @@ interface ReviewLineageRepository extends Repository<Feedback, UUID> {
     List<UUID> findFeedbackIdsOfReview(
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     @Query(value = """
         SELECT b.feedback_id AS "feedbackId", b.result_id AS "resultId", b.problem_id AS "problemId"

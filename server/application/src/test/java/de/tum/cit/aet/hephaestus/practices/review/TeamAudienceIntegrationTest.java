@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
@@ -22,6 +23,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +69,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     private @Nullable EntityManager entities;
 
     private long ws;
+    private UUID team;
     private Result older;
     private Result operational;
     private Result ofTeam;
@@ -81,7 +84,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         Scenario scm = data.scenario();
         ws = scm.workspace().getId();
         var rows = new TeamReviewRows(jdbc);
-        UUID team = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
+        team = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
         var at = Instant.now().minusSeconds(3600);
         older = data.result(scm, ResultOutcome.NOT_MET, at);
         operational = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(1));
@@ -184,6 +187,28 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
                         "SELECT f.id FROM feedback f WHERE f.workspace_id = ? AND f.id = ? AND "
                                 + TeamAudience.FEEDBACK)))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldFindSubmittedTeamReviewsWithResultsThroughThePartialIndex() {
+        new TeamReviewRows(jdbc).audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        var teams = TeamReaders.parameter(Set.of(team));
+        var candidates = reads.measure(() -> reviews.findSubmittedTeamReviewsWithResults(ws, teams));
+        assertThat(candidates.value()).extracting(Review::getId).containsExactly(ofTeam.getReviewId());
+        assertThat(plans.fullScans(candidates.sql())).isEmpty();
+
+        var plan = transactions.execute(status -> {
+            jdbc.sql("SET LOCAL enable_seqscan = off").update();
+            jdbc.sql("SET LOCAL enable_bitmapscan = off").update();
+            return jdbc.sql("EXPLAIN (COSTS OFF) " + ReviewRepository.SUBMITTED_TEAM_REVIEWS_WITH_RESULTS)
+                    .param("workspaceId", ws)
+                    .param("teamIds", teams)
+                    .query(String.class)
+                    .list();
+        });
+        assertThat(plan)
+                .anyMatch(line -> line.contains("Index Scan using idx_review_submitted_team")
+                        || line.contains("Index Only Scan using idx_review_submitted_team"));
     }
 
     private UUID feedbackOn(UUID review, Result basis) {

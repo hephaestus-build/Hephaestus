@@ -29,9 +29,10 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
             value = "SELECT COUNT(*) FROM feedback f WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"
                     + " AND f.created_at>=:from AND f.created_at<:to AND " + TeamAudience.FEEDBACK_READABLE,
             nativeQuery = true)
-    long withheldAfterMerge(long workspaceId, Instant from, Instant to, String readableTeams);
+    long withheldAfterMerge(long workspaceId, Instant from, Instant to, String readableTeams, String endedReviews);
 
-    @Query(value = """
+    @Query(
+            value = """
         SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
                r.public_review_at AS publicCompletedAt,r.status,
                i.id AS itemId,i.kind,i.source_id AS sourceId,i.parent_id AS parentId,i.path,
@@ -41,14 +42,18 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
                   ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
                 WHERE f.workspace_id=r.workspace_id AND f.review_id=r.id AND f.destination='ON_WORK'
                   AND NOT EXISTS(SELECT 1 FROM feedback_decision d WHERE d.workspace_id=f.workspace_id
-                    AND d.feedback_id=f.id AND d.action='APPROVE')) AS firstPostedAt,
+                    AND d.feedback_id=f.id AND d.action='APPROVE') AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
+                ) AS firstPostedAt,
                (SELECT MIN(f.delivered_at) FROM feedback f WHERE f.workspace_id=r.workspace_id
-                  AND f.review_id=r.id AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')) AS firstReadAt
+                  AND f.review_id=r.id AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
+                  AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
+                ) AS firstReadAt
         FROM review r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id
         LEFT JOIN item_event e ON e.id=r.event_id AND e.workspace_id=r.workspace_id AND e.item_id=r.item_id
         WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) ORDER BY r.id::text
-        """, nativeQuery = true)
-    List<TimelineRow> timelines(long workspaceId, Collection<UUID> ids);
+        """,
+            nativeQuery = true)
+    List<TimelineRow> timelines(long workspaceId, Collection<UUID> ids, String endedReviews);
 
     interface CursorRow {
         UUID getId();

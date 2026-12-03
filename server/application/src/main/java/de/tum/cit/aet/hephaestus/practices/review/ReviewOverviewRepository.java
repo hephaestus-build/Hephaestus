@@ -22,7 +22,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
         GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
         """, nativeQuery = true)
-    List<OutcomeCount> outcomes(long ws, Instant from, Instant to, String readableTeams);
+    List<OutcomeCount> outcomes(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(
             value = """
@@ -38,7 +38,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         GROUP BY f.state
         """,
             nativeQuery = true)
-    List<FeedbackCount> feedback(long ws, Instant from, Instant to, String readableTeams);
+    List<FeedbackCount> feedback(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(value = """
         SELECT r.practice_id AS practiceId,count(*) AS count FROM result r
@@ -48,7 +48,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
           AND\s""" + TeamAudience.RESULT_READABLE + """
         GROUP BY GROUPING SETS ((r.practice_id),())
         """, nativeQuery = true)
-    List<MarkedCount> incorrect(long ws, Instant from, Instant to, String readableTeams);
+    List<MarkedCount> incorrect(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(
             value = "SELECT q.status AS status,count(*) AS count FROM review q"
@@ -70,7 +70,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
           count(*) FILTER(WHERE kind='REVIEW') AS reviews,count(*) FILTER(WHERE kind='RESULT') AS results,
           count(*) FILTER(WHERE kind='FEEDBACK') AS feedback FROM dates GROUP BY bucket
         """, nativeQuery = true)
-    List<BucketCount> buckets(long ws, Instant from, Instant to, Long[] starts, String readableTeams);
+    List<BucketCount> buckets(
+            long ws, Instant from, Instant to, Long[] starts, String readableTeams, String endedReviews);
 
     interface OutcomeCount {
         @Nullable
