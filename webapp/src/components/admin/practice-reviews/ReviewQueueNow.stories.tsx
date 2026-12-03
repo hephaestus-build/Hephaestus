@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { withStandardPage } from "@/stories/decorators";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
@@ -322,13 +322,16 @@ export const LoadError = meta.story({
 	},
 });
 
-/** At 320 px the rows truncate the developer before the time, and nothing scrolls sideways. */
+/** At 320 px the rows truncate the work label and keep the time in view. */
 export const Narrow = meta.story({
 	args: { state: { status: "ready", queue: busyReviewQueue } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(rowsOf(canvas)[0]).toHaveTextContent(/Running3 min$/u);
+		const table = within(canvas.getByRole("table", { name: "First in the queue" }));
+		const time = table.getByRole("cell", { name: "3 min" });
+		await expect(time.closest("tr")).toHaveTextContent(/Running3 min$/u);
+		await expectWithinViewport(time);
 		await expectNoPageOverflow();
 	},
 });

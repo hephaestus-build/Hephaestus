@@ -190,16 +190,15 @@ export function RecordGroupedTable<TRow>({
 			{groups.length === 0 && <EmptyBody span={columns.length}>{empty}</EmptyBody>}
 			{groups.map((group) => (
 				<TableBody key={group.label}>
-					<TableRow variant="static">
-						{/* `border-t`: a body's last row drops its border, so the line above a group is
-						    the heading's; the collapsed table draws one line where it meets the head. */}
-						<th
+					{/* The previous body's last row drops its border, so the heading draws their shared edge. */}
+					<TableRow variant="static" divider="both">
+						<TableHead
 							scope="rowgroup"
 							colSpan={columns.length}
-							className="border-t bg-sidebar px-2 py-1.5 text-left text-xs font-medium text-muted-foreground"
+							className="h-auto bg-sidebar py-1.5 text-xs"
 						>
 							{group.label}
-						</th>
+						</TableHead>
 					</TableRow>
 					{group.rows.map((row) => (
 						<Fragment key={rowKey(row)}>{renderRow(row)}</Fragment>
@@ -210,9 +209,9 @@ export function RecordGroupedTable<TRow>({
 				<TableBody>
 					{/* A body's last row drops its border, so this line keeps the last record apart from the
 					    placeholders, as a group heading's line does. */}
-					<tr aria-hidden data-separator>
-						<td colSpan={columns.length} className="border-t p-0" />
-					</tr>
+					<TableRow variant="static" divider="before" aria-hidden data-separator>
+						<TableCell colSpan={columns.length} className="p-0" />
+					</TableRow>
 					<SkeletonRows columns={columns} rows={loadingMore} tall />
 				</TableBody>
 			)}

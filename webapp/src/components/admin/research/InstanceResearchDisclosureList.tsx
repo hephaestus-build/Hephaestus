@@ -186,7 +186,7 @@ export function InstanceResearchDisclosureList({
 								{dataset.removals.length === 0 ? (
 									<p className="text-sm text-muted-foreground">No removal is owed.</p>
 								) : (
-									<Table>
+									<Table aria-label="Removals owed">
 										<TableHeader>
 											<TableRow>
 												<TableHead>Participant key</TableHead>

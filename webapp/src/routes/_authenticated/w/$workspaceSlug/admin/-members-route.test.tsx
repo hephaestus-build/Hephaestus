@@ -208,7 +208,24 @@ describe("workspace members route", () => {
 				return HttpResponse.json(membershipPage([SAM], 2, 21));
 			}),
 		);
-		await userEvent.click(screen.getByRole("link", { name: "Go to page 3" }));
+		const pageLink = screen.getByRole("link", { name: "Go to page 3" });
+		const prevented: boolean[] = [];
+		const recordDefault = (event: MouseEvent) => {
+			prevented.push(event.defaultPrevented);
+			// Suppress the browser's default after the router has handled the event.
+			event.preventDefault();
+		};
+		document.addEventListener("click", recordDefault);
+		try {
+			fireEvent.click(pageLink, { ctrlKey: true });
+			fireEvent.click(pageLink, { metaKey: true });
+		} finally {
+			document.removeEventListener("click", recordDefault);
+		}
+		expect(prevented).toStrictEqual([false, false]);
+		expect(pages).toStrictEqual([0]);
+
+		await userEvent.click(pageLink);
 		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
 		screen.getByText("Showing 1 of 21 members");
 		expect(pages).toStrictEqual([0, 2]);

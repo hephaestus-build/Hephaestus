@@ -3,7 +3,7 @@ import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 
 import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";
 import {
@@ -233,8 +233,9 @@ export const Stale = meta.story({
 export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvasElement }) => {
 		await expectNoPageOverflow();
+		await expectTablesScrollInPlace(canvasElement);
 	},
 });
 

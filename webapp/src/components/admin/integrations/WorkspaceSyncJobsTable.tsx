@@ -280,7 +280,7 @@ export function WorkspaceSyncJobsTable({
 
 	if (isLoading) {
 		return (
-			<Table>
+			<Table aria-label="Sync jobs">
 				<JobsTableHeader />
 				<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={5} />
 			</Table>
@@ -313,7 +313,7 @@ export function WorkspaceSyncJobsTable({
 	return (
 		<div className="space-y-3">
 			{refreshAlert}
-			<Table>
+			<Table aria-label="Sync jobs">
 				<JobsTableHeader />
 				{jobs.map((job) => (
 					<JobRow key={job.id} job={job} />

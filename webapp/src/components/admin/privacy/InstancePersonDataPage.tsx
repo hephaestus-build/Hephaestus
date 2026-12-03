@@ -432,7 +432,7 @@ function RequestCard({
 						</ul>
 					</section>
 				)}
-				<Table>
+				<Table aria-label="Data stores">
 					<TableHeader>
 						<TableRow>
 							<TableHead>Store</TableHead>
