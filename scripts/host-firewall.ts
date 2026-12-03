@@ -310,6 +310,7 @@ type UnitProperty =
 	| "ActiveState"
 	| "DropInPaths"
 	| "ExecStart"
+	| "FragmentPath"
 	| "LoadState"
 	| "Result"
 	| "SubState"
@@ -338,12 +339,43 @@ const sandboxIcmpHost: SandboxIcmpHost = {
 	unit: (property) => unitState(sandboxIcmpUnit, property),
 };
 
-/** The boot unit runs the release's command alone: one ExecStart that loads the saved file, and no drop-in. */
+/**
+ * The release's boot unit, byte for byte (deploy/host-firewall/hephaestus-sandbox-icmp.service). The script
+ * runs from /usr/local/libexec without the repository, so it carries the text; a test keeps the two equal.
+ * A unit file can change more than its command, such as the condition that lets boot skip it.
+ */
+export const sandboxIcmpUnitText = `[Unit]
+Description=Drop ICMP echo requests from the Pod network to outside the cluster
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Wants=network-pre.target
+Before=network-pre.target k3s.service k3s-agent.service
+ConditionPathExists=/etc/hephaestus/host-firewall-sandbox-icmp.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft
+
+[Install]
+WantedBy=sysinit.target
+`;
+
+function fileText(file: string) {
+	return file !== "" && existsSync(file) ? readFileSync(file, "utf8") : null;
+}
+
+/**
+ * The boot unit is the release's: its unit file holds the release's text, and systemd runs one ExecStart
+ * that loads the saved file, with no drop-in. The command check also catches a file changed without a
+ * daemon reload.
+ */
 function sandboxIcmpUnitDefinitionDrift(unit: SandboxIcmpHost["unit"]): Problem[] {
 	const command = unit("ExecStart");
 	return command.startsWith(`{ path=${nft} ; argv[]=${nft} --file ${sandboxIcmpFile} ; `) &&
 		command.split("argv[]=").length === 2 &&
-		unit("DropInPaths") === ""
+		unit("DropInPaths") === "" &&
+		fileText(unit("FragmentPath")) === sandboxIcmpUnitText
 		? []
 		: [
 				sandboxIcmpProblem(
