@@ -39,12 +39,14 @@ export const COMMAND_PREVIEW: Record<
 	},
 	POST_EXACT: {
 		title: "Post these exact words?",
-		result: "Exactly these words are posted, now.",
+		result:
+			"Hephaestus posts exactly these words now. If they are not on the work within two hours, nothing is posted.",
 		reverse: "Later, you can withdraw them.",
 	},
 	REQUEST_NEW_COPY: {
 		title: "Request a new copy?",
-		result: "Hephaestus writes a new copy within two hours. Nothing is posted until then.",
+		result:
+			"Hephaestus writes a new copy and posts it within two hours. If it cannot, nothing is posted.",
 		reverse: "Once it is posted, you can withdraw it.",
 	},
 };
@@ -90,6 +92,10 @@ const REJECTION_TEXT = new Map([
 	["card-command.rejected.not-yet-available", "This is not available yet."],
 	["card-command.rejected.exclusion-forbidden", "Your workspace keeps this problem in the copy."],
 	["card-command.rejected.open-proposal", "Hephaestus is already writing a new copy."],
+	[
+		"card-command.rejected.operation-id-reused",
+		"This confirmation was already used for another change. Choose the command again.",
+	],
 	["card-command.person-erased", "Your data was erased, so the copy cannot change."],
 ]);
 
@@ -100,6 +106,27 @@ const REFUSAL_TEXT = new Map([
 	["publish-refused", "The new copy did not pass its checks twice, so it was not posted."],
 	["work-moved-on", "The work was merged, closed or updated first, so nothing was posted."],
 ]);
+
+/** Whether a chosen command is still one the card offers: nothing is while another runs. */
+export function stillOffered(
+	commands: CopyCommands,
+	problems: { problemId: string; excluded: boolean; exclusionAllowed: boolean }[],
+	choice: CopyCommandChoice,
+): boolean {
+	if (commands.pendingCommand !== undefined) {
+		return false;
+	}
+	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
+		const excluding = choice.command === "EXCLUDE_PROBLEM";
+		return problems.some(
+			(problem) =>
+				problem.problemId === choice.problemId &&
+				problem.exclusionAllowed &&
+				problem.excluded !== excluding,
+		);
+	}
+	return commands.allowedCommands.includes(choice.command);
+}
 
 /** What a confirmation that changed nothing says. An unknown code says only that. */
 export function outcomeText(outcome: CopyCommandOutcome): string {

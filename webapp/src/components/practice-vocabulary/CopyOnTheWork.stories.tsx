@@ -388,6 +388,7 @@ export const Withdraw = meta.story({
 		await expect(dialog.getByText("Later, you can post the same words again.")).toBeVisible();
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" });
 	},
 });
@@ -410,8 +411,10 @@ export const PostExactWords = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Post these exact words" }));
 		const dialog = await screenDialog("Post these exact words?");
 		await expect(await dialog.findByText(/A refund of zero passes this check/u)).toBeVisible();
-		await expect(dialog.getByText("Exactly these words are posted, now.")).toBeVisible();
+		await expect(dialog.getByText(/^Hephaestus posts exactly these words now\./u)).toBeVisible();
+		await expect(dialog.getByText("Later, you can withdraw them.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Post these exact words" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" });
 	},
 });
@@ -432,9 +435,12 @@ export const RequestNewCopy = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Request a new copy" }));
 		const dialog = await screenDialog("Request a new copy?");
 		await expect(
-			dialog.getByText(/^Hephaestus writes a new copy within two hours\./u),
+			dialog.getByText(/^Hephaestus writes a new copy and posts it within two hours\./u),
 		).toBeVisible();
+		await expect(dialog.getByText("On #42.")).toBeVisible();
+		await expect(dialog.getByText("Once it is posted, you can withdraw it.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Request a new copy" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" });
 	},
 });
@@ -459,7 +465,9 @@ export const ExcludeProblem = meta.story({
 			canvas.getByRole("button", { name: "Exclude: A refund of zero is not tested" }),
 		);
 		const dialog = await screenDialog("Leave this problem out of the copy?");
+		await expect(dialog.getByText("A refund of zero is not tested")).toBeVisible();
 		await expect(dialog.getByText("The copy leaves it out.")).toBeVisible();
+		await expect(dialog.getByText("Later, you can include it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Exclude" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({
 			command: "EXCLUDE_PROBLEM",
@@ -485,7 +493,9 @@ export const IncludeAgainPosted = meta.story({
 			canvas.getByRole("button", { name: "Include again: The refund reason is not documented" }),
 		);
 		const dialog = await screenDialog("State this problem in the copy again?");
+		await expect(dialog.getByText("The refund reason is not documented")).toBeVisible();
 		await expect(dialog.getByText("The posted copy is edited.")).toBeVisible();
+		await expect(dialog.getByText("Later, you can exclude it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Include again" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({
 			command: "INCLUDE_PROBLEM",
@@ -538,8 +548,12 @@ const OUTCOMES = {
 		{ kind: "rejected", code: "card-command.person-erased" },
 		"Your data was erased, so the copy cannot change.",
 	],
-	RejectedOtherCode: [
+	OperationIdReused: [
 		{ kind: "rejected", code: "card-command.rejected.operation-id-reused" },
+		"This confirmation was already used for another change. Choose the command again.",
+	],
+	RejectedOtherCode: [
+		{ kind: "rejected", code: "card-command.rejected.something-new" },
 		"We could not confirm this. Try again.",
 	],
 	RefusedAttemptLimit: [
@@ -583,6 +597,7 @@ export const NotYetAvailable = meta.story(outcomeInput(OUTCOMES.NotYetAvailable)
 export const ExclusionForbidden = meta.story(outcomeInput(OUTCOMES.ExclusionForbidden));
 export const OpenProposal = meta.story(outcomeInput(OUTCOMES.OpenProposal));
 export const PersonErased = meta.story(outcomeInput(OUTCOMES.PersonErased));
+export const OperationIdReused = meta.story(outcomeInput(OUTCOMES.OperationIdReused));
 export const RejectedOtherCode = meta.story(outcomeInput(OUTCOMES.RejectedOtherCode));
 /** A command that settled refused. One story per reason. */
 export const RefusedAttemptLimit = meta.story(outcomeInput(OUTCOMES.RefusedAttemptLimit));

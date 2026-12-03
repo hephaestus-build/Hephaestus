@@ -22,6 +22,7 @@ import {
 	outcomeText,
 	PENDING_TEXT,
 	problemPreview,
+	stillOffered,
 } from "./copy-commands";
 import {
 	COPY_STATE_TEXT,
@@ -84,14 +85,18 @@ function ReadyCopy({
 }: { copy: CopyCard } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
 	const [choice, setChoice] = useState<CopyCommandChoice | null>(null);
 	const { pendingCommand, allowedCommands } = copy;
+	// A newer read can take the chosen command away, such as when another command started: its
+	// preview closes, so it can no longer be confirmed. Derived in render, as the dialog's own state is.
+	if (choice !== null && !stillOffered(copy, "problems" in copy ? copy.problems : [], choice)) {
+		setChoice(null);
+	}
 	return (
 		<>
 			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? setChoice : undefined} />
-			{pendingCommand !== undefined && (
-				<p role="status" className="text-sm text-muted-foreground">
-					{PENDING_TEXT[pendingCommand.command]}
-				</p>
-			)}
+			{/* Mounted empty, so a screen reader announces the text when a command starts. */}
+			<p role="status" className="text-sm text-muted-foreground empty:hidden">
+				{pendingCommand === undefined ? "" : PENDING_TEXT[pendingCommand.command]}
+			</p>
 			{outcome !== undefined && (
 				<Alert variant="warning">
 					<AlertDescription>{outcomeText(outcome)}</AlertDescription>
@@ -110,6 +115,9 @@ function ReadyCopy({
 				subject={choice}
 				title={(chosen) => previewOf(copy, chosen).title}
 				description={(chosen) => <CommandPreview copy={copy} choice={chosen} />}
+				details={(chosen) =>
+					chosen.command === "POST_EXACT" && "words" in copy ? <Words words={copy.words} /> : null
+				}
 				confirmLabel={(chosen) => previewOf(copy, chosen).confirm}
 				confirmVariant={(chosen) => (chosen.command === "WITHDRAW" ? "destructive" : "default")}
 				onConfirm={onConfirm}
@@ -147,7 +155,6 @@ function CommandPreview({ copy, choice }: { copy: CopyCard; choice: CopyCommandC
 	return (
 		<span className="flex flex-col gap-2">
 			{scope !== undefined && <span className="font-medium break-words">{scope}</span>}
-			{choice.command === "POST_EXACT" && "words" in copy && <Words words={copy.words} />}
 			<span>{result}</span>
 			<span>{reverse}</span>
 		</span>
