@@ -1,10 +1,11 @@
 import { Users } from "lucide-react";
-import { type ReactNode, useLayoutEffect } from "react";
+import { type ReactNode, useId, useLayoutEffect } from "react";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { type Contributor, ContributorGrid } from "@/components/common/ContributorGrid";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,6 +63,8 @@ function sortMembers(team: TeamInfo) {
 }
 
 export function TeamsPage({ teams, state }: TeamsPageProps) {
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
 	const visibleTeams = teams.filter((t) => !t.hidden);
 	const { roots, childrenOf: childrenMap } = visibleTeamTree(teams);
 	const membersByTeamId = new Map(
@@ -225,6 +228,8 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 				error={state.error}
 				title="We could not load teams"
 				onRetry={state.onRetry}
+				pending={state.pending}
+				retryRef={retryRef}
 			/>
 		);
 	} else if (roots.length > 0) {
@@ -243,6 +248,7 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 				icon={<Users />}
 				title="Teams"
 				description="See members grouped by team and explore their activity."
+				headingId={state.status === "ready" ? headingId : undefined}
 			/>
 
 			{state.status === "ready" && state.refresh !== undefined && (

@@ -1,23 +1,21 @@
 import { Globe } from "lucide-react";
 import { useId } from "react";
 
+import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-export type InstancePublicActivityState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| {
-			status: "ready";
-			allowed: boolean;
-			pending: boolean;
-			/** Set when the latest read failed, so `allowed` is the last known setting. */
-			refreshFailure?: RefreshFailure;
-	  };
+export type InstancePublicActivityState = PanelState<{
+	allowed: boolean;
+	pending: boolean;
+	/** Set when the latest read failed, so `allowed` is the last known setting. */
+	refreshFailure?: RefreshFailure;
+}>;
 
 export interface InstancePublicActivityCardProps {
 	state: InstancePublicActivityState;
@@ -30,12 +28,20 @@ export function InstancePublicActivityCard({
 	onAllowedChange,
 }: InstancePublicActivityCardProps) {
 	const id = useId();
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<Globe className="size-4 text-muted-foreground" aria-hidden />
-					Public activity pages
+				<CardTitle>
+					<h2
+						className="flex items-center gap-2"
+						id={headingId}
+						tabIndex={state.status === "ready" ? -1 : undefined}
+					>
+						<Globe className="size-4 text-muted-foreground" aria-hidden />
+						Public activity pages
+					</h2>
 				</CardTitle>
 				<CardDescription>
 					A public activity page shows who contributes to a workspace’s public repositories, with no
@@ -50,6 +56,8 @@ export function InstancePublicActivityCard({
 						error={state.error}
 						title="We could not load the public activity setting"
 						onRetry={state.onRetry}
+						pending={state.pending}
+						retryRef={retryRef}
 					/>
 				)}
 				{state.status === "ready" && (

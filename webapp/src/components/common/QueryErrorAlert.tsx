@@ -18,6 +18,11 @@ export interface QueryErrorAlertProps {
 	title: string;
 	onRetry?: () => void;
 	pending?: boolean;
+	/**
+	 * A `useFocusOnLeave` ref for Retry. Bound for the button's whole life: unbinding a focused
+	 * button reads as the button leaving and moves focus.
+	 */
+	retryRef?: React.Ref<HTMLButtonElement>;
 	className?: string;
 }
 
@@ -77,6 +82,7 @@ export function QueryErrorAlert({
 	title,
 	onRetry,
 	pending = false,
+	retryRef,
 	className,
 }: QueryErrorAlertProps) {
 	const status = problemStatusOf(error);
@@ -97,7 +103,14 @@ export function QueryErrorAlert({
 			</AlertDescription>
 			{showRetry && (
 				<AlertAction>
-					<Button pending={pending} type="button" variant="outline" size="sm" onClick={onRetry}>
+					<Button
+						ref={retryRef}
+						pending={pending}
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={onRetry}
+					>
 						{pending ? "Retrying…" : "Retry"}
 					</Button>
 				</AlertAction>

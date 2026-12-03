@@ -55,6 +55,7 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useReadRetry } from "@/runtime/tanstack-query/use-read-retry";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
 	head: instanceAdminHead("Instance settings"),
@@ -117,6 +118,7 @@ function WorkspaceSettingsPage() {
 
 	const policyOptions = getPublicActivityPolicyOptions();
 	const policyQuery = useQuery(policyOptions);
+	const policyReadError = useReadRetry(policyQuery);
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
 	// Changing who may publish asks for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
@@ -168,8 +170,8 @@ function WorkspaceSettingsPage() {
 				? { error: policyQuery.error, pending: policyQuery.isFetching, onRetry: retryPolicy }
 				: undefined,
 		};
-	} else if (policyQuery.isError) {
-		publicActivity = { status: "error", error: policyQuery.error, onRetry: retryPolicy };
+	} else if (policyReadError !== undefined) {
+		publicActivity = policyReadError;
 	}
 
 	const statementOptions = adminGetOperatorStatementOptions();

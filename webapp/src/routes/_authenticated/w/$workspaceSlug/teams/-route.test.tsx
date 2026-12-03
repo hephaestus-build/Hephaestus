@@ -10,6 +10,7 @@ import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
+import { testReadRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -61,6 +62,16 @@ function member() {
 	);
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 }
+
+testReadRetry({
+	path: "/w/acme/teams",
+	endpoint: "*/workspaces/acme/teams",
+	heading: "Teams",
+	loaded: { role: "heading", name: "Frontend" },
+	refusalTitle: "You do not have access to teams",
+	prepare: member,
+	success: () => HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
+});
 
 const REFRESH_FAILED = "We could not refresh teams";
 

@@ -12,6 +12,7 @@ import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { testReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
@@ -49,6 +50,18 @@ function servePolicy(initial: PolicyAnswer) {
 	);
 	return read;
 }
+
+testReadRetry({
+	path: "/admin/settings",
+	endpoint: "*/admin/settings/public-activity",
+	heading: "Public activity pages",
+	loaded: { role: "switch", name: "Allow public activity pages" },
+	refusalTitle: "You do not have access to the public activity setting",
+	prepare: () => {
+		servePolicy({ status: 403 });
+	},
+	success: () => HttpResponse.json({ allowed: true }),
+});
 
 /** Reads the instance policy again through its generated key, as a returning admin does. */
 async function rereadPolicy(queryClient: QueryClient) {
