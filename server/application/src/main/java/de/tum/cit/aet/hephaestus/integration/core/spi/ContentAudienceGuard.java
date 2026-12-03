@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Who may read the content of a {@code TEAM} review (ADR 0167 decision 3), for a module that does not own reviews.
- * {@link #mayReadTeam} holds the one rule, and the other reads apply it to the review's team: the reader is a current
+ * {@link #teamReader} holds the one rule, and the other reads apply it to the review's team: the reader is a current
  * member of the team with an active account, or staff of its workspace (an active owner or admin). A current member
  * reads the team's whole history, also the reviews sealed before they joined; a rejoin restores it.
  *
@@ -18,10 +19,18 @@ import java.util.UUID;
  */
 public interface ContentAudienceGuard {
     /**
+     * The capacity in which the account may read the team's reviews. A current member with active workspace
+     * membership reads as a member even if they are also staff. An account with no access returns empty.
+     */
+    Optional<TeamReader> teamReader(long workspaceId, UUID teamId, long accountId);
+
+    /**
      * Whether the account may read the team's reviews at all: also when the team has none yet, so that a history route
      * can tell an empty history from a team the reader may not see.
      */
-    boolean mayReadTeam(long workspaceId, UUID teamId, long accountId);
+    default boolean mayReadTeam(long workspaceId, UUID teamId, long accountId) {
+        return teamReader(workspaceId, teamId, accountId).isPresent();
+    }
 
     /**
      * Every team of the workspace whose reviews the account may read, in one call: each team that {@link #mayReadTeam}

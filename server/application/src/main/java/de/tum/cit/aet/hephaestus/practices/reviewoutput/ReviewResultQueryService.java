@@ -72,19 +72,17 @@ public class ReviewResultQueryService {
 
     /**
      * The observations of a team review that the reader may read, in the given order (ADR 0167 decision 3). The
-     * caller asked the content audience guard for the review; the sources are checked here as for delivered feedback.
+     * caller asked the content audience guard for the review; the sources are checked here for the reader's purpose.
      */
-    public List<ReviewResultDTO> memberResults(long workspaceId, List<Result> readable) {
-        return readable.isEmpty()
-                ? List.of()
-                : rows(workspaceId, readable, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, true);
+    public List<ReviewResultDTO> memberResults(long workspaceId, List<Result> readable, SourceUsePurpose purpose) {
+        return readable.isEmpty() ? List.of() : rows(workspaceId, readable, purpose, true);
     }
 
     /** The problems among {@code problemIds} of observations that the caller found readable, keyed by id. */
-    public Map<UUID, ReviewProblemDTO> memberProblems(long ws, Collection<UUID> problemIds) {
+    public Map<UUID, ReviewProblemDTO> memberProblems(long ws, Collection<UUID> problemIds, SourceUsePurpose purpose) {
         if (problemIds.isEmpty()) return Map.of();
         var rows = problems.findByWorkspaceIdAndIdIn(ws, problemIds);
-        var parents = parents(ws, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var parents = parents(ws, rows, purpose);
         return rows.stream()
                 .collect(Collectors.toMap(
                         Problem::getId,
@@ -340,6 +338,7 @@ public class ReviewResultQueryService {
                 primary == null ? null : primary.endLine(),
                 primary == null ? null : primary.side(),
                 primary == null ? null : primary.sourceKind(),
+                primary == null ? null : primary.anchor(),
                 !permitted,
                 freshness.currentness(),
                 freshness.unverifiableReason(),

@@ -31,4 +31,7 @@ public record EvidenceCitationDTO(
         String quote,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        CitationProofDTO verification) {}
+        CitationProofDTO verification,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ElementAnchorDTO anchor) {}

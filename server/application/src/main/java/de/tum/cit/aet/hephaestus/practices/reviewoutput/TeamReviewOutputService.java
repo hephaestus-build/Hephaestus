@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -84,7 +86,8 @@ public class TeamReviewOutputService {
             throw new IllegalArgumentException("A page holds 1 to 100 observations, not " + size);
         var found = teamReviews.findReadable(workspaceId, reviewId, accountId);
         if (found.isEmpty()) return Optional.empty();
-        var review = found.orElseThrow();
+        var readable = found.orElseThrow();
+        var review = readable.review();
         if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty())
             return Optional.of(new MemberPage(review.getStatus(), false, List.of(), null));
         var after = ResultCursor.decode(cursor);
@@ -103,7 +106,7 @@ public class TeamReviewOutputService {
         return Optional.of(new MemberPage(
                 review.getStatus(),
                 true,
-                presentation.memberResults(workspaceId, ordered),
+                presentation.memberResults(workspaceId, ordered, purpose(readable.reader())),
                 rows.size() > size ? ResultCursor.of(page.getLast()).encode() : null));
     }
 
@@ -115,14 +118,20 @@ public class TeamReviewOutputService {
      */
     @Transactional(readOnly = true)
     public ReviewComparisonDTO compare(long workspaceId, UUID reviewId, UUID baselineId, long accountId) {
-        var review = teamReviews.readable(workspaceId, reviewId, accountId);
+        var readable = teamReviews
+                .findReadable(workspaceId, reviewId, accountId)
+                .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
+        var review = readable.review();
         var notComparable = new ReviewComparisonDTO(reviewId, baselineId, Comparison.NOT_COMPARABLE, List.of());
         if (!review.getStatus().isTerminal() || review.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION)
             return notComparable;
         if (!output.findBaseline(workspaceId, reviewId).map(baselineId::equals).orElse(false)) return notComparable;
-        var baseline =
-                teamReviews.findReadable(workspaceId, baselineId, accountId).orElse(null);
-        // The state comes from the versions, never from missing rows: their results may already be deleted.
+        var baseline = teamReviews
+                .findReadable(workspaceId, baselineId, accountId)
+                .map(TeamReviewQueryService.ReadableReview::review)
+                .orElse(null);
+        // The state comes from the versions, never from missing rows: their results may already be
+        // deleted.
         if (baseline == null
                 || !contentStates
                         .unavailable(workspaceId, List.of(review, baseline))
@@ -144,7 +153,8 @@ public class TeamReviewOutputService {
                         .toList();
         var problems = presentation.memberProblems(
                 workspaceId,
-                changes.stream().map(TeamReviewOutputService::problemOf).collect(Collectors.toUnmodifiableSet()));
+                changes.stream().map(TeamReviewOutputService::problemOf).collect(Collectors.toUnmodifiableSet()),
+                purpose(readable.reader()));
         var shown = new ArrayList<ReviewProblemChangeDTO>();
         for (var change : changes) {
             var problem = problems.get(problemOf(change));
@@ -158,6 +168,13 @@ public class TeamReviewOutputService {
                 baselineId,
                 comparablePrior.size() == current.size() ? Comparison.COMPARABLE : Comparison.MIXED,
                 shown);
+    }
+
+    private static SourceUsePurpose purpose(TeamReader reader) {
+        return switch (reader) {
+            case MEMBER -> SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
+            case STAFF -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+        };
     }
 
     /** The problem that a change names: the baseline's for an absent problem, else the newer review's. */

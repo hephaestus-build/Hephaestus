@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.practices.result.dto.ElementAnchorDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.practices.spi.UnverifiableReason;
@@ -41,6 +42,9 @@ public record ReviewProblemDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String sourceKind,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ElementAnchorDTO anchor,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean evidenceHidden,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Currentness currentness,

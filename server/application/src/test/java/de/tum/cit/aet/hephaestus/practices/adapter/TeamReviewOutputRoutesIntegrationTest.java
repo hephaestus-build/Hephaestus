@@ -2,12 +2,29 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
+import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
+import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -21,13 +38,17 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -42,6 +63,28 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private static final Instant JOINED = Instant.parse("2026-10-01T08:00:00Z");
     private static final Instant FIRST = JOINED.plus(Duration.ofDays(2));
     private static final Instant SECOND = FIRST.plus(Duration.ofDays(4));
+
+    private static final List<String> REVIEW_READ_STATE = List.of(
+            "review",
+            "review_batch",
+            "review_practice",
+            "review_item",
+            "result",
+            "problem",
+            "problem_lineage",
+            "membership",
+            "conversation",
+            "team_thread",
+            "feedback",
+            "feedback_basis",
+            "feedback_copy",
+            "feedback_decision",
+            "feedback_response",
+            "feedback_send",
+            "team_feedback",
+            "result_mark",
+            "config_audit_event",
+            "auth_event");
 
     @Autowired
     private WebTestClient client;
@@ -67,8 +110,15 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TeamReviewObservations observations;
 
+    @Autowired
+    private ContentAudienceGuard audience;
+
+    @MockitoSpyBean
+    private EvidenceAuthorization evidence;
+
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
+    private long board;
     private long item;
     private long a;
     private long c;
@@ -89,7 +139,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         c = account();
         team = teams.team(course);
         join(a, JOINED);
-        long board = teams.teamItem(course, team, "team.board");
+        board = teams.teamItem(course, team, "team.board");
         item = teams.item(course, "team.board", board);
         v1 = teams.version(course, board, a);
         v2 = teams.version(course, board, a);
@@ -102,12 +152,225 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         close(secondReview, SECOND);
         // Admission recorded version 1's observation on its pair, and the problem of version 2 against version 1's.
         pair(firstReview, first, "JUDGED");
+        sameProblem(first, second);
+    }
+
+    private void sameProblem(UUID prior, UUID current) {
         jdbc.update("""
                 INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, problem_id, prior_problem_id,
                   comparison, recorded_at)
                 SELECT gen_random_uuid(), n.workspace_id, n.result_id, p.result_id, n.id, p.id, 'UNCHANGED', now()
                 FROM problem n JOIN problem p ON p.result_id = ? WHERE n.result_id = ?
-                """, first, second);
+                """, prior, current);
+    }
+
+    @Test
+    void shouldShowTheCapturedElementOfEachServedTeamCitation() {
+        var third = SECOND.plus(Duration.ofDays(1));
+        var v3 = teams.version(course, board, a);
+        var source = new SourceKind("team.work.elements");
+        var citation = new EvidenceCitation(
+                source,
+                "snapshots/main.json",
+                "main",
+                null,
+                null,
+                1,
+                1,
+                "Return the cup at any counter",
+                new CitationProof(CitationVerificationStatus.VERIFIED, "a".repeat(64), "b".repeat(64)),
+                new ElementAnchor(v3.toString(), "main", "10:1", "sticky", "Returns"));
+        var anchored = teams.resultWithCitation(scenario, team, item, v3, third, citation);
+        var review = reviewOf(anchored);
+        close(review, third);
+        pair(secondReview, second, "JUDGED");
+        pair(review, anchored, "JUDGED");
+        sameProblem(second, anchored);
+        var ordinary = data.result(scenario, ResultOutcome.NOT_MET, third).getId();
+        long staff = account(WorkspaceRole.ADMIN);
+
+        // The fixture copies a recorded result. Source authorization is tested separately from its wire shape.
+        doReturn(Set.of(anchored)).when(evidence).permitsAll(eq(id()), anyCollection(), any());
+        doReturn(true).when(evidence).permits(eq(id()), any(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW));
+
+        for (long reader : List.of(a, staff)) {
+            var change = compare(reader, review, secondReview)
+                    .path("problems")
+                    .path(0)
+                    .path("problem");
+            assertAnchor(change.path("anchor"), v3);
+        }
+        var result = body(get(staff, "/practices/reviews/results/" + anchored));
+        assertAnchor(result.path("evidence").path("citations").path(0).path("anchor"), v3);
+        assertAnchor(result.path("problems").path(0).path("citations").path(0).path("anchor"), v3);
+        assertAnchor(
+                body(get(staff, "/practices/reviews/problems?openOnly=false&resultId=" + anchored))
+                        .path("content")
+                        .path(0)
+                        .path("anchor"),
+                v3);
+
+        var nonTeam = body(get(staff, "/practices/reviews/results/" + ordinary));
+        assertThat(nonTeam.path("evidence")
+                        .path("citations")
+                        .path(0)
+                        .path("anchor")
+                        .isNull())
+                .isTrue();
+        assertThat(nonTeam.path("problems")
+                        .path(0)
+                        .path("citations")
+                        .path(0)
+                        .path("anchor")
+                        .isNull())
+                .isTrue();
+
+        doReturn(Set.of())
+                .when(evidence)
+                .permitsAll(eq(id()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
+        var hidden = compare(a, review, secondReview).path("problems").path(0).path("problem");
+        assertThat(hidden.path("evidenceHidden").asBoolean()).isTrue();
+        assertThat(hidden.path("anchor").isNull()).isTrue();
+    }
+
+    private static void assertAnchor(JsonNode anchor, UUID version) {
+        assertThat(anchor.size()).isEqualTo(5);
+        assertThat(anchor.path("versionId").asString()).isEqualTo(version.toString());
+        assertThat(anchor.path("snapshotKey").asString()).isEqualTo("main");
+        assertThat(anchor.path("elementId").asString()).isEqualTo("10:1");
+        assertThat(anchor.path("kind").asString()).isEqualTo("sticky");
+        assertThat(anchor.path("label").asString()).isEqualTo("Returns");
+    }
+
+    @Test
+    void shouldCheckDeliveryForATeamMember() {
+        assertPurpose(a, TeamReader.MEMBER, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    @Test
+    void shouldCheckOperatorReviewForStaffOutsideTheTeam() {
+        assertPurpose(account(WorkspaceRole.ADMIN), TeamReader.STAFF, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
+    }
+
+    @Test
+    void shouldCheckDeliveryForStaffWhoAreAlsoMembers() {
+        long staff = account(WorkspaceRole.OWNER);
+        join(staff, JOINED);
+
+        assertPurpose(staff, TeamReader.MEMBER, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    @Test
+    void shouldSkipSourceChecksForAFormerMember() {
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                id(),
+                team,
+                a);
+
+        assertNoReader(a);
+    }
+
+    @Test
+    void shouldSkipSourceChecksForStaffOnARemovedTeam() {
+        long staff = account(WorkspaceRole.ADMIN);
+        jdbc.update("UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(), team);
+
+        assertNoReader(staff);
+    }
+
+    @Test
+    void shouldSkipSourceChecksForAStrangerToTheTeam() {
+        assertNoReader(c);
+    }
+
+    private void assertPurpose(long reader, TeamReader teamReader, SourceUsePurpose purpose) {
+        pair(secondReview, second, "JUDGED");
+        assertThat(audience.teamReader(id(), team, reader)).contains(teamReader);
+        assertThat(ids(results(reader, secondReview).expectStatus().isOk())).containsExactly(second.toString());
+        assertThat(compare(reader, secondReview, firstReview).path("comparison").asString())
+                .isEqualTo("COMPARABLE");
+        verify(evidence, times(2)).permitsAll(eq(id()), anyCollection(), eq(purpose));
+    }
+
+    private void assertNoReader(long reader) {
+        assertThat(audience.teamReader(id(), team, reader)).isEmpty();
+        var unknown = UUID.randomUUID();
+        assertThat(notFound(results(reader, secondReview))).isEqualTo(notFound(results(reader, unknown)));
+        assertThat(notFound(compareRequest(reader, secondReview, firstReview)))
+                .isEqualTo(notFound(compareRequest(reader, unknown, firstReview)));
+        verify(evidence, never()).permitsAll(eq(id()), anyCollection(), any());
+    }
+
+    private enum ReviewRead {
+        TEAM_RESULTS,
+        TEAM_COMPARE,
+        TEAM_HISTORY,
+        TEAM_DETAIL,
+        TEAM_COVERAGE,
+        STAFF_RESULTS,
+        STAFF_RESULT,
+        STAFF_PROBLEMS,
+        STAFF_PROBLEM,
+        STAFF_MARKS,
+        STAFF_LINEAGE
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(ReviewRead.class)
+    void shouldLeaveReviewRowsUnchangedWhenReading(ReviewRead route) {
+        pair(secondReview, second, "JUDGED");
+        long staff = account(WorkspaceRole.ADMIN);
+        for (long reader : List.of(a, staff)) {
+            jdbc.update("""
+                    INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                    VALUES (gen_random_uuid(), ?, ?, now(), now())
+                    """, id(), reader);
+        }
+        var delivered = teams.resultWithProblem(
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, v1.toString(), a, FIRST.minusSeconds(1));
+        feedback(delivered, "DELIVERED", null);
+        jdbc.update("""
+                INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_by_id)
+                VALUES (gen_random_uuid(), ?, ?, 'ACCEPTED', 'Known tradeoff', ?)
+                """, id(), second, staff);
+
+        var comparePath = "/reviews/" + secondReview + "/compare?baseline=" + firstReview;
+        var staffPath = "/practices/reviews";
+        var teamPath = "/team-projects/" + team + "/reviews";
+        var path = switch (route) {
+            case TEAM_RESULTS -> "/reviews/" + secondReview + "/results?size=1";
+            case TEAM_COMPARE -> comparePath;
+            case TEAM_HISTORY -> teamPath + "?size=1";
+            case TEAM_DETAIL -> "/reviews/" + secondReview;
+            case TEAM_COVERAGE -> teamPath + "/" + secondReview + "/coverage";
+            case STAFF_RESULTS -> staffPath + "/results?reviewId=" + secondReview;
+            case STAFF_RESULT -> staffPath + "/results/" + second;
+            case STAFF_PROBLEMS -> staffPath + "/problems?openOnly=false&resultId=" + second;
+            case STAFF_PROBLEM -> staffPath + "/problems/" + teams.problemOf(second);
+            case STAFF_MARKS -> staffPath + "/results/" + second + "/marks";
+            case STAFF_LINEAGE -> staffPath + "/lineage?kind=RESULT&resultId=" + second;
+        };
+        var before = reviewReadState();
+        var memberStatus = path.startsWith(staffPath) ? HttpStatus.FORBIDDEN : HttpStatus.OK;
+        get(a, path).expectStatus().isEqualTo(memberStatus).expectBody(Void.class);
+        assertThat(reviewReadState()).as("after a team member reads %s", route).isEqualTo(before);
+
+        get(staff, path).expectStatus().isOk().expectBody(Void.class);
+        assertThat(reviewReadState()).as("after staff read %s", route).isEqualTo(before);
+    }
+
+    /** A dedicated workspace owns these rows. Copy their contents to detect inserts, deletes and updates alike. */
+    private List<String> reviewReadState() {
+        var state = new ArrayList<String>();
+        for (var table : REVIEW_READ_STATE) {
+            state.addAll(jdbc.queryForList(
+                    "SELECT '" + table + " ' || to_jsonb(t)::text FROM " + table
+                            + " t WHERE workspace_id = ? ORDER BY 1",
+                    String.class,
+                    id()));
+        }
+        return state;
     }
 
     @Test
@@ -332,6 +595,13 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
+    private WebTestClient.ResponseSpec get(long reader, String path) {
+        return client.get()
+                .uri("/workspaces/" + course.getWorkspaceSlug() + path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                .exchange();
+    }
+
     private WebTestClient.ResponseSpec compareRequest(long reader, UUID review, UUID baseline) {
         return compareRequest(course, reader, review, baseline);
     }
@@ -348,8 +618,11 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     private JsonNode compare(long reader, UUID review, UUID baseline) {
-        return Objects.requireNonNull(compareRequest(reader, review, baseline)
-                .expectStatus()
+        return body(compareRequest(reader, review, baseline));
+    }
+
+    private static JsonNode body(WebTestClient.ResponseSpec response) {
+        return Objects.requireNonNull(response.expectStatus()
                 .isOk()
                 .expectBody(JsonNode.class)
                 .returnResult()

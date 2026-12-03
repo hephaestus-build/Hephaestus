@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackDisagreementDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.model.ResultMark;
+import de.tum.cit.aet.hephaestus.practices.result.dto.ElementAnchorDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemSummaryDTO;
@@ -42,7 +44,9 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -95,7 +99,9 @@ public class ResultPresentation {
                 permitted ? child.getKey() : null,
                 permitted ? child.getExplanation() : null,
                 permitted
-                        ? json.convertValue(child.getCitations(), new TypeReference<List<EvidenceCitationDTO>>() {})
+                        ? json.convertValue(
+                                citationWireFields(child.getCitations()),
+                                new TypeReference<List<EvidenceCitationDTO>>() {})
                         : List.of(),
                 permitted && child.getBasis() != null ? json.convertValue(child.getBasis(), ClaimBasis.class) : null,
                 permitted ? child.getNextStep() : null);
@@ -187,9 +193,37 @@ public class ResultPresentation {
     }
 
     public @Nullable ResultEvidenceDTO evidence(Result r, boolean permitted) {
-        return permitted && r.getEvidence() != null
-                ? json.convertValue(r.getEvidence(), ResultEvidenceDTO.class)
-                : null;
+        var stored = r.getEvidence();
+        if (!permitted || stored == null) return null;
+        if (stored instanceof ObjectNode object && object.path("citations").isArray()) {
+            var wire = object.deepCopy();
+            wire.set("citations", citationWireFields(object.path("citations")));
+            return json.convertValue(wire, ResultEvidenceDTO.class);
+        }
+        return json.convertValue(stored, ResultEvidenceDTO.class);
+    }
+
+    /** Preserve legacy citation fields and map the stored element label to its wire name. */
+    private JsonNode citationWireFields(JsonNode citations) {
+        if (!citations.isArray()) return citations;
+        var wire = json.createArrayNode();
+        for (var citation : citations) {
+            if (citation instanceof ObjectNode object && object.path("anchor").isObject()) {
+                var stored = json.treeToValue(object.path("anchor"), ElementAnchor.class);
+                var anchor = new ElementAnchorDTO(
+                        stored.versionId(),
+                        stored.snapshotKey(),
+                        stored.elementId(),
+                        stored.kind(),
+                        stored.labelAtCapture());
+                var mapped = object.deepCopy();
+                mapped.set("anchor", json.valueToTree(anchor));
+                wire.add(mapped);
+            } else {
+                wire.add(citation);
+            }
+        }
+        return wire;
     }
 
     public @Nullable ResultExampleDTO example(Result r, boolean permitted) {

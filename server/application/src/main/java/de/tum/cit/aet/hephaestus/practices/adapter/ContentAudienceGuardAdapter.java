@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReader;
 import de.tum.cit.aet.hephaestus.practices.adapter.ContentAudienceGuardRepository.TeamObservation;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -26,11 +28,15 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
     private final AccountMembershipQuery workspaceMembers;
 
     @Override
-    public boolean mayReadTeam(long workspaceId, UUID teamId, long accountId) {
+    public Optional<TeamReader> teamReader(long workspaceId, UUID teamId, long accountId) {
         if (teams.isCurrentMember(workspaceId, teamId, accountId)) {
-            return workspaceMembers.isActiveMember(workspaceId, accountId);
+            return workspaceMembers.isActiveMember(workspaceId, accountId)
+                    ? Optional.of(TeamReader.MEMBER)
+                    : Optional.empty();
         }
-        return workspaceMembers.isAdministrator(workspaceId, accountId) && teams.isStandingTeam(workspaceId, teamId);
+        return workspaceMembers.isAdministrator(workspaceId, accountId) && teams.isStandingTeam(workspaceId, teamId)
+                ? Optional.of(TeamReader.STAFF)
+                : Optional.empty();
     }
 
     @Override

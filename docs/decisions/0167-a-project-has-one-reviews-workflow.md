@@ -57,6 +57,8 @@ Course staff support a team, so they read its work and feedback. Students are to
    - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass at the read:
      - The person is a current member of the team project now, or a workspace admin or owner (staff).
      - Each cited source still allows the read.
+     - The source check uses practice feedback delivery for members and operator evidence review for staff outside the team.
+     - If a team citation has an element anchor, the server includes it with the label from the reviewed version.
      - A member who joins later reads the team's full history: each review, its observations and evidence, the discussion, the decisions and the guidance, as in any shared team tool. Joining says so.
      - A removed member who is not staff reads nothing.
      - **A review that the person cannot read:** a check at read time fails. The comparison rule and the decision rule below use this term.
