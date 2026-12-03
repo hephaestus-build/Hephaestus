@@ -1,5 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	createFileRoute,
+	redirect,
+	useLocation,
+	useNavigate,
+	useRouterState,
+} from "@tanstack/react-router";
 
 import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { PublicActivity } from "@/api/types.gen";
@@ -22,6 +28,7 @@ import {
 } from "@/components/activity/public-person-activity";
 import { PublicActivityPage } from "@/components/activity/PublicActivityPage";
 import { PublicActivityPageSkeleton } from "@/components/activity/PublicActivityPageSkeleton";
+import { readRetry } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { useLoginNavigation } from "@/hooks/use-login-navigation";
@@ -32,6 +39,7 @@ import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 type PublicActivityLoad =
 	| { status: "ready"; page: PublicActivity }
@@ -45,6 +53,24 @@ function publicActivityOptions(
 		path: { slug },
 		query: { ...periodQuery(periodFromSearch(search)), repo: search.repo },
 	});
+}
+
+async function canReadWithoutRepository(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	search: Parameters<typeof publicActivityOptions>[1],
+) {
+	// A repository the workspace no longer lists can fail while the public page still exists.
+	if (search.repo === undefined) {
+		return false;
+	}
+	const page = await queryClient
+		.query({
+			...publicActivityOptions(workspaceSlug, { ...search, repo: undefined }),
+			retry: false,
+		})
+		.catch(() => undefined);
+	return page !== undefined;
 }
 
 /**
@@ -101,22 +127,18 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		staleReloadMode: "blocking",
 		handler: async ({ context, params, deps, location }): Promise<PublicActivityLoad> => {
 			const options = publicActivityOptions(params.workspaceSlug, deps);
-			const read = async (repo: string[] | undefined) =>
-				context.queryClient.query({
-					...publicActivityOptions(params.workspaceSlug, { ...deps, repo }),
-					retry: false,
-				});
 			try {
-				return { status: "ready", page: await read(deps.repo) };
+				return {
+					status: "ready",
+					page: await context.queryClient.query({ ...options, retry: false }),
+				};
 			} catch (error) {
 				if (!queryErrorIsRetryable(error)) {
 					// A later network failure cannot restore figures from before an access refusal.
 					await context.queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
 				}
 				if (problemStatusOf(error) === 404) {
-					// A repository the workspace no longer lists is a 404 too. If the page reads without it,
-					// the link was stale, not the workspace private.
-					if (deps.repo !== undefined && (await read(undefined).catch(() => undefined))) {
+					if (await canReadWithoutRepository(context.queryClient, params.workspaceSlug, deps)) {
 						throw redirect({
 							to: "/w/$workspaceSlug",
 							params,
@@ -124,8 +146,6 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 							replace: true,
 						});
 					}
-					// A visitor signs in and comes back to this address, and a signed-in person reaches their own
-					// workspace. Either way a private workspace answers as one that does not exist.
 					if (context.signedIn) {
 						throw redirect({
 							to: "/w/$workspaceSlug/activity",
@@ -162,23 +182,53 @@ function PublicActivityRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const load = Route.useLoaderData();
-	const router = useRouter();
+	const { signedIn } = Route.useRouteContext();
+	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const href = useLocation({ select: (location) => location.href });
 	const setSearch = useSearchState();
 	const openLogin = useLoginNavigation();
-	// Retry runs the loader again, which holds the previous view until the new answer arrives.
-	const updating = useRouterState({ select: (state) => state.isLoading });
+	const navigating = useRouterState({ select: (state) => state.isLoading });
 	const { isAuthenticated } = useAuth();
 
-	// The loader owns requests; this observer owns only the exact query's mounted lifecycle.
-	const query = useQuery({ ...publicActivityOptions(workspaceSlug, search), enabled: false });
+	// Navigation reads through the loader. Retry reads the same cache entry directly.
+	const options = publicActivityOptions(workspaceSlug, search);
+	const query = useQuery({ ...options, enabled: false, retry: false });
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const retry = readRetry({
+		isError: query.isError,
+		fetchStatus: query.fetchStatus,
+		refetch: async (refetchOptions) => {
+			const result = await query.refetch(refetchOptions);
+			if (problemStatusOf(result.error) !== 404) {
+				return;
+			}
+			const params = { workspaceSlug };
+			if (await canReadWithoutRepository(queryClient, workspaceSlug, search)) {
+				await navigate({
+					to: "/w/$workspaceSlug",
+					params,
+					search: { ...search, repo: undefined },
+					replace: true,
+				});
+			} else if (signedIn) {
+				await navigate({ to: "/w/$workspaceSlug/activity", params, search, replace: true });
+			} else {
+				await navigate({ to: "/login", search: { returnTo: href } });
+			}
+		},
+	});
+	const loaderError = load.status === "error" && !query.isSuccess ? load.error : undefined;
+	const error = query.isError ? query.error : loaderError;
+	const updating = navigating || retry.pending;
 	const retained =
-		load.status === "error" &&
-		queryErrorIsRetryable(load.error) &&
+		error !== undefined &&
+		queryErrorIsRetryable(error) &&
 		(query.isRefetchError || query.isFetching) &&
 		query.isFetchedAfterMount
 			? query.data
 			: undefined;
-	const page = load.status === "ready" ? load.page : retained;
+	const page = error === undefined ? query.data : retained;
 	const providerType = toScmProviderType(page?.providerType);
 	const setView = (view: Partial<PeopleSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { replace: true });
@@ -204,19 +254,13 @@ function PublicActivityRoute() {
 		enabled: scope.enabled && category !== undefined,
 		kinds: category === undefined ? undefined : publicCategoryKinds(category),
 	});
-	const retry = () => {
-		if (!updating) {
-			void router.invalidate();
-		}
-	};
 	// Without the page no person is read, so the page's failure and its Retry stand in the levels.
 	const detailPerson: PublicPersonActivityState =
-		page === undefined && load.status === "error"
+		page === undefined && error !== undefined
 			? {
 					status: "error",
-					error: load.error,
-					onRetry: retry,
-					pending: updating,
+					error,
+					...retry,
 					seedAllowed: false,
 				}
 			: person;
@@ -240,11 +284,10 @@ function PublicActivityRoute() {
 			coverage={page?.coverage}
 			updating={updating}
 			refreshError={
-				retained !== undefined && load.status === "error"
+				retained !== undefined && error !== undefined
 					? {
-							error: load.error,
-							onRetry: retry,
-							pending: updating,
+							error,
+							...retry,
 						}
 					: undefined
 			}
@@ -257,9 +300,8 @@ function PublicActivityRoute() {
 				page === undefined
 					? {
 							status: "error",
-							error: load.status === "error" ? load.error : undefined,
-							onRetry: retry,
-							pending: updating,
+							error,
+							...retry,
 						}
 					: { status: "ready", people: publicPeopleRows(page), stale: false }
 			}

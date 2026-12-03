@@ -10,7 +10,7 @@ import { formatDayTime, formatTime } from "@/lib/dates";
 
 export type HostGrantsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** Each is one editor that acts for one of the member's team projects. */
@@ -69,6 +69,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your connected editors"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

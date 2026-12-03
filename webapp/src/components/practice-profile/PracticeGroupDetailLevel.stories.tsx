@@ -36,6 +36,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
+		pending: false,
 		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
 		group: packagingGroup,
 		standing: packagingStanding,

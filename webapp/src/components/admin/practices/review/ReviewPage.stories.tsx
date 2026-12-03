@@ -113,6 +113,7 @@ export const FeedbackModeSettingsLoadFailed = meta.story({
 				<QueryErrorAlert
 					error={{ status: 503 }}
 					title="We could not load the review settings"
+					pending={false}
 					onRetry={fn()}
 				/>
 			),
@@ -143,6 +144,7 @@ export const AutomatedReviewLoadFailed = meta.story({
 				<QueryErrorAlert
 					error={{ status: 503 }}
 					title="We could not load the review settings"
+					pending={false}
 					onRetry={fn()}
 				/>
 			),

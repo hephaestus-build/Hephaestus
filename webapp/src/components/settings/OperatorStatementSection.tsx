@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export type OperatorStatementState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; statement: OperatorStatement };
 
 export interface OperatorStatementSectionProps {
@@ -39,6 +39,7 @@ export function OperatorStatementSection({ state }: OperatorStatementSectionProp
 				<QueryErrorAlert
 					title="We could not load who runs this server"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

@@ -166,7 +166,9 @@ export const RefreshFailed = meta.story({
 
 /** Error: the list did not load. */
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: new Error("Network error"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network error"), onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your connected editors")).toBeVisible();
 	},

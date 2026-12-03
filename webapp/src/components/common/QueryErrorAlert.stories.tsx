@@ -28,6 +28,7 @@ const meta = preview.meta({
 	args: {
 		title: "We could not load the sync history",
 		onRetry: fn(),
+		pending: false,
 	},
 });
 

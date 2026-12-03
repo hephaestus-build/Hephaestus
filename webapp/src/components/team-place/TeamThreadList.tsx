@@ -11,7 +11,7 @@ import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads"
 
 export type TeamThreadListState =
 	| { status: "loading"; rows: number }
-	| { status: "error"; error: unknown; onRetry?: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
 	| { status: "ready"; threads: readonly TeamThreadData[] };
 
 export interface TeamThreadListProps {
@@ -41,6 +41,7 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 				<QueryErrorAlert
 					error={state.error}
 					title="Reviews could not load"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			);

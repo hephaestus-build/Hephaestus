@@ -22,7 +22,7 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type InstanceOperatorStatementState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			statement: OperatorStatementSettings;
@@ -60,6 +60,7 @@ export function InstanceOperatorStatementCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load who runs this server"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}

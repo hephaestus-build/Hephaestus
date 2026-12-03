@@ -97,6 +97,7 @@ const meta = preview.meta({
 		isError: { control: "boolean" },
 	},
 	args: {
+		pending: false,
 		onLink: fn(),
 		onUnlink: fn(),
 		onRetry: fn(),

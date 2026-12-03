@@ -325,6 +325,21 @@ const openReviewsChip = async () =>
 const group = `practice-group:${packagingGroup.slug}`;
 const practiceEntry = `practice:${practice.slug}`;
 
+it("keeps the practice detail Retry focused while standings load again", async () => {
+	const read = holdReadRetry("*/workspaces/acme/practices/standings", () =>
+		HttpResponse.json(practiceStandings),
+	);
+	renderRouteAtWithRouter(`${PAGE}?detail=${encodeURIComponent(JSON.stringify([practiceEntry]))}`);
+	const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(dialog).findByRole("button", { name: "Retry" });
+	try {
+		await expectPendingRetry(retry, read.readCount);
+	} finally {
+		read.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
+
 const emptyGroup = { ...packagingGroup, slug: "empty-group", name: "Nothing in here" };
 
 /** A shown group with nothing reviewed in it: the standings name every shown group. */

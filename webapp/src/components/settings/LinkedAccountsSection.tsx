@@ -90,6 +90,7 @@ export interface LinkedAccountsSectionProps {
 	/** The thrown query error behind `isError`. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 /**
@@ -110,6 +111,7 @@ export function LinkedAccountsSection({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: LinkedAccountsSectionProps) {
 	// A disconnect unmounts the row and its trigger, and focus would otherwise drop to <body>.
 	const headingRef = useRef<HTMLHeadingElement>(null);
@@ -149,6 +151,7 @@ export function LinkedAccountsSection({
 				<QueryErrorAlert
 					error={error}
 					title="We could not load your connected accounts"
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			</LinkedAccountsFrame>

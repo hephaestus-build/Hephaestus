@@ -181,7 +181,9 @@ export const Empty = meta.story({
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const LoadFailed = meta.story({
-	args: { state: { status: "error", error: new Error("Unavailable"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Unavailable"), onRetry: fn() },
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		const { state } = args;

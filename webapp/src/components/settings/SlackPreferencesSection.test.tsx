@@ -29,6 +29,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
@@ -55,6 +56,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
@@ -73,6 +75,7 @@ describe("SlackPreferencesSection", () => {
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[]}
 				isSlackLinked
 				canConnectSlack

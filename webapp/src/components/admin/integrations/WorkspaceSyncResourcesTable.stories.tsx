@@ -304,6 +304,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		resourceNoun: "repository",
 		resourceNounPlural: "repositories",
 		syncIntervalSeconds: SYNC_INTERVAL_SECONDS,

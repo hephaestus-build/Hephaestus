@@ -245,8 +245,8 @@ export const OptionLoadFailure = meta.story({
 		policy: { ...policy, settings: selectedSettings },
 		scope: {
 			...scope,
-			repositories: { status: "error", error: new Error("offline"), onRetry: fn() },
-			people: { status: "error", error: new Error("offline"), onRetry: fn() },
+			repositories: { pending: false, status: "error", error: new Error("offline"), onRetry: fn() },
+			people: { pending: false, status: "error", error: new Error("offline"), onRetry: fn() },
 		},
 	},
 	play: async ({ canvas }) => {

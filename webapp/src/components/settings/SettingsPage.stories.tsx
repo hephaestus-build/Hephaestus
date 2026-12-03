@@ -76,6 +76,7 @@ const meta = preview.meta({
 });
 
 const defaultLinkedAccountsProps = {
+	pending: false,
 	identities: [
 		{
 			id: 1,
@@ -101,6 +102,8 @@ const defaultPublicActivityProps = {
 } as const;
 
 const defaultAiChoiceProps = {
+	pending: false,
+	retryPending: false,
 	choice: "CLOUD",
 	onSave: fn(),
 } satisfies AiChoiceSectionProps;
@@ -141,6 +144,7 @@ const operatorStatementProps = {
 } satisfies SettingsPageProps["operatorStatementProps"];
 
 const defaultSlackPreferencesProps = {
+	pending: false,
 	workspaces: [
 		{
 			workspaceSlug: "hephaestustest",
@@ -166,6 +170,7 @@ export const Default = meta.story({
 		},
 		showResearchSection: true,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -227,6 +232,7 @@ export const AllTogglesDisabled = meta.story({
 		},
 		showResearchSection: true,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: false,
 			onToggleResearch: fn(),
@@ -250,6 +256,7 @@ export const Loading = meta.story({
 		},
 		showResearchSection: true,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -309,6 +316,7 @@ export const ResearchHidden = meta.story({
 		},
 		showResearchSection: false,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),

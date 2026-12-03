@@ -7,6 +7,8 @@ import {
 	workspaceListAvailableLlmModelsQueryKey,
 	getMemberOnboardingQueryKey,
 	listModelAssignmentsQueryKey,
+	workspaceListLlmConnectionsQueryKey,
+	workspaceListLlmModelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { deferred } from "@/test/async";
 
@@ -978,6 +980,45 @@ function mockOwnProviders(models: () => Wire<WorkspaceLlmModel>[]) {
 		http.get("*/workspaces/:workspaceSlug/llm/models", () => HttpResponse.json(models())),
 	);
 }
+
+it("keeps the provider dialog Retry focused while the models read finishes", async () => {
+	mockOwnProviders(() => [ownModel(40, "Own chat")]);
+	const client = renderRouteAt("/w/acme/admin/models");
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Edit Own OpenAI" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("dialog", { name: "Edit provider" });
+	const connections = holdReadRetry("*/workspaces/acme/llm/connections", () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const models = holdReadRetry("*/workspaces/acme/llm/models", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const scope = { path: { workspaceSlug: "acme" } };
+	const key = workspaceListLlmConnectionsQueryKey(scope);
+	await act(async () => {
+		await Promise.all([
+			client.refetchQueries({ queryKey: key, exact: true }),
+			client.refetchQueries({ queryKey: workspaceListLlmModelsQueryKey(scope), exact: true }),
+		]);
+	});
+	const retry = await within(dialog).findByRole("button", { name: "Retry" });
+	try {
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(models.readCount()).toBe(2));
+		connections.finish();
+		await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe("idle"));
+		await screen.findByText(/Ask a workspace admin or instance admin for access/u);
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+	} finally {
+		connections.finish();
+		models.finish();
+	}
+	await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit provider" })).toBeNull());
+});
 
 const inHousePicker = () =>
 	within(

@@ -91,7 +91,9 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: new globalThis.Error("Network error") } },
+	args: {
+		state: { pending: false, status: "error", error: new globalThis.Error("Network error") },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Team projects could not load")).toBeVisible();
 	},

@@ -25,7 +25,7 @@ import { PersonActivitySections, memberRepositoryState } from "./PersonActivityS
 /** Whose activity the page reads: the account's login in this workspace, once the membership says. */
 export type ActivityAccount =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** The workspace knows no provider account for this person. `settingsLink` leads to where one is connected. */
 	| { status: "none"; settingsLink: ReactElement }
 	| { status: "ready"; login: string };
@@ -67,6 +67,7 @@ export function ActivityPage({
 				<QueryErrorAlert
 					error={account.error}
 					title="We could not load your membership in this workspace"
+					pending={account.pending}
 					onRetry={account.onRetry}
 				/>
 			</PageLayout>

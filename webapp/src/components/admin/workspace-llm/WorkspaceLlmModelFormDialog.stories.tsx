@@ -150,6 +150,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh your AI providers"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

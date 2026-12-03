@@ -25,7 +25,7 @@ import type { ProjectScope } from "./wizard-context";
 /** One page of the group's projects, as the server reads it with the token. */
 export type ProjectChoices =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			projects: GitLabProject[];
@@ -173,6 +173,7 @@ function ProjectChoiceList({
 				<QueryErrorAlert
 					error={choices.error}
 					title="We could not load the group’s projects"
+					pending={choices.pending}
 					onRetry={choices.onRetry}
 				/>
 			)}

@@ -70,7 +70,9 @@ export const Loading = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},

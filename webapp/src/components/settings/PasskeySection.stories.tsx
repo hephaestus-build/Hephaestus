@@ -15,6 +15,7 @@ const meta = preview.meta({
 	component: PasskeySection,
 	tags: ["autodocs"],
 	args: {
+		retryPending: false,
 		status,
 		supported: true,
 		onRetry: fn(),

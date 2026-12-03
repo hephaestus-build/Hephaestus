@@ -59,7 +59,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	administrationWorkspaceSlug?: string;
 	administrationWorkspace?: Pick<Workspace, "displayName" | "providerType">;
 	/** Why the administration workspace's details did not load, and how to read them again. Read only without those details. */
-	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending?: boolean };
+	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending: boolean };
 	onWorkspaceChange?: (workspace: WorkspaceListItem) => void;
 	onAddWorkspace?: () => void;
 	workspacesLoading?: boolean;
@@ -147,7 +147,7 @@ export function AppSidebar({
 				{problemIsRetryable(error) && (
 					<div>
 						<Button variant="outline" size="xs" pending={pending} onClick={onRetry}>
-							{pending === true ? "Retrying…" : "Retry"}
+							{pending ? "Retrying…" : "Retry"}
 						</Button>
 					</div>
 				)}

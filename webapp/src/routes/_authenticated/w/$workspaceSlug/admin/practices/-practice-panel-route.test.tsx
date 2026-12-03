@@ -1,10 +1,13 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import { getPracticeDefinitionOptionsQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getPracticeDefinitionOptionsQueryKey,
+	getPracticeQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type { PracticeReleaseProposal } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -30,6 +33,52 @@ const at = (kind: "practice" | "practice-edit", id: string) =>
 
 beforeEach(() => {
 	server.use(...practiceSetupHandlers());
+});
+
+it("keeps the editor Retry focused through a refusal until the options read ends", async () => {
+	const slug = "explain-the-change";
+	server.use(
+		...practicesHandlers([
+			wirePractice({
+				slug,
+				definition: definitionOf({ name: "Explain the change" }),
+			}),
+		]),
+	);
+	const client = renderRouteAt(at("practice-edit", slug));
+	const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	await within(dialog).findByRole("textbox", { name: /^Name/u });
+	const practiceRead = holdReadRetry(`*/workspaces/acme/practices/${slug}`, () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const optionsRead = holdReadRetry("*/workspaces/acme/practices/definition-options", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const practiceKey = getPracticeQueryKey({ path: { workspaceSlug: "acme", practiceSlug: slug } });
+	const optionsKey = getPracticeDefinitionOptionsQueryKey({ path: { workspaceSlug: "acme" } });
+	await act(async () => {
+		await Promise.all([
+			client.refetchQueries({ queryKey: practiceKey, exact: true }),
+			client.refetchQueries({ queryKey: optionsKey, exact: true }),
+		]);
+	});
+	const retry = await within(dialog).findByRole("button", { name: "Retry" });
+	try {
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(optionsRead.readCount()).toBe(2));
+		practiceRead.finish();
+		await waitFor(() => expect(client.getQueryState(practiceKey)?.fetchStatus).toBe("idle"));
+		await within(dialog).findByText(/Ask a workspace admin or instance admin for access/u);
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+	} finally {
+		practiceRead.finish();
+		optionsRead.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+	expect(within(dialog).queryByRole("textbox", { name: /^Name/u })).toBeNull();
 });
 
 it("keeps the practice Retry focused when one read is refused", async () => {

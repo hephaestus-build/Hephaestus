@@ -182,7 +182,10 @@ export const Failed = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		teams: mockTeams,
-		state: { status: "ready", refresh: { error: new Error("Network down"), onRetry: fn() } },
+		state: {
+			status: "ready",
+			refresh: { pending: false, error: new Error("Network down"), onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh teams")).toBeVisible();

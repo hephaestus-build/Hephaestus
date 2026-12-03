@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 export type WorkspaceSupportResourcesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; resources: SupportResources; pending: boolean };
 
 export interface WorkspaceSupportResourcesSectionProps {
@@ -40,6 +40,7 @@ export function WorkspaceSupportResourcesSection({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the support resources"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

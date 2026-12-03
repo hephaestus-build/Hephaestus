@@ -17,7 +17,7 @@ const meta = preview.meta({
 	},
 	tags: ["autodocs"],
 	args: {
-		candidates: { loading: true, onRetry: fn() },
+		candidates: { pending: false, loading: true, onRetry: fn() },
 		open: true,
 		onOpenChange: fn(),
 		onRegister: fn(),
@@ -58,6 +58,7 @@ const read = (items: readonly OutlineCollectionCandidate[]) => ({
 	items,
 	loading: false,
 	onRetry: fn(),
+	pending: false,
 });
 
 export const Loading = meta.story();
@@ -65,6 +66,7 @@ export const Loading = meta.story();
 export const ProbeFailed = meta.story({
 	args: {
 		candidates: {
+			pending: false,
 			loading: false,
 			error: {
 				type: "about:blank",

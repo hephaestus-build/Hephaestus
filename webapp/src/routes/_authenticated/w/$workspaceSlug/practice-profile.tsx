@@ -10,7 +10,12 @@ import {
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
-import { combinePanelStates, panelState, queryLoadState } from "@/components/common/panel-state";
+import {
+	combinePanelStates,
+	panelState,
+	queryLoadState,
+	readRetry,
+} from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -418,9 +423,7 @@ function OwnObservationDetail({
 			<QueryErrorAlert
 				error={result.error}
 				title="We could not load this observation"
-				onRetry={() => {
-					void result.refetch();
-				}}
+				{...readRetry(result)}
 			/>
 		);
 	}

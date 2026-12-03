@@ -48,7 +48,7 @@ import {
 
 export type MyProductFeedbackListState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; reports: MyProductFeedback[] };
 
 export interface MyProductFeedbackListProps {
@@ -75,6 +75,7 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your reports"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

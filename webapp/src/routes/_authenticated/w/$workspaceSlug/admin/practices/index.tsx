@@ -704,33 +704,12 @@ function PracticeCatalogRoute() {
 					definitionOptions={definitionOptions}
 					pending={editor.isPending}
 					cancel={<LevelCancel />}
-					refreshAlert={
-						failure === undefined ? undefined : (
-							<QueryErrorAlert
-								error={failure.error}
-								title="We could not refresh the practice editor"
-								pending={failure.pending}
-								onRetry={failure.onRetry}
-							/>
-						)
-					}
 				/>
 			);
 		} else if (failure === undefined) {
 			body = (
 				<DrawerBody>
 					<PracticeDefinitionSkeleton />
-				</DrawerBody>
-			);
-		} else {
-			body = (
-				<DrawerBody>
-					<QueryErrorAlert
-						error={failure.error}
-						title="We could not load the practice editor"
-						pending={failure.pending}
-						onRetry={failure.onRetry}
-					/>
 				</DrawerBody>
 			);
 		}
@@ -750,6 +729,18 @@ function PracticeCatalogRoute() {
 						: undefined
 				}
 			>
+				{failure !== undefined && (
+					<div className="shrink-0 px-6 pb-4">
+						<QueryErrorAlert
+							{...failure}
+							title={
+								failure.refused || body === undefined
+									? "We could not load the practice editor"
+									: "We could not refresh the practice editor"
+							}
+						/>
+					</div>
+				)}
 				{body}
 			</WorkspacePracticeFormLevel>
 		);

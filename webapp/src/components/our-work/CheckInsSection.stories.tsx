@@ -238,7 +238,7 @@ export const Loading = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load your check-ins/iu)).toBeVisible();
 	},

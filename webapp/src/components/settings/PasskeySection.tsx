@@ -22,6 +22,7 @@ export interface PasskeySectionProps {
 	recoveryCodes?: string[];
 	supported: boolean;
 	onRetry: () => void;
+	retryPending: boolean;
 	onRegister: (label: string) => void;
 	onVerify: () => void;
 	onProtection: (enabled: boolean) => void;
@@ -136,6 +137,7 @@ export function PasskeySection({
 	recoveryCodes,
 	supported,
 	onRetry,
+	retryPending,
 	onRegister,
 	onVerify,
 	onProtection,
@@ -167,8 +169,8 @@ export function PasskeySection({
 		content = (
 			<>
 				<p role="alert">{error ?? "We could not load your passkeys. Try again."}</p>
-				<Button variant="outline" onClick={onRetry}>
-					Retry
+				<Button variant="outline" pending={retryPending} onClick={onRetry}>
+					{retryPending ? "Retrying…" : "Retry"}
 				</Button>
 			</>
 		);

@@ -39,6 +39,7 @@ export interface WorkspaceStoppedGitLabProjectsProps {
 	/** Reading the list again failed; the projects last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Removes the synced work of exactly this listed Stop. Resolves once it is removed; rejects to keep the confirmation open. */
 	onRemove: (project: GitLabStoppedProject) => Promise<void>;
 }
@@ -156,6 +157,7 @@ export function WorkspaceStoppedGitLabProjects({
 	error,
 	refreshFailure,
 	onRetry,
+	pending,
 	onRemove,
 }: WorkspaceStoppedGitLabProjectsProps) {
 	let list: ReactNode;
@@ -179,6 +181,7 @@ export function WorkspaceStoppedGitLabProjects({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the stopped projects"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

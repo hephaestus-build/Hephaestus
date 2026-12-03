@@ -33,7 +33,7 @@ import {
 /** The research question this instance asks now, as the server reports it. */
 export type ResearchProgramState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** No organization means the instance runs no research program; nothing new can be released. */
 	| { status: "ready"; organization?: string; noticeVersion: string };
 
@@ -43,7 +43,7 @@ export type ResearchProgramState =
  */
 export type ResearchPasskeyState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** The instance turned additional confirmation off. */
 	| { status: "notRequired" }
 	| {
@@ -57,7 +57,7 @@ export type ResearchPasskeyState =
 
 export type ResearchWorkspacesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: { id: string; label: string }[] };
 
 /** The release form as entered: UTC calendar days, the last one included. */
@@ -136,6 +136,7 @@ function PasskeyCard({ passkey }: { passkey: ResearchPasskeyState }) {
 					<QueryErrorAlert
 						error={passkey.error}
 						title="We could not load your passkey status"
+						pending={passkey.pending}
 						onRetry={passkey.onRetry}
 					/>
 				</CardContent>
@@ -195,6 +196,7 @@ function ReleaseCard({
 					<QueryErrorAlert
 						error={program.error}
 						title="We could not load the research question"
+						pending={program.pending}
 						onRetry={program.onRetry}
 					/>
 				)}
@@ -223,6 +225,7 @@ function ReleaseCard({
 							<QueryErrorAlert
 								error={workspaces.error}
 								title="We could not load the workspaces"
+								pending={workspaces.pending}
 								onRetry={workspaces.onRetry}
 							/>
 						)}

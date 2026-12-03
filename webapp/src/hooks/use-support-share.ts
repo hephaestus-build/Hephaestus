@@ -30,6 +30,7 @@ export function useSupportShare(workspaceSlug: string): SupportShareFlow {
 	const [recipientId, setRecipientId] = useState<string | undefined>();
 	const [changed, setChanged] = useState(false);
 	const preview = useMutation(previewSupportShareMutation());
+	const [previewRetryError, setPreviewRetryError] = useState<typeof preview.error>(null);
 	const create = useMutation({
 		...createSupportShareMutation(),
 		onSuccess: async () => {
@@ -37,18 +38,21 @@ export function useSupportShare(workspaceSlug: string): SupportShareFlow {
 		},
 	});
 
-	const askPreview = (turn: string, withText: boolean) => {
+	const askPreview = (turn: string, withText: boolean, retryError: typeof preview.error = null) => {
+		setPreviewRetryError(retryError);
 		preview.mutate({ path: { workspaceSlug, turnId: turn }, body: { includeText: withText } });
 	};
 
 	let previewState: SupportSharePreviewState = { status: "loading" };
-	if (preview.isError) {
+	const previewError = preview.error ?? (preview.isPending ? previewRetryError : null);
+	if (previewError !== null) {
 		previewState = {
 			status: "error",
-			error: preview.error,
+			error: previewError,
+			pending: preview.isPending,
 			onRetry: () => {
-				if (turnId !== undefined) {
-					askPreview(turnId, includeText);
+				if (turnId !== undefined && !preview.isPending) {
+					askPreview(turnId, includeText, previewError);
 				}
 			},
 		};
@@ -63,7 +67,7 @@ export function useSupportShare(workspaceSlug: string): SupportShareFlow {
 			setRecipientId(undefined);
 			setChanged(false);
 			create.reset();
-			askPreview(turn, false);
+			askPreview(turn, false, null);
 		},
 		dialog: {
 			open: turnId !== undefined,
@@ -80,7 +84,7 @@ export function useSupportShare(workspaceSlug: string): SupportShareFlow {
 				setIncludeText(next);
 				setChanged(false);
 				if (turnId !== undefined) {
-					askPreview(turnId, next);
+					askPreview(turnId, next, null);
 				}
 			},
 			recipientId,

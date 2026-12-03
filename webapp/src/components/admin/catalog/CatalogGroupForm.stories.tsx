@@ -108,6 +108,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh the group"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

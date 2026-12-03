@@ -1,7 +1,7 @@
 import { Ban, LogOut, MoreHorizontal, UserCheck, UserCog, Users } from "lucide-react";
 import type { AdminAccountView } from "@/api/types.gen";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert, type QueryErrorAlertProps } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export interface AdminUsersTableProps extends Pick<MorePages, "loadMoreError" | 
 	users: AdminAccountView[];
 	loading: boolean;
 	/** Why no users could be read at all; a refusal offers no retry, an outage does. */
-	loadFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
+	loadFailure?: ReadRetry & { error: unknown };
 	/** Whether a search term is currently narrowing the visible rows. */
 	hasSearch: boolean;
 	/** Total rows loaded from the server (before client-side search filtering). */
@@ -153,6 +153,7 @@ export function AdminUsersTable({
 				<QueryErrorAlert
 					title={hasSearch ? "Search results may be incomplete" : "We could not load more users"}
 					error={loadMoreError}
+					pending={isFetchingNextPage}
 					onRetry={onLoadMore}
 				/>
 			)}

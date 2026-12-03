@@ -7,6 +7,7 @@ import {
 	useMatchRoute,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { readRetry } from "@/components/common/panel-state";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import { adminGetInstanceSettingsOptions } from "@/api/@tanstack/react-query.gen";
@@ -54,9 +55,7 @@ function AdminLayout() {
 			<QueryErrorAlert
 				error={settingsQuery.error}
 				title="We could not load the instance delivery state"
-				onRetry={() => {
-					void settingsQuery.refetch();
-				}}
+				{...readRetry(settingsQuery)}
 			/>
 		);
 	}

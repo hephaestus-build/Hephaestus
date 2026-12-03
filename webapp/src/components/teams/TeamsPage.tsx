@@ -19,7 +19,7 @@ export interface TeamsPageProps {
 	 * The team list's read. A failed read is never shown as a workspace with no teams; a refresh that
 	 * failed and may pass on retry keeps the teams it could not replace.
 	 */
-	state: PanelState<{ refresh?: { error: unknown; onRetry: () => void; pending?: boolean } }>;
+	state: PanelState<{ refresh?: { error: unknown; onRetry: () => void; pending: boolean } }>;
 }
 
 /**

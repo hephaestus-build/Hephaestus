@@ -161,6 +161,7 @@ export interface PracticeDetailLevelProps {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Every review so far found that the practice did not apply; the level says so. */
 	neverApplied?: boolean;
 }
@@ -222,6 +223,7 @@ export function PracticeDetailLevel({
 	loading,
 	error,
 	onRetry,
+	pending,
 	neverApplied = false,
 }: PracticeDetailLevelProps) {
 	const reviews =
@@ -292,6 +294,7 @@ export function PracticeDetailLevel({
 						? `We could not load your standing for ${practice.name}`
 						: "We could not load this practice"
 				}
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

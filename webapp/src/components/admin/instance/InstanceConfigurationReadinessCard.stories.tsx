@@ -192,7 +192,7 @@ export const EmptyRefreshFailed = meta.story({
 
 /** A refused read shows no facts and offers no retry that would be refused again. */
 export const Refused = meta.story({
-	args: { state: { status: "error", error: { status: 403 }, onRetry } },
+	args: { state: { pending: false, status: "error", error: { status: 403 }, onRetry } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Configuration readiness is unavailable")).toBeVisible();
 		await expect(canvas.getByText(/ask a workspace admin or instance admin/iu)).toBeVisible();
@@ -201,7 +201,7 @@ export const Refused = meta.story({
 });
 
 export const Unavailable = meta.story({
-	args: { state: { status: "error", error: new Error("Network Error"), onRetry } },
+	args: { state: { pending: false, status: "error", error: new Error("Network Error"), onRetry } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Configuration readiness is unavailable")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));

@@ -6,6 +6,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { combineReadFailures } from "@/components/common/panel-state";
 
 import {
 	getScanOptions,
@@ -178,18 +179,13 @@ export function useScanReport(
 		},
 	});
 
-	const failed = [scanQuery, reportQuery].filter((query) => query.isError);
-	const retry = () => {
-		for (const query of failed) {
-			void query.refetch();
-		}
-	};
-	const blocking = failed.find(
-		(query) => !query.isRefetchError || !queryErrorIsRetryable(query.error),
+	const blocking = [scanQuery, reportQuery].find(
+		(query) => query.isError && (!query.isRefetchError || !queryErrorIsRetryable(query.error)),
 	);
+	const failure = combineReadFailures([scanQuery, reportQuery]);
 	let state: ScanReportState;
-	if (blocking !== undefined) {
-		state = { status: "error", error: blocking.error, onRetry: retry };
+	if (blocking !== undefined && failure !== undefined) {
+		state = { ...failure, error: blocking.error };
 	} else if (scanQuery.data !== undefined && !shown) {
 		state = { status: "withheld", scan: scanQuery.data };
 	} else if (scanQuery.data !== undefined && reportQuery.data !== undefined) {
@@ -197,14 +193,7 @@ export function useScanReport(
 			status: "ready",
 			scan: scanQuery.data,
 			report: reportQuery.data,
-			refreshFailure:
-				failed.length > 0
-					? {
-							error: failed[0]?.error,
-							pending: failed.some((query) => query.isFetching),
-							onRetry: retry,
-						}
-					: undefined,
+			refreshFailure: failure,
 		};
 	} else {
 		state = { status: "loading" };

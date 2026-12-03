@@ -6,6 +6,7 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { useAccountDangerZone } from "@/hooks/use-account-danger-zone";
 import { useBrowserAssistantSetting } from "@/hooks/use-browser-assistant-setting";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
@@ -185,9 +186,7 @@ function RouteComponent() {
 		emailPreferencesState = {
 			status: "error",
 			error: preferencesQuery.error,
-			onRetry: () => {
-				void preferencesQuery.refetch();
-			},
+			...readRetry(preferencesQuery),
 		};
 	} else if (preferences !== undefined) {
 		emailPreferencesState = {
@@ -291,6 +290,7 @@ function RouteComponent() {
 		});
 
 	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
+	const aiChoiceRetry = readRetry(aiChoiceQuery);
 	const aiChoiceMutation = useMutation({
 		...updateAccountAiChoiceMutation(),
 		onSuccess: (data) => {
@@ -326,9 +326,7 @@ function RouteComponent() {
 		publicActivityState = {
 			status: "error",
 			error: publicActivityQuery.error,
-			onRetry: () => {
-				void publicActivityQuery.refetch();
-			},
+			...readRetry(publicActivityQuery),
 		};
 	} else if (publicActivityQuery.data !== undefined) {
 		publicActivityState = {
@@ -357,9 +355,7 @@ function RouteComponent() {
 		productFeedbackSharingState = {
 			status: "error",
 			error: sharingQuery.error,
-			onRetry: () => {
-				void sharingQuery.refetch();
-			},
+			...readRetry(sharingQuery),
 		};
 	} else if (sharingQuery.data !== undefined) {
 		productFeedbackSharingState = {
@@ -428,6 +424,7 @@ function RouteComponent() {
 		slackPreferenceWorkspaceOf,
 	);
 
+	const accountsFailure = combineReadFailures([linkedIdentitiesQuery, identityProvidersQuery]);
 	const linkedAccountsProps: LinkedAccountsSectionProps = {
 		identities: linkedIdentitiesQuery.data ?? [],
 		providers: identityProvidersQuery.data ?? [],
@@ -443,12 +440,9 @@ function RouteComponent() {
 		},
 		unlinkingId: unlinkMutation.isPending ? unlinkMutation.variables.path.id : null,
 		loading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
-		isError: linkedIdentitiesQuery.isError || identityProvidersQuery.isError,
-		error: linkedIdentitiesQuery.error ?? identityProvidersQuery.error,
-		onRetry: () => {
-			void linkedIdentitiesQuery.refetch();
-			void identityProvidersQuery.refetch();
-		},
+		isError: accountsFailure !== undefined,
+		pending: false,
+		...accountsFailure,
 	};
 
 	const slackProvider = identityProvidersQuery.data?.find(
@@ -494,9 +488,7 @@ function RouteComponent() {
 			(slackAvailable && slackPreferencesQuery.isLoading),
 		isError: slackAvailable && slackPreferencesQuery.isError,
 		error: slackPreferencesQuery.error,
-		onRetry: () => {
-			void slackPreferencesQuery.refetch();
-		},
+		...readRetry(slackPreferencesQuery),
 	};
 
 	const sessionsQuery = useQuery(listSessionsOptions({}));
@@ -543,9 +535,7 @@ function RouteComponent() {
 		},
 		onSettled: rereadSessionsAfterSignOut,
 	});
-	const rereadSessions = () => {
-		void sessionsQuery.refetch();
-	};
+	const sessionsRetry = readRetry(sessionsQuery);
 	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
 	let sessionsState: SessionsSectionProps["state"] = { status: "loading" };
 	if (sessionsQuery.data !== undefined) {
@@ -557,11 +547,11 @@ function RouteComponent() {
 			onRevoke: (sessionId) => revokeSession.mutate({ path: { sessionId } }),
 			onRevokeOthers: () => revokeOtherSessions.mutate({}),
 			refreshError: sessionsQuery.isError
-				? { error: sessionsQuery.error, onRetry: rereadSessions }
+				? { error: sessionsQuery.error, ...sessionsRetry }
 				: undefined,
 		};
 	} else if (sessionsQuery.isError) {
-		sessionsState = { status: "error", error: sessionsQuery.error, onRetry: rereadSessions };
+		sessionsState = { status: "error", error: sessionsQuery.error, ...sessionsRetry };
 	}
 
 	const hostGrantsState = useHostGrantsState();
@@ -599,9 +589,7 @@ function RouteComponent() {
 					isLoading: consentQuery.isLoading || researchConsentMutation.isPending,
 					isError: consentQuery.isError,
 					error: consentQuery.error,
-					onRetry: () => {
-						void consentQuery.refetch();
-					},
+					...readRetry(consentQuery),
 				}}
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
@@ -610,9 +598,8 @@ function RouteComponent() {
 					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
 					error: aiChoiceQuery.error,
-					onRetry: () => {
-						void aiChoiceQuery.refetch();
-					},
+					onRetry: aiChoiceRetry.onRetry,
+					retryPending: aiChoiceRetry.pending,
 				}}
 				browserAssistantProps={browserAssistantProps}
 				publicActivityProps={{ state: publicActivityState }}
@@ -669,9 +656,7 @@ function weeklyDigestStateOf(
 		return {
 			status: "error",
 			error: preferencesQuery.error,
-			onRetry: () => {
-				void preferencesQuery.refetch();
-			},
+			...readRetry(preferencesQuery),
 		};
 	}
 	if (preferences === undefined || settings === undefined) {

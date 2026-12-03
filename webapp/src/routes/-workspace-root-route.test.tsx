@@ -7,6 +7,7 @@ import { beforeAll, assert, describe, expect, it, vi } from "vitest";
 import {
 	getPublicActivityPersonQueryKey,
 	getPublicActivityPersonWorkInfiniteQueryKey,
+	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	PublicActivity,
@@ -24,7 +25,7 @@ import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
-import { expectPendingRetry } from "@/test/read-retry";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -796,6 +797,32 @@ function visit() {
 const NOTICE = { name: "Acme has a public activity page" };
 
 describe("a signed-in person who is not a member", () => {
+	it("retries public activity without reading the workspace list again", async () => {
+		visit();
+		let workspaceReads = 0;
+		const workspaces = [workspaceListItem("other")];
+		server.use(
+			http.get("*/workspaces", () => {
+				workspaceReads += 1;
+				return HttpResponse.json(workspaces);
+			}),
+		);
+		const read = holdReadRetry("*/public/workspaces/acme/activity", () =>
+			HttpResponse.json(publicActivity()),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme");
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		queryClient.setQueryData(listWorkspacesQueryKey(), workspaces, { updatedAt: 1 });
+		const before = workspaceReads;
+		try {
+			await expectPendingRetry(retry, read.readCount);
+		} finally {
+			read.finish();
+		}
+		await screen.findByRole("heading", { name: "Acme activity" });
+		expect(workspaceReads).toBe(before);
+	});
+
 	it("sees the page without the notice, which only a member can answer", async () => {
 		const { asked } = visit();
 		const { router } = renderRouteAtWithRouter("/w/acme");

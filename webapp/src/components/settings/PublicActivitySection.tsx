@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 
 export type PublicActivityChoiceState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** Whether public activity pages list this account's work. */
@@ -35,6 +35,7 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 				<QueryErrorAlert
 					title="We could not load your public activity choice"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

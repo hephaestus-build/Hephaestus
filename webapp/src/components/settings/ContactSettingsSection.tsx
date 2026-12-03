@@ -30,7 +30,7 @@ export type ContactSettingsSaveProblem = { kind: "stale" } | { kind: "failed"; e
 
 export type ContactSettingsSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			settings: ContactSettings;
@@ -107,6 +107,7 @@ export function ContactSettingsSection({ state }: ContactSettingsSectionProps) {
 				<QueryErrorAlert
 					title="We could not load your contact settings"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

@@ -80,6 +80,7 @@ export interface AdminInstanceLlmUsageTableProps {
 	loading: boolean;
 	error: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	view: AdminInstanceUsageView;
 	onViewChange: (patch: Partial<AdminInstanceUsageView>) => void;
 	expandedWorkspaceSlug: string | null;
@@ -87,6 +88,7 @@ export interface AdminInstanceLlmUsageTableProps {
 	isDetailLoading: boolean;
 	detailError: unknown;
 	onRetryDetail?: () => void;
+	detailPending: boolean;
 	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
 	onEditSharedModelBudget: (workspace: AdminWorkspaceLlmUsage) => void;
 }
@@ -158,6 +160,7 @@ export function AdminInstanceLlmUsageTable({
 	loading,
 	error,
 	onRetry,
+	pending,
 	view,
 	onViewChange,
 	expandedWorkspaceSlug,
@@ -165,6 +168,7 @@ export function AdminInstanceLlmUsageTable({
 	isDetailLoading,
 	detailError,
 	onRetryDetail,
+	detailPending,
 	onToggleDetails,
 	onEditSharedModelBudget,
 }: AdminInstanceLlmUsageTableProps) {
@@ -287,7 +291,14 @@ export function AdminInstanceLlmUsageTable({
 	const page = Math.min(view.page, pageCount - 1);
 
 	if (error != null) {
-		return <QueryErrorAlert error={error} title="We could not load AI usage" onRetry={onRetry} />;
+		return (
+			<QueryErrorAlert
+				error={error}
+				title="We could not load AI usage"
+				pending={pending}
+				onRetry={onRetry}
+			/>
+		);
 	}
 	if (rows.length === 0 && !loading) {
 		return (
@@ -398,6 +409,7 @@ export function AdminInstanceLlmUsageTable({
 					loading={isDetailLoading}
 					error={detailError}
 					onRetry={onRetryDetail}
+					pending={detailPending}
 					fx={fx}
 					month={month}
 					now={now}
@@ -463,6 +475,7 @@ interface WorkspaceUsageDetailsProps {
 	loading: boolean;
 	error: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** The table's own rate, not the detail report's: nothing enforces that the two responses agree. */
 	fx: Fx;
 	month: string;
@@ -476,6 +489,7 @@ function WorkspaceUsageDetails({
 	loading,
 	error,
 	onRetry,
+	pending,
 	fx,
 	month,
 	now,
@@ -531,6 +545,7 @@ function WorkspaceUsageDetails({
 				<QueryErrorAlert
 					error={error}
 					title={`We could not load usage details for ${workspace.displayName}`}
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			)}

@@ -286,7 +286,7 @@ export const TimelineFiltersFailed = meta.story({
 		view: "timeline",
 		team: "payments",
 		facets: undefined,
-		facetsError: { error: { status: 500 }, onRetry: fn() },
+		facetsError: { error: { status: 500 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");

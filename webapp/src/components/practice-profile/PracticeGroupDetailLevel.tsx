@@ -68,7 +68,7 @@ export interface PracticeGroupDetailLevelProps {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
-	pending?: boolean;
+	pending: boolean;
 	/** Each practice's pattern from its open card, keyed by slug, as a label beside its name. */
 	patterns?: Record<string, PracticePattern | undefined>;
 }

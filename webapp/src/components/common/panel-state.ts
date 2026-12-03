@@ -61,18 +61,21 @@ function unsettled(query: QueryLike): PanelState<never> {
 	return query.isError ? failedReadState(query) : { status: "loading" };
 }
 
-function failedReadState(query: QueryLike): PanelFailure {
+/** The action and pending state for a query's failed read. */
+export function readRetry(query: Pick<QueryLike, "isError" | "fetchStatus" | "refetch">) {
 	const pending = failedReadInFlight(query);
 	return {
-		status: "error",
-		error: query.error,
 		pending,
 		onRetry: () => {
-			if (!pending) {
+			if (query.isError && !pending) {
 				void query.refetch({ cancelRefetch: false });
 			}
 		},
 	};
+}
+
+function failedReadState(query: QueryLike): PanelFailure {
+	return { status: "error", error: query.error, ...readRetry(query) };
 }
 
 /**
@@ -131,9 +134,9 @@ export function loadProps(state: LoadState): {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
-	pending?: boolean;
+	pending: boolean;
 } {
 	return state.status === "error"
 		? { loading: false, error: state.error, onRetry: state.onRetry, pending: state.pending }
-		: { loading: state.status === "loading" };
+		: { loading: state.status === "loading", pending: false };
 }

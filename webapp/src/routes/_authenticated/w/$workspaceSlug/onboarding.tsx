@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	dismissMemberOnboardingMutation,
@@ -90,9 +91,7 @@ function OnboardingRoute() {
 	const leave = () => {
 		void navigate({ href: destination, replace: true });
 	};
-	const retry = () => {
-		void query.refetch();
-	};
+	const retry = readRetry(query);
 	const choice = useMutation({
 		...updateAiChoiceMutation(),
 		onSuccess: (data, variables) => {
@@ -158,13 +157,13 @@ function OnboardingRoute() {
 			status: "ready",
 			data,
 			submission,
-			refresh: query.isError ? { status: "error", error: query.error, onRetry: retry } : undefined,
+			refresh: query.isError ? { status: "error", error: query.error, ...retry } : undefined,
 			onSubmit: (value) => submit(data, value),
 			onLink: (registrationId, draft) => link(data, registrationId, draft),
 			onLeave: () => (data.needsSetup ? dismissal.mutate({ path }, { onSuccess: leave }) : leave()),
 		};
 	} else if (query.isError) {
-		state = { status: "error", error: query.error, onRetry: retry, onLeave: leave };
+		state = { status: "error", error: query.error, ...retry, onLeave: leave };
 	} else {
 		state = { status: "loading" };
 	}

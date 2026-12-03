@@ -94,6 +94,7 @@ export const NoOpenDatasets = meta.story({
 export const CheckRefused = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: { status: 403, type: problemType("passkey-required"), title: "Passkey required" },
 		},

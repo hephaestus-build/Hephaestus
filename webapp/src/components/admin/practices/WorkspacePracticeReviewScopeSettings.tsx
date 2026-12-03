@@ -45,7 +45,7 @@ import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 type ScopeOptionState<TOption> =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: TOption[] };
 
 /** A repository item of this workspace, as the item directory records it — current or retained. */
@@ -64,7 +64,7 @@ export interface RepositoryOption {
  */
 export type RepositoryScopeOptions =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: RepositoryOption[]; total?: number; more?: MorePages };
 
 export function isRemoved(option: Pick<RepositoryOption, "removedAt">): boolean {
@@ -293,6 +293,7 @@ export function WorkspacePracticeReviewScopeSettings({
 							<QueryErrorAlert
 								error={repositories.error}
 								title="We could not load repositories"
+								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
 						) : null}
@@ -386,6 +387,7 @@ export function WorkspacePracticeReviewScopeSettings({
 							<QueryErrorAlert
 								error={people.error}
 								title="We could not load eligible members"
+								pending={people.pending}
 								onRetry={people.onRetry}
 							/>
 						) : null}

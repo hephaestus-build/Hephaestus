@@ -3,6 +3,7 @@ import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-route
 import { CircleDollarSign } from "lucide-react";
 import { useRef, useState } from "react";
 import { z } from "zod";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -154,9 +155,7 @@ function AdminInstanceUsagePage() {
 				isCurrentMonth={isCurrentMonth}
 				loading={listQuery.isLoading}
 				error={listQuery.error}
-				onRetry={() => {
-					void listQuery.refetch();
-				}}
+				{...readRetry(listQuery)}
 				view={view}
 				onViewChange={(patch) => {
 					void setSearch(
@@ -177,9 +176,8 @@ function AdminInstanceUsagePage() {
 				detailReport={detailQuery.data}
 				isDetailLoading={detailQuery.isLoading}
 				detailError={detailQuery.error}
-				onRetryDetail={() => {
-					void detailQuery.refetch();
-				}}
+				detailPending={readRetry(detailQuery).pending}
+				onRetryDetail={readRetry(detailQuery).onRetry}
 				onToggleDetails={(workspace) =>
 					setExpanded((current) =>
 						current?.workspaceSlug === workspace.workspaceSlug ? null : workspace,

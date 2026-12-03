@@ -100,6 +100,7 @@ export const Loading = meta.story({
 export const LoadError = meta.story({
 	args: {
 		choices: {
+			pending: false,
 			status: "error",
 			error: { status: 502, detail: "GitLab did not answer. Try again in a moment." },
 			onRetry: fn(),

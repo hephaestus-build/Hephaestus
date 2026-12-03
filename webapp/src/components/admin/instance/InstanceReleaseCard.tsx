@@ -38,7 +38,7 @@ export type ReleaseCheckRequest =
 
 export type InstanceReleaseCardState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			release: ReleaseStatus;
@@ -280,6 +280,7 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 			<QueryErrorAlert
 				title="Release information is unavailable"
 				error={state.error}
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

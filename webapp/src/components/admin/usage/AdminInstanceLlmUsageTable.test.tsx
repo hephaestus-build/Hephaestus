@@ -83,11 +83,13 @@ function renderTable(
 			isCurrentMonth
 			loading={false}
 			error={null}
+			pending={false}
 			view={DEFAULT_VIEW}
 			onViewChange={vi.fn()}
 			expandedWorkspaceSlug={null}
 			isDetailLoading={false}
 			detailError={null}
+			detailPending={false}
 			onToggleDetails={vi.fn()}
 			onEditSharedModelBudget={vi.fn()}
 			{...overrides}

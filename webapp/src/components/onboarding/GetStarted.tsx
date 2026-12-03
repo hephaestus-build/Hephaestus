@@ -59,7 +59,7 @@ export interface GetStartedNext {
 /** The list's facts, not yet, or a read that failed. */
 export type GetStartedState =
 	| { status: "loading" }
-	| { status: "error"; onRetry: () => void; pending?: boolean }
+	| { status: "error"; onRetry: () => void; pending: boolean }
 	| {
 			status: "ready";
 			setup: readonly GetStartedSetupRow[];
@@ -240,7 +240,7 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 					Your next steps could not load. Your pages work as before.
 				</p>
 				<Button variant="outline" size="sm" pending={state.pending} onClick={state.onRetry}>
-					{state.pending === true ? "Retrying…" : "Try again"}
+					{state.pending ? "Retrying…" : "Try again"}
 				</Button>
 			</div>
 		);

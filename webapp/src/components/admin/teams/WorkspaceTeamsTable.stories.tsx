@@ -127,6 +127,7 @@ const meta = preview.meta({
 		teams: { control: false },
 	},
 	args: {
+		retryPending: false,
 		teams,
 		onHideTeam: fn(),
 		onToggleRepositoryVisibility: fn(),

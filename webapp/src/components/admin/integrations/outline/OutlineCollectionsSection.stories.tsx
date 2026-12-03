@@ -19,6 +19,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		collections: [],
 		loading: false,
 		onRegisterCollection: fn(),
@@ -26,7 +27,7 @@ const meta = preview.meta({
 		onRemoveCollection: fn(),
 		addOpen: false,
 		onAddOpenChange: fn(),
-		collectionCandidates: { loading: true, onRetry: fn() },
+		collectionCandidates: { pending: false, loading: true, onRetry: fn() },
 	},
 });
 

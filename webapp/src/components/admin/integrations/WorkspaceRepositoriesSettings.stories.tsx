@@ -10,6 +10,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		repositories: [
 			{ nameWithOwner: "octocat/Hello-World" },
 			{ nameWithOwner: "microsoft/vscode" },

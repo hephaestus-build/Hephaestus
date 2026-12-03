@@ -46,7 +46,7 @@ export interface WorkspaceOnboardingSettingsPageProps {
 	workspaceSlug: string;
 	state:
 		| { status: "loading" }
-		| { status: "error"; error: unknown; onRetry: () => void }
+		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| {
 				status: "ready";
 				settings: WorkspaceOnboardingSettings;
@@ -90,6 +90,7 @@ export function WorkspaceOnboardingSettingsPage({
 				<QueryErrorAlert
 					title="We could not load onboarding settings"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

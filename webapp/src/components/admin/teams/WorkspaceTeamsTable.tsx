@@ -15,7 +15,7 @@ export interface TeamsTableProps {
 	loading?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
-	retryPending?: boolean;
+	retryPending: boolean;
 	/** Set when the latest read failed, so `teams` are the last known ones. */
 	refreshFailure?: RefreshFailure;
 	search: string;

@@ -38,7 +38,7 @@ import {
 
 export type InstanceConfigurationReadinessCardState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "empty"; refreshFailure?: RefreshFailure }
 	| {
 			status: "ready";
@@ -144,6 +144,7 @@ function ReadinessBody({ state }: InstanceConfigurationReadinessCardProps) {
 				<QueryErrorAlert
 					title="Configuration readiness is unavailable"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			);

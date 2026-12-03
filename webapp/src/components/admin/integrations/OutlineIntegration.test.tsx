@@ -47,7 +47,7 @@ function OutlineIntegrationTestContainer() {
 			<QueryErrorAlert
 				error={outline.connectionsError}
 				title="We could not load the Outline connection"
-				onRetry={outline.retryConnections}
+				{...outline.connectionsRetry}
 			/>
 		);
 	}
@@ -57,7 +57,7 @@ function OutlineIntegrationTestContainer() {
 				<QueryErrorAlert
 					error={outline.tokenStatusError}
 					title="We could not verify the Outline key"
-					onRetry={outline.retryTokenStatus}
+					{...outline.tokenStatusRetry}
 				/>
 			)}
 			{outline.hasConnection && !outline.isConnectionActive && (

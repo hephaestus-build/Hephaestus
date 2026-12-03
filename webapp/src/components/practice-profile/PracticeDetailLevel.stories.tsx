@@ -82,6 +82,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
+		pending: false,
 		path: {
 			behind: [
 				{ label: "Practice profile", depth: 0 },
@@ -1102,6 +1103,7 @@ export const ObservationError = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not load this observation"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

@@ -41,6 +41,7 @@ export interface SlackPreferencesSectionProps {
 	/** The thrown query error behind `isError`. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
@@ -56,6 +57,7 @@ export function SlackPreferencesSection({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: SlackPreferencesSectionProps) {
 	let body: ReactNode;
 	if (loading) {
@@ -65,6 +67,7 @@ export function SlackPreferencesSection({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load your Slack preferences"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

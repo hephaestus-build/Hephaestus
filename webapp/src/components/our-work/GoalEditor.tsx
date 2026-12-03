@@ -30,7 +30,7 @@ export interface GoalWriteFailure {
 
 export type GoalEditorState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** A goal never saved has revision 0 and no words; a forgotten goal has a later revision and no words. */
@@ -73,6 +73,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your goal"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

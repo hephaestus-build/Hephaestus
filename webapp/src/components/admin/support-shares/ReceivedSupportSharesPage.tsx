@@ -14,13 +14,13 @@ import { formatDayTime } from "@/lib/dates";
 
 export type ReceivedSupportSharesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; shares: SupportShareReceived[] };
 
 export type ReadSupportShareState =
 	| { status: "closed" }
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; share: SupportShareReceived };
 
 export interface ReceivedSupportSharesPageProps {
@@ -66,6 +66,7 @@ export function ReceivedSupportSharesPage({
 			<QueryErrorAlert
 				error={list.error}
 				title="We could not load the support shares"
+				pending={list.pending}
 				onRetry={list.onRetry}
 			/>
 		);
@@ -131,6 +132,7 @@ function ReadShare({ reading, onClose }: { reading: ReadSupportShareState; onClo
 					<QueryErrorAlert
 						error={reading.error}
 						title="We could not read this share"
+						pending={reading.pending}
 						onRetry={reading.onRetry}
 					/>
 				)}

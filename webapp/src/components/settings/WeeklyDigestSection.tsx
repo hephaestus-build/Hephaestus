@@ -17,7 +17,7 @@ import { TimeZoneCombobox } from "./TimeZoneCombobox";
 
 export type WeeklyDigestSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			enabled: boolean;
@@ -86,6 +86,7 @@ export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 				<QueryErrorAlert
 					title="We could not load your weekly digest choice"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

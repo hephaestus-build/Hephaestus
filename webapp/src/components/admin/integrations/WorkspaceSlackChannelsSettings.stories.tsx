@@ -18,6 +18,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		hasSlackConnection: true,
 		loading: false,
 		channels: [],
@@ -25,7 +26,7 @@ const meta = preview.meta({
 		onRegisterChannel: fn(),
 		onUpdateConsent: fn(),
 		onRemoveChannel: fn(),
-		consentHistory: { loading: false, onRetry: fn() },
+		consentHistory: { pending: false, loading: false, onRetry: fn() },
 		onHistoryOpenChange: fn(),
 	},
 });

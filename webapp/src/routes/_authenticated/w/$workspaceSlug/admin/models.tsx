@@ -397,7 +397,7 @@ function WorkspaceProviders({
 		(connections.length === 0 || modelsQuery.data !== undefined);
 	const refused = failure !== undefined && isRefusal(failure.error);
 	const blockingFailure = failure !== undefined && (!loaded || refused);
-	if (refused && (connectionForm !== null || modelForm !== null)) {
+	if (refused && !failure.pending && (connectionForm !== null || modelForm !== null)) {
 		setConnectionForm(null);
 		setModelForm(null);
 	}
@@ -529,17 +529,17 @@ function WorkspaceProviders({
 	const refreshFailure = blockingFailure ? undefined : failure;
 	const formOpen = connectionForm !== null || modelForm !== null;
 	const refreshNotice =
-		refreshFailure === undefined ? undefined : (
+		failure === undefined ? undefined : (
 			<QueryErrorAlert
-				error={refreshFailure.error}
+				error={failure.error}
 				title="We could not refresh your AI providers"
-				pending={refreshFailure.pending}
-				onRetry={refreshFailure.onRetry}
+				pending={failure.pending}
+				onRetry={failure.onRetry}
 			/>
 		);
 	let providersState: ProviderPanelState = { status: "loading" };
 	if (blockingFailure) {
-		providersState = failure;
+		providersState = formOpen ? { status: "loading" } : failure;
 	} else if (loaded) {
 		providersState = {
 			status: "ready",

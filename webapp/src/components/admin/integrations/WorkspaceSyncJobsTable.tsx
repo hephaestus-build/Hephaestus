@@ -55,6 +55,7 @@ export interface WorkspaceSyncJobsTableProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the jobs again failed; the jobs last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	page?: number;
@@ -270,6 +271,7 @@ export function WorkspaceSyncJobsTable({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	page,
 	totalPages,
@@ -277,7 +279,12 @@ export function WorkspaceSyncJobsTable({
 }: WorkspaceSyncJobsTableProps) {
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load the sync history" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load the sync history"
+				pending={pending}
+				onRetry={onRetry}
+			/>
 		);
 	}
 
