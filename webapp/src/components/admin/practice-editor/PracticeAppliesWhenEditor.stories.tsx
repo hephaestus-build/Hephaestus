@@ -84,7 +84,7 @@ export const SourceChoices = meta.story({
 		await expect(source).toHaveTextContent("Choose a source");
 		await userEvent.click(source);
 		const options = within(await screen.findByRole("listbox", { name: "Source 1" }));
-		await expect(options.getAllByRole("option")).toHaveLength(2);
+		await expect(options.getAllByRole("option")).toHaveLength(4);
 		await userEvent.click(options.getByRole("option", { name: "General review comments" }));
 		await expect(source).toHaveTextContent("General review comments");
 		await expect(canvas.queryByRole("textbox", { name: "Source 1" })).toBeNull();

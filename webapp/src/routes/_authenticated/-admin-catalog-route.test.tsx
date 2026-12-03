@@ -120,7 +120,12 @@ describe("instance catalog routes", () => {
 			within(sourceOptions)
 				.getAllByRole("option")
 				.map((option) => option.textContent),
-		).toStrictEqual(["Review threads and decisions", "General review comments"]);
+		).toStrictEqual([
+			"Review threads",
+			"Review decision bodies",
+			"Inline review comments",
+			"General review comments",
+		]);
 		await user.click(
 			within(sourceOptions).getByRole("option", { name: "General review comments" }),
 		);
