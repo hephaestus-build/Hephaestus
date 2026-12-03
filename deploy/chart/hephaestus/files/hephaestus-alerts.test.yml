@@ -3473,6 +3473,34 @@ tests:
         alertname: HephaestusConversationTurnsFailing
         exp_alerts: []
 
+  - name: sustained live conversation read failures fire
+    interval: 1m
+    input_series:
+      - series: 'conversation_live_read_failures_total{job="hephaestus",instance="server-b:9090",runtime_role="server"}'
+        values: "0+1x20"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusConversationLiveReadsFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HephaestusConversationLiveReadsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Live conversation reads fail at least three times per five minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: one live conversation read failure stays quiet
+    interval: 1m
+    input_series:
+      - series: 'conversation_live_read_failures_total{job="hephaestus",instance="server-b:9090",runtime_role="server"}'
+        values: "0x4 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusConversationLiveReadsFailing
+        exp_alerts: []
+
   - name: fast Activity reads and slow other routes do not burn the Activity budget
     interval: 1m
     input_series:

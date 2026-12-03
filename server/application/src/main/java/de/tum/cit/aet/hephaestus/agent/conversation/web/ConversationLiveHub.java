@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -34,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -64,7 +67,8 @@ import tools.jackson.databind.ObjectMapper;
  * behind, or missed notifications, gets a new snapshot instead. Each read is of one developer's own rows, with the
  * stream's account bound as the owner of its transaction, and only for a developer who has a stream open here.
  *
- * <p>Every frame is admitted on its own (SCREEN-CONTRACTS-1.0 § 4). A stream stamps the account's authority when it opens
+ * <p>Every frame except the transport retry hint is admitted on its own (SCREEN-CONTRACTS-1.0 § 4).
+ * A stream stamps the account's authority when it opens
  * ({@link MentorAuthorization#captureApp}): an active account and a current membership in any role. A member who chose
  * to hide their public activity reads their conversation like any other. The writer rechecks the stamp in the
  * transaction that sends each frame, after the history lock (docs/contributor/transactions.mdx § Lock in one order), and
@@ -112,6 +116,14 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private final ObjectMapper mapper;
     private final int queueCapacity;
+    private final Counter readFailures;
+
+    /** A developer who does not reconnect must leave no permanent retry state. */
+    private final Map<Developer, Integer> failedReads = Caffeine.newBuilder()
+            .maximumSize(4096)
+            .expireAfterAccess(Duration.ofMinutes(10))
+            .<Developer, Integer>build()
+            .asMap();
 
     /** Each stream under its account, which owns the conversation. */
     private final Map<Developer, Set<Stream>> streams = new ConcurrentHashMap<>();
@@ -169,6 +181,9 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.admissions = admissions;
         this.mapper = mapper;
         this.queueCapacity = queueCapacity;
+        this.readFailures = Counter.builder(AgentMetrics.CONVERSATION_LIVE_READ_FAILURES)
+                .description("Failed reads or frame preparation for live Hephaestus conversations")
+                .register(meters);
         Gauge.builder(
                         AgentMetrics.CONVERSATION_LIVE_STREAMS,
                         streams,
@@ -216,7 +231,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     private record Event(
             Set<ResponseBodyEmitter.DataWithMediaType> data,
             @Nullable Long scopeEpoch,
-            @Nullable BooleanSupplier current) {}
+            @Nullable BooleanSupplier current,
+            boolean endsStream) {}
 
     /**
      * Opens a stream of the account's conversation in a workspace.
@@ -266,16 +282,17 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long workspaceId = change.workspaceId();
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
-            read(() -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
-                    .ifPresent(turn -> fanOut(
-                            workspaceId,
-                            accountId,
-                            new Event(
+            read(() -> readFor(
+                    new Developer(workspaceId, accountId),
+                    null,
+                    () -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
+                            .map(turn -> new Event(
                                     event(TURN, turn, turn.scopeEpoch()).data(),
                                     turn.scopeEpoch(),
                                     turn.partial() == null
                                             ? null
-                                            : () -> timeline.keepsPartial(turn, workspaceId, accountId)))));
+                                            : () -> timeline.keepsPartial(turn, workspaceId, accountId),
+                                    false))));
         }
     }
 
@@ -285,12 +302,14 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
             change.entryIds()
-                    .forEach(entryId -> read(() -> owned(accountId, () -> {
+                    .forEach(entryId -> read(() -> readFor(
+                            new Developer(workspaceId, accountId),
+                            null,
+                            () -> owned(accountId, () -> {
                                 long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
                                 return timeline.liveEntry(workspaceId, accountId, entryId)
                                         .map(entry -> event(ENTRY, entry, scopeEpoch));
-                            })
-                            .ifPresent(event -> fanOut(workspaceId, accountId, event))));
+                            }))));
         }
     }
 
@@ -298,10 +317,10 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Override
     public void readChanged(ConversationLedgerEvents.ReadChanged change) {
         if (isWatched(change.workspaceId(), change.accountId())) {
-            read(() -> fanOut(
-                    change.workspaceId(),
-                    change.accountId(),
-                    event(READ, new ConversationReadDTO(change.lastReadAt()), null)));
+            read(() -> readFor(
+                    new Developer(change.workspaceId(), change.accountId()),
+                    null,
+                    () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt()), null))));
         }
     }
 
@@ -324,7 +343,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             if (developer.workspaceId() != change.workspaceId() || !change.reaches(developer.accountId())) return;
             watching.forEach(stream -> {
                 synchronized (stream.queue) {
-                    stream.queue.clear();
+                    if (!stream.ending) stream.queue.clear();
                 }
                 read(() -> snapshot(stream));
             });
@@ -344,7 +363,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Scheduled(fixedRate = HEARTBEAT_INTERVAL_MS, initialDelay = HEARTBEAT_INTERVAL_MS)
     @WorkspaceAgnostic("Writes transport heartbeats to streams whose account is still a member")
     void heartbeat() {
-        Event ping = new Event(SseEmitter.event().comment("ping").build(), null, null);
+        Event ping = new Event(SseEmitter.event().comment("ping").build(), null, null, false);
         allStreams().forEach(stream -> send(stream, ping));
     }
 
@@ -371,7 +390,9 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 try {
                     read.run();
                 } catch (RuntimeException e) {
-                    log.warn("Could not read a Hephaestus conversation change for its live streams", e);
+                    log.warn(
+                            "Could not read a Hephaestus conversation change for its live streams ({})",
+                            e.getClass().getSimpleName());
                 }
             });
         } catch (RejectedExecutionException shuttingDown) {
@@ -380,20 +401,39 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     }
 
     private void snapshot(Stream stream) {
-        if (!stream.closed.get()) {
+        readFor(new Developer(stream.workspaceId, stream.accountId), stream, () -> {
             var conversation =
                     owned(stream.accountId, () -> timeline.conversation(stream.workspaceId, stream.accountId));
-            send(stream, event(SNAPSHOT, conversation, conversation.scopeEpoch()));
-        }
+            return Optional.of(event(SNAPSHOT, conversation, conversation.scopeEpoch()));
+        });
     }
 
-    private void fanOut(long workspaceId, long accountId, Event event) {
-        Set<Stream> watching = streams.get(new Developer(workspaceId, accountId));
-        if (watching == null || watching.isEmpty()) {
+    private void readFor(Developer developer, @Nullable Stream snapshotStream, Supplier<Optional<Event>> load) {
+        Set<Stream> watching =
+                snapshotStream == null ? streams.getOrDefault(developer, Set.of()) : Set.of(snapshotStream);
+        List<Stream> recipients = watching.stream()
+                .filter(stream -> !stream.closed.get() && !stream.ending)
+                .toList();
+        if (recipients.isEmpty()) return;
+
+        Optional<Event> frame;
+        try {
+            frame = load.get();
+        } catch (RuntimeException failure) {
+            readFailures.increment();
+            log.warn(
+                    "Could not read a Hephaestus live conversation ({})",
+                    failure.getClass().getSimpleName());
+            // The sixth failure reaches the cap. A later failure leaves the count at six.
+            int failures = failedReads.merge(developer, 1, (previous, first) -> Math.min(previous + first, 6));
+            long delay = Math.min(2_000L << (failures - 1), 60_000L);
+            long retry = ThreadLocalRandom.current().nextLong(delay * 3 / 4, delay + 1);
+            Event hint = new Event(SseEmitter.event().reconnectTime(retry).build(), null, null, true);
+            recipients.forEach(stream -> send(stream, hint));
             return;
         }
-        // The writer admits each frame for each stream when it sends it.
-        List.copyOf(watching).forEach(stream -> send(stream, event));
+        if (snapshotStream != null) failedReads.remove(developer);
+        frame.ifPresent(event -> recipients.forEach(stream -> send(stream, event)));
     }
 
     /** Built once, sent to many streams: a built event is immutable, a builder is not. */
@@ -404,16 +444,20 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                         .data(mapper.writeValueAsString(value))
                         .build(),
                 scopeEpoch,
-                null);
+                null,
+                false);
     }
 
     private void send(Stream stream, Event event) {
         boolean drain;
         synchronized (stream.queue) {
-            if (stream.closed.get()) {
+            if (stream.closed.get() || stream.ending) {
                 return;
             }
-            if (stream.queue.size() >= queueCapacity) {
+            if (event.endsStream()) {
+                stream.ending = true;
+                stream.queue.clear();
+            } else if (stream.queue.size() >= queueCapacity) {
                 stream.queue.clear();
                 read(() -> snapshot(stream));
                 return;
@@ -452,11 +496,16 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                     // Read before a context change, which dropped its partial answer; the stream's snapshot follows.
                     continue;
                 }
-                switch (deliver(stream, event)) {
+                Delivery delivery = deliver(stream, event);
+                if (event.endsStream()) {
+                    close(stream);
+                    return;
+                }
+                switch (delivery) {
                     case SENT -> {}
                     case STALE -> {
                         synchronized (stream.queue) {
-                            stream.queue.clear();
+                            if (!stream.ending) stream.queue.clear();
                         }
                         read(() -> snapshot(stream));
                     }
@@ -485,12 +534,18 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
      */
     private Delivery deliver(Stream stream, Event event) {
         Runnable handOff = () -> {
+            if (stream.closed.get() || (stream.ending && !event.endsStream())) return;
             try {
                 stream.emitter.send(event.data());
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             }
         };
+        // The hint has no conversation data and must reach the client even if the database is down.
+        if (event.endsStream()) {
+            handOff.run();
+            return Delivery.SENT;
+        }
         return whileBusy(
                 () -> {
                     Long epoch = event.scopeEpoch();
@@ -630,6 +685,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         final ScopeStamp stamp;
         final Deque<Event> queue = new ArrayDeque<>();
         final AtomicBoolean closed = new AtomicBoolean();
+        volatile boolean ending;
 
         /** Guarded by {@link #queue}: a writer is sending this stream's queue. */
         boolean draining;

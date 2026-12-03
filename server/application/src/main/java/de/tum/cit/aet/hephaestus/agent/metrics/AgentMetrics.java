@@ -121,6 +121,7 @@ public final class AgentMetrics {
     public static final String CONVERSATION_TURN_QUEUE_WAIT = "conversation.turn.queue_wait";
     public static final String CONVERSATION_TURN_CLAIM_FAILURE = "conversation.turn.claim.failure";
     public static final String CONVERSATION_LIVE_STREAMS = "conversation.live.streams";
+    public static final String CONVERSATION_LIVE_READ_FAILURES = "conversation.live.read.failures";
     public static final String SANDBOX_GATEWAY_CONNECTIONS = "sandbox.gateway.connections";
     public static final String SANDBOX_GATEWAY_CONNECTIONS_LIMIT = "sandbox.gateway.connections.limit";
     public static final String SANDBOX_GATEWAY_LIMITER_ERRORS = "sandbox.gateway.limiter.errors";
