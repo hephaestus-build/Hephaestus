@@ -8,10 +8,11 @@
  * props type through local aliases, interfaces, intersections, unions, generic arguments and relative
  * or `@/` imports. It descends into a member only when the member is named `state` or `status`, so a
  * nested domain object cannot add a signal. Generated wire types (`@/api/`) are not read. On the story
- * side, it reads by the same rules what each exported story and the meta pass to the component: their
- * `args`, and the JSX attributes their `render` gives the component, in CSF 3 objects or in the
- * objects that CSF 4's `preview.meta`, `meta.story` and `extend` take. It follows the module constants
- * and stories that a story names or spreads.
+ * side, it reads by the same rules what each exported story passes to the component: its args as
+ * Storybook resolves them (the meta's args, then the story's own by top-level prop), and the JSX
+ * attributes its `render` gives the component, in CSF 3 objects or in the objects that CSF 4's
+ * `preview.meta`, `meta.story` and `extend` take. It follows the module constants and stories that a
+ * story names or spreads.
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -396,27 +397,6 @@ function unwrap(value: Node | undefined): Node | undefined {
 	return current;
 }
 
-/**
- * The object that a CSF 4 factory takes: `preview.meta({…})`, `meta.story({…})` or
- * `Story.extend({…})`. A story that `extend`s another also has the states of the one it extends.
- */
-function factoryInput(value: Node | undefined, references: Set<string>): Node | undefined {
-	const callee = value?.type === "CallExpression" ? node(value.callee) : undefined;
-	if (callee?.type !== "MemberExpression") {
-		return value;
-	}
-	const method = nameOf(callee.property);
-	if (method === "extend") {
-		const base = referenceOf(node(callee.object));
-		if (base !== undefined) {
-			references.add(base);
-		}
-	} else if (method !== "meta" && method !== "story") {
-		return value;
-	}
-	return unwrap(list(value?.arguments)[0]);
-}
-
 /** The module constant that an expression names: `LOADING_ARGS`, or `Loading` in `Loading.args`. */
 function referenceOf(value: Node | undefined): string | undefined {
 	const current = unwrap(value);
@@ -426,135 +406,243 @@ function referenceOf(value: Node | undefined): string | undefined {
 	return nameOf(current);
 }
 
-/**
- * The states that one value passed as props sets, by the rules that read the props: each top-level
- * key, and the keys inside a `state` or `status` member. A child part's data, nested under any other
- * key, sets nothing.
- */
-function propStates(value: Node | undefined, found: Set<State>, references: Set<string>): void {
-	const current = unwrap(value);
-	if (current?.type !== "ObjectExpression") {
-		const reference = referenceOf(current);
-		if (reference !== undefined) {
-			references.add(reference);
-		}
-		return;
-	}
-	for (const property of list(current.properties)) {
-		if (property.type === "SpreadElement") {
-			const reference = referenceOf(node(property.argument));
-			if (reference !== undefined) {
-				references.add(reference);
-			}
-			continue;
-		}
-		const key = node(property.key);
-		const name = nameOf(key) ?? (typeof key?.value === "string" ? key.value : undefined);
-		if (name === undefined) {
-			continue;
-		}
-		const state = stateOf(name, unwrap(node(property.value)), false);
-		if (state !== undefined) {
-			found.add(state);
-		}
-		if (STATE_MEMBERS.has(name)) {
-			propStates(node(property.value), found, references);
+/** The name of a property key, or undefined for a computed key. */
+function keyOf(property: Node): string | undefined {
+	const key = node(property.key);
+	return nameOf(key) ?? (typeof key?.value === "string" ? key.value : undefined);
+}
+
+/** A story's args by top-level prop: the states that each value carries, empty for none. */
+type Args = ReadonlyMap<string, ReadonlySet<State>>;
+/** What a story sets: its own args, and the states its `render` passes to the component. */
+interface Story {
+	args: Args | undefined;
+	render: ReadonlySet<State> | undefined;
+}
+const NO_STORY: Story = { args: undefined, render: undefined };
+
+/** Storybook merges args by top-level key: a later layer replaces a prop, never merges into it. */
+const mergeArgs = (...layers: readonly (Args | undefined)[]): Args =>
+	new Map(layers.flatMap((layer) => [...(layer ?? [])]));
+
+function addAll(target: Set<State>, ...sources: readonly Iterable<State>[]): void {
+	for (const source of sources) {
+		for (const state of source) {
+			target.add(state);
 		}
 	}
 }
 
-/** The states that the JSX attributes of one component element set. */
-function attributeStates(
-	attributes: readonly Node[],
-	found: Set<State>,
-	references: Set<string>,
-): void {
-	for (const attribute of attributes) {
-		if (attribute.type === "JSXSpreadAttribute") {
-			const reference = referenceOf(node(attribute.argument));
-			if (reference !== undefined) {
-				references.add(reference);
-			}
+/** The module constants of a story file, the exported ones in source order, and the meta's name. */
+function declarations(body: readonly Node[]) {
+	const inits = new Map<string, Node>();
+	const exported: string[] = [];
+	let meta: string | undefined;
+	for (const statement of body) {
+		if (statement.type === "ExportDefaultDeclaration") {
+			meta = nameOf(statement.declaration) ?? meta;
 			continue;
+		}
+		const declared =
+			statement.type === "ExportNamedDeclaration" ? node(statement.declaration) : statement;
+		for (const declarator of declared?.type === "VariableDeclaration"
+			? list(declared.declarations)
+			: []) {
+			const name = nameOf(declarator.id);
+			const init = node(declarator.init);
+			if (name === undefined || init === undefined) {
+				continue;
+			}
+			inits.set(name, init);
+			const callee = node(unwrap(init)?.callee);
+			if (callee?.type === "MemberExpression" && nameOf(callee.property) === "meta") {
+				meta = name;
+			} else if (statement.type === "ExportNamedDeclaration") {
+				exported.push(name);
+			}
+		}
+	}
+	meta ??= inits.has("meta") ? "meta" : undefined;
+	return { inits, exported: exported.filter((name) => name !== meta), meta };
+}
+
+/**
+ * The states that each exported story of one story file renders the component with, resolved as
+ * Storybook resolves them: the meta's args, then the story's own by top-level key (`prepareStory`),
+ * and `extend` merges the same way. So a meta default counts only for a story that lets it stand. A
+ * story's name, its `play`, its `argTypes` and the data it passes to child parts decide nothing.
+ */
+function exportedStoryStates(
+	body: readonly Node[],
+	components: ReadonlySet<string>,
+): ReadonlySet<State>[] {
+	const { inits, exported, meta } = declarations(body);
+	const stories = new Map<string, Story>();
+	const constants = new Map<string, Args>();
+
+	/** The module constant `name` read as a story. A cycle reads as no story. */
+	const story = (name: string | undefined): Story => {
+		if (name === undefined) {
+			return NO_STORY;
+		}
+		const known = stories.get(name);
+		if (known !== undefined) {
+			return known;
+		}
+		stories.set(name, NO_STORY);
+		const resolved = storyOf(inits.get(name));
+		stories.set(name, resolved);
+		return resolved;
+	};
+
+	/** The module constant `name` read as props, as `args: LOADING_ARGS` passes it. */
+	const propsOf = (name: string): Args => {
+		const known = constants.get(name);
+		if (known !== undefined) {
+			return known;
+		}
+		constants.set(name, new Map());
+		const props = argsOf(inits.get(name));
+		constants.set(name, props);
+		return props;
+	};
+
+	/** A CSF 4 factory call: `meta.story(…)`, `preview.meta(…)`, or `Story.extend(…)`. */
+	const callStory = (call: Node): Story => {
+		const callee = node(call.callee);
+		const method = callee?.type === "MemberExpression" ? nameOf(callee.property) : undefined;
+		const input = storyOf(list(call.arguments)[0]);
+		if (method === "extend") {
+			const base = story(referenceOf(node(callee?.object)));
+			return { args: mergeArgs(base.args, input.args), render: input.render ?? base.render };
+		}
+		return method === "story" || method === "meta" ? input : NO_STORY;
+	};
+
+	/** A story object: a spread copies another story's `args` and `render`, a later key replaces them. */
+	const objectStory = (object: Node): Story => {
+		let { args, render } = NO_STORY;
+		for (const property of list(object.properties)) {
+			if (property.type === "SpreadElement") {
+				const spread = story(referenceOf(node(property.argument)));
+				args = spread.args ?? args;
+				render = spread.render ?? render;
+			} else if (keyOf(property) === "args") {
+				args = argsOf(node(property.value));
+			} else if (keyOf(property) === "render") {
+				render = renderStates(property.value);
+			}
+		}
+		return { args, render };
+	};
+
+	const storyOf = (value: Node | undefined): Story => {
+		const current = unwrap(value);
+		if (current?.type === "CallExpression") {
+			return callStory(current);
+		}
+		return current?.type === "ObjectExpression"
+			? objectStory(current)
+			: story(referenceOf(current));
+	};
+
+	/**
+	 * The props that one value passes, by top-level key, in source order. A spread passes the props
+	 * of the constant it names, or the args of the story whose `args` it names.
+	 */
+	const argsOf = (value: Node | undefined): Args => {
+		const current = unwrap(value);
+		if (current?.type !== "ObjectExpression") {
+			return referenced(current);
+		}
+		const args = new Map<string, ReadonlySet<State>>();
+		for (const property of list(current.properties)) {
+			const key = keyOf(property);
+			if (property.type === "SpreadElement") {
+				for (const [spreadKey, states] of referenced(node(property.argument))) {
+					args.set(spreadKey, states);
+				}
+			} else if (key !== undefined) {
+				args.set(key, valueStates(key, unwrap(node(property.value)), false));
+			}
+		}
+		return args;
+	};
+
+	/** The props that a reference passes: `Loading.args` (or `Loading.input.args`), or a constant. */
+	const referenced = (value: Node | undefined): Args => {
+		const current = unwrap(value);
+		const name = referenceOf(current);
+		if (name === undefined) {
+			return new Map();
+		}
+		if (current?.type === "MemberExpression" && nameOf(current.property) === "args") {
+			return story(name).args ?? new Map();
+		}
+		return propsOf(name);
+	};
+
+	/**
+	 * The states that one prop sets, by the rules that read the props: the prop itself, and the keys
+	 * inside a `state` or `status` member. A child part's data, nested under any other key, sets nothing.
+	 */
+	const valueStates = (
+		name: string,
+		value: Node | undefined,
+		attribute: boolean,
+	): ReadonlySet<State> => {
+		const states = new Set<State>();
+		const state = stateOf(name, value, attribute);
+		if (state !== undefined) {
+			states.add(state);
+		}
+		if (STATE_MEMBERS.has(name) && value !== undefined) {
+			addAll(states, ...argsOf(value).values());
+		}
+		return states;
+	};
+
+	/** The states that one JSX attribute or spread passes to a component under test. */
+	const attributeStates = (attribute: Node): readonly ReadonlySet<State>[] => {
+		if (attribute.type === "JSXSpreadAttribute") {
+			return [...referenced(node(attribute.argument)).values()];
 		}
 		const name = jsxNameOf(attribute.name);
-		if (name === undefined) {
-			continue;
-		}
 		const raw = node(attribute.value);
 		const expression = raw?.type === "JSXExpressionContainer" ? unwrap(node(raw.expression)) : raw;
-		const state = stateOf(name, expression, true);
-		if (state !== undefined) {
-			found.add(state);
-		}
-		if (STATE_MEMBERS.has(name)) {
-			propStates(expression, found, references);
-		}
-	}
-}
+		return name === undefined ? [] : [valueStates(name, expression, true)];
+	};
 
-/** The states that `render` passes to the components of the file under test, as JSX attributes. */
-function renderStates(
-	value: unknown,
-	components: ReadonlySet<string>,
-	found: Set<State>,
-	references: Set<string>,
-): void {
-	if (Array.isArray(value)) {
-		for (const child of value) {
-			renderStates(child, components, found, references);
-		}
-		return;
-	}
-	const current = node(value);
-	if (current === undefined) {
-		return;
-	}
-	if (current.type === "JSXOpeningElement" && components.has(jsxNameOf(current.name) ?? "")) {
-		attributeStates(list(current.attributes), found, references);
-	}
-	for (const [key, child] of Object.entries(current)) {
-		if (key !== "type" && key !== "start" && key !== "end") {
-			renderStates(child, components, found, references);
-		}
-	}
-}
-
-/**
- * The states that a module constant sets for the component: a story's or the meta's `args` and the
- * props its `render` passes to the component, or, for a constant of props, its own keys. `references`
- * collects the constants and stories it spreads or names, so their states count too. A story's name,
- * its `play`, its `argTypes` and the data it passes to child parts decide nothing.
- */
-function setStates(
-	init: Node,
-	components: ReadonlySet<string>,
-	references: Set<string>,
-): Set<State> {
-	const found = new Set<State>();
-	const value = factoryInput(unwrap(init), references);
-	if (value?.type !== "ObjectExpression") {
-		const reference = referenceOf(value);
-		if (reference !== undefined) {
-			references.add(reference);
+	/** The states that `render` passes to the components of the file under test, as JSX attributes. */
+	const renderStates = (value: unknown, found = new Set<State>()): Set<State> => {
+		const current = node(value);
+		if (Array.isArray(value)) {
+			for (const child of value) {
+				renderStates(child, found);
+			}
+		} else if (current !== undefined) {
+			if (current.type === "JSXOpeningElement" && components.has(jsxNameOf(current.name) ?? "")) {
+				addAll(found, ...list(current.attributes).flatMap(attributeStates));
+			}
+			for (const [key, child] of Object.entries(current)) {
+				if (key !== "type" && key !== "start" && key !== "end") {
+					renderStates(child, found);
+				}
+			}
 		}
 		return found;
-	}
-	// A constant of props (`const LOADING_ARGS = { isLoading: true }`) is read as props. A story or
-	// the meta has no key that names a state, so reading it this way too adds nothing.
-	propStates(value, found, references);
-	for (const property of list(value.properties)) {
-		const key = nameOf(node(property.key));
-		if (key === "args") {
-			propStates(node(property.value), found, references);
-		} else if (key === "render") {
-			renderStates(property.value, components, found, references);
-		}
-	}
-	return found;
+	};
+
+	const metaArgs = meta === undefined ? undefined : story(meta).args;
+	return exported.map((name) => {
+		const { args, render } = story(name);
+		const states = new Set(render);
+		addAll(states, ...mergeArgs(metaArgs, args).values());
+		return states;
+	});
 }
 
-/** The states that the sibling stories set, through their args, their `render` or the meta's args. */
+/** The states that the exported stories render the component with, each with the meta's args. */
 async function storyStates(storyFile: string, program: Program): Promise<ReadonlySet<State>> {
 	const module = await program.module(storyFile);
 	// The components under test: the file's namesake and whatever else the story imports from it.
@@ -565,50 +653,7 @@ async function storyStates(storyFile: string, program: Program): Promise<Readonl
 			components.add(local);
 		}
 	}
-	// Every module constant, exported story or not, so that a story's reference to one resolves.
-	const constants = new Map<string, { states: Set<State>; references: Set<string> }>();
-	const exported: string[] = [];
-	const covered = new Set<State>();
-	for (const statement of list(module?.src.body)) {
-		const declared =
-			statement.type === "ExportNamedDeclaration" ? node(statement.declaration) : statement;
-		if (declared?.type !== "VariableDeclaration") {
-			continue;
-		}
-		for (const declarator of list(declared.declarations)) {
-			const name = nameOf(declarator.id);
-			const init = node(declarator.init);
-			if (name === undefined || init === undefined) {
-				continue;
-			}
-			const references = new Set<string>();
-			constants.set(name, { states: setStates(init, components, references), references });
-			// The meta's args are every story's defaults.
-			if (name === "meta" || statement.type === "ExportNamedDeclaration") {
-				exported.push(name);
-			}
-		}
-	}
-	const resolve = (name: string, seen: Set<string>): Set<State> => {
-		const constant = constants.get(name);
-		if (constant === undefined || seen.has(name)) {
-			return new Set();
-		}
-		seen.add(name);
-		const states = new Set(constant.states);
-		for (const reference of constant.references) {
-			for (const state of resolve(reference, seen)) {
-				states.add(state);
-			}
-		}
-		return states;
-	};
-	for (const name of exported) {
-		for (const state of resolve(name, new Set())) {
-			covered.add(state);
-		}
-	}
-	return covered;
+	return new Set(exportedStoryStates(list(module?.src.body), components).flatMap((s) => [...s]));
 }
 
 async function componentFiles(root: string): Promise<string[]> {
