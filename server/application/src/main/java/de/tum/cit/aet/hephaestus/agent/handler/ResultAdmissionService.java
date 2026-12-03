@@ -254,6 +254,7 @@ public class ResultAdmissionService {
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
         ownedJob(identity);
         var receipt = staging.sealResults(owned, staged);
+        staging.linkTeamResults(owned, receipt, open.team());
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
         var nonResults = new LinkedHashMap<String, JsonNode>();
