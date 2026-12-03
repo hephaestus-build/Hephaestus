@@ -53,6 +53,9 @@ class MentorEffects {
     static final int MAX_ATTEMPTS = 3;
     static final String MARKER_PURPOSE = "mentor-effect-marker";
 
+    /** A notice whose outcome is not {@code DELIVERED}, as {@link MentorEffectRepository#lockNotice} names it. */
+    private static final String ENDED = "ENDED";
+
     /** The caller's key follows the account in the effect key, which holds at most 128 characters. */
     static final int MAX_UNPROMPTED_KEY = 96;
 
@@ -92,15 +95,34 @@ class MentorEffects {
     }
 
     /**
-     * The intents of a question that intake opened: its receipt, due after {@link #RECEIPT_DELAY}, and the person's
-     * notice on the binding when they have none yet. The notice is the first question's receipt, so that question's
-     * receipt is written already suppressed: it keeps the route for the terminal effect and is never sent.
+     * Locks the person's notice on the binding before intake captures authority, as the wire proof takes the notice
+     * before the authority guard. After the capture, intake only inserts. Every answer on the binding waits for a
+     * delivered notice, so a notice that failed, expired or stayed unconfirmed would hold them back for good: it is
+     * deleted here, and the question writes a new one. Its ended action goes too, and so does one whose notice an
+     * erasure deleted, because the new action takes the same key.
      *
-     * <p>The notice is inserted after capture as a new row. The account's owner row, locked first, serializes every
-     * intake of the person, so no other transaction can hold the notice key.
+     * @return whether the person has a notice on the binding that is delivered or still due
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void opened(OpenedRequest request, Binding binding, String nativeAsker, String sourceTs) {
+    public boolean holdNotice(long account, Binding binding) {
+        String key = noticeKey(account, binding.connectionId());
+        Optional<String> state = effects.lockNotice(account, key);
+        if (state.isPresent() && !ENDED.equals(state.get())) return true;
+        if (state.isPresent()) {
+            var _ = effects.deleteEndedNotice(account, key);
+        }
+        actions.forgetEnded(binding.workspaceId(), List.of(key));
+        return false;
+    }
+
+    /**
+     * The intents of a question that intake opened: its receipt, due after {@link #RECEIPT_DELAY}, and the person's
+     * notice on the binding when {@link #holdNotice} found none standing. The notice is the question's receipt, so
+     * that question's receipt is written already suppressed: it keeps the route for the terminal effect and is never
+     * sent. The account's owner row, locked first, serializes every intake of the person.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void opened(OpenedRequest request, Binding binding, String nativeAsker, String sourceTs, boolean noticed) {
         Route route = new Route(
                 Transport.SLACK,
                 binding.teamId(),
@@ -113,7 +135,7 @@ class MentorEffects {
                 nativeAsker);
         Draft draft = Draft.opened(request, route);
         String notice = noticeKey(request.account(), binding.connectionId());
-        boolean first = !effects.exists(request.account(), notice);
+        boolean first = !noticed;
         if (first) {
             write(
                     draft.notice(notice, request.opened().plus(NOTICE_DEADLINE), marker(notice)),
@@ -255,17 +277,9 @@ class MentorEffects {
                 MAX_ATTEMPTS,
                 effect.deadline(),
                 null);
-        Optional<UUID> enqueued = actions.enqueueNew(request, delay);
-        if (enqueued.isEmpty()) {
-            // Only a notice's key repeats: an erasure deleted the person's notice, and its ended action
-            // outlived it. That action's lock is taken after the runtime rows, but its proof needs the erased notice,
-            // so no executor that holds it waits on this transaction. A live action keeps the key; the intake fails for
-            // a retry.
-            actions.forgetEnded(effect.workspace(), List.of(effect.key()));
-            enqueued = actions.enqueueNew(request, delay);
-        }
-        UUID action = enqueued.orElseThrow(
-                () -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));
+        // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
+        UUID action = actions.enqueueNew(request, delay)
+                .orElseThrow(() -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));
         if (effects.attachAction(effect.id(), effect.account(), action) != 1) {
             throw new IllegalStateException("The effect " + effect.id() + " did not take its action");
         }

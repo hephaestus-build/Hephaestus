@@ -61,12 +61,26 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     int suppress(@Param("id") UUID id, @Param("account") long account);
 
-    /** Whether the person's notice on the binding exists, sent or not. A plain read: intake inserts after capture. */
+    /**
+     * Locks the person's notice on the binding and reads how it stands: {@code PENDING} while it has no outcome, then
+     * {@code DELIVERED}, or {@code ENDED} for any other outcome. Empty when there is none.
+     */
     @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM mentor_effect
-                            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND effect_key = :key)
+            SELECT CASE WHEN outcome IS NULL THEN 'PENDING' WHEN outcome = 'DELIVERED' THEN 'DELIVERED' ELSE 'ENDED' END
+              FROM mentor_effect
+             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND effect_key = :key
+               FOR UPDATE
             """, nativeQuery = true)
-    boolean exists(@Param("account") long account, @Param("key") String key);
+    Optional<String> lockNotice(@Param("account") long account, @Param("key") String key);
+
+    /** Deletes the person's notice when it ended undelivered, so that a new one can take its key. */
+    @Modifying
+    @Query(value = """
+            DELETE FROM mentor_effect
+             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND effect_key = :key
+               AND outcome IS NOT NULL AND outcome <> 'DELIVERED'
+            """, nativeQuery = true)
+    int deleteEndedNotice(@Param("account") long account, @Param("key") String key);
 
     /** The request's receipt. It carries the route, which the request does not store and its other effects repeat. */
     @Query(value = """

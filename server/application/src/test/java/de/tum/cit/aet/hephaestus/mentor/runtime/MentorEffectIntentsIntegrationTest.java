@@ -54,6 +54,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.CannotAcquireLockException;
@@ -242,6 +244,45 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "ADMITTED")
                 .containsEntry(
                         "effect_id", Objects.requireNonNull(notice.get("id")).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REFUSED", "EXPIRED", "UNCONFIRMED"})
+    void shouldWriteANewNoticeWhenTheOldOneEndedUndelivered(String outcome) {
+        ask(message());
+        String key = "notice:" + account + ":" + binding;
+        Object ended = effect(key).get("id");
+        endNotice(key, outcome);
+
+        UUID request = ask(message());
+
+        var notice = effect(key);
+        assertThat(notice.get("id")).isNotEqualTo(ended);
+        assertThat(notice).containsEntry("outcome", null);
+        assertThat(action(key))
+                .containsEntry("id", notice.get("action_id"))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry(
+                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
+        assertThat(effect("request:" + request + ":receipt"))
+                .as("the new notice is the question's receipt")
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("outcome_reason", "SUPPRESSED")
+                .containsEntry("action_id", null);
+    }
+
+    @Test
+    void shouldKeepADeliveredNoticeAndWriteADelayedReceipt() {
+        ask(message());
+        String key = "notice:" + account + ":" + binding;
+        Object delivered = effect(key).get("id");
+        endNotice(key, "DELIVERED");
+
+        UUID request = ask(message());
+
+        assertThat(effect(key)).containsEntry("id", delivered).containsEntry("outcome", "DELIVERED");
+        assertThat(effect("request:" + request + ":receipt")).containsEntry("outcome", null);
+        assertThat(actionCount("request:" + request + ":receipt")).isOne();
     }
 
     @Test
@@ -557,6 +598,21 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 SELECT id, kind, state, lane_key, next_attempt_at, payload ->> 'effectId' AS effect_id
                   FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?
                 """, workspace, key);
+    }
+
+    /** Ends the notice's action and records the outcome that the outbox's settlement would. */
+    private void endNotice(String key, String outcome) {
+        owner.update("""
+                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, key);
+        owner.update("""
+                UPDATE mentor_effect SET outcome = ?, settled_at = clock_timestamp(),
+                       outcome_reason = CASE WHEN ? = 'REFUSED' THEN 'NOTICE_FAILED' END,
+                       outcome_provider_ref = CASE WHEN ? = 'DELIVERED' THEN '1700000000.000200' END
+                 WHERE account_id = ? AND effect_key = ?
+                """, outcome, outcome, outcome, account, key);
     }
 
     private int control() {
