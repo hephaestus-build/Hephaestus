@@ -113,7 +113,13 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 								cancelRange();
 								return;
 							}
-							const from = fromDayParam(day ?? undefined);
+							// The anchor clears without Escape only when a pick completes the range, including
+							// the same day twice, where the value doesn't change and `onValueChange` stays quiet.
+							if (day === null) {
+								beforeAnchor.current = undefined;
+								return;
+							}
+							const from = fromDayParam(day);
 							if (from) {
 								beforeAnchor.current = { range: value };
 								onChange({ from, to: from });
