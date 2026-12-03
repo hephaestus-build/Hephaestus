@@ -1187,7 +1187,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         carriers.retire(sandbox);
 
         assertThat(sandboxes.isLive(sandbox)).isFalse();
-        assertThat(claims.created).doesNotContainKey(claimName(sandbox));
         var replacement = repository.findLive(workspace, subject).orElseThrow();
         assertThat(replacement.getId()).isNotEqualTo(sandbox.id());
         assertThat(claims.creates).containsOnlyOnce(AgentSandboxes.claimName(replacement.getId()));
@@ -1220,9 +1219,14 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
     }
 
-    /** At the cap, the retirement requests no new sandbox: the next turn's dispatch waits for room as any run does. */
+    /**
+     * At the cap, the retirement requests no new sandbox: the next turn's dispatch waits for room as any run does. The
+     * cap is two below the count before the retirement, so it holds whether or not the old claim's deletion, which runs
+     * on its own thread, has finished.
+     */
     @Test
     void shouldRequestNoNewSandboxWhenTheConversationCapIsReached() {
+        ensure("conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
         AgentRuns capped = spy(runs);
@@ -1230,7 +1234,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         doReturn(new AgentCapacityProperties(
                         limits.leaseTtl(),
                         limits.turnLeaseTtl(),
-                        sandboxes.live(AgentSandboxKind.CONVERSATION) - 1,
+                        sandboxes.live(AgentSandboxKind.CONVERSATION) - 2,
                         limits.leaseRenewal(),
                         limits.reviewRetries(),
                         limits.bandAging(),

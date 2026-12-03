@@ -43,22 +43,31 @@ public class SourceCarrierSandboxes {
      * nothing. It never throws: if it fails, the next claim takes the sandbox back, and the next turn's dispatch requests
      * a sandbox.
      *
-     * <p>The new sandbox takes only the slot that the retired one freed: only once its claim and row are gone, and only
-     * below the cap. Like a dispatch pass on another replica, the check and the request are not atomic, so a race can pass
-     * the cap by one.
+     * <p>The new sandbox takes the slot that the retired one frees. The retired sandbox counts as live until its claim
+     * is deleted, which waits for its Pod to end, so the request counts that slot as free and does not wait for it: the
+     * old and the new Pod overlap for the old one's short grace period. A subject has at most one sandbox in that
+     * overlap: while an earlier one of the subject is still being deleted, no new sandbox is requested here, and the
+     * next turn's dispatch requests one. Like a dispatch pass on another replica, the cap check and the request are not
+     * atomic, so a race can pass the cap by one.
      */
     public void retire(AgentSandboxes.LiveSandbox sandbox) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A sandbox is retired after its run's end commits");
         try {
-            transactions.executeWithoutResult(status -> {
+            boolean retired = Boolean.TRUE.equals(transactions.execute(status -> {
                 if (rows.lockLiveToMark(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
-                        .isPresent()) sandboxes.revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
-            });
-            sandboxes.deleteRevoked(sandbox);
+                        .isEmpty()) return false;
+                sandboxes.revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
+                return true;
+            }));
+            // A second call finds the sandbox retired: the first one requested its successor.
+            if (!retired) return;
+            // The claim's deletion waits for the Pod to end, so it runs beside the run's end and the successor, which
+            // wait for neither. A failure is left to the reaper (deleteRevoked).
+            Thread.ofVirtual().name("sandbox-retire").start(() -> sandboxes.deleteRevoked(sandbox));
             Integer cap = runs.capacity().turns();
-            if (rows.findDeleting(sandbox.id(), sandbox.workspaceId()).isEmpty()
-                    && (cap == null || sandboxes.live(sandbox.kind()) < cap))
+            if (!rows.otherDeleting(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
+                    && (cap == null || sandboxes.live(sandbox.kind()) <= cap))
                 sandboxes.ensure(sandbox.workspaceId(), sandbox.subjectKey(), sandbox.kind());
         } catch (AgentSandboxes.InactiveWorkspaceException | MaintenanceInProgressException expected) {
             log.debug("No new sandbox for a subject whose workspace stopped or whose database migrates");

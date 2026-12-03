@@ -185,6 +185,15 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             """, nativeQuery = true)
     int markCarriesSource(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** Whether another sandbox of the subject is still being deleted. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_sandbox
+             WHERE (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
+               AND state = 'DELETING' AND id <> :id)
+            """, nativeQuery = true)
+    boolean otherDeleting(
+            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+
     /** Whether the sandbox received a repository's content ({@link #markCarriesSource}). */
     @Query(value = """
             SELECT carries_source FROM agent_sandbox

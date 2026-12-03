@@ -50,6 +50,9 @@ spec:
       {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- /* The driver stops on SIGTERM, and a sandbox holds nothing to drain: the server owns every run, and a run
+      that a deletion cuts ends through its lease. A short grace frees the slot of a retired sandbox quickly. */}}
+      terminationGracePeriodSeconds: 5
       priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" $ "tier" $tier) }}
       {{- with $runtime.nodeSelector }}
       nodeSelector:
