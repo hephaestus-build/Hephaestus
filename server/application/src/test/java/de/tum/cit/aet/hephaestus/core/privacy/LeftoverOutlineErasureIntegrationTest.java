@@ -200,7 +200,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                             store, receipt -> assertThat(receipt.count()).isPositive());
         // The copy, its review item, the result and the feedback go through the team-less copy match
         // (CopiedIdentityMatch): the copy names COPY_TEAM, and the request names no team.
-        assertThat(rows(erasedRows, subject)).containsOnly(0L);
+        assertThat(rows(erasedRows)).containsOnly(0L);
         // The document goes through its own person keys (OutlineDocumentRepository.findPersonSourceIds), not through
         // the copy match, so it cannot prove that match. It proves that a request without a team reaches a document in
         // another team than the copy's.
@@ -218,12 +218,13 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("COMPLETE");
 
         // The other person of the same instance keeps every row.
-        assertThat(rows(control, control.subject()))
-                .as("the other person's rows")
-                .containsOnly(1L);
+        assertThat(rows(control)).as("the other person's rows").containsOnly(1L);
         var kept = documents.findById(control.document()).orElseThrow();
         assertThat(kept.getBodyMarkdown()).isEqualTo(WORDS);
+        assertThat(kept.getTitle()).isEqualTo(WORDS);
         assertThat(kept.getCreatedBySubject()).isEqualTo(control.subject());
+        assertThat(kept.getUpdatedBySubject()).isEqualTo(control.subject());
+        assertThat(kept.getCollaboratorSubjects()).containsExactly(control.subject());
 
         // The query still lists the restriction, which is never deleted. A new preview shows only the rows that an
         // erasure keeps, as the runbook's check says.
@@ -373,12 +374,12 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The count of the copy, its review's items, the result and the feedback of {@code rows}, in that order. */
-    private List<Long> rows(Leftover rows, String subject) {
+    private List<Long> rows(Leftover rows) {
         return List.of(
                 count(
                         "SELECT count(*) FROM review_item_copied_identity WHERE workspace_id=:ws AND subject=:key",
                         rows.workspaceId(),
-                        subject),
+                        rows.subject()),
                 Math.min(
                         1L,
                         count(
