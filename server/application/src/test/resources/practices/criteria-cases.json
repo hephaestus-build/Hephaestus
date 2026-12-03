@@ -521,6 +521,17 @@
 		"workType": "issue"
 	},
 	{
+		"id": "external-context-with-no-pointer",
+		"expected": {
+			"issue-points-to-relevant-context": "NOT_MET"
+		},
+		"files": {
+			"context/description.md": "Implement the deletion schedule from the approved retention design. Use the record types and deadlines it specifies.\n"
+		},
+		"reason": "The implementer needs the approved design to find the deadlines. The issue gives them no pointer to it.",
+		"workType": "issue"
+	},
+	{
 		"id": "fixed-url-network-failure",
 		"expected": {
 			"handles-errors-instead-of-swallowing-them": "NOT_MET"

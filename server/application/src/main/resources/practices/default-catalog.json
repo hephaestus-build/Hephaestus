@@ -965,17 +965,37 @@
 							"anyOf": [
 								{
 									"changedPath": [
+										"**/*.C",
+										"**/*.H",
+										"**/*.c",
+										"**/*.cc",
 										"**/*.cjs",
+										"**/*.cpp",
+										"**/*.cs",
 										"**/*.cts",
+										"**/*.cxx",
+										"**/*.dart",
+										"**/*.go",
+										"**/*.h",
+										"**/*.hh",
+										"**/*.hpp",
+										"**/*.hxx",
 										"**/*.java",
 										"**/*.js",
 										"**/*.jsx",
 										"**/*.kt",
 										"**/*.kts",
+										"**/*.m",
 										"**/*.mjs",
+										"**/*.mm",
 										"**/*.mts",
+										"**/*.php",
 										"**/*.py",
 										"**/*.pyw",
+										"**/*.rb",
+										"**/*.rs",
+										"**/*.sc",
+										"**/*.scala",
 										"**/*.snap",
 										"**/*.swift",
 										"**/*.ts",
@@ -1276,6 +1296,10 @@
 								"scm.pull_request.synchronized"
 							],
 							"state": {}
+						},
+						"appliesWhen": {
+							"anyOf": [{ "changedPath": ["**"] }],
+							"otherwise": "the captured change touches no file"
 						},
 						"about": "AUTHOR",
 						"reads": {
@@ -1655,6 +1679,10 @@
 							],
 							"state": {}
 						},
+						"appliesWhen": {
+							"anyOf": [{ "changedPath": ["**"] }],
+							"otherwise": "the captured change touches no file"
+						},
 						"about": "AUTHOR",
 						"reads": {
 							"contract": "3.0.0",
@@ -1789,6 +1817,7 @@
 										"**/*.nix",
 										"**/*.nuspec",
 										"**/*.pbxproj",
+										"**/*.podspec",
 										"**/*.properties",
 										"**/*.props",
 										"**/*.sbt",
@@ -1816,6 +1845,7 @@
 										"**/Cask",
 										"**/Dockerfile*",
 										"**/Gemfile*",
+										"**/MODULE.bazel",
 										"**/Makefile",
 										"**/Package.resolved",
 										"**/Package.swift",
@@ -2025,6 +2055,10 @@
 								"scm.pull_request.synchronized"
 							],
 							"state": {}
+						},
+						"appliesWhen": {
+							"anyOf": [{ "changedPath": ["**"] }],
+							"otherwise": "the captured change touches no file"
 						},
 						"about": "AUTHOR",
 						"reads": {

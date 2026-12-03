@@ -32,7 +32,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ScmCapturedApplicabilityTest extends BaseUnitTest {
@@ -65,6 +68,16 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
     private static final String TEST_GATED = "keeps-the-test-suite-honest";
 
     private static final String DEPENDENCY_GATED = "changes-dependencies-deliberately";
+
+    private static final List<String> EMPTY_DIFF_GATED = List.of(
+            "change-keeps-linked-docs-consistent",
+            "validates-and-escapes-untrusted-input",
+            "logs-through-the-platform-logger");
+
+    private record DiffCaptureCase(
+            String name,
+            List<SourceCapture> sources,
+            @Nullable ReviewChange change) {}
 
     private static final SourceKind CORE = new SourceKind("scm.pull-request.core");
     private static final String METADATA_PATH = "context/metadata.json";
@@ -369,11 +382,13 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
     @DisplayName("Each bundled gate decides its own fixtures")
     class BundledGates {
 
+        private static final Map<String, CatalogPracticeDocument> BUNDLED_PRACTICES =
+                ScmCaptureFixtures.bundledPractices();
+
         /** The bundled practices that carry an Applies when gate. Each one needs fixtures in this class. */
-        private static final Map<String, CatalogPracticeDocument> BUNDLED_GATES =
-                ScmCaptureFixtures.bundledPractices().entrySet().stream()
-                        .filter(entry -> entry.getValue().definition().appliesWhen() != null)
-                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        private static final Map<String, CatalogPracticeDocument> BUNDLED_GATES = BUNDLED_PRACTICES.entrySet().stream()
+                .filter(entry -> entry.getValue().definition().appliesWhen() != null)
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
         @Test
         void shouldCarryFixturesForEveryBundledGate() {
@@ -382,12 +397,93 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
                     .containsExactlyInAnyOrderElementsOf(Stream.of(
                                     SWIFT_GATED.stream(),
                                     MERGE_GATED.stream(),
+                                    EMPTY_DIFF_GATED.stream(),
                                     Stream.of(COMMENT_GATED, TEST_GATED, DEPENDENCY_GATED))
                             .flatMap(slugs -> slugs)
                             .toList());
             assertThat(BUNDLED_GATES.values())
                     .extracting(CatalogPracticeDocument::kind)
                     .containsOnly(new ItemKind("scm.pull_request"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("emptyDiffGates")
+        void shouldProveAbsenceFromAnEmptyCompleteDiff(String slug) {
+            var check = evaluate(
+                    gate(slug),
+                    captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.EMPTY)),
+                    change(Set.of(), ""));
+            assertThat(check.absent()).isTrue();
+            assertThat(check.otherwise()).isEqualTo("the captured change touches no file");
+            assertThat(check.clauses())
+                    .containsExactly(
+                            new AppliesWhenCheck.Clause("CHANGED_PATH", DIFF, AppliesWhenCheck.Result.NOT_FOUND));
+        }
+
+        @ParameterizedTest
+        @MethodSource("emptyDiffGates")
+        void shouldKeepAnyChangedPathEligible(String slug) {
+            var check = evaluate(
+                    gate(slug),
+                    captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
+                    change(Set.of("bin/worker"), "+run();\n"));
+            assertThat(check.absent()).isFalse();
+            assertThat(check.clauses())
+                    .containsExactly(new AppliesWhenCheck.Clause("CHANGED_PATH", DIFF, AppliesWhenCheck.Result.FOUND));
+        }
+
+        private static Stream<String> emptyDiffGates() {
+            return EMPTY_DIFF_GATED.stream();
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @MethodSource("unreadableDiffs")
+        void shouldKeepAnUnprovenEmptyDiffEligible(String slug, String reason, DiffCaptureCase evidence) {
+            assertUndecided(evaluate(gate(slug), evidence.sources(), evidence.change()), slug + ": " + reason);
+        }
+
+        private static Stream<Arguments> unreadableDiffs() {
+            var emptyChange = change(Set.of(), "");
+            return Stream.of(
+                            new DiffCaptureCase(
+                                    "capture failure",
+                                    captures(new SourceCapture(
+                                            DIFF,
+                                            new SourceCaptureState.CollectionError(
+                                                    SourceAbsenceReason.PROVIDER_FAILURE),
+                                            EvidenceSnapshotFixtures.citation(DIFF),
+                                            List.of())),
+                                    null),
+                            new DiffCaptureCase(
+                                    "partial diff",
+                                    captures(availableDiff(SourceCompleteness.PARTIAL, SourceContentState.EMPTY)),
+                                    emptyChange),
+                            new DiffCaptureCase(
+                                    "unknown completeness",
+                                    captures(availableDiff(SourceCompleteness.UNKNOWN, SourceContentState.EMPTY)),
+                                    emptyChange),
+                            new DiffCaptureCase(
+                                    "provider version unavailable",
+                                    captures(new SourceCapture(
+                                            DIFF,
+                                            new SourceCaptureState.Unavailable(
+                                                    SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE),
+                                            EvidenceSnapshotFixtures.citation(DIFF),
+                                            List.of())),
+                                    null),
+                            new DiffCaptureCase("missing source", List.of(), null),
+                            new DiffCaptureCase(
+                                    "missing change record",
+                                    captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
+                                    null))
+                    .flatMap(evidence -> emptyDiffGates().map(slug -> Arguments.of(slug, evidence.name(), evidence)));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue-points-to-relevant-context", "links-the-change-to-its-issue"})
+        void shouldLeaveMissingRequiredLinksEligibleForReview(String slug) {
+            var practice = Objects.requireNonNull(BUNDLED_PRACTICES.get(slug), slug);
+            assertThat(practice.definition().appliesWhen()).isNull();
         }
 
         @Test
@@ -495,6 +591,27 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
                     .filteredOn(clause -> clause.result() == AppliesWhenCheck.Result.FOUND)
                     .extracting(AppliesWhenCheck.Clause::readFrom)
                     .containsExactly(THREADS);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "{\"threads\":[],\"reviewDecisions\":[{\"body\":42}]}",
+                    "{\"threads\":[],\"reviewDecisions\":[\"Approve\"]}",
+                    "{\"threads\":[]}"
+                })
+        void shouldKeepTheCommentPracticeEligibleWhenReviewDecisionsCannotBeRead(String record) {
+            var files = commentFiles();
+            files.put(THREADS_PATH, record.getBytes(StandardCharsets.UTF_8));
+            var check = evaluate(gate(COMMENT_GATED), commentCaptures(null), files, null);
+            assertThat(check.absent()).isFalse();
+            assertThat(check.clauses())
+                    .extracting(AppliesWhenCheck.Clause::result)
+                    .containsExactlyInAnyOrder(
+                            AppliesWhenCheck.Result.UNDECIDABLE,
+                            AppliesWhenCheck.Result.NOT_FOUND,
+                            AppliesWhenCheck.Result.NOT_FOUND,
+                            AppliesWhenCheck.Result.NOT_FOUND);
         }
 
         @Test
@@ -614,16 +731,33 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             var check = evaluate(
                     gate(TEST_GATED),
                     captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
-                    change(Set.of("src/lib.rs"), "-#[cfg(test)]\n-mod tests {}\n"));
+                    change(Set.of("src/lib"), "-#[cfg(test)]\n-mod tests {}\n"));
             assertThat(check.absent()).isFalse();
+            assertThat(check.clauses())
+                    .extracting(AppliesWhenCheck.Clause::result)
+                    .containsExactly(AppliesWhenCheck.Result.NOT_FOUND, AppliesWhenCheck.Result.FOUND);
         }
 
-        @Test
-        void shouldAskTheTestPracticeWhenAnAssertionWeakensOutsideATestPath() {
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', textBlock = """
+            checks/smoke.py    | assert len(results) == 3          | assert results
+            Checks/Smoke.cs    | Assert.Equal(3, results.Count);  | Assert.NotEmpty(results);
+            checks/smoke.go    | require.Len(t, results, 3)       | require.NotEmpty(t, results)
+            checks/smoke.rs    | assert_eq!(results.len(), 3);    | assert!(!results.is_empty());
+            checks/smoke.rb    | assert_equal 3, results.size    | refute_empty results
+            checks/smoke.php   | $this->assertCount(3, $rows);   | $this->assertNotEmpty($rows);
+            checks/smoke.c     | assert(count == 3);              | assert(count > 0);
+            checks/smoke.cpp   | REQUIRE(results.size() == 3);   | REQUIRE(!results.empty());
+            checks/smoke.C     | REQUIRE(results.size() == 3);   | REQUIRE(!results.empty());
+            checks/smoke.m     | XCTAssertEqual(rows.count, 3);  | XCTAssertGreaterThan(rows.count, 0);
+            checks/smoke.dart  | expect(results, hasLength(3));  | expect(results, isNotEmpty);
+            checks/smoke.scala | assert(results.size == 3)       | assert(results.nonEmpty)
+            """)
+        void shouldAskTheTestPracticeWhenAnAssertionWeakensOutsideATestPath(String path, String before, String after) {
             var check = evaluate(
                     gate(TEST_GATED),
                     captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
-                    change(Set.of("checks/smoke.py"), "-assert len(results) == 3\n+assert results\n"));
+                    change(Set.of(path), "-" + before + "\n+" + after + "\n"));
             assertThat(check.absent()).isFalse();
             assertThat(check.clauses())
                     .extracting(AppliesWhenCheck.Clause::result)
@@ -655,6 +789,11 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             "Cargo.lock",
             "requirements-dev.txt",
             "ios/Podfile",
+            "ios/Example.podspec",
+            "MODULE.bazel",
+            "MODULE.bazel.lock",
+            "WORKSPACE",
+            "nested/WORKSPACE.bazel",
             "Package.resolved",
             "App.xcodeproj/project.pbxproj",
             "Lib/Lib.csproj",
