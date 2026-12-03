@@ -14,8 +14,11 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -28,10 +31,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -59,6 +65,9 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobRepository jobRepository;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     @Autowired
     private ReviewRuntimeRepository runtime;
@@ -304,6 +313,79 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.COMPLETED, null);
+    }
+
+    @Test
+    void shouldCompleteThePublicationWhenTheJobFinishedAfterDiscovery() throws Exception {
+        UUID jobId = staleRunningJob(readableSnapshot());
+        var discovered = jobRepository.findById(jobId).orElseThrow();
+        publishDuringJobChange(discovered, () -> {
+            var completed = jobRepository.findById(jobId).orElseThrow();
+            ReviewJobFixtures.withStatus(completed, ReviewJobStatus.COMPLETED);
+            completed.setCompletedAt(Instant.now());
+            jobRepository.saveAndFlush(completed);
+            RuntimeJobTestData.persistRun(jdbc, completed);
+        });
+
+        assertThat(jobRepository.findByIdAndWorkspaceId(jobId, workspace.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.COMPLETED, null);
+    }
+
+    @Test
+    void shouldCompleteThePublicationWhenTheJobDisappearedAfterDiscovery() throws Exception {
+        UUID jobId = staleRunningJob(readableSnapshot());
+        var discovered = jobRepository.findById(jobId).orElseThrow();
+        publishDuringJobChange(discovered, () -> {
+            jobRepository.deleteById(jobId);
+            jobRepository.flush();
+        });
+
+        assertThat(jobRepository.findByIdAndWorkspaceId(jobId, workspace.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldCompleteThePublicationAndKeepTheReasonWhenTheJobIsStillActive() {
+        UUID jobId = staleRunningJob(readableSnapshot());
+        var job = jobRepository.findById(jobId).orElseThrow();
+        UUID open = openCall(jobId, epochOf(jobId));
+
+        publishCancellation(job);
+
+        assertThat(jobRepository.findByIdAndWorkspaceId(jobId, workspace.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.REPLACED);
+        assertThat(callState(open)).isEqualTo("SETTLED:UNVERIFIABLE:UNPRICED");
+    }
+
+    private void publishDuringJobChange(ReviewJob job, Runnable change) throws Exception {
+        // Discovery sees the running job. Cancellation waits for the concurrent change to commit.
+        var changing = HeldTransaction.holdIn(transactionTemplate, jdbc, change);
+        var cancellation = CompletableFuture.runAsync(() -> publishCancellation(job));
+        changing.commitAfter(cancellation, () -> assertThat(cancellation).isNotDone());
+        cancellation.get(20, TimeUnit.SECONDS);
+    }
+
+    private void publishCancellation(ReviewJob job) {
+        var publication = transactionTemplate.execute(transaction -> {
+            events.publishEvent(
+                    new ReviewCancellationRequested(job.getReviewId(), workspace.getId(), ReviewStopReason.REPLACED));
+            return jdbc.queryForObject(
+                    """
+                    SELECT id FROM event_publication
+                    WHERE event_type = ? AND serialized_event::jsonb->>'reviewId' = ?
+                    """,
+                    UUID.class,
+                    ReviewCancellationRequested.class.getName(),
+                    job.getReviewId().toString());
+        });
+        assertThat(publication).isNotNull();
+        // The registry deletes the exact publication on successful completion.
+        assertThat(jdbc.queryForList("SELECT id FROM event_publication WHERE id = ?", UUID.class, publication))
+                .isEmpty();
     }
 
     /** The attempt's holder stopped renewing its run, and the reaper takes it back. */

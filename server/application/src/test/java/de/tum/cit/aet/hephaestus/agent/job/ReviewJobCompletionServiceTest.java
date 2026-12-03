@@ -688,6 +688,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
         service.cancel(new ReviewCancellationRequested(job.getReviewId(), 1L, ended));
 
-        verify(lifecycle).cancel(1L, job.getId(), expected);
+        verify(lifecycle).cancelIfActive(1L, job.getId(), expected);
     }
 }
