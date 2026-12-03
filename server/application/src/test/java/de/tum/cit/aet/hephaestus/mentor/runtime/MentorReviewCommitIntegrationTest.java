@@ -132,7 +132,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                kinds);
+                kinds,
+                event -> {});
     }
 
     /**

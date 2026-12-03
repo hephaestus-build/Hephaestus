@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -54,6 +56,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
+    private final ApplicationEventPublisher events;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -84,6 +87,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     attempts.leaseOrSkip(account, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
             if (leased.isEmpty()) continue;
             var _ = attempts.markRunning(account, due.getRequest());
+            if (due.getPersonalApp()) notifyPersonal(account, due.getRequest(), MentorRequest.State.RUNNING);
             leases.add(new AttemptLease(
                     account,
                     due.getAttempt(),
@@ -146,6 +150,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     : MentorRequest.State.FAILED;
             int ended = attempts.settle(account, request, state.name(), reason.name(), null);
             settled += ended;
+            if (ended == 1 && overdue.getPersonalApp()) notifyPersonal(account, request, state);
             if (ended == 1 && writable && rules != null) {
                 rules.settled(
                         attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
@@ -250,6 +255,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             state = settled;
         }
         if (rules != null) rules.committed(request, attempt, outcome, state);
+        notifyIfPersonal(lease.accountId(), request, state);
         return new CommitResult.Settled(end.attempt(), state);
     }
 
@@ -263,7 +269,21 @@ public class MentorAttempts implements PersonalAttemptLeases {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
         if (rules != null) rules.settled(request, state);
+        notifyIfPersonal(lease.accountId(), request, state);
         return new PrepareResult.Refused(end.attempt(), state);
+    }
+
+    private void notifyIfPersonal(long account, MentorRequest request, MentorRequest.State state) {
+        if (request.getAudienceTransport() == Transport.APP && "PERSONAL".equals(request.getScopeAuthority())) {
+            notifyPersonal(account, request.getId(), state);
+        }
+    }
+
+    private void notifyPersonal(long account, UUID request, MentorRequest.State state) {
+        var kind = state == MentorRequest.State.ANSWERED
+                ? PersonalConversationChange.Kind.ANSWERED
+                : PersonalConversationChange.Kind.TURN;
+        events.publishEvent(new PersonalConversationChange(account, request, kind));
     }
 
     /** The owner's authority, then what the attempt read: the first end they call for, or null when both hold. */

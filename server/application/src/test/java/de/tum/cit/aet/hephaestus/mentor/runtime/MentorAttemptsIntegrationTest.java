@@ -154,14 +154,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAppQuestionRepository.class),
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
-                mock(MentorEffects.class));
+                mock(MentorEffects.class),
+                event -> {});
         attempts = wiring(authorization, store(), List.of());
     }
 
     /** The runtime with this test's ports and request kind rules, on the server's own repositories and fences. */
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
-        return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds);
+        return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds, event -> {});
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */

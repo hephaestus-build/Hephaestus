@@ -133,7 +133,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAppQuestionRepository.class),
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
-                mock(MentorEffects.class));
+                mock(MentorEffects.class),
+                event -> {});
     }
 
     @Test

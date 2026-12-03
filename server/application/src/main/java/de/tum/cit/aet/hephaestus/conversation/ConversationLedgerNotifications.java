@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -55,6 +56,8 @@ public class ConversationLedgerNotifications implements DisposableBean {
 
         default void scopeChanged(ConversationLedgerEvents.ScopeChanged change) {}
 
+        default void personalChanged(PersonalConversationChange change) {}
+
         /** Changes made while the connection was down were missed: read the current state again. */
         default void resync() {}
     }
@@ -83,6 +86,11 @@ public class ConversationLedgerNotifications implements DisposableBean {
         turns.notifyLedger(
                 CHANNEL,
                 mapper.writerFor(ConversationLedgerEvents.LedgerChanged.class).writeValueAsString(change));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void notifyPersonal(PersonalConversationChange change) {
+        notify(new ConversationLedgerEvents.PersonalChanged(change));
     }
 
     /** Starts listening on first use. The listener stays registered until the process stops. */
@@ -185,6 +193,8 @@ public class ConversationLedgerNotifications implements DisposableBean {
                 case ConversationLedgerEvents.ReadChanged read -> deliver(() -> listener.readChanged(read));
                 case ConversationLedgerEvents.ContextChanged context -> deliver(() -> listener.contextChanged(context));
                 case ConversationLedgerEvents.ScopeChanged scope -> deliver(() -> listener.scopeChanged(scope));
+                case ConversationLedgerEvents.PersonalChanged personal ->
+                    deliver(() -> listener.personalChanged(personal.change()));
                 case ConversationLedgerEvents.ProgressChanged ignored -> {}
             }
         }

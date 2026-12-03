@@ -27,6 +27,7 @@
   "problem.changed-since-shown": "Das hat sich geändert, seit du es gesehen hast. Prüfe die neue Version und entscheide dann noch einmal.",
   "problem.check-in-rejected": "Wir konnten diesen Check-in nicht ändern.",
   "problem.concurrent-modification": "Das wurde woanders geändert. Prüfe die neue Version und versuche es dann noch einmal.",
+  "problem.conversation-busy": "Hephaestus ist gerade mit diesem Gespräch beschäftigt. Versuche es gleich noch einmal.",
   "problem.conversation-lease-lost": "Dieser Versuch kann nicht fortgesetzt werden.",
   "problem.conversation-refused": "Hephaestus kann hier nicht antworten.",
   "problem.conversation-rejected": "Wir konnten dieses Gespräch nicht ändern.",

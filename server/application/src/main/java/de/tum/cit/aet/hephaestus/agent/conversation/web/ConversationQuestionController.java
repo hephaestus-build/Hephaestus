@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,6 +64,23 @@ public class ConversationQuestionController {
             return new ConversationSubmissionDTO(
                     timeline.turn(workspaceId, account, submission.turn().getId()),
                     timeline.entry(workspaceId, account, submission.question().getId()));
+        });
+    }
+
+    @GetMapping("/turns/{turnId}")
+    @Operation(summary = "One turn of the developer's conversation, with its status")
+    @ApiResponse(responseCode = "200", description = "The turn and its status")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No turn of the developer has this id",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public ConversationTurnDTO getConversationTurn(WorkspaceContext workspace, @PathVariable UUID turnId) {
+        return scope.read(account -> {
+            timeline.requireOwnedTurn(workspace.id(), account, turnId);
+            return timeline.turn(workspace.id(), account, turnId);
         });
     }
 

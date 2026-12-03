@@ -247,6 +247,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearPersonalConversationVoteData,
+	ClearPersonalConversationVoteErrors,
+	ClearPersonalConversationVoteResponses,
 	ClearTeamWorkRetentionData,
 	ClearTeamWorkRetentionErrors,
 	ClearTeamWorkRetentionResponses,
@@ -328,6 +331,9 @@ import type {
 	DeleteOutlineCollectionData,
 	DeleteOutlineCollectionErrors,
 	DeleteOutlineCollectionResponses,
+	DeletePersonalConversationEntryData,
+	DeletePersonalConversationEntryErrors,
+	DeletePersonalConversationEntryResponses,
 	DeletePracticeData,
 	DeletePracticeDraftData,
 	DeletePracticeDraftErrors,
@@ -424,6 +430,9 @@ import type {
 	GetConversationThreadData,
 	GetConversationThreadErrors,
 	GetConversationThreadResponses,
+	GetConversationTurnData,
+	GetConversationTurnErrors,
+	GetConversationTurnResponses,
 	GetCurrentUserData,
 	GetCurrentUserErrors,
 	GetCurrentUserResponses,
@@ -535,6 +544,12 @@ import type {
 	GetPasskeyVerificationOptionsData,
 	GetPasskeyVerificationOptionsErrors,
 	GetPasskeyVerificationOptionsResponses,
+	GetPersonalConversationData,
+	GetPersonalConversationErrors,
+	GetPersonalConversationResponses,
+	GetPersonalConversationTurnData,
+	GetPersonalConversationTurnErrors,
+	GetPersonalConversationTurnResponses,
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
@@ -792,6 +807,9 @@ import type {
 	ListOwnSupportSharesData,
 	ListOwnSupportSharesErrors,
 	ListOwnSupportSharesResponses,
+	ListPersonalConversationEntriesData,
+	ListPersonalConversationEntriesErrors,
+	ListPersonalConversationEntriesResponses,
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
@@ -1081,6 +1099,9 @@ import type {
 	SetMemberHiddenData,
 	SetMemberHiddenErrors,
 	SetMemberHiddenResponses,
+	SetPersonalConversationVoteData,
+	SetPersonalConversationVoteErrors,
+	SetPersonalConversationVoteResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -1105,6 +1126,9 @@ import type {
 	SubmitInstanceProductFeedbackData,
 	SubmitInstanceProductFeedbackErrors,
 	SubmitInstanceProductFeedbackResponses,
+	SubmitPersonalConversationTurnData,
+	SubmitPersonalConversationTurnErrors,
+	SubmitPersonalConversationTurnResponses,
 	SubmitWorkspaceProductFeedbackData,
 	SubmitWorkspaceProductFeedbackErrors,
 	SubmitWorkspaceProductFeedbackResponses,
@@ -1168,6 +1192,9 @@ import type {
 	UpdatePasskeyProtectionData,
 	UpdatePasskeyProtectionErrors,
 	UpdatePasskeyProtectionResponses,
+	UpdatePersonalConversationTurnStatusData,
+	UpdatePersonalConversationTurnStatusErrors,
+	UpdatePersonalConversationTurnStatusResponses,
 	UpdatePracticeData,
 	UpdatePracticeErrors,
 	UpdatePracticeGroupData,
@@ -4675,6 +4702,230 @@ export const updateResearchConsent = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Your own conversation: what runs now, its threads and how far it reached
+ *
+ * An account that never asked gets the empty conversation, with no id. This conversation has no read marker in 1.0, so lastReadAt is absent.
+ */
+export const getPersonalConversation = <ThrowOnError extends boolean = false>(
+	options?: Options<GetPersonalConversationData, ThrowOnError>,
+): RequestResult<GetPersonalConversationResponses, GetPersonalConversationErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetPersonalConversationResponses,
+		GetPersonalConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation",
+		...options,
+	});
+
+/**
+ * A page of top-level messages, oldest first; pass nextCursor as cursor for older ones
+ */
+export const listPersonalConversationEntries = <ThrowOnError extends boolean = false>(
+	options?: Options<ListPersonalConversationEntriesData, ThrowOnError>,
+): RequestResult<
+	ListPersonalConversationEntriesResponses,
+	ListPersonalConversationEntriesErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		ListPersonalConversationEntriesResponses,
+		ListPersonalConversationEntriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/entries",
+		...options,
+	});
+
+/**
+ * Delete a question you wrote in your own conversation
+ *
+ * Erases its text, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered.
+ */
+export const deletePersonalConversationEntry = <ThrowOnError extends boolean = false>(
+	options: Options<DeletePersonalConversationEntryData, ThrowOnError>,
+): RequestResult<
+	DeletePersonalConversationEntryResponses,
+	DeletePersonalConversationEntryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		DeletePersonalConversationEntryResponses,
+		DeletePersonalConversationEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/entries/{entryId}",
+		...options,
+	});
+
+/**
+ * Clear the vote on one of Hephaestus's answers in your own conversation
+ */
+export const clearPersonalConversationVote = <ThrowOnError extends boolean = false>(
+	options: Options<ClearPersonalConversationVoteData, ThrowOnError>,
+): RequestResult<
+	ClearPersonalConversationVoteResponses,
+	ClearPersonalConversationVoteErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		ClearPersonalConversationVoteResponses,
+		ClearPersonalConversationVoteErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/entries/{entryId}/vote",
+		...options,
+	});
+
+/**
+ * Rate one of Hephaestus's answers in your own conversation as helpful or not helpful
+ */
+export const setPersonalConversationVote = <ThrowOnError extends boolean = false>(
+	options: Options<SetPersonalConversationVoteData, ThrowOnError>,
+): RequestResult<
+	SetPersonalConversationVoteResponses,
+	SetPersonalConversationVoteErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		SetPersonalConversationVoteResponses,
+		SetPersonalConversationVoteErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/entries/{entryId}/vote",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask Hephaestus in your own conversation
+ *
+ * Stores the question before anything is shown and opens one request. Repeating a requestId returns the first submission. Anchors are not accepted here in 1.0.
+ */
+export const submitPersonalConversationTurn = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitPersonalConversationTurnData, ThrowOnError>,
+): RequestResult<
+	SubmitPersonalConversationTurnResponses,
+	SubmitPersonalConversationTurnErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		SubmitPersonalConversationTurnResponses,
+		SubmitPersonalConversationTurnErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/turns",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * One request of your own conversation, with its status
+ */
+export const getPersonalConversationTurn = <ThrowOnError extends boolean = false>(
+	options: Options<GetPersonalConversationTurnData, ThrowOnError>,
+): RequestResult<
+	GetPersonalConversationTurnResponses,
+	GetPersonalConversationTurnErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetPersonalConversationTurnResponses,
+		GetPersonalConversationTurnErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/turns/{turnId}",
+		...options,
+	});
+
+/**
+ * Stop a request of your own conversation
+ *
+ * A queued request never runs and keeps its question. A running one keeps what Hephaestus already wrote. Stopping an ended request changes nothing.
+ */
+export const updatePersonalConversationTurnStatus = <ThrowOnError extends boolean = false>(
+	options: Options<UpdatePersonalConversationTurnStatusData, ThrowOnError>,
+): RequestResult<
+	UpdatePersonalConversationTurnStatusResponses,
+	UpdatePersonalConversationTurnStatusErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdatePersonalConversationTurnStatusResponses,
+		UpdatePersonalConversationTurnStatusErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation/turns/{turnId}/status",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Request a data export (async)
  */
 export const requestDataExport = <ThrowOnError extends boolean = false>(
@@ -6757,6 +7008,28 @@ export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * One turn of the developer's conversation, with its status
+ */
+export const getConversationTurn = <ThrowOnError extends boolean = false>(
+	options: Options<GetConversationTurnData, ThrowOnError>,
+): RequestResult<GetConversationTurnResponses, GetConversationTurnErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConversationTurnResponses,
+		GetConversationTurnErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}",
+		...options,
 	});
 
 /**

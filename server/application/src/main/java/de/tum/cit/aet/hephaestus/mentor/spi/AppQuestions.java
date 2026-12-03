@@ -4,14 +4,16 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Takes a person's question in the app, in their own conversation or in their conversation in a workspace. Each call
- * runs in its own transaction. A question is stored before anything is shown, and it opens one request. The same client
+ * Takes a person's question in the app, in their own conversation or in their conversation in a workspace. A question is stored before anything is shown, and it opens one request. The same client
  * event id returns the first question and changes nothing, so a retry never asks twice; a question that was deleted
  * stays deleted. No call refuses with a reason it should not show: an authority it cannot prove is {@link
  * Ask.Unavailable}, and a guard that a writer holds is {@link Ask.Busy}, which is no refusal.
  */
 public interface AppQuestions {
     Ask ask(Question question);
+
+    /** Stops a live request of the person's own app place in the caller's owner-bound transaction. */
+    boolean stopPersonal(long verifiedAccountId, UUID requestId);
 
     /**
      * Deletes the person's own question with what Hephaestus derived from it: its answer, and the questions of its

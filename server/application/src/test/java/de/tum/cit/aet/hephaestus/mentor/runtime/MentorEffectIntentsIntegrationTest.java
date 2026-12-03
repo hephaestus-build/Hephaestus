@@ -165,9 +165,10 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAppQuestionRepository.class),
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
-                effects);
-        attempts =
-                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+                effects,
+                event -> {});
+        attempts = new MentorAttempts(
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), event -> {});
     }
 
     @Test

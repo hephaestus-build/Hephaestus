@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence.Scope;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -108,6 +109,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private final ConversationLedgerNotifications notifications;
     private final ConversationTimeline timeline;
+    private final PersonalConversationViews personal;
+    private final PersonalConversationAccess personalAccess;
     private final ConversationScopeFence scopeFence;
     private final MentorAuthorization authorization;
     private final OwnerScope owners;
@@ -144,19 +147,25 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     public ConversationLiveHub(
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
+            PersonalConversationViews personal,
+            PersonalConversationAccess personalAccess,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
             PlatformTransactionManager transactionManager,
             ObjectMapper mapper,
             MeterRegistry meters) {
+        TransactionTemplate reads = new TransactionTemplate(transactionManager);
+        reads.setReadOnly(true);
         this(
                 notifications,
                 timeline,
+                personal,
+                personalAccess,
                 scopeFence,
                 authorization,
                 owners,
-                readOnly(transactionManager),
+                reads,
                 new TransactionTemplate(transactionManager),
                 mapper,
                 meters,
@@ -166,6 +175,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     ConversationLiveHub(
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
+            PersonalConversationViews personal,
+            PersonalConversationAccess personalAccess,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -176,6 +187,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             int queueCapacity) {
         this.notifications = notifications;
         this.timeline = timeline;
+        this.personal = personal;
+        this.personalAccess = personalAccess;
         this.scopeFence = scopeFence;
         this.authorization = authorization;
         this.owners = owners;
@@ -197,13 +210,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 .register(meters);
     }
 
-    private static TransactionTemplate readOnly(PlatformTransactionManager manager) {
-        TransactionTemplate template = new TransactionTemplate(manager);
-        template.setReadOnly(true);
-        return template;
-    }
-
-    private record Developer(long workspaceId, long accountId) {}
+    private record Developer(@Nullable Long workspaceId, long accountId) {}
 
     /** What the writer did with one frame. */
     private enum Delivery {
@@ -237,23 +244,26 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             boolean endsStream) {}
 
     /**
-     * Opens a stream of the account's conversation in a workspace.
-     *
-     * @param accountId the account that opens the stream: the owner of every read for it, and whose authority every
-     *     frame checks again
-     * @throws ResponseStatusException 404 when the account cannot read the workspace's conversation now, and 503 when a
-     *     writer held its authority rows for longer than {@link #BUSY_LIMIT}
+     * Opens the account's stream. The personal mount uses the caller's owner-bound transaction for admission.
+     * Each frame rechecks the stamp of the account that opened the stream.
      */
-    SseEmitter subscribe(long workspaceId, long accountId, SseEmitter emitter) {
-        // The app audience: no connection, and the account's history in the workspace as the container.
-        Audience audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);
-        ScopeStamp stamp = switch (whileBusy(
-                onBusy -> authorization.captureApp(accountId, audience, workspaceId, onBusy),
-                Capture.Busy.class::isInstance)) {
-            case Capture.Stamped(ScopeStamp stamped) -> stamped;
-            case Capture.Refused() -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-            case Capture.Busy() -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again.");
-        };
+    SseEmitter subscribe(@Nullable Long workspaceId, long accountId, SseEmitter emitter) {
+        Audience audience;
+        ScopeStamp stamp;
+        if (workspaceId == null) {
+            audience = PersonalConversationAccess.audience(accountId);
+            stamp = personalAccess.admitRead(accountId);
+        } else {
+            // The app audience: no connection, and the account's history in the workspace as the container.
+            audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);
+            stamp = switch (whileBusy(
+                    onBusy -> authorization.captureApp(accountId, audience, workspaceId, onBusy),
+                    Capture.Busy.class::isInstance)) {
+                case Capture.Stamped(ScopeStamp stamped) -> stamped;
+                case Capture.Refused() -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                case Capture.Busy() -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again.");
+            };
+        }
         if (listening.compareAndSet(false, true)) {
             notifications.subscribe(this);
         }
@@ -268,16 +278,44 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The server is restarting.");
             }
             Set<Stream> own = streams.computeIfAbsent(
-                    new Developer(workspaceId, accountId), key -> ConcurrentHashMap.newKeySet());
+                    new Developer(stream.workspaceId, stream.accountId), key -> ConcurrentHashMap.newKeySet());
             if (own.size() >= MAX_STREAMS_PER_DEVELOPER) {
                 throw new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
                         "Too many live Hephaestus streams are open. Close one and try again.");
             }
             own.add(stream);
+            read(() -> snapshot(stream));
         }
-        read(() -> snapshot(stream));
         return emitter;
+    }
+
+    @Override
+    public void personalChanged(PersonalConversationChange change) {
+        long account = change.accountId();
+        Developer developer = new Developer(null, account);
+        synchronized (streams) {
+            if (!streams.containsKey(developer)) return;
+            read(() -> {
+                readFor(
+                        developer,
+                        null,
+                        () -> owned(account, () -> personal.liveTurn(account, change.turnId()))
+                                .map(turn -> event(TURN, turn, null)));
+                if (change.kind() != PersonalConversationChange.Kind.TURN) {
+                    readFor(
+                            developer,
+                            null,
+                            () -> owned(
+                                            account,
+                                            () -> personal.liveEntry(
+                                                    account,
+                                                    change.turnId(),
+                                                    change.kind() == PersonalConversationChange.Kind.ANSWERED))
+                                    .map(entry -> event(ENTRY, entry, null)));
+                }
+            });
+        }
     }
 
     @Override
@@ -343,7 +381,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Override
     public void contextChanged(ConversationLedgerEvents.ContextChanged change) {
         streams.forEach((developer, watching) -> {
-            if (developer.workspaceId() != change.workspaceId() || !change.reaches(developer.accountId())) return;
+            if (!Objects.equals(developer.workspaceId(), change.workspaceId())
+                    || !change.reaches(developer.accountId())) return;
             watching.forEach(stream -> {
                 synchronized (stream.queue) {
                     if (!stream.ending) stream.queue.clear();
@@ -367,7 +406,9 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @WorkspaceAgnostic("Writes transport heartbeats to streams whose account is still a member")
     void heartbeat() {
         Event ping = new Event(SseEmitter.event().comment("ping").build(), null, null, false);
-        allStreams().forEach(stream -> send(stream, ping));
+        allStreams().stream()
+                .filter(stream -> stream.workspaceId != null || stream.hasSnapshot)
+                .forEach(stream -> send(stream, ping));
     }
 
     /** Whether the developer has a stream open on this replica: only then is their change read. */
@@ -405,9 +446,13 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private void snapshot(Stream stream) {
         readFor(new Developer(stream.workspaceId, stream.accountId), stream, () -> {
-            var conversation =
-                    owned(stream.accountId, () -> timeline.conversation(stream.workspaceId, stream.accountId));
-            return Optional.of(event(SNAPSHOT, conversation, conversation.scopeEpoch()));
+            Long workspace = stream.workspaceId;
+            var conversation = owned(
+                    stream.accountId,
+                    () -> workspace == null
+                            ? personal.snapshot(stream.accountId)
+                            : timeline.conversation(workspace, stream.accountId));
+            return Optional.of(event(SNAPSHOT, conversation, workspace == null ? null : conversation.scopeEpoch()));
         });
     }
 
@@ -435,7 +480,13 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             recipients.forEach(stream -> send(stream, hint));
             return;
         }
-        if (snapshotStream != null) failedReads.remove(developer);
+        if (snapshotStream != null) {
+            failedReads.remove(developer);
+            // Queue the snapshot before the heartbeat can queue a frame.
+            frame.ifPresent(event -> send(snapshotStream, event));
+            snapshotStream.hasSnapshot = true;
+            return;
+        }
         frame.ifPresent(event -> recipients.forEach(stream -> send(stream, event)));
     }
 
@@ -552,7 +603,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         return whileBusy(
                 onBusy -> {
                     Long epoch = event.scopeEpoch();
-                    if (epoch == null) {
+                    Long workspace = stream.workspaceId;
+                    if (epoch == null || workspace == null) {
                         Recheck recheck = authorization.recheck(stream.stamp, stream.audience, onBusy);
                         if (recheck == Recheck.CURRENT) handOff.run();
                         return Delivery.after(recheck, Delivery.SENT);
@@ -560,7 +612,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                     // Not read when the scope moved on or the stream closed: then the frame is stale, not revoked.
                     AtomicReference<Recheck> recheck = new AtomicReference<>(Recheck.CURRENT);
                     boolean sent = scopeFence.admit(
-                            new Scope(stream.workspaceId, stream.accountId, epoch),
+                            new Scope(workspace, stream.accountId, epoch),
                             () -> {
                                 if (stream.closed.get()) return false;
                                 recheck.set(authorization.recheck(stream.stamp, stream.audience, onBusy));
@@ -685,7 +737,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private static final class Stream {
 
-        final long workspaceId;
+        final @Nullable Long workspaceId;
         final long accountId;
         final SseEmitter emitter;
         final Audience audience;
@@ -693,11 +745,12 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         final Deque<Event> queue = new ArrayDeque<>();
         final AtomicBoolean closed = new AtomicBoolean();
         volatile boolean ending;
+        volatile boolean hasSnapshot;
 
         /** Guarded by {@link #queue}: a writer is sending this stream's queue. */
         boolean draining;
 
-        Stream(long workspaceId, long accountId, SseEmitter emitter, Audience audience, ScopeStamp stamp) {
+        Stream(@Nullable Long workspaceId, long accountId, SseEmitter emitter, Audience audience, ScopeStamp stamp) {
             this.workspaceId = workspaceId;
             this.accountId = accountId;
             this.emitter = emitter;

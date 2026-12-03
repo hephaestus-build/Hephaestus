@@ -27,6 +27,7 @@
   "problem.changed-since-shown": "This changed since you saw it. Check the new version, then decide again.",
   "problem.check-in-rejected": "We could not change this check-in.",
   "problem.concurrent-modification": "This changed somewhere else. Check the new version, then try again.",
+  "problem.conversation-busy": "Hephaestus is busy with this conversation. Try again in a moment.",
   "problem.conversation-lease-lost": "This attempt can no longer continue.",
   "problem.conversation-refused": "Hephaestus cannot reply here.",
   "problem.conversation-rejected": "We could not change this conversation.",

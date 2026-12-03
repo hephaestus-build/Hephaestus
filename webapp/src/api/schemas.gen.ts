@@ -2307,7 +2307,7 @@ export const ContributorSchema = {
 
 export const ConversationSchema = {
 	type: "object",
-	description: "The developer's Hephaestus conversation in a workspace at one moment",
+	description: "The developer's Hephaestus conversation at one moment",
 	properties: {
 		activeTurns: {
 			type: "array",
@@ -2332,7 +2332,7 @@ export const ConversationSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"How far the developer read the conversation on any device; absent before the first read. Hephaestus has an unread answer when lastAnswerAt is later.",
+				"How far the developer read the workspace conversation on any device; absent on the personal mount and before the first read. Hephaestus has an unread answer when lastAnswerAt is later.",
 		},
 		latestSeq: {
 			type: "integer",
@@ -2517,6 +2517,11 @@ export const ConversationEntrySchema = {
 			items: {
 				$ref: "#/components/schemas/ConversationLink",
 			},
+		},
+		pageContext: {
+			type: "string",
+			description:
+				"Only on the developer's question: the page it was asked from, as sent. Try again sends it with a new requestId. Absent on Hephaestus's messages and when no page was sent",
 		},
 		parentEntryId: {
 			type: "string",
@@ -10791,6 +10796,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-turn-stopped",
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected",
+		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-busy",
 		"https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown",
 		"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",

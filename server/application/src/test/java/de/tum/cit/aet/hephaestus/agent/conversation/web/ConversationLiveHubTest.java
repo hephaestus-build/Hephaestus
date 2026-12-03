@@ -98,6 +98,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final ConversationLiveHub hub = new ConversationLiveHub(
             mock(ConversationLedgerNotifications.class),
             timeline,
+            mock(PersonalConversationViews.class),
+            mock(PersonalConversationAccess.class),
             scopeFence,
             authorization,
             owners,
@@ -157,6 +159,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 ConversationEntryDTO.Kind.ANSWER,
                 ConversationEntry.Surface.APP,
                 "Your reviews are quick.",
+                null,
                 null,
                 UUID.randomUUID(),
                 null,

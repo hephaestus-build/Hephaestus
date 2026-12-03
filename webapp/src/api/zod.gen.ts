@@ -1837,7 +1837,7 @@ export const zConversationTurn = z.object({
 });
 
 /**
- * The developer's Hephaestus conversation in a workspace at one moment
+ * The developer's Hephaestus conversation at one moment
  */
 export const zConversation = z.object({
 	activeTurns: z.array(zConversationTurn),
@@ -7064,6 +7064,7 @@ export const zConversationEntry = z.object({
 	id: z.uuid(),
 	kind: zConversationEntryKind,
 	links: z.array(zConversationLink),
+	pageContext: z.string().optional(),
 	parentEntryId: z.uuid().optional(),
 	requestId: z.string().optional(),
 	seq: z.int(),
