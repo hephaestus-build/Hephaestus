@@ -37,6 +37,9 @@ describe("label mapping", () => {
 		expect(entityTypeLabel("PRACTICE_DEFINITION")).toBe("Practice");
 		expect(actionLabel("CREATED")).toBe("Created");
 	});
+	it("names the end of team work without assuming a course", () => {
+		expect(entityTypeLabel("TEAM_WORK_RETENTION")).toBe("Team work end");
+	});
 	it("names which purse a budget row is about, under either spelling", () => {
 		expect(entityTypeLabel("WORKSPACE_INSTANCE_LLM_BUDGET")).toBe("Shared-model AI budget");
 		expect(entityTypeLabel("WORKSPACE_LLM_BUDGET")).toBe("Shared-model AI budget");
