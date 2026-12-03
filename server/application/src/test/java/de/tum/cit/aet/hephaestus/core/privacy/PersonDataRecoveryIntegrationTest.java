@@ -573,8 +573,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         // As the live gate writes it: the account and the identities of the request's scope.
         String settled = """
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}]}}"""
-                .formatted(stopped.person(), stopped.subject());
+                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}]}}""".formatted(stopped.person(), stopped.subject());
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
         // resumes it.
         if (facts == ReplyFacts.NONE || facts == ReplyFacts.SETTLED) resumable.add(stopped.request());
@@ -792,14 +791,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.addFor(
                 workspace,
                 addedReply,
-                scope -> scope.identities().stream().anyMatch(identity -> identity.subject().equals(added)));
+                scope -> scope.identities().stream()
+                        .anyMatch(identity -> identity.subject().equals(added)));
         Instant now = Instant.now();
         String first = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false},
                  "recordedAt":"%s"}""".formatted(person, now.minusSeconds(180));
         String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[]},"recordedAt":"%s"}"""
-                .formatted(person, now.minusSeconds(120));
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[]},"recordedAt":"%s"}""".formatted(person, now.minusSeconds(120));
         String again = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
@@ -817,9 +816,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 SELECT active_request_id FROM identity_restriction
                 WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
                 """, UUID.class, provider, added);
-        assertThat(holder).as("the added identity stays held by its waiting request").isNotNull();
-        var waiting = jdbc.queryForMap(
-                "SELECT state, failure_code FROM person_data_request WHERE id = ?", holder);
+        assertThat(holder)
+                .as("the added identity stays held by its waiting request")
+                .isNotNull();
+        var waiting = jdbc.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", holder);
         assertThat(waiting.get("state")).isEqualTo("FAILED");
         assertThat(waiting.get("failure_code")).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
         var reply = jdbc.queryForMap(
@@ -827,7 +827,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 holder,
                 addedReply);
         assertThat(reply.get("outcome")).as("no delete ran").isNull();
-        assertThat(reply.get("resolved_at")).as("nothing settled the added identity's reply").isNull();
+        assertThat(reply.get("resolved_at"))
+                .as("nothing settled the added identity's reply")
+                .isNull();
         assertThat(replies.erased())
                 .extracting(row -> row.columns().get("locator"))
                 .containsExactly(accountReply);

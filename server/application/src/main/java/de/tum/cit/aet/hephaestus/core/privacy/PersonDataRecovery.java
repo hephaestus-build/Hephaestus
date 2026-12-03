@@ -275,7 +275,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                 @Nullable PersonIdentity resolved = resolve(identity);
                 if (resolved != null) identities.add(resolved);
             }
-            if (accountId != null || !identities.isEmpty()) scopes.add(new SettledScope(accountId, Set.copyOf(identities)));
+            if (accountId != null || !identities.isEmpty())
+                scopes.add(new SettledScope(accountId, Set.copyOf(identities)));
         }
         return new SettledReplies(List.copyOf(scopes));
     }
@@ -298,24 +299,19 @@ final class PersonDataRecovery implements SmartLifecycle {
             boolean unconfirmed = !removed && Boolean.TRUE.equals(fact.refs().get("externalCopiesUnconfirmed"));
             Long accountId = (Long) fact.refs().get("accountId");
             if (accountId == null) {
-                if (!identities.isEmpty())
-                    subjects.add(new Subject(null, identities, removed, unconfirmed));
+                if (!identities.isEmpty()) subjects.add(new Subject(null, identities, removed, unconfirmed));
                 continue;
             }
-            accounts.merge(
-                    accountId,
-                    new Subject(accountId, identities, removed, unconfirmed),
-                    (earlier, later) -> {
-                        List<PersonIdentity> union = new ArrayList<>(earlier.identities());
-                        for (var identity : later.identities()) if (!union.contains(identity)) union.add(identity);
-                        boolean anyRemoved = earlier.externalCopiesRemoved() || later.externalCopiesRemoved();
-                        return new Subject(
-                                accountId,
-                                union,
-                                anyRemoved,
-                                !anyRemoved
-                                        && (earlier.externalCopiesUnconfirmed() || later.externalCopiesUnconfirmed()));
-                    });
+            accounts.merge(accountId, new Subject(accountId, identities, removed, unconfirmed), (earlier, later) -> {
+                List<PersonIdentity> union = new ArrayList<>(earlier.identities());
+                for (var identity : later.identities()) if (!union.contains(identity)) union.add(identity);
+                boolean anyRemoved = earlier.externalCopiesRemoved() || later.externalCopiesRemoved();
+                return new Subject(
+                        accountId,
+                        union,
+                        anyRemoved,
+                        !anyRemoved && (earlier.externalCopiesUnconfirmed() || later.externalCopiesUnconfirmed()));
+            });
         }
         // Progress comes only from requests, found by the person: never from an account's status, its identity rows or
         // a request's age, which an erasure changes store by store. Every restored account goes through admission,
@@ -331,10 +327,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             if (erasures.accountExists(accountId)) {
                 unlinked.removeAll(resolver.resolve(accountId, List.of()).identities());
                 people.add(new Subject(
-                        accountId,
-                        List.of(),
-                        account.externalCopiesRemoved(),
-                        account.externalCopiesUnconfirmed()));
+                        accountId, List.of(), account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));
             }
             unlinked.removeIf(identity -> erasures.identityDone(identity, accountId));
             // An identity that another restored account links names a different person: the administrator path would
@@ -471,7 +464,8 @@ final class PersonDataRecovery implements SmartLifecycle {
     }
 
     private PersonScope scope(UUID request) {
-        return mapper.readValue(Objects.requireNonNull(service.get(request).request().getScopeJson()), PersonScope.class);
+        return mapper.readValue(
+                Objects.requireNonNull(service.get(request).request().getScopeJson()), PersonScope.class);
     }
 
     /** An identity of a provider that the restored inventory lacks is skipped: the restore has no data under it. */

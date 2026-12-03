@@ -114,8 +114,9 @@ Rules for these kinds:
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
   That account ID alone identifies the person: give it with an empty `identities` list.
   Include the account ID of each person, when you know it, and all known exact native identities.
-- `SLACK_REPLIES_SETTLED`: a person's erasure finished its Slack replies. Each reply is deleted, or an administrator resolved it.
-  List it as the journal recorded it. It adds no person to the recovery.
+- `SLACK_REPLIES_SETTLED`: one erasure finished its Slack replies. Each reply is deleted, or an administrator resolved it.
+  The fact names the account and the identities of that erasure.
+  List it as the journal recorded it, with each identity. It adds no person to the recovery.
 
 For a native identity in `identities`:
 
@@ -140,7 +141,8 @@ For a native identity in `identities`:
    A Slack reply that the erasure deletes is not a provider copy. Recovery handles it by what the restored database shows:
    - The reply is deleted or resolved: recovery needs nothing more.
    - The delete of the reply failed: a fact that resolves the copies covers the reply.
-   - The reply has no delete outcome: only a `SLACK_REPLIES_SETTLED` fact for the person covers the reply.
+   - The reply has no delete outcome: only a `SLACK_REPLIES_SETTLED` fact covers the reply.
+     The fact must name each identity of the erasure that recovery runs, and its account if it has one.
    Without this evidence, the erasure waits for an administrator, and startup continues.
    If both values are `true` for a person, the recovery stops before it changes data. The startup failure gives the reason `MANIFEST_INVALID`.
 
@@ -226,12 +228,14 @@ What each fact does:
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
 - Recovery deletes no Slack reply. A reply that the restored database does not show as deleted or resolved needs evidence:
   - A replayed resolution covers a reply whose delete already failed in the restored database.
-  - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact for the person.
+  - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact.
+    The fact must name each identity of the erasure, and its account if it has one.
+    A fact of an earlier erasure does not cover an identity that a later erasure added.
   - Without that evidence, the erasure waits for an administrator, and startup continues.
     The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
     Hephaestus then tries to delete the reply again.
     If it cannot delete the reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
-- A settled-replies fact changes no data. It is the evidence that the person's erasure finished its Slack replies.
+- A settled-replies fact changes no data. It is the evidence that one erasure finished its Slack replies.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
 - An erasure that stopped with `STORE_ERASURE_FAILED` or `SELECTION_INCOMPLETE` first finds the person's data again, as Resume does.
