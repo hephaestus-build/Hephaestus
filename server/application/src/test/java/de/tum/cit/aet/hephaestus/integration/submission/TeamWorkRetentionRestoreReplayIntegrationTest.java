@@ -238,9 +238,12 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         Instant smallest = Instant.now().minusSeconds(2 * 86_400).truncatedTo(ChronoUnit.SECONDS);
         UUID due = version(course, item(course, team), student, smallest.plusSeconds(86_400));
 
-        List<UUID> preview = shortenAsTheRunbookSays(smallest, () -> new TransactionTemplate(
-                        transactions, new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW))
-                .executeWithoutResult(status -> versions.expireDue(1_000)));
+        List<UUID> preview = shortenAsTheRunbookSays(
+                smallest,
+                () -> new TransactionTemplate(
+                                transactions,
+                                new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW))
+                        .executeWithoutResult(status -> versions.expireDue(1_000)));
 
         assertThat(preview).contains(due);
         assertThat(state(due)).as("the expiry job skipped the listed version").isEqualTo("AVAILABLE");
