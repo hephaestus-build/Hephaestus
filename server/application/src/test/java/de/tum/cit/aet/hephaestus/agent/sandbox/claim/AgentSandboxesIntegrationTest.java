@@ -1173,26 +1173,54 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The take-back requests the subject's next sandbox at once, so the next turn finds one booted. It is new in every
-     * way: another sandbox, with its own claim and Pod, and no mark.
+     * The run's end retires a sandbox that received a source and requests the subject's next sandbox at once, so the next
+     * turn finds one booted. It is new in every way: another sandbox, with its own claim and Pod, and no mark. A second
+     * call changes nothing.
      */
     @Test
-    void shouldRequestANewUnmarkedSandboxForTheSubjectWhenItTakesBackOneThatCarriedASource() {
+    void shouldRetireASandboxThatCarriedASourceAndRequestANewUnmarkedOneOnce() {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
+        var carriers = carriers(repository, runs);
 
-        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
-                .isEmpty();
+        carriers.retire(sandbox);
+        carriers.retire(sandbox);
 
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
+        assertThat(claims.created).doesNotContainKey(claimName(sandbox));
         var replacement = repository.findLive(workspace, subject).orElseThrow();
         assertThat(replacement.getId()).isNotEqualTo(sandbox.id());
-        assertThat(claims.created).containsKey(AgentSandboxes.claimName(replacement.getId()));
+        assertThat(claims.creates).containsOnlyOnce(AgentSandboxes.claimName(replacement.getId()));
         assertThat(jdbc.queryForObject(
                         "SELECT carries_source FROM agent_sandbox WHERE id = ?", Boolean.class, replacement.getId()))
                 .isFalse();
+        assertThat(meters.counter(AgentMetrics.AGENT_SANDBOX_REVOKED, "reason", "carries_source")
+                        .count())
+                .isEqualTo(1.0);
     }
 
-    /** At the cap, the take-back requests no new sandbox: the next turn's dispatch waits for room as any run does. */
+    /**
+     * No run is cut: a sandbox serves one run at a time, so a run that its subject queued meanwhile is not in it. After
+     * the retirement, that run is leased by the new sandbox, never by the retired one.
+     */
+    @Test
+    void shouldLeaveTheSubjectsNextRunToTheNewSandbox() {
+        String subject = "conversation:" + UUID.randomUUID();
+        var sandbox = carrying(subject);
+
+        carriers(repository, runs).retire(sandbox);
+
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isEmpty();
+        // The subject's live sandbox: the one that the retirement requested.
+        var replacement = ensure(subject, AgentSandboxKind.CONVERSATION);
+        assertThat(replacement.id()).isNotEqualTo(sandbox.id());
+        sandboxes.authenticate(token(replacement));
+        assertThat(sandboxes.lease(replacement, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isPresent();
+    }
+
+    /** At the cap, the retirement requests no new sandbox: the next turn's dispatch waits for room as any run does. */
     @Test
     void shouldRequestNoNewSandboxWhenTheConversationCapIsReached() {
         String subject = "conversation:" + UUID.randomUUID();
@@ -1214,24 +1242,23 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 .when(capped)
                 .capacity();
 
-        assertThat(owner(repository, capped).lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
-                .isEmpty();
+        carriers(repository, capped).retire(sandbox);
 
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
         assertThat(repository.findLive(workspace, subject)).isEmpty();
     }
 
     /**
-     * A replacement that the API refuses changes nothing for the guard: the sandbox that carried the source is taken
-     * back all the same, and the run waits for the dispatch.
+     * A new sandbox that the API refuses changes nothing for the guard: the retirement throws nothing, the sandbox that
+     * carried the source is gone, and the run waits for the dispatch.
      */
     @Test
-    void shouldStillTakeBackTheSandboxWhenItsReplacementFails() {
+    void shouldStillRetireTheSandboxWhenItsReplacementFails() {
         String subject = "conversation:" + UUID.randomUUID();
         var sandbox = carrying(subject);
         claims.failCreates = true;
         try {
-            assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
-                    .isEmpty();
+            carriers(repository, runs).retire(sandbox);
         } finally {
             claims.failCreates = false;
         }
@@ -1239,6 +1266,30 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         assertThat(sandboxes.isLive(sandbox)).isFalse();
         assertThat(runState(subject)).isEqualTo("QUEUED");
         assertThat(repository.findLive(workspace, subject)).isEmpty();
+    }
+
+    /**
+     * When the run's end fails to retire the sandbox, the claim is the guard: the next pull takes the sandbox back before
+     * it leases a run.
+     */
+    @Test
+    void shouldTakeBackAtTheNextClaimASandboxThatTheRunsEndFailedToRetire() {
+        String subject = "conversation:" + UUID.randomUUID();
+        var sandbox = carrying(subject);
+        AgentSandboxRepository failing = mock(AgentSandboxRepository.class, delegatesTo(repository));
+        doThrow(new IllegalStateException("revocation failed")).when(failing).releaseSandbox(any(), anyLong());
+
+        carriers(failing, runs).retire(sandbox);
+        assertThat(sandboxes.isLive(sandbox)).isTrue();
+
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isEmpty();
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
+        assertThat(runState(subject)).isEqualTo("QUEUED");
+    }
+
+    private SourceCarrierSandboxes carriers(AgentSandboxRepository rows, AgentRuns owned) {
+        return new SourceCarrierSandboxes(rows, owner(rows, owned), owned, transactions, meters);
     }
 
     /** A live conversation sandbox with a queued run, marked as one that received a repository's content. */

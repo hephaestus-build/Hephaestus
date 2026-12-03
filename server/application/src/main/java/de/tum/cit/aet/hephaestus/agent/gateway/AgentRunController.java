@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -14,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -47,13 +49,19 @@ public class AgentRunController {
     private final AgentSandboxes sandboxes;
     private final TransactionTemplate transactions;
     private final Map<AgentRunKind, SandboxRunKind> kinds;
+    private final SourceCarrierSandboxes carriers;
 
     public AgentRunController(
-            AgentRuns runs, AgentSandboxes sandboxes, TransactionTemplate transactions, List<SandboxRunKind> kinds) {
+            AgentRuns runs,
+            AgentSandboxes sandboxes,
+            TransactionTemplate transactions,
+            List<SandboxRunKind> kinds,
+            SourceCarrierSandboxes carriers) {
         this.runs = runs;
         this.sandboxes = sandboxes;
         this.transactions = transactions;
         this.kinds = SandboxRunKind.byKind(kinds);
+        this.carriers = carriers;
     }
 
     /** The run's context, as its kind's loop reads it. */
@@ -91,15 +99,20 @@ public class AgentRunController {
                         .filter(candidate -> candidate.value().equals(request.outcome()))
                         .findFirst()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown outcome"));
+        var carrying = new AtomicBoolean();
         boolean held = Boolean.TRUE.equals(transactions.execute(status -> {
             kind.beforeWrite(run.sandbox());
             if (unisolated) sandboxes.revoke(run.sandbox(), AgentSandboxes.Revocation.UNISOLATED);
             boolean ended = kind.end(run, outcome, request.cause(), request.answer());
             if (ended && draft && outcome == SandboxRunKind.Outcome.HANDED_ON && !unisolated)
                 sandboxes.revoke(run.sandbox(), AgentSandboxes.Revocation.DRAFT_REQUEUED);
+            carrying.set(ended && carriers.carries(run.sandbox()));
             return ended;
         }));
         if (draft) sandboxes.deleteRevoked(run.sandbox());
+        // The run's end is the sandbox's last call for this run, and it serves one run at a time: retiring it now cuts
+        // no run, and the subject's next sandbox boots while the developer reads the answer.
+        if (carrying.get()) carriers.retire(run.sandbox());
         if (!held) throw new StaleRunException(run.fence());
     }
 

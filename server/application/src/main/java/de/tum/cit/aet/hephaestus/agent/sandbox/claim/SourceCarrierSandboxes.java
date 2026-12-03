@@ -1,0 +1,76 @@
+package de.tum.cit.aet.hephaestus.agent.sandbox.claim;
+
+import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import io.micrometer.core.instrument.MeterRegistry;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * A conversation sandbox that received a repository's content serves no later run: its tool user can keep the content
+ * in a file or a process, and a later attempt that read it would carry no record of the source. The run's end retires
+ * such a sandbox at once and requests the subject's next one, so the next turn usually finds a sandbox booted. A sandbox
+ * serves one run at a time, so when its run ends, no other run is leased in it. The claim's take-back ({@link
+ * AgentSandboxes.Revocation#CARRIES_SOURCE}) stays the guard for any run that did not end.
+ */
+@RequiredArgsConstructor
+public class SourceCarrierSandboxes {
+
+    private static final Logger log = LoggerFactory.getLogger(SourceCarrierSandboxes.class);
+
+    private final AgentSandboxRepository rows;
+    private final AgentSandboxes sandboxes;
+    private final AgentRuns runs;
+    private final TransactionTemplate transactions;
+    private final MeterRegistry meters;
+
+    /** Whether the sandbox received a repository's content; read in the transaction that ends its run. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean carries(AgentSandboxes.LiveSandbox sandbox) {
+        return rows.carriesSource(sandbox.id(), sandbox.workspaceId());
+    }
+
+    /**
+     * Retires the sandbox, if it is still live, and requests the subject's next sandbox. Call it after the run's end
+     * commits, outside a transaction. A second call finds the sandbox retired and the next one requested, and changes
+     * nothing. It never throws: if it fails, the next claim takes the sandbox back, and the next turn's dispatch requests
+     * a sandbox.
+     *
+     * <p>The new sandbox takes only the slot that the retired one freed: only once its claim and row are gone, and only
+     * below the cap. Like a dispatch pass on another replica, the check and the request are not atomic, so a race can pass
+     * the cap by one.
+     */
+    public void retire(AgentSandboxes.LiveSandbox sandbox) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("A sandbox is retired after its run's end commits");
+        try {
+            transactions.executeWithoutResult(status -> {
+                if (rows.lockLiveToMark(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
+                        .isPresent()) sandboxes.revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
+            });
+            sandboxes.deleteRevoked(sandbox);
+            Integer cap = runs.capacity().turns();
+            if (rows.findDeleting(sandbox.id(), sandbox.workspaceId()).isEmpty()
+                    && (cap == null || sandboxes.live(sandbox.kind()) < cap))
+                sandboxes.ensure(sandbox.workspaceId(), sandbox.subjectKey(), sandbox.kind());
+        } catch (AgentSandboxes.InactiveWorkspaceException | MaintenanceInProgressException expected) {
+            log.debug("No new sandbox for a subject whose workspace stopped or whose database migrates");
+        } catch (RuntimeException e) {
+            meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE).increment();
+            log.atWarn()
+                    .addKeyValue("event.name", "agent.sandbox.replacement_failed")
+                    .addKeyValue(StructuredLogKeys.SUBJECT_KEY, sandbox.subjectKey())
+                    .addKeyValue(StructuredLogKeys.WORKSPACE_ID, sandbox.workspaceId())
+                    .addKeyValue("error.type", e.getClass().getName())
+                    .setCause(e)
+                    .log("A sandbox that received a source was not replaced; the next turn's dispatch requests one");
+        }
+    }
+}
