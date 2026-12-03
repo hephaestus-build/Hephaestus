@@ -711,6 +711,7 @@ export {
 	listHiddenContributorsOptions,
 	listHiddenContributorsQueryKey,
 } from "./react-query/listHiddenContributors.gen.js";
+export { listHostGrantsOptions, listHostGrantsQueryKey } from "./react-query/listHostGrants.gen.js";
 export {
 	listIdentityProvidersOptions,
 	listIdentityProvidersQueryKey,
@@ -988,6 +989,7 @@ export {
 } from "./react-query/resolveReviewContext.gen.js";
 export { retryFeedbackMutation } from "./react-query/retryFeedback.gen.js";
 export { retryProductFeedbackFilingMutation } from "./react-query/retryProductFeedbackFiling.gen.js";
+export { revokeHostGrantMutation } from "./react-query/revokeHostGrant.gen.js";
 export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant.gen.js";
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen.js";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen.js";

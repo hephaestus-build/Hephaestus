@@ -44,6 +44,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /user/host-grants/{grantId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /user/identities/{id}",
 		"access": "internal"
 	},
@@ -501,6 +505,10 @@
 	},
 	{
 		"operation": "GET /user/features",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /user/host-grants",
 		"access": "internal"
 	},
 	{

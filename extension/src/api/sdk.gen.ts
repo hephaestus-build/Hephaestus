@@ -747,6 +747,9 @@ import type {
 	ListHiddenContributorsData,
 	ListHiddenContributorsErrors,
 	ListHiddenContributorsResponses,
+	ListHostGrantsData,
+	ListHostGrantsErrors,
+	ListHostGrantsResponses,
 	ListIdentityProvidersData,
 	ListIdentityProvidersErrors,
 	ListIdentityProvidersResponses,
@@ -1045,6 +1048,9 @@ import type {
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
+	RevokeHostGrantData,
+	RevokeHostGrantErrors,
+	RevokeHostGrantResponses,
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantErrors,
 	RevokeMcpClientGrantResponses,
@@ -4757,6 +4763,42 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/features",
+		...options,
+	});
+
+/**
+ * List your connected editor hosts
+ */
+export const listHostGrants = <ThrowOnError extends boolean = false>(
+	options?: Options<ListHostGrantsData, ThrowOnError>,
+): RequestResult<ListHostGrantsResponses, ListHostGrantsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<ListHostGrantsResponses, ListHostGrantsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-grants",
+		...options,
+	});
+
+/**
+ * Disconnect an editor host from your account
+ */
+export const revokeHostGrant = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeHostGrantData, ThrowOnError>,
+): RequestResult<RevokeHostGrantResponses, RevokeHostGrantErrors, ThrowOnError> =>
+	(options.client ?? client).delete<RevokeHostGrantResponses, RevokeHostGrantErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-grants/{grantId}",
 		...options,
 	});
 

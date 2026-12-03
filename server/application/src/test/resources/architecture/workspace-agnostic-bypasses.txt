@@ -606,6 +606,8 @@ de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.findForAdmin
 de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.lockSubmission(long)
 de.tum.cit.aet.hephaestus.productfeedback.RoutingService
 de.tum.cit.aet.hephaestus.project.HostGrantRepository.findByTokenHash(java.lang.String)
+de.tum.cit.aet.hephaestus.project.HostGrantRepository.listOpen(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.project.HostGrantRepository.revoke(long, java.util.UUID, java.time.Instant)
 de.tum.cit.aet.hephaestus.project.HostGrantRepository.revokeAllFor(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.project.HostPairingRepository
 de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository.deleteAllLinks()

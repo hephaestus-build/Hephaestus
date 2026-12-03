@@ -9,6 +9,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -58,10 +60,15 @@ public class HostGrantAuthenticator {
                 grant.getId(), grant.getWorkspaceId(), grant.getTeamId(), grant.getAccountId(), grant.getHostKind()));
     }
 
-    /** The host disconnects its own grant (rule 6). The next request with it is {@link Outcome.Invalid}. */
+    @Transactional(readOnly = true)
+    public List<HostGrantRepository.OpenGrant> listOpen(long accountId) {
+        return grants.listOpen(accountId, clock.instant());
+    }
+
+    /** Ends an open grant owned by this account (rule 6). Its next request is {@link Outcome.Invalid}. */
     @Transactional
-    public void end(HostGrantPrincipal grant) {
-        grants.revoke(grant.workspaceId(), grant.grantId(), clock.instant());
+    public boolean end(long accountId, UUID grantId) {
+        return grants.revoke(accountId, grantId, clock.instant()) == 1;
     }
 
     /** Every 401 of the host API, one body, so it does not tell a missing, unknown, ended or inactive grant apart. */
