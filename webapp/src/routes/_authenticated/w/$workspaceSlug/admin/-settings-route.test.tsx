@@ -1444,6 +1444,56 @@ describe("instance administrator workspace settings", () => {
 		expect(section.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 
+	it("keeps the refresh Retry in place when the policy read is refused", async () => {
+		serveTarget();
+		const policy = serveRead("*/admin/settings/public-activity", {
+			status: 200,
+			body: { allowed: true },
+		});
+		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
+		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const section = within(
+			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
+		);
+		await section.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
+
+		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
+			path: { workspaceSlug: "tutors" },
+		});
+		const policyKey = getPublicActivityPolicyQueryKey();
+		settings.answer = { status: 503 };
+		await reread(queryClient, settingsKey);
+		await section.findByText("These settings may be out of date");
+		const retry = section.getByRole("button", { name: "Retry" });
+		const held = deferred();
+		settings.hold = held.promise;
+		const expectedReads = { settings: settings.count + 1, policy: policy.count };
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => expect(settings.count).toBe(expectedReads.settings));
+			expect({ settings: settings.count, policy: policy.count }).toStrictEqual(expectedReads);
+
+			policy.answer = { status: 403 };
+			await reread(queryClient, policyKey);
+			await waitFor(() => expect(queryClient.getQueryData(policyKey)).toBeUndefined());
+			expect(queryClient.getQueryState(settingsKey)?.fetchStatus).toBe("fetching");
+			expect(retry.isConnected).toBe(true);
+			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			section.getByRole("switch", { name: "Publish the page" });
+		} finally {
+			held.resolve();
+		}
+
+		await section.findByText("You do not have access to the public activity page settings");
+		expect(retry.isConnected).toBe(false);
+		expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+	});
+
 	it("withdraws refused instance publication policy instead of showing cached public status", async () => {
 		serveTarget();
 		const policy = serveRead("*/admin/settings/public-activity", {
