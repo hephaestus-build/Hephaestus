@@ -202,13 +202,21 @@ void test("the story tests take their page setup from the preview, which a plain
 			([key, value]) => key === "plugins" && nodes(value).some(callsStorybookTest),
 		),
 	);
-	assert.equal(stories.length, 1, "one story project in webapp/vite.config.ts");
-	const [story] = stories;
-	assert.ok(nodes(story).some((node) => node.type === "Literal" && node.value === "storybook"));
+	const [story, ...others] = stories;
 	assert.ok(
-		!nodes(story).some((node) => node.type === "Property" && keyName(node) === "setupFiles"),
-		"the story project has no setup file",
+		story !== undefined && others.length === 0,
+		"one story project in webapp/vite.config.ts",
 	);
+	// Vitest reads the project's name and setup files from its own `test` object.
+	const testOptions = properties(story).find(([key]) => key === "test")?.[1];
+	assert.ok(
+		isRecord(testOptions) && testOptions.type === "ObjectExpression",
+		"the story project has a test object",
+	);
+	const own = new Map(properties(testOptions));
+	const name = own.get("name");
+	assert.ok(isRecord(name) && name.value === "storybook", 'the story project is named "storybook"');
+	assert.equal(own.has("setupFiles"), false, "the story project has no setup file");
 	assert.equal(existsSync("webapp/.storybook/vitest.setup.ts"), false);
 });
 
