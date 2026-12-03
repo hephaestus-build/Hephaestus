@@ -31,7 +31,8 @@ import tools.jackson.databind.ObjectMapper;
  * with the review and the team.
  *
  * <p>The stores are live: a row admitted between the preview and the erasure goes too. Each erasure step locks the
- * account's sources and then its requests, by id, as intake and the workspace purge do. An attempt's basis edges go
+ * account's sources, requests, events, effects and messages, each by id, in the order of every mentor eraser
+ * (transactions.mdx § 6). An attempt's basis edges go
  * before its basis and the basis before the attempt. Effects, events and attempts go before their requests, and
  * requests before their sources.
  */

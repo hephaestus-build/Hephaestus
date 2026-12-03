@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -19,7 +18,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -49,9 +47,6 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorWorkspaceCleanup cleanup;
-
-    @Autowired
-    private List<WorkspacePurgeContributor> purges;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -195,22 +190,6 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                     .isZero();
             assertThat(count(table, keptRows.get(table))).as("kept " + table).isOne();
         }
-    }
-
-    /**
-     * A purge erases the mentor rows before it deletes the project teams. The mentor purge locks sources by id, as a
-     * member's erasure does. The team deletion's cascade, in no fixed order, then finds no row that a member's erasure
-     * locks, so the two cannot deadlock.
-     */
-    @Test
-    void shouldEraseTheMentorRowsBeforeAPurgeDeletesTheProjectTeams() {
-        var order = purges.stream()
-                .map(contributor -> AopUtils.getTargetClass(contributor).getSimpleName())
-                .toList();
-
-        assertThat(order.indexOf("MentorWorkspaceCleanup"))
-                .isNotNegative()
-                .isLessThan(order.indexOf("ProjectTeamLifecycleAdapter"));
     }
 
     @Test

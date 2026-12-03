@@ -23,9 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Lock order: the workspace row shared, the copy fence shared, the team's owner row, then for a review the review
  * row for its key, the request and its attempts. An ending then takes the team, the team feedback and the thread last.
- * The workspace comes first because its purge locks it before the results and teams. The review comes before the
- * request because its retention locks it and then deletes the request. A claim and the control pass never wait: each of
- * these is a try-lock, and a held one leaves its work to the next pass.
+ * The workspace comes first because its purge locks it before every other row. The purge then locks the mentor rows
+ * before the reviews, the reverse of this order, but this work never runs beside it: the purge holds the workspace row.
+ * A claim and the control pass never wait: each of these is a try-lock, and a held one leaves its work to the next
+ * pass.
  */
 @Component
 @ConditionalOnServerRole

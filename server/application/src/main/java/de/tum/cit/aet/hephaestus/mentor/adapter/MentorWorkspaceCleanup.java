@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
  * workspace purge erases every row here. A disconnect also erases the Slack places with their answers, and a purge
  * every place of the workspace. A second call erases nothing.
  *
- * <p>The purge runs this before it deletes the workspace's project teams (order 20). It locks the sources first and by
- * id, as a member's erasure does, so the two wait for each other instead of deadlocking. The team deletion then finds
- * only rows that name no person, which no member's erasure locks.
+ * <p>The purge runs this after the Slack content eraser and before it deletes the reviews and the project teams. It locks
+ * every mentor row of the workspace in the order of every mentor eraser, as a member's erasure does, so the two wait
+ * for each other instead of deadlocking (transactions.mdx § 6). The deletion of a review or a team then finds no mentor
+ * row.
  */
-@Order(10)
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -40,5 +39,11 @@ public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, Workspace
     public void deleteWorkspaceData(Long workspaceId) {
         sources.eraseWorkspace(workspaceId);
         places.erase(workspaceId, false);
+    }
+
+    /** After the Slack content eraser (-200) and before the practices purge (-100), which deletes the reviews. */
+    @Override
+    public int getOrder() {
+        return -150;
     }
 }
