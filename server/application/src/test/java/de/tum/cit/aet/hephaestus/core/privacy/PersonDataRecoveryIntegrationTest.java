@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.PrintWriter;
@@ -57,6 +58,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -210,6 +214,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 false,[{"kind":"TEAM_REMOVED",
                  "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
                 false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
+                false,[{"kind":"TEAM_COURSE_END_CHANGED","refs":{"workspaceId":3,"cleared":true}}]""", """
+                false,[{"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"cleared":false}}]""", """
+                false,[{"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"cleared":false,"courseEndsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
                 false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
                  "recordedAt":"2999-01-01T00:00:00Z"}]"""})
     void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
@@ -1299,6 +1308,114 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .as("the team of the other workspace, which nobody left")
                 .isEqualTo(1);
         assertThat(members(student)).isEqualTo(3);
+    }
+
+    /**
+     * The course end facts replay in the order the journal recorded them, whatever order the manifest lists them in.
+     * Every recorded keep-until ends the versions no later than it, also one in the future, and the last fact sets the
+     * course end. The recorded keep-until counts, not one from today's keep period.
+     */
+    @Test
+    void shouldSetTheLastCourseEndAgainAndEndTheVersionsNoLaterThanEveryRecordedKeepUntil() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-course-end");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long other = Objects.requireNonNull(workspace("recovery-course-end-other").getId());
+        long student = account("Student");
+        var memberships = beans.getBean(MembershipService.class);
+        memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(course, student);
+        UUID elsewhere = teamVersion(other, student);
+        Instant otherEnd = expiresAt(elsewhere);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        recoverCourseEnds("""
+                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"cleared":true}},
+                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%4$s","recordedAt":"%5$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%6$d,"keepUntilDay":%7$d}},
+                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%10$d,"keepUntilDay":%11$d}}
+                """.formatted(
+                course,
+                UUID.randomUUID(),
+                now.minusSeconds(60),
+                UUID.randomUUID(),
+                now.minusSeconds(180),
+                today.plusDays(1).toEpochDay(),
+                today.plusDays(5).toEpochDay(),
+                UUID.randomUUID(),
+                now.minusSeconds(120),
+                today.plusDays(3).toEpochDay(),
+                today.plusDays(20).toEpochDay()));
+
+        assertThat(courseEnd(course)).as("the last fact cleared the course end").isNull();
+        assertThat(expiresAt(version)).isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
+
+        recoverCourseEnds("""
+                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%5$d}},
+                 {"kind":"TEAM_COURSE_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
+                  "refs":{"workspaceId":%1$d,"cleared":true}}
+                """.formatted(
+                course,
+                UUID.randomUUID(),
+                now.minusSeconds(30),
+                today.plusDays(40).toEpochDay(),
+                today.plusDays(60).toEpochDay(),
+                UUID.randomUUID(),
+                now.minusSeconds(40)));
+
+        assertThat(courseEnd(course)).as("a later set wins over an earlier clear").isEqualTo(today.plusDays(40));
+        assertThat(expiresAt(version)).as("never a later end").isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+    }
+
+    /** A workspace that the restore does not hold, or that is purged, gets no course end: the fact has no target. */
+    @Test
+    void shouldSetNoCourseEndForAWorkspaceThatTheRestoreDoesNotHoldOrThatIsPurged() throws Exception {
+        Workspace purgedWorkspace = workspace("recovery-course-end-purged");
+        long purged = Objects.requireNonNull(purgedWorkspace.getId());
+        beans.getBean(WorkspaceLifecycleService.class).purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
+        long absent = Objects.requireNonNull(jdbc.queryForObject("SELECT max(id) + 1000 FROM workspace", Long.class));
+        long day = LocalDate.now(ZoneOffset.UTC).plusDays(10).toEpochDay();
+        String recordedAt = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).toString();
+
+        recoverCourseEnds("""
+                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
+                 {"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%4$d}},
+                 {"kind":"TEAM_COURSE_END_CHANGED","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%2$d,"cleared":false,"courseEndsOnDay":%4$d,"keepUntilDay":%4$d}}
+                """.formatted(purged, absent, recordedAt, day));
+
+        assertThat(courseEnd(purged)).isNull();
+        assertThat(courseEnd(absent)).isNull();
+    }
+
+    private void recoverCourseEnds(String facts) throws Exception {
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(facts));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+    }
+
+    private @Nullable LocalDate courseEnd(long workspace) {
+        List<LocalDate> ends = jdbc.query(
+                "SELECT course_ends_on FROM team_work_retention WHERE workspace_id = ?",
+                (row, index) -> row.getObject(1, LocalDate.class),
+                workspace);
+        return ends.isEmpty() ? null : ends.getFirst();
+    }
+
+    private Instant expiresAt(UUID version) {
+        return Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT expires_at FROM team_item_version WHERE id = ?", Timestamp.class, version))
+                .toInstant();
     }
 
     /** No record tells which links staff revoked after the restore point, so every start deletes every link. */

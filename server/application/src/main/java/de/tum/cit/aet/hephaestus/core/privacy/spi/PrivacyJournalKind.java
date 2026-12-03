@@ -39,7 +39,12 @@ public enum PrivacyJournalKind {
     EXPERIMENT_KEY_DESTROYED("experimentId"),
     TEAM_VERSION_WITHDRAWN("workspaceId", "versionId"),
     TEAM_REMOVED("workspaceId", "teamId"),
-    TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId");
+    TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
+    /**
+     * A course end set or cleared. A set carries {@code courseEndsOnDay} and {@code keepUntilDay} as epoch days; a clear
+     * carries neither. Within a workspace, the last fact by recording time decides the course end.
+     */
+    TEAM_COURSE_END_CHANGED("workspaceId", "cleared");
 
     private final String requiredReferences;
 

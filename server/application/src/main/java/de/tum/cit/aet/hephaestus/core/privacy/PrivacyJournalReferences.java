@@ -54,10 +54,18 @@ final class PrivacyJournalReferences {
             "closedAt",
             "erasedAt",
             "copiesErasedThrough");
-    private static final Set<String> LONGS =
-            Set.of("workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId");
+    private static final Set<String> LONGS = Set.of(
+            "workspaceId",
+            "accountId",
+            "connectionId",
+            "messageId",
+            "repositoryId",
+            "monitorId",
+            "consentId",
+            "courseEndsOnDay",
+            "keepUntilDay");
     private static final Set<String> BOOLEANS =
-            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected");
+            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared");
     private static final Set<String> TEXTS = Set.of(
             "scope",
             "target",
@@ -137,6 +145,7 @@ final class PrivacyJournalReferences {
         if (!refs.keySet().containsAll(required)
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
+                || (kind == PrivacyJournalKind.TEAM_COURSE_END_CHANGED && !validCourseEndChange(refs))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
@@ -170,6 +179,7 @@ final class PrivacyJournalReferences {
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
+            case TEAM_COURSE_END_CHANGED -> Set.of("courseEndsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
@@ -177,6 +187,13 @@ final class PrivacyJournalReferences {
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
+    }
+
+    /** A set carries both days and a clear neither: a fact that lost its days must not read as a clear. */
+    private static boolean validCourseEndChange(Map<String, Object> refs) {
+        boolean days = refs.containsKey("courseEndsOnDay") && refs.containsKey("keepUntilDay");
+        boolean noDays = !refs.containsKey("courseEndsOnDay") && !refs.containsKey("keepUntilDay");
+        return Boolean.TRUE.equals(refs.get("cleared")) ? noDays : days;
     }
 
     private static boolean validRevocation(Map<String, Object> refs) {
@@ -235,8 +252,15 @@ final class PrivacyJournalReferences {
             case "policy" -> "export".equals(value) || "inbound".equals(value);
             case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
-            case "workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId" ->
-                positiveLong(value);
+            case "workspaceId",
+                    "accountId",
+                    "connectionId",
+                    "messageId",
+                    "repositoryId",
+                    "monitorId",
+                    "consentId",
+                    "courseEndsOnDay",
+                    "keepUntilDay" -> positiveLong(value);
             case "entryId",
                     "keepTokenId",
                     "keepSessionId",
@@ -246,7 +270,7 @@ final class PrivacyJournalReferences {
                     "grantId",
                     "versionId",
                     "teamId" -> value instanceof UUID;
-            case "externalCopiesRemoved", "collected" -> value instanceof Boolean;
+            case "externalCopiesRemoved", "collected", "cleared" -> value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->
