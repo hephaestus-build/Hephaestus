@@ -40,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Admission names the element that each citation of a submitted team version cites, from the stored rows. One citation
@@ -68,6 +69,9 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -214,7 +218,8 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnchorASupportingCitationOnlyThroughTheSupportingPath() {
-        var stored = mainAndSupporting();
+        // A version's snapshots are written in the transaction that writes the version.
+        var stored = Objects.requireNonNull(transactions.execute(status -> mainAndSupporting()));
         var supportingPath = new CitationToCheck(
                 0,
                 TeamItemSource.SUPPORTING.value(),
