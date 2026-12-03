@@ -26,7 +26,7 @@ class MentorPlacesTest {
     private final MentorPlaces places = new MentorPlaces(repository, authority);
 
     @Test
-    void shouldAnswerBusyWithoutReadingThePlaceWhileAWriterHoldsTheMembership() {
+    void shouldAnswerBusyWithoutReadingThePlaceWhileAWriterHoldsTheWorkspaceRow() {
         when(authority.holdMember(WORKSPACE, ACCOUNT)).thenReturn(new Hold.Busy<>());
 
         assertThat(places.workspace(ACCOUNT, WORKSPACE)).isEqualTo(new Hold.Busy<UUID>());

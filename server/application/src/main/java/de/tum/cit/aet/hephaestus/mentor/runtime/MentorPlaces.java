@@ -30,8 +30,9 @@ public class MentorPlaces {
 
     /**
      * The person's place under the workspace mount, while the membership holds until the transaction ends. Missing when
-     * they are not a member or have no place there. Busy while a writer holds the membership: the caller may read again,
-     * and must not take it for a missing place.
+     * the workspace is not active, the person is not a current member, or a member has no place there. Busy while a
+     * writer holds the workspace row, which every membership narrowing writes: the caller may read again, and must not
+     * take it for a missing place.
      */
     public Hold<UUID> workspace(long account, long workspace) {
         return switch (authority.holdMember(workspace, account)) {
