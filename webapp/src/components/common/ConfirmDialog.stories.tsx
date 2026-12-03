@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -37,7 +36,7 @@ function ClosingConfirm(props: ConfirmDialogProps<Row>) {
 }
 
 const meta = preview.type<{ args: ConfirmDialogProps<Row> }>().meta({
-	component: ConfirmDialog as (props: ConfirmDialogProps<Row>) => ReactNode,
+	component: ConfirmDialog<Row>,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: {
