@@ -11,13 +11,14 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * The unprompted notices that hold a person's daily budget, which {@code MentorEffects.unprompted} writes with the send
- * intent. A notification happens at its send, not at its commit, so a notice counts by where its notification falls:
+ * intent. A notification happens at its send, not at its commit. The store keeps no send time, so a notice counts by
+ * its settlement, the first stored fact at or after its send:
  *
  * <ul>
  *   <li>a notice that still waits to send holds a slot on every date until it settles, also one committed the day
  *       before and held by quiet hours;
- *   <li>a delivered notice counts on the date it settled, and so does an unconfirmed one, whose delivery could not be
- *       ruled out;
+ *   <li>a delivered notice counts on the local date it settled, and so does an unconfirmed one, whose delivery could
+ *       not be ruled out. A post that settles after midnight counts on the later date, never on neither;
  *   <li>a refused or expired notice never notified, so it counts nowhere.
  * </ul>
  *
@@ -60,8 +61,8 @@ interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
             @Param("notice") UUID notice);
 
     /**
-     * How many notices hold a slot on the date, the last time one was sent or written since the read's start, and
-     * whether the notice that a send names still waits to send ({@code 1}) or not ({@code 0}).
+     * How many notices hold a slot on the date, the latest settlement or waiting notice's creation since the read's
+     * start, and whether the notice that a send names still waits to send ({@code 1}) or not ({@code 0}).
      */
     record Notices(Long today, @Nullable Instant last, Long sending) {}
 }
