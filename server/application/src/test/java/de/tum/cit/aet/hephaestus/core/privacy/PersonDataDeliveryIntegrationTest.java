@@ -53,6 +53,9 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private PersonDataDelivery delivery;
+
     private Workspace workspace;
     private long person;
     private long admin;
@@ -112,6 +115,13 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly(
                         "{\"request\":\"" + request + "\",\"first\":true}",
                         "{\"request\":\"" + request + "\",\"first\":false}");
+    }
+
+    private long exportEvents() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM auth_event WHERE event_type='PERSON_DATA_EXPORTED' AND acting_account_id=?",
+                Long.class,
+                admin));
     }
 
     private List<@Nullable String> auditDetails(String type, UUID request) {
@@ -249,7 +259,8 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .bodyValue(Map.of("externalCopiesRemoved", true))
                 .exchange()
                 .expectStatus()
-                .isOk();
+                .isOk()
+                .expectBody(Void.class);
 
         assertThat(deliveries(person)).isEmpty();
         downloadStatus(person, request).isNotFound().expectBody(Void.class);
@@ -264,9 +275,25 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", person);
 
         deliver(request).isEqualTo(409).expectBody(Void.class);
-        assertThat(auditDetails("PERSON_DATA_EXPORTED", request)).isEmpty();
+        assertThat(exportEvents()).isZero();
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", person);
         deliver(request).isOk().expectBody(Void.class);
+    }
+
+    @Test
+    void shouldKeepNeitherTheDeliveryNorItsAuditEntryWhenTheDeliveryRollsBack() {
+        UUID request = previewPerson();
+
+        transactions.executeWithoutResult(status -> {
+            delivery.deliver(request, admin);
+            status.setRollbackOnly();
+        });
+
+        assertThat(personData.get(request).request().getDeliveredAt()).isNull();
+        assertThat(exportEvents()).isZero();
+        deliver(request).isOk().expectBody(Void.class);
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
+                .containsExactly("{\"request\":\"" + request + "\",\"first\":true}");
     }
 
     /**
