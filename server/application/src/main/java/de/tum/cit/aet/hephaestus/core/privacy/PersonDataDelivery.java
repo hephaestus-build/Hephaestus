@@ -49,8 +49,8 @@ class PersonDataDelivery {
      * Delivers an open preview to the account that it names. The scope must be the account's own: an identity that the
      * account does not hold would hand another person's data to it. A repeated delivery changes nothing.
      *
-     * <p>Every call stages one audit event in this transaction, which names the request and says whether this call
-     * delivered it. A delivery never commits without the event that records it as the first.
+     * <p>Each successful call stages one audit event in this transaction, which names the request and says whether this
+     * call delivered it. A delivery never commits without the event that records it as the first.
      */
     @Transactional
     public void deliver(UUID id, long actingAccountId) {

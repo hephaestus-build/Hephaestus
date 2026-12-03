@@ -264,6 +264,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", person);
 
         deliver(request).isEqualTo(409).expectBody(Void.class);
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request)).isEmpty();
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", person);
         deliver(request).isOk().expectBody(Void.class);
     }
