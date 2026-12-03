@@ -221,11 +221,21 @@ The browser then still holds a valid token, so the session continues.
   event. Expired and unknown tokens add no event. Installed-client tokens record their reuse
   through their refresh secret, so the decoder records none for them. A late request and a later renewal
   replay use separate deduplication keys, so the first cannot hide the second.
-- **Logout, single-session revocation, and passkey step-up** revoke the browser chain through
+- **Logout and passkey step-up** revoke the browser chain through
   `revokeBrowserSession`. The account write lock stops issuance and first use while revocation follows
   the retained predecessor links. This also ends successors that were used before logout took the lock. Step-up records `PASSKEY_STEP_UP`; an inactive account
-  records `ACCOUNT_INACTIVE`. They do not raise a rotation-reuse warning. The session list shows one
-  browser once while its successor is unused.
+  records `ACCOUNT_INACTIVE`. They do not raise a rotation-reuse warning.
+- **Every token of one browser sign-in carries the same `issued_jwt.browser_session_id`.** A new
+  sign-in takes its own JTI, and a successor takes its predecessor's id. A `BEFORE INSERT` trigger
+  (`trg_issued_jwt_browser_session`) sets it, so a token that the previous release mints during a rollout
+  has it too. The id outlives the daily cleanup of the chain's first token, which ends the predecessor
+  walk. Installed-client tokens leave it null and keep `session_id`.
+- **The session list names each session by an id that does not change while its tokens rotate:**
+  `session_id` for an installed client, and `browser_session_id` for a browser. It shows one browser once
+  while its successor is unused. A single-session sign-out (`DELETE /user/sessions/{sessionId}`) takes that
+  id. For a browser, one statement revokes every token of that account with that id, under the same account
+  write lock, and the privacy journal records target `BROWSER_SESSION`. An id that is not one of the
+  account's sessions is the uniform 404.
 - **A renewal that loses the race to the successor's first use** neither issues nor clears a cookie.
   The browser already holds the successor.
 

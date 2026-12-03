@@ -7543,7 +7543,10 @@ export type SessionView = {
 	expiresAt: Date;
 	ip?: string;
 	issuedAt?: Date;
-	jti: string;
+	/**
+	 * the session, unchanged while its tokens rotate; signing out takes it
+	 */
+	sessionId: string;
 	userAgent?: string;
 };
 
@@ -15838,13 +15841,17 @@ export type ListSessionsResponse = ListSessionsResponses[keyof ListSessionsRespo
 export type RevokeSessionData = {
 	body?: never;
 	path: {
-		jti: string;
+		sessionId: string;
 	};
 	query?: never;
-	url: "/user/sessions/{jti}";
+	url: "/user/sessions/{sessionId}";
 };
 
 export type RevokeSessionErrors = {
+	/**
+	 * Not one of your sessions
+	 */
+	404: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

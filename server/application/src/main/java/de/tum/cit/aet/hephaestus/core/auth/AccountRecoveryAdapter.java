@@ -59,6 +59,8 @@ class AccountRecoveryAdapter implements RestoredAccounts {
                 tokens.revokeBrowserDescendants(accountId, token, through, REASON.name());
             }
             case "SESSION" -> endSession(Objects.requireNonNull(credential), through);
+            case "BROWSER_SESSION" ->
+                tokens.revokeBrowserSession(accountId, Objects.requireNonNull(credential), through, REASON);
             case "MCP_GRANT" -> {
                 UUID grant = Objects.requireNonNull(credential);
                 handoffs.consumeForGrant(grant, through);

@@ -92,9 +92,9 @@ export type SessionsState =
 			status: "ready";
 			sessions: SessionView[];
 			/** The session being revoked, which shows a spinner and blocks a repeat click. */
-			revokingJti: string | null;
+			revokingSessionId: string | null;
 			revokingOthers: boolean;
-			onRevoke: (jti: string) => void;
+			onRevoke: (sessionId: string) => void;
 			onRevokeOthers: () => void;
 	  };
 
@@ -163,10 +163,10 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 					const expiresAt = asDate(session.expiresAt);
 					const deviceLabel = describeSession(session);
 					const SessionIcon = SESSION_ICONS[session.client];
-					const isRevokingThis = state.revokingJti === session.jti;
+					const isRevokingThis = state.revokingSessionId === session.sessionId;
 					return (
 						<div
-							key={session.jti}
+							key={session.sessionId}
 							role="listitem"
 							aria-label={deviceLabel}
 							className="flex items-center justify-between gap-4 rounded-lg border p-4"
@@ -205,10 +205,10 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									pending={isRevokingThis}
 									variant="outline"
 									size="sm"
-									disabled={!hasText(session.jti)}
+									disabled={!hasText(session.sessionId)}
 									onClick={() => {
-										if (hasText(session.jti)) {
-											state.onRevoke(session.jti);
+										if (hasText(session.sessionId)) {
+											state.onRevoke(session.sessionId);
 										}
 									}}
 									aria-label={`Sign out ${deviceLabel}`}

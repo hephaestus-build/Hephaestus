@@ -20,6 +20,7 @@ final class PrivacyJournalReferences {
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
             "bindingId",
+            "browserSessionId",
             "connectionId",
             "consentId",
             "datasetId",
@@ -166,7 +167,8 @@ final class PrivacyJournalReferences {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
-            case SESSION_REVOKED -> Set.of("keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId");
+            case SESSION_REVOKED ->
+                Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
             default -> Set.of();
         };
@@ -184,6 +186,7 @@ final class PrivacyJournalReferences {
                 refs.size() == 3
                         || (refs.size() == 4 && (refs.containsKey("keepTokenId") || refs.containsKey("keepSessionId")));
             case "SESSION" -> refs.size() == 4 && refs.containsKey("sessionId");
+            case "BROWSER_SESSION" -> refs.size() == 4 && refs.containsKey("browserSessionId");
             case "TOKEN" -> refs.size() == 4 && refs.containsKey("tokenId");
             case "MCP_GRANT" -> refs.size() == 4 && refs.containsKey("grantId");
             default -> false;
@@ -234,8 +237,15 @@ final class PrivacyJournalReferences {
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
             case "workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId" ->
                 positiveLong(value);
-            case "entryId", "keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId", "versionId", "teamId" ->
-                value instanceof UUID;
+            case "entryId",
+                    "keepTokenId",
+                    "keepSessionId",
+                    "sessionId",
+                    "browserSessionId",
+                    "tokenId",
+                    "grantId",
+                    "versionId",
+                    "teamId" -> value instanceof UUID;
             case "externalCopiesRemoved", "collected" -> value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);

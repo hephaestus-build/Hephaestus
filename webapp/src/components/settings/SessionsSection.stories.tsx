@@ -10,7 +10,7 @@ import { SessionsSection, type SessionsSectionProps, type SessionsState } from "
 const ready: Extract<SessionsState, { status: "ready" }> = {
 	status: "ready",
 	sessions: storySessions,
-	revokingJti: null,
+	revokingSessionId: null,
 	revokingOthers: false,
 	onRevoke: fn(),
 	onRevokeOthers: fn(),
@@ -39,7 +39,7 @@ export const Default = meta.story({
 
 /** Only the session being revoked waits; every other row stays actionable. */
 export const Revoking = meta.story({
-	args: { state: { ...ready, revokingJti: "sess-other-002" } },
+	args: { state: { ...ready, revokingSessionId: "sess-other-002" } },
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
@@ -57,7 +57,7 @@ type ReadySessions = Extract<SessionsSectionProps["state"], { status: "ready" }>
 const readySessions: ReadySessions = {
 	status: "ready",
 	sessions: storySessions,
-	revokingJti: null,
+	revokingSessionId: null,
 	revokingOthers: false,
 	onRevoke: fn(),
 	onRevokeOthers: fn(),
@@ -80,14 +80,14 @@ function SessionsThatEnd({ state }: { state: ReadySessions }) {
 				<SessionsSection
 					state={{
 						...current,
-						onRevoke: (jti) => {
-							state.onRevoke(jti);
-							set({ ...current, revokingJti: jti });
+						onRevoke: (sessionId) => {
+							state.onRevoke(sessionId);
+							set({ ...current, revokingSessionId: sessionId });
 							void signOutAnswer.promise.then(() => {
 								set({
 									...current,
-									revokingJti: null,
-									sessions: current.sessions.filter((session) => session.jti !== jti),
+									revokingSessionId: null,
+									sessions: current.sessions.filter((session) => session.sessionId !== sessionId),
 								});
 							});
 						},

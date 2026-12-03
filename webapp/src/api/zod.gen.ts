@@ -5276,7 +5276,7 @@ export const zSessionView = z.object({
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	ip: z.string().optional(),
 	issuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	jti: z.uuid(),
+	sessionId: z.uuid(),
 	userAgent: z.string().optional(),
 });
 
