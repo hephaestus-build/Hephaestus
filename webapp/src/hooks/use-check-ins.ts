@@ -60,7 +60,13 @@ export function useCreateCheckIn() {
 		...createCheckInMutation(),
 		onSuccess: (created) => {
 			requestId.current = undefined;
-			queryClient.setQueryData<CheckIn[]>(listCheckInsQueryKey(), (old = []) => [
+			const key = listCheckInsQueryKey();
+			// A list that was never read is read whole, not seeded with one check-in as if complete.
+			if (queryClient.getQueryData(key) === undefined) {
+				void queryClient.invalidateQueries({ queryKey: key });
+				return;
+			}
+			queryClient.setQueryData<CheckIn[]>(key, (old = []) => [
 				created,
 				...old.filter(({ id }) => id !== created.id),
 			]);
