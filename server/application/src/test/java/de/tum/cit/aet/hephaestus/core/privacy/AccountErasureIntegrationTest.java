@@ -759,6 +759,61 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("target-login");
     }
 
+    /**
+     * The person's own workspace still existed when the installation step ran, so it kept the login. It is purged while
+     * the request is stopped, and Resume finds a new installation. The pass after the Resume takes both (#5258).
+     */
+    @Test
+    void shouldEraseTheLoginOfAWorkspacePurgedWhileTheRequestWasStopped() {
+        Account administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        Account target = accounts.saveAndFlush(new Account("Target"));
+        long targetId = Objects.requireNonNull(target.getId());
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        users.saveAndFlush(TestUserFactory.createUser(4343L, "stopped-login", github));
+        link(target, github, "4343", null);
+        long kept = installation("stopped-kept", "stopped-login", AccountType.USER);
+        UUID requestId = personData
+                .preview(administratorId, targetId, List.of())
+                .request()
+                .getId();
+        personData.requestErasure(requestId, administratorId, false, false);
+        // The installation step ran while the workspace existed, then a later store failed.
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',completed_json=?"
+                        + " WHERE id=?",
+                mapper.writeValueAsString(
+                        Map.of("installation_account", new PersonDataStoreReceipt(0, Instant.now(), administratorId))),
+                requestId);
+        jdbc.update(
+                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?", kept);
+        long added = installation("stopped-added", "stopped-login", AccountType.USER);
+        jdbc.update(
+                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?", added);
+
+        personData.requestErasure(requestId, administratorId, false, false);
+        personData.run(requestId);
+
+        var request = personData.get(requestId).request();
+        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
+                        .get("installation_account"))
+                .isEqualTo(2L);
+        for (long connection : List.of(kept, added))
+            assertThat(jdbc.queryForObject(
+                            "SELECT w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id"
+                                    + " WHERE c.id=?",
+                            String.class,
+                            connection))
+                    .as("the purged workspace keeps no login")
+                    .startsWith("erased-");
+    }
+
     /** A workspace installed on a provider account with this login, and its GitHub connection. */
     private long installation(String slug, String login, AccountType type) {
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);

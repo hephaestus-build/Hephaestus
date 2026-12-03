@@ -54,13 +54,20 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
         this.slugs = slugs;
     }
 
+    /**
+     * A selected connection of a workspace that still exists keeps its login and waits for the workspace's purge. So the
+     * erasure also takes every connection of the person that is in a purged workspace now: a pass after a Resume gets
+     * only the added rows, and an earlier row whose workspace was purged since is not among them. An erased workspace
+     * no longer names the login, so it is not taken twice.
+     */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         Map<Long, Namespace> purged = new LinkedHashMap<>();
-        for (JsonNode row : querySelected(
+        for (JsonNode row : querySelectedOrMatching(
                 "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug)::text",
                 "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED'",
-                selection)) {
+                selection,
+                frozenScope)) {
             purged.computeIfAbsent(
                             row.path("workspace").asLong(),
                             id -> new Namespace(
