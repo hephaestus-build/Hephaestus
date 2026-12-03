@@ -652,6 +652,14 @@ it("keeps Retry pending while the teams list loads again", async () => {
 	await screen.findByText("We could not load teams", undefined, ROUTE_RENDER_WAIT);
 	const retry = screen.getByRole("button", { name: "Retry" });
 
+	const requested: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		requested.push(new URL(request.url).pathname);
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
 	const held = deferred();
 	read.hold = held.promise;
 	read.status = 200;
@@ -660,5 +668,8 @@ it("keeps Retry pending while the teams list loads again", async () => {
 	} finally {
 		held.resolve();
 	}
+	// Retry reads again only the list that failed, not the workspace access that loaded.
+	expect(requested).not.toContain("/api/workspaces");
+	expect(requested).not.toContain("/api/workspaces/acme/members/me");
 	await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
 });

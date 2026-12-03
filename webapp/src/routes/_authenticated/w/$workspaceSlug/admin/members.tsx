@@ -339,10 +339,15 @@ function AdminMembersContainer() {
 					if (membersRetryPending) {
 						return;
 					}
-					refetchWorkspace();
+					// Only what failed reads again: a healthy read that failed now would take the error
+					// over from the read still running, and re-enable Retry before it settles.
+					if (workspaceError !== undefined) {
+						refetchWorkspace();
+					}
 					if (hasText(workspaceSlug)) {
-						void membersQuery.refetch({ cancelRefetch: false });
-						void teamsQuery.refetch({ cancelRefetch: false });
+						for (const query of [membersQuery, teamsQuery].filter((read) => read.isError)) {
+							void query.refetch({ cancelRefetch: false });
+						}
 					}
 				}}
 				teamsError={teamsQuery.error}

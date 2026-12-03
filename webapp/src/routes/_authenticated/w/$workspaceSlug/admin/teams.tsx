@@ -218,8 +218,12 @@ function AdminTeamsContainer() {
 		if (teamsRetryPending) {
 			return;
 		}
-		refetchWorkspace();
-		if (hasWorkspace) {
+		// Only what failed reads again: a healthy workspace read that failed now would take the error
+		// over from the teams read still running, and re-enable Retry before it settles.
+		if (workspaceError !== undefined) {
+			refetchWorkspace();
+		}
+		if (hasWorkspace && teamsQuery.isError) {
 			void teamsQuery.refetch({ cancelRefetch: false });
 		}
 	};
