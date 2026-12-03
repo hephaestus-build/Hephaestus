@@ -272,11 +272,16 @@ class FilingService {
                 .isPresent();
     }
 
-    /** Whether the report would name its reporter, who turned the mention off at some time after sending it. */
-    boolean mentionWithdrawn(UUID feedbackId) {
+    /**
+     * Whether a public write handed over for this report no longer matches the reporter's choice: they kept the report
+     * private, or turned off the mention that it would carry.
+     */
+    boolean publicChoiceWithdrawn(UUID feedbackId) {
         return filings.findById(feedbackId)
-                .filter(row ->
-                        mentionWithdrawn(row, feedback.findById(feedbackId).orElseThrow()))
+                .filter(row -> row.publicRoute()
+                        && (!row.isAllowPublic()
+                                || mentionWithdrawn(
+                                        row, feedback.findById(feedbackId).orElseThrow())))
                 .isPresent();
     }
 

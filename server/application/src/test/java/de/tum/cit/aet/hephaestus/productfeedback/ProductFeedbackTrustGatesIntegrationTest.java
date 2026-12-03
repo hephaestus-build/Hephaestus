@@ -736,6 +736,37 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldFileAHandedOverReportPrivatelyWhenPublicIssuesAreTurnedOffBeforeItsWrite() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        95, "I_95", "https://github.com/acme/feedback-private/issues/95"));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
+        ActionTestSupport.drain(executor, jdbc);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        fileWhatIsDue(id);
+
+        verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        verify(issues, times(1)).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
+    }
+
+    @Test
     void shouldKeepTheRecordedMentionOfAReportThatAlreadyHasAnIssue() {
         Account reporter = newReporter();
         UUID id = send(reporter, true);
