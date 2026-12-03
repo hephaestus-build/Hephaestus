@@ -262,13 +262,19 @@ public class TeamStorageData {
                 .param("ws", ws)
                 .update();
         var citations = citation == null ? null : json.writeValueAsString(List.of(citation));
+        // The cited place also stands as the result's example and an open question, as admission stores each.
+        var cited = citation == null ? null : json.writeValueAsString(citation);
         jdbc.sql("""
                 INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
                   'id', CAST(:result AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
                   'person_account_id', CAST(:person AS bigint), 'ended_at', r.recorded_at,
                   'end_reason', 'REPLACED',
                   'evidence', CASE WHEN CAST(:citations AS jsonb) IS NULL THEN r.evidence
-                    ELSE jsonb_set(r.evidence, '{citations}', CAST(:citations AS jsonb)) END,
+                    ELSE jsonb_set(jsonb_set(r.evidence, '{citations}', CAST(:citations AS jsonb)), '{openQuestions}',
+                      jsonb_build_array(jsonb_build_object('openQuestion', 'Which counter takes cups back?',
+                        'wouldSettleIt', 'The board names every counter.', 'citation', CAST(:cited AS jsonb)))) END,
+                  'example', CASE WHEN CAST(:cited AS jsonb) IS NULL THEN r.example
+                    ELSE jsonb_build_object('citation', CAST(:cited AS jsonb), 'note', 'Where cups go back.') END,
                   'source_kinds', CASE WHEN CAST(:source AS text) IS NULL THEN r.source_kinds
                     ELSE ARRAY[CAST(:source AS text)] END))).*
                 FROM result r WHERE r.id = :base AND r.workspace_id = :ws
@@ -278,6 +284,7 @@ public class TeamStorageData {
                 .param("item", itemId)
                 .param("person", person)
                 .param("citations", citations)
+                .param("cited", cited)
                 .param("source", citation == null ? null : citation.sourceKind().value())
                 .param("base", base.getId())
                 .param("ws", ws)
