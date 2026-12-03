@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
 import { InlineLink } from "@/components/common/InlineLink";
-import type { ProfileFirstRunProps } from "@/components/practice-profile/ProfileFirstRun";
 import { buttonVariants } from "@/components/ui/button";
+import type { ProfileFirstRunProps } from "./ProfileFirstRun";
 
 /**
  * The ways on that the first-run state offers, for the Practice profile and for Get started's review

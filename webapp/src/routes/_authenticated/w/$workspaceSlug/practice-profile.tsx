@@ -65,7 +65,7 @@ import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
 
-import { firstRunLinks } from "./-first-run-links";
+import { firstRunLinks } from "@/components/practice-profile/first-run-links";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-profile")({
 	component: PracticeProfile,

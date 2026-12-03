@@ -1,5 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
@@ -14,6 +14,7 @@ import {
 	FULL_TRACE_DISPLAY,
 	type TraceDisplay,
 } from "@/components/admin/practice-reviews/trace-display";
+import { visibleText } from "@/test/dom";
 
 const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
@@ -51,6 +52,24 @@ function Group({ group }: { group: LineageStateGroup }) {
 	);
 }
 
+/**
+ * The verdict a reader sees for each state whose lifecycle or results the verdict itself tells apart.
+ * The other states share a verdict and differ further down the path, which their own stories assert.
+ */
+const VERDICTS: Partial<Record<string, string>> = {
+	queued: "This review waits in the queue and has recorded nothing yet.",
+	running: "This review remains open and has recorded 2 observations so far.",
+	complete:
+		"This review completed after 9 min and composed 1 piece of feedback; it reached the developer.",
+	failed: "This review failed after 9 min and recorded 1 observation, but composed no feedback.",
+	"timed-out": "This review failed after 20 min with nothing recorded.",
+	cancelled: "This review was cancelled after 1 min with nothing recorded.",
+	"record-gone": "The record of this review is gone, so this view cannot tell what it did.",
+	"not-met-silent":
+		"This review completed after 9 min and recorded 3 observations, but composed no feedback.",
+	empty: "This review completed after 9 min and recorded no observation.",
+};
+
 function groupStory(group: LineageStateGroup) {
 	return {
 		render: () => (
@@ -58,16 +77,22 @@ function groupStory(group: LineageStateGroup) {
 				<Group group={group} />
 			</div>
 		),
-		play: async ({ canvas, canvasElement }: StoryContext) => {
-			const cases = canvas.getAllByRole("group", { name: "How this came about" });
-			await expect(cases).toHaveLength(LINEAGE_STATE_CASES[group].length);
-			// Every state says in one sentence what became of the review, and ends its path.
+		play: async ({ canvas }: StoryContext) => {
 			for (const entry of LINEAGE_STATE_CASES[group]) {
-				const section = canvasElement.querySelector(`[data-state-case="${entry.key}"]`);
-				await expect(section?.querySelector("[data-trace-verdict]")?.textContent).toMatch(
-					/^[A-Z].*\.$/u,
-				);
-				await expect(section?.querySelector('[data-step="end"]')).not.toBeNull();
+				// Each state draws its own trace, which says in one sentence what became of the review
+				// and ends its path.
+				const section = canvas.getByRole("region", { name: entry.title });
+				const traces = within(section).getAllByRole("group", { name: "How this came about" });
+				await expect(traces).toHaveLength(1);
+				// A glossary term keeps its closed tooltip in the page as `hidden`, so read what a reader sees.
+				const verdictElement = section.querySelector("[data-trace-verdict]");
+				const verdict = verdictElement === null ? undefined : visibleText(verdictElement);
+				await expect(verdict).toMatch(/^[A-Z].*\.$/u);
+				const expected = VERDICTS[entry.key];
+				if (expected !== undefined) {
+					await expect(verdict).toBe(expected);
+				}
+				await expect(section.querySelector('[data-step="end"]')).not.toBeNull();
 			}
 		},
 	};

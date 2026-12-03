@@ -1,8 +1,9 @@
-import { type ReactNode, useState } from "react";
-import { fn, screen, userEvent, within } from "storybook/test";
+import type { ReactNode } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectControlOnScreen, expectDialogFitsViewport } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 
@@ -13,25 +14,25 @@ interface Row {
 
 const row: Row = { id: 7, displayName: "GPT-5" };
 
-function ConfirmHarness(props: ConfirmDialogProps<Row>) {
-	const [subject, setSubject] = useState<Row | null>(props.subject);
-	const [deleted, setDeleted] = useState<Row | null>(null);
+// Typed spies, so a play can read the order in which they were called.
+const onConfirm = fn<(subject: Row) => void>();
+const onClose = fn<() => void>();
+
+/** The caller owns `subject`: `onClose` clears it, as every caller does, while the spies still fire. */
+function ClosingConfirm(props: ConfirmDialogProps<Row>) {
 	return (
-		<>
-			<ConfirmDialog
-				{...props}
-				subject={subject}
-				onConfirm={(confirmed) => {
-					props.onConfirm(confirmed);
-					setDeleted(confirmed);
-				}}
-				onClose={() => {
-					props.onClose();
-					setSubject(null);
-				}}
-			/>
-			{deleted != null && <p>Deleted “{deleted.displayName}”</p>}
-		</>
+		<Stateful initial={props.subject}>
+			{(subject, setSubject) => (
+				<ConfirmDialog
+					{...props}
+					subject={subject}
+					onClose={() => {
+						props.onClose();
+						setSubject(null);
+					}}
+				/>
+			)}
+		</Stateful>
 	);
 }
 
@@ -45,8 +46,8 @@ const meta = preview.type<{ args: ConfirmDialogProps<Row> }>().meta({
 		description:
 			"This deletes the model. If a workspace still uses it, the delete fails. You cannot undo this.",
 		confirmLabel: "Delete",
-		onConfirm: fn(),
-		onClose: fn(),
+		onConfirm,
+		onClose,
 	},
 });
 
@@ -77,12 +78,36 @@ export const LongName = meta.story({
 	},
 });
 
+/** Confirming hands the subject to `onConfirm`, then calls `onClose`, and the dialog closes. */
 export const Confirming = meta.story({
-	render: (args) => <ConfirmHarness {...args} />,
-	play: async ({ canvas }) => {
+	render: (args) => <ClosingConfirm {...args} />,
+	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
 
-		canvas.getByText("Deleted “GPT-5”");
+		await expect(onConfirm).toHaveBeenCalledOnce();
+		await expect(onConfirm).toHaveBeenCalledWith(row);
+		await expect(onClose).toHaveBeenCalledOnce();
+		await expect(onConfirm.mock.invocationCallOrder.at(-1)).toBeLessThan(
+			onClose.mock.invocationCallOrder.at(-1) ?? 0,
+		);
+		await waitFor(async () => {
+			await expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
+	},
+});
+
+/** Cancelling closes the dialog and confirms nothing. */
+export const Cancelling = meta.story({
+	render: (args) => <ClosingConfirm {...args} />,
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+
+		await expect(onClose).toHaveBeenCalledOnce();
+		await expect(onConfirm).not.toHaveBeenCalled();
+		await waitFor(async () => {
+			await expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
 	},
 });
