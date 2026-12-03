@@ -3,7 +3,8 @@ import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import { firstNonBlank, hasText } from "@/lib/text";
 
-// The scroll region uses the table's caption when no explicit name is available.
+// An overflowing wrapper is always a Tab stop. It is a region only when the table has a name to
+// share: a table referenced by `aria-labelledby` without a caption is named by all of its text.
 function Table({
 	"aria-label": label,
 	"aria-labelledby": labelledBy,
@@ -23,14 +24,20 @@ function Table({
 	const regionLabelledBy = firstNonBlank(labelledBy, captionReference);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [overflowing, setOverflowing] = useState(false);
+	const [captioned, setCaptioned] = useState(false);
 
 	useEffect(() => {
 		const container = containerRef.current;
 		const table = container?.firstElementChild;
-		if (container == null || table == null || typeof ResizeObserver === "undefined") {
+		if (
+			container == null ||
+			!(table instanceof HTMLTableElement) ||
+			typeof ResizeObserver === "undefined"
+		) {
 			return;
 		}
 		const observer = new ResizeObserver(() => {
+			setCaptioned(table.caption != null);
 			setOverflowing(
 				container.scrollWidth > container.clientWidth ||
 					container.scrollHeight > container.clientHeight,
@@ -40,6 +47,8 @@ function Table({
 		observer.observe(table);
 		return () => observer.disconnect();
 	}, []);
+
+	const region = overflowing && (hasText(label) || hasText(labelledBy) || captioned);
 
 	return (
 		<div
@@ -51,9 +60,9 @@ function Table({
 				bordered && "rounded-md border",
 				containerClassName,
 			)}
-			role={overflowing ? "region" : undefined}
-			aria-label={overflowing ? label : undefined}
-			aria-labelledby={overflowing ? regionLabelledBy : undefined}
+			role={region ? "region" : undefined}
+			aria-label={region ? label : undefined}
+			aria-labelledby={region ? regionLabelledBy : undefined}
 			tabIndex={overflowing ? 0 : undefined}
 		>
 			<table

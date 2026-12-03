@@ -61,6 +61,33 @@ export const FitsWithoutATabStop = meta.story({
 	},
 });
 
+export const UnnamedOverflowIsATabStopWithoutARegion = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		className: "min-w-lg",
+		children: (
+			<TableBody>
+				<TableRow variant="static">
+					<TableCell>Pull requests</TableCell>
+					<TableCell numeric>12</TableCell>
+				</TableRow>
+			</TableBody>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const table = canvas.getByRole("table");
+		await waitFor(async () => {
+			await expect(table.parentElement).toHaveAttribute("data-overflowing");
+		});
+		await expect(table.parentElement).not.toHaveAttribute("role");
+		await expect(table.parentElement).not.toHaveAttribute("aria-labelledby");
+
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(table.parentElement).toHaveFocus();
+	},
+});
+
 export const OverflowAddsANamedTabStop = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: { className: "min-w-lg" },
