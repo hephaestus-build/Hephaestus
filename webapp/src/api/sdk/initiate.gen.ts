@@ -9,7 +9,13 @@ export const initiate = <ThrowOnError extends boolean = false>(
 	options: Options<InitiateData, ThrowOnError>,
 ): RequestResult<InitiateResponses, InitiateErrors, ThrowOnError> =>
 	(options.client ?? client).post<InitiateResponses, InitiateErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections",
 		...options,
 		headers: {

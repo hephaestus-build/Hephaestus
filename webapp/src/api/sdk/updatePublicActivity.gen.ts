@@ -22,7 +22,13 @@ export const updatePublicActivity = <ThrowOnError extends boolean = false>(
 		UpdatePublicActivityErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/public-activity",
 		...options,
 		headers: {

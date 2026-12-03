@@ -24,7 +24,13 @@ export const updatePublicActivityObjection = <ThrowOnError extends boolean = fal
 		UpdatePublicActivityObjectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/public-visibility",
 		...options,
 	});

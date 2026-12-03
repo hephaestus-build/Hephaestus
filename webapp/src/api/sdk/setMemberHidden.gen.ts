@@ -18,7 +18,13 @@ export const setMemberHidden = <ThrowOnError extends boolean = false>(
 ): RequestResult<SetMemberHiddenResponses, SetMemberHiddenErrors, ThrowOnError> =>
 	(options.client ?? client).patch<SetMemberHiddenResponses, SetMemberHiddenErrors, ThrowOnError>({
 		responseTransformer: setMemberHiddenResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}/hidden",
 		...options,
 		headers: {

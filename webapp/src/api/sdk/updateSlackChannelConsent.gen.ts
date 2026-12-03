@@ -26,7 +26,13 @@ export const updateSlackChannelConsent = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: updateSlackChannelConsentResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}",
 		...options,
 		headers: {

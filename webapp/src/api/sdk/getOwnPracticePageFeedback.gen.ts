@@ -26,7 +26,13 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 		ThrowOnError
 	>({
 		responseTransformer: getOwnPracticePageFeedbackResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page",
 		...options,
 	});

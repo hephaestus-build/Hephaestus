@@ -19,7 +19,13 @@ export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: reorderPracticeGroupsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/reorder",
 		...options,
 		headers: {

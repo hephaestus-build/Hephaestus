@@ -22,7 +22,13 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminListWorkspacesResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/workspaces",
 		...options,
 	});

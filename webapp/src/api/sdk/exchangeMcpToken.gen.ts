@@ -18,7 +18,13 @@ export const exchangeMcpToken = <ThrowOnError extends boolean = false>(
 	(options?.client ?? client).post<ExchangeMcpTokenResponses, ExchangeMcpTokenErrors, ThrowOnError>(
 		{
 			...urlSearchParamsBodySerializer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/mcp/oauth/token",
 			...options,
 			headers: {

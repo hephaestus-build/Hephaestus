@@ -22,7 +22,13 @@ export const adminListAuthEvents = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminListAuthEventsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/audit",
 		...options,
 	});

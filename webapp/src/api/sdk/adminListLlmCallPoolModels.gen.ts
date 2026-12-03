@@ -24,7 +24,13 @@ export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>
 		AdminListLlmCallPoolModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/models",
 		...options,
 	});

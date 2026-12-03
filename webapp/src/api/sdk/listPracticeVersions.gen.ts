@@ -19,7 +19,13 @@ export const listPracticeVersions = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listPracticeVersionsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions",
 		...options,
 	});

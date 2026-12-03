@@ -24,7 +24,13 @@ export const resolveReviewContext = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: resolveReviewContextResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-context",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const getMcpAuthorizationServerMetadata = <ThrowOnError extends boolean =
 		GetMcpAuthorizationServerMetadataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/oauth-authorization-server",
 		...options,
 	});

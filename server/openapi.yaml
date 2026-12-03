@@ -50,6 +50,9 @@ tags:
   name: Conversation
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
+- description: "An editor host's calls for one team project, with its team grant (ADR\
+    \ 0166). They accept no account session."
+  name: Host
 - description: Instance-wide email transport verification
   name: Instance Email
 - description: Running release identity and update checks
@@ -4223,6 +4226,31 @@ paths:
       summary: Confirm the installation that the signed-in person set up on GitHub
       tags:
       - git-hub-installation-claim
+  /host/grant:
+    delete:
+      description: Ends the team grant that the request carries. Every later request
+        with it is refused.
+      operationId: disconnectHostGrant
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostGrant: []
+      summary: Disconnect this host
+      tags:
+      - Host
   /identity-providers:
     get:
       operationId: listIdentityProviders
@@ -36595,5 +36623,11 @@ components:
       description: Hephaestus-native JWT bearer authentication. The SPA normally authenticates
         through the `__Host-HEPHAESTUS_AT` session cookie. This scheme documents the
         equivalent bearer token.
+      scheme: bearer
+      type: http
+    hostGrant:
+      description: "The team grant of a paired editor host (ADR 0166), sent only as\
+        \ `Authorization: Bearer`. The host API refuses an account session, and no\
+        \ other route authenticates with a team grant."
       scheme: bearer
       type: http

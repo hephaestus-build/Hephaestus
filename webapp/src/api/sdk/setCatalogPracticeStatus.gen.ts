@@ -17,7 +17,13 @@ export const setCatalogPracticeStatus = <ThrowOnError extends boolean = false>(
 		SetCatalogPracticeStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/status",
 		...options,
 		headers: {

@@ -16,7 +16,13 @@ export const updateAiChoice = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateAiChoiceData, ThrowOnError>,
 ): RequestResult<UpdateAiChoiceResponses, UpdateAiChoiceErrors, ThrowOnError> =>
 	(options.client ?? client).put<UpdateAiChoiceResponses, UpdateAiChoiceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/ai-choice",
 		...options,
 		headers: {

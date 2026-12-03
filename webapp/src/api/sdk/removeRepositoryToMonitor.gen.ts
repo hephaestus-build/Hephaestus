@@ -24,7 +24,13 @@ export const removeRepositoryToMonitor = <ThrowOnError extends boolean = false>(
 		RemoveRepositoryToMonitorErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories",
 		...options,
 	});

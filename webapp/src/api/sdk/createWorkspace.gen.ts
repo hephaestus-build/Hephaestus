@@ -18,7 +18,13 @@ export const createWorkspace = <ThrowOnError extends boolean = false>(
 ): RequestResult<CreateWorkspaceResponses, CreateWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreateWorkspaceResponses, CreateWorkspaceErrors, ThrowOnError>({
 		responseTransformer: createWorkspaceResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces",
 		...options,
 		headers: {

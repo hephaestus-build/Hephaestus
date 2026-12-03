@@ -28,7 +28,13 @@ export const getOwnPracticeProfileOverview = <ThrowOnError extends boolean = fal
 		ThrowOnError
 	>({
 		responseTransformer: getOwnPracticeProfileOverviewResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/overview",
 		...options,
 	});

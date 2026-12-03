@@ -20,7 +20,13 @@ export const listGitLabProjects = <ThrowOnError extends boolean = false>(
 		ListGitLabProjectsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/gitlab/projects",
 		...options,
 		headers: {

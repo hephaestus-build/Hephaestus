@@ -20,7 +20,13 @@ export const joinTeamProject = <ThrowOnError extends boolean = false>(
 ): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
 	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
 		responseTransformer: joinTeamProjectResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/joins",
 		...options,
 		headers: {

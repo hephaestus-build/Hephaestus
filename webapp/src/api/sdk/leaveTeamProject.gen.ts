@@ -22,7 +22,13 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 		LeaveTeamProjectErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		...options,
 	});

@@ -21,7 +21,13 @@ export const triggerSyncJob = <ThrowOnError extends boolean = false>(
 ): RequestResult<TriggerSyncJobResponses, TriggerSyncJobErrors, ThrowOnError> =>
 	(options.client ?? client).post<TriggerSyncJobResponses, TriggerSyncJobErrors, ThrowOnError>({
 		responseTransformer: triggerSyncJobResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs",
 		...options,
 		headers: {

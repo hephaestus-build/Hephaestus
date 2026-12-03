@@ -22,7 +22,13 @@ export const adminUpdateLlmModelPrice = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminUpdateLlmModelPriceResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}/price",
 		...options,
 		headers: {

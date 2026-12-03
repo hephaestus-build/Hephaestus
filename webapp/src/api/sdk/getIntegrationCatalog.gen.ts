@@ -22,7 +22,13 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getIntegrationCatalogResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/catalog",
 		...options,
 	});

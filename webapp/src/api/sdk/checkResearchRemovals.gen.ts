@@ -24,7 +24,13 @@ export const checkResearchRemovals = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: checkResearchRemovalsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures/removal-checks",
 		...options,
 	});

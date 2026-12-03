@@ -20,7 +20,13 @@ export const listIdentityProviders = <ThrowOnError extends boolean = false>(
 		ListIdentityProvidersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/identity-providers",
 		...options,
 	});

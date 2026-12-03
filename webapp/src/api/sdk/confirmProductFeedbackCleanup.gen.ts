@@ -24,7 +24,13 @@ export const confirmProductFeedbackCleanup = <ThrowOnError extends boolean = fal
 		ConfirmProductFeedbackCleanupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/cleanups/{cleanupId}/confirm",
 		...options,
 	});

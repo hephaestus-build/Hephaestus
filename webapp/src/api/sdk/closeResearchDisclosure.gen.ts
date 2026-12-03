@@ -22,7 +22,13 @@ export const closeResearchDisclosure = <ThrowOnError extends boolean = false>(
 		CloseResearchDisclosureErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures/{datasetId}/closure",
 		...options,
 		headers: {

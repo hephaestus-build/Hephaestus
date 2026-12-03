@@ -22,7 +22,13 @@ export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
 		PreviewTeamProjectJoinErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/join-preview",
 		...options,
 		headers: {

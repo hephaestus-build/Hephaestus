@@ -18,7 +18,13 @@ export const assignMemberRole = <ThrowOnError extends boolean = false>(
 ): RequestResult<AssignMemberRoleResponses, AssignMemberRoleErrors, ThrowOnError> =>
 	(options.client ?? client).post<AssignMemberRoleResponses, AssignMemberRoleErrors, ThrowOnError>({
 		responseTransformer: assignMemberRoleResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/assign",
 		...options,
 		headers: {

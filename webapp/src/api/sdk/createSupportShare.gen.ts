@@ -22,7 +22,13 @@ export const createSupportShare = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: createSupportShareResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
 		...options,
 		headers: {

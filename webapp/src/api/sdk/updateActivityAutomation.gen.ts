@@ -20,7 +20,13 @@ export const updateActivityAutomation = <ThrowOnError extends boolean = false>(
 		UpdateActivityAutomationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/automation",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 		CountWorkspaceConfigAuditEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/config-audit/count",
 		...options,
 	});

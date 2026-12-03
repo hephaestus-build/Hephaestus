@@ -20,7 +20,13 @@ export const adminProbeLlmConnection = <ThrowOnError extends boolean = false>(
 		AdminProbeLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/{id}/probe",
 		...options,
 	});

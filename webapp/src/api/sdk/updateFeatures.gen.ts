@@ -18,7 +18,13 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 ): RequestResult<UpdateFeaturesResponses, UpdateFeaturesErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateFeaturesResponses, UpdateFeaturesErrors, ThrowOnError>({
 		responseTransformer: updateFeaturesResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/features",
 		...options,
 		headers: {

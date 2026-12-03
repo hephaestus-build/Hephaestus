@@ -14,7 +14,13 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetWorkspaceResponses, GetWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetWorkspaceResponses, GetWorkspaceErrors, ThrowOnError>({
 		responseTransformer: getWorkspaceResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}",
 		...options,
 	});

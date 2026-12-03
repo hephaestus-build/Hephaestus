@@ -20,7 +20,13 @@ export const workspaceDeleteLlmModel = <ThrowOnError extends boolean = false>(
 		WorkspaceDeleteLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/models/{id}",
 		...options,
 	});

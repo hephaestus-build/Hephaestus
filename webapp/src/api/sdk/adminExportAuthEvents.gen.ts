@@ -20,7 +20,13 @@ export const adminExportAuthEvents = <ThrowOnError extends boolean = false>(
 		AdminExportAuthEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/audit/export",
 		...options,
 	});

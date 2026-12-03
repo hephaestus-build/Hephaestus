@@ -22,7 +22,13 @@ export const adminSendTestEmail = <ThrowOnError extends boolean = false>(
 		AdminSendTestEmailErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/email/test",
 		...options,
 		headers: {

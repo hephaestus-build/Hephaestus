@@ -22,7 +22,13 @@ export const adminUpdateLoginProvider = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminUpdateLoginProviderResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers/{registrationId}",
 		...options,
 		headers: {

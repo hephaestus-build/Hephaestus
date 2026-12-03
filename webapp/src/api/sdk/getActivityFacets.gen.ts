@@ -19,7 +19,13 @@ export const getActivityFacets = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetActivityFacetsResponses, GetActivityFacetsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetActivityFacetsResponses, GetActivityFacetsErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/activity/facets",
 			...options,
 		},

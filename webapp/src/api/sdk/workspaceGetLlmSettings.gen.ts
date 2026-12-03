@@ -20,7 +20,13 @@ export const workspaceGetLlmSettings = <ThrowOnError extends boolean = false>(
 		WorkspaceGetLlmSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/settings",
 		...options,
 	});

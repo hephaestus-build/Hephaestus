@@ -19,7 +19,13 @@ export const listSlackChannels = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError>(
 		{
 			responseTransformer: listSlackChannelsResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/slack/channels",
 			...options,
 		},

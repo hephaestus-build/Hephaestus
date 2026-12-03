@@ -21,7 +21,13 @@ export const getInstanceDefinitionOptions = <ThrowOnError extends boolean = fals
 		GetInstanceDefinitionOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/definition-options",
 		...options,
 	});

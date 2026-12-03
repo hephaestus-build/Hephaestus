@@ -24,7 +24,13 @@ export const adminListPersonDataProviders = <ThrowOnError extends boolean = fals
 		AdminListPersonDataProvidersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/providers",
 		...options,
 	});

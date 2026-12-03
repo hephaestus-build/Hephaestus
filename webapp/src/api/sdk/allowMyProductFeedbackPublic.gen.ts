@@ -26,7 +26,13 @@ export const allowMyProductFeedbackPublic = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: allowMyProductFeedbackPublicResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/{feedbackId}/allow-public",
 		...options,
 		headers: {

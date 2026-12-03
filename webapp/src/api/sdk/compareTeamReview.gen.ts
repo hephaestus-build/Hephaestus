@@ -21,7 +21,13 @@ export const compareTeamReview = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<CompareTeamReviewResponses, CompareTeamReviewErrors, ThrowOnError>(
 		{
 			responseTransformer: compareTeamReviewResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare",
 			...options,
 		},

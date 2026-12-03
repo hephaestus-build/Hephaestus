@@ -14,7 +14,13 @@ export const startScan = <ThrowOnError extends boolean = false>(
 ): RequestResult<StartScanResponses, StartScanErrors, ThrowOnError> =>
 	(options.client ?? client).post<StartScanResponses, StartScanErrors, ThrowOnError>({
 		responseTransformer: startScanResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans",
 		...options,
 		headers: {

@@ -24,7 +24,13 @@ export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false
 		FileAllSavedProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/file-saved",
 		...options,
 	});

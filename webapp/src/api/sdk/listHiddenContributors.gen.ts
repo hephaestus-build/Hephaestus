@@ -20,7 +20,13 @@ export const listHiddenContributors = <ThrowOnError extends boolean = false>(
 		ListHiddenContributorsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/hidden-contributors",
 		...options,
 	});

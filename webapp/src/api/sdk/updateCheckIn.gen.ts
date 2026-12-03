@@ -18,7 +18,13 @@ export const updateCheckIn = <ThrowOnError extends boolean = false>(
 ): RequestResult<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError>({
 		responseTransformer: updateCheckInResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/check-ins/{checkInId}",
 		...options,
 		headers: {

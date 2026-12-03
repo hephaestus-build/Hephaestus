@@ -22,7 +22,13 @@ export const removeResultMark = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: removeResultMarkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}",
 		...options,
 		headers: {

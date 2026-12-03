@@ -22,7 +22,13 @@ export const listMcpClientGrants = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listMcpClientGrantsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/mcp-grants",
 		...options,
 	});

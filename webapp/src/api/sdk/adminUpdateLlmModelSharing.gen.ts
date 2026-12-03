@@ -26,7 +26,13 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 		ThrowOnError
 	>({
 		responseTransformer: adminUpdateLlmModelSharingResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}/sharing",
 		...options,
 		headers: {

@@ -20,7 +20,13 @@ export const adminDeleteLoginProvider = <ThrowOnError extends boolean = false>(
 		AdminDeleteLoginProviderErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers/{registrationId}",
 		...options,
 	});

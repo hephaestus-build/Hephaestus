@@ -26,7 +26,13 @@ export const adminListConfigAuditEvents = <ThrowOnError extends boolean = false>
 		ThrowOnError
 	>({
 		responseTransformer: adminListConfigAuditEventsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/config-audit",
 		...options,
 	});

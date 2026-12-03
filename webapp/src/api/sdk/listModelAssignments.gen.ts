@@ -20,7 +20,13 @@ export const listModelAssignments = <ThrowOnError extends boolean = false>(
 		ListModelAssignmentsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/model-assignments",
 		...options,
 	});

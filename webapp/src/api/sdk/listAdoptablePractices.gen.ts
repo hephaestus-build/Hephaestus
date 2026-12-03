@@ -20,7 +20,13 @@ export const listAdoptablePractices = <ThrowOnError extends boolean = false>(
 		ListAdoptablePracticesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption",
 		...options,
 	});

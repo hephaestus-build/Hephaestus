@@ -26,7 +26,13 @@ export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 		GetTeamReviewFileCoverageErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
 		...options,
 	});

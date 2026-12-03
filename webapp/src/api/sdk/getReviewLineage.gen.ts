@@ -18,7 +18,13 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetReviewLineageResponses, GetReviewLineageErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewLineageResponses, GetReviewLineageErrors, ThrowOnError>({
 		responseTransformer: getReviewLineageResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/lineage",
 		...options,
 	});

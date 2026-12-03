@@ -14,7 +14,13 @@ export const listScans = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListScansResponses, ListScansErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListScansResponses, ListScansErrors, ThrowOnError>({
 		responseTransformer: listScansResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans",
 		...options,
 	});

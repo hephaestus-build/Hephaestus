@@ -16,7 +16,13 @@ export const gitLabPreflight = <ThrowOnError extends boolean = false>(
 	options: Options<GitLabPreflightData, ThrowOnError>,
 ): RequestResult<GitLabPreflightResponses, GitLabPreflightErrors, ThrowOnError> =>
 	(options.client ?? client).post<GitLabPreflightResponses, GitLabPreflightErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/gitlab/preflight",
 		...options,
 		headers: {

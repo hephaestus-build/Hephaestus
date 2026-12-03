@@ -16,7 +16,13 @@ export const exportScanSarif = <ThrowOnError extends boolean = false>(
 	options: Options<ExportScanSarifData, ThrowOnError>,
 ): RequestResult<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError> =>
 	(options.client ?? client).get<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",
 		...options,
 	});

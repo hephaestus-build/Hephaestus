@@ -21,7 +21,13 @@ export const acceptCatalogPracticeRelease = <ThrowOnError extends boolean = fals
 		AcceptCatalogPracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/release",
 		...options,
 		headers: {

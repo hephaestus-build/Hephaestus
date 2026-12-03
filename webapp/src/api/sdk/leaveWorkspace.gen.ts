@@ -18,7 +18,13 @@ export const leaveWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<LeaveWorkspaceData, ThrowOnError>,
 ): RequestResult<LeaveWorkspaceResponses, LeaveWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).delete<LeaveWorkspaceResponses, LeaveWorkspaceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/me",
 		...options,
 	});

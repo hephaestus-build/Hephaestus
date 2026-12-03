@@ -22,7 +22,13 @@ export const listOwnGroupReviews = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listOwnGroupReviewsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/reviews",
 		...options,
 	});

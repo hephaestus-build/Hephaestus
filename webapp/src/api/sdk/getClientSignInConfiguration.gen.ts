@@ -26,7 +26,13 @@ export const getClientSignInConfiguration = <ThrowOnError extends boolean = fals
 		GetClientSignInConfigurationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/configuration",
 		...options,
 	});

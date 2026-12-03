@@ -22,7 +22,13 @@ export const exchangeClientSignIn = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: exchangeClientSignInResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/token",
 		...options,
 		headers: {

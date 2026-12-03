@@ -16,7 +16,13 @@ export const getSlackScopes = <ThrowOnError extends boolean = false>(
 	options: Options<GetSlackScopesData, ThrowOnError>,
 ): RequestResult<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/scopes",
 		...options,
 	});

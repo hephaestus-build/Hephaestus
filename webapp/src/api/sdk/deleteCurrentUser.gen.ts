@@ -20,7 +20,13 @@ export const deleteCurrentUser = <ThrowOnError extends boolean = false>(
 		DeleteCurrentUserErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user",
 		...options,
 	});

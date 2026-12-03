@@ -20,7 +20,13 @@ export const getReviewQueue = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetReviewQueueResponses, GetReviewQueueErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewQueueResponses, GetReviewQueueErrors, ThrowOnError>({
 		responseTransformer: getReviewQueueResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/queue",
 		...options,
 	});

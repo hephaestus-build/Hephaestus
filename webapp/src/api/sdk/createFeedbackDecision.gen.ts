@@ -19,7 +19,13 @@ export const createFeedbackDecision = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: createFeedbackDecisionResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
 		...options,
 		headers: {

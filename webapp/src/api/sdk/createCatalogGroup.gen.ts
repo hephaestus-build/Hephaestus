@@ -17,7 +17,13 @@ export const createCatalogGroup = <ThrowOnError extends boolean = false>(
 		CreateCatalogGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups",
 		...options,
 		headers: {

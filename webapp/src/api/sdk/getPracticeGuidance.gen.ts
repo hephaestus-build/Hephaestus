@@ -17,7 +17,13 @@ export const getPracticeGuidance = <ThrowOnError extends boolean = false>(
 		GetPracticeGuidanceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance",
 		...options,
 	});

@@ -20,7 +20,13 @@ export const getRepositoriesToMonitor = <ThrowOnError extends boolean = false>(
 		GetRepositoriesToMonitorErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories",
 		...options,
 	});

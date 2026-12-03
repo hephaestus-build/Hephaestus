@@ -24,7 +24,13 @@ export const adminProbeLlmModelCapabilities = <ThrowOnError extends boolean = fa
 		AdminProbeLlmModelCapabilitiesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}/capabilities",
 		...options,
 	});

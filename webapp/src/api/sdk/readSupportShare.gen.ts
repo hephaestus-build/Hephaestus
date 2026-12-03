@@ -20,7 +20,13 @@ export const readSupportShare = <ThrowOnError extends boolean = false>(
 ): RequestResult<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError> =>
 	(options.client ?? client).get<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError>({
 		responseTransformer: readSupportShareResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/support-shares/{shareId}",
 		...options,
 	});

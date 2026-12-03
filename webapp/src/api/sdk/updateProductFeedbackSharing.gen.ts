@@ -26,7 +26,13 @@ export const updateProductFeedbackSharing = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: updateProductFeedbackSharingResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/sharing",
 		...options,
 		headers: {

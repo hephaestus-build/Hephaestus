@@ -18,7 +18,13 @@ export const getPracticeTrial = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetPracticeTrialResponses, GetPracticeTrialErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetPracticeTrialResponses, GetPracticeTrialErrors, ThrowOnError>({
 		responseTransformer: getPracticeTrialResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-trials/{trialId}",
 		...options,
 	});

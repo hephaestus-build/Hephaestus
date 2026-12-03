@@ -17,7 +17,13 @@ export const getCatalogPractice = <ThrowOnError extends boolean = false>(
 		GetCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}",
 		...options,
 	});

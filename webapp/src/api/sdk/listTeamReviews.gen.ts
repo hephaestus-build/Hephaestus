@@ -20,7 +20,13 @@ export const listTeamReviews = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError>({
 		responseTransformer: listTeamReviewsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		...options,
 	});

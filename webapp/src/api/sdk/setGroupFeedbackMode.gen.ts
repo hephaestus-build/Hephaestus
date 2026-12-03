@@ -19,7 +19,13 @@ export const setGroupFeedbackMode = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: setGroupFeedbackModeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
 		...options,
 		headers: {

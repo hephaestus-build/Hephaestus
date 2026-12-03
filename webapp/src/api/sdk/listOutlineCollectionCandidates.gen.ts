@@ -26,7 +26,13 @@ export const listOutlineCollectionCandidates = <ThrowOnError extends boolean = f
 		ListOutlineCollectionCandidatesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections/candidates",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const getMemberOnboardingSettings = <ThrowOnError extends boolean = false
 		GetMemberOnboardingSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/settings",
 		...options,
 	});

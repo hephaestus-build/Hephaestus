@@ -22,7 +22,13 @@ export const adminUpdateSilentMode = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminUpdateSilentModeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/silent-mode",
 		...options,
 		headers: {

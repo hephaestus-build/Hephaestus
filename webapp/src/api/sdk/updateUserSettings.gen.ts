@@ -20,7 +20,13 @@ export const updateUserSettings = <ThrowOnError extends boolean = false>(
 		UpdateUserSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/settings",
 		...options,
 		headers: {

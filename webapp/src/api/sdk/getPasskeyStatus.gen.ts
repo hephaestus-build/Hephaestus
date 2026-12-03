@@ -18,7 +18,13 @@ export const getPasskeyStatus = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetPasskeyStatusResponses, GetPasskeyStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetPasskeyStatusResponses, GetPasskeyStatusErrors, ThrowOnError>({
 		responseTransformer: getPasskeyStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys",
 		...options,
 	});

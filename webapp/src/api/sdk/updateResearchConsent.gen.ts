@@ -20,7 +20,13 @@ export const updateResearchConsent = <ThrowOnError extends boolean = false>(
 		UpdateResearchConsentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/consent/research",
 		...options,
 		headers: {

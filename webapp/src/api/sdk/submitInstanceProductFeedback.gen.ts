@@ -26,7 +26,13 @@ export const submitInstanceProductFeedback = <ThrowOnError extends boolean = fal
 		ThrowOnError
 	>({
 		responseTransformer: submitInstanceProductFeedbackResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback",
 		...options,
 		headers: {

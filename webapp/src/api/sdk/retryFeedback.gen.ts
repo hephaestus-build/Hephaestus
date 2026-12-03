@@ -15,7 +15,13 @@ export const retryFeedback = <ThrowOnError extends boolean = false>(
 ): RequestResult<RetryFeedbackResponses, RetryFeedbackErrors, ThrowOnError> =>
 	(options.client ?? client).post<RetryFeedbackResponses, RetryFeedbackErrors, ThrowOnError>({
 		responseTransformer: retryFeedbackResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry",
 		...options,
 	});

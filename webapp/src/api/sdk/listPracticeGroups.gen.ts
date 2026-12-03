@@ -19,7 +19,13 @@ export const listPracticeGroups = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listPracticeGroupsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups",
 		...options,
 	});

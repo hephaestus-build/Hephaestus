@@ -22,7 +22,13 @@ export const getConnectionSyncStatus = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getConnectionSyncStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync",
 		...options,
 	});

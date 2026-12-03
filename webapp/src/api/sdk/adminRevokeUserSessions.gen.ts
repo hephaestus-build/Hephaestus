@@ -20,7 +20,13 @@ export const adminRevokeUserSessions = <ThrowOnError extends boolean = false>(
 		AdminRevokeUserSessionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users/{id}/sessions",
 		...options,
 	});

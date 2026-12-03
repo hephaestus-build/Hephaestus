@@ -18,7 +18,13 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 	options?: Options<GetUserFeaturesData, ThrowOnError>,
 ): RequestResult<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/features",
 		...options,
 	});

@@ -20,7 +20,13 @@ export const adminUpdateLlmSettings = <ThrowOnError extends boolean = false>(
 		AdminUpdateLlmSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/settings",
 		...options,
 		headers: {

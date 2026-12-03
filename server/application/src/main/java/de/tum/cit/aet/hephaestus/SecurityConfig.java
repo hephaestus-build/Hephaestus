@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
+import de.tum.cit.aet.hephaestus.project.HostGrantAuthenticator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -22,7 +23,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +55,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -59,6 +63,8 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -68,6 +74,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
@@ -227,6 +234,124 @@ public class SecurityConfig {
         // set.
         securityHeaders.apply(http);
         return http.build();
+    }
+
+    /**
+     * The host API (ADR 0166 rules 1, 5 and 7): one path prefix that accepts a team grant only as {@code Authorization:
+     * Bearer}. A request that carries the session cookie is refused before any credential is read. Any origin may call
+     * it, without credentials. Every request needs a grant: CORS answers a preflight before authorization. Without
+     * the authenticator (no server role) it denies everything. No other chain authenticates with a team grant: the app
+     * chain's decoder reads only its own JWTs.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 7)
+    SecurityFilterChain hostSecurityFilterChain(
+            HttpSecurity http, ObjectProvider<HostGrantAuthenticator> authenticatorProvider) throws Exception {
+        HostGrantAuthenticator authenticator = authenticatorProvider.getIfAvailable();
+        http.securityMatcher(ApiPath.of("/host/**"))
+                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.configurationSource(hostCorsConfigurationSource()))
+                .exceptionHandling(errors ->
+                        errors.authenticationEntryPoint((request, response, exception) -> refuseGrant(response)))
+                .authorizeHttpRequests(requests -> {
+                    if (authenticator == null) {
+                        requests.anyRequest().denyAll();
+                        return;
+                    }
+                    requests.anyRequest().authenticated();
+                })
+                // Before CORS, which answers a preflight itself and ends it: a preflight with the cookie is refused
+                // too.
+                .addFilterBefore(new HostSessionCookieRefusal(authCookieName), CorsFilter.class);
+        if (authenticator != null) {
+            // After CORS, so a refused grant still carries the CORS headers that let the host read the problem.
+            http.addFilterBefore(new HostGrantAuthenticationFilter(authenticator), AnonymousAuthenticationFilter.class);
+        }
+        securityHeaders.apply(http);
+        return http.build();
+    }
+
+    /** Any origin, no credentials: a plugin iframe has origin {@code null}, and the grant is never a cookie. */
+    private static CorsConfigurationSource hostCorsConfigurationSource() {
+        var configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(List.of("*"));
+        configuration.setAllowCredentials(false);
+        configuration.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
+        configuration.setMaxAge(Duration.ofHours(1));
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration(ApiPath.of("/host/**"), configuration);
+        return source;
+    }
+
+    private static void refuseGrant(HttpServletResponse response) throws IOException {
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        ProblemResponse.write(response, HostGrantAuthenticator.invalidGrant());
+    }
+
+    /** Refuses a host request that carries the account session cookie, whatever else it carries (rule 7). */
+    private static final class HostSessionCookieRefusal extends OncePerRequestFilter {
+        private final String sessionCookieName;
+
+        private HostSessionCookieRefusal(String sessionCookieName) {
+            this.sessionCookieName = sessionCookieName;
+        }
+
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null
+                    && Arrays.stream(cookies).anyMatch(cookie -> sessionCookieName.equals(cookie.getName()))) {
+                ProblemResponse.write(response, HostGrantAuthenticator.sessionRefused());
+                return;
+            }
+            chain.doFilter(request, response);
+        }
+    }
+
+    /**
+     * Reads the team grant from {@code Authorization: Bearer} and checks rule 5 at this request. A request without the
+     * header is left to the entry point (401). An ended or unknown grant answers 401, a grant whose account is no
+     * longer a member answers like an unknown team (404), and a standing grant becomes the request's principal.
+     */
+    private static final class HostGrantAuthenticationFilter extends OncePerRequestFilter {
+        private static final String BEARER = "bearer ";
+        private final HostGrantAuthenticator authenticator;
+
+        private HostGrantAuthenticationFilter(HostGrantAuthenticator authenticator) {
+            this.authenticator = authenticator;
+        }
+
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (header == null
+                    || header.length() <= BEARER.length()
+                    || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
+                chain.doFilter(request, response);
+                return;
+            }
+            switch (authenticator.authenticate(header.substring(BEARER.length()).strip())) {
+                case HostGrantAuthenticator.Outcome.Invalid invalid -> refuseGrant(response);
+                case HostGrantAuthenticator.Outcome.NotMember notMember ->
+                    ProblemResponse.write(response, HostGrantAuthenticator.unknownTeam());
+                case HostGrantAuthenticator.Outcome.Granted granted -> {
+                    var context = SecurityContextHolder.createEmptyContext();
+                    context.setAuthentication(new PreAuthenticatedAuthenticationToken(
+                            granted.principal(), null, List.of(new SimpleGrantedAuthority("HOST_GRANT"))));
+                    SecurityContextHolder.setContext(context);
+                    try {
+                        chain.doFilter(request, response);
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                }
+            }
+        }
     }
 
     /**

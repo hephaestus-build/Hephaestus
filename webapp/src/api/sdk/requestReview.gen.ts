@@ -16,7 +16,13 @@ export const requestReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestReviewData, ThrowOnError>,
 ): RequestResult<RequestReviewResponses, RequestReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<RequestReviewResponses, RequestReviewErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-requests",
 		...options,
 		headers: {

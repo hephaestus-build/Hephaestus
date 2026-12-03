@@ -22,7 +22,13 @@ export const previewSupportShare = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: previewSupportShareResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
 		...options,
 		headers: {

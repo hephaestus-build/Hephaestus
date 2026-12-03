@@ -24,7 +24,13 @@ export const updatePublicActivityPolicy = <ThrowOnError extends boolean = false>
 		UpdatePublicActivityPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-activity",
 		...options,
 		headers: {
