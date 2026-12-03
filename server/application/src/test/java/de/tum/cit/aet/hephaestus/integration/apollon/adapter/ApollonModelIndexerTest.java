@@ -183,6 +183,10 @@ class ApollonModelIndexerTest extends BaseUnitTest {
                         valid.replace("\"x\":0", "\"x\":0,\"unexpected\":1"),
                         SnapshotRefusal.UNKNOWN_FIELD),
                 Arguments.of(
+                        "integer too large for a coordinate",
+                        valid.replace("\"x\":0", "\"x\":1" + "0".repeat(400)),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
                         "unpublished diagram type",
                         valid.replace("ClassDiagram", "UnknownDiagram"),
                         SnapshotRefusal.MALFORMED),

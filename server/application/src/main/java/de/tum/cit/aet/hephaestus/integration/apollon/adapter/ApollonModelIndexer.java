@@ -342,7 +342,10 @@ public class ApollonModelIndexer implements SnapshotIndexer {
 
     private static void requireNumber(JsonNode node, String key) {
         JsonNode value = node.path(key);
-        if (!value.isNumber() || !Double.isFinite(value.doubleValue())) throw new SnapshotRefusedException(MALFORMED);
+        // An integer outside a long is refused before any conversion: the conversion's own error quotes the number.
+        if (!value.isNumber()
+                || (value.isIntegralNumber() ? !value.canConvertToLong() : !Double.isFinite(value.doubleValue())))
+            throw new SnapshotRefusedException(MALFORMED);
     }
 
     private static boolean optionalBoolean(JsonNode node, String key) {
