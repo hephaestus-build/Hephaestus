@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
-import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -62,8 +61,10 @@ public class ResultQueriesImpl implements ResultQueries {
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
     private static final String DISAGREED =
             "EXISTS(SELECT 1 FROM feedback_basis b JOIN feedback_response s ON s.feedback_id=b.feedback_id AND"
-                    + " s.workspace_id=b.workspace_id WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id AND"
-                    + " s.resolution='DISAGREE' AND s.id=(SELECT latest.id FROM feedback_response latest WHERE"
+                    + " s.workspace_id=b.workspace_id JOIN feedback f ON f.workspace_id=b.workspace_id"
+                    + " AND f.id=b.feedback_id WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id AND "
+                    + TeamAudience.FEEDBACK_AVAILABLE
+                    + " AND s.resolution='DISAGREE' AND s.id=(SELECT latest.id FROM feedback_response latest WHERE"
                     + " latest.workspace_id=s.workspace_id AND latest.feedback_id=s.feedback_id ORDER BY latest.created_at"
                     + " DESC,latest.id::text DESC LIMIT 1))";
     private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION
@@ -318,7 +319,8 @@ public class ResultQueriesImpl implements ResultQueries {
         var where = new StringBuilder(" WHERE r.workspace_id=:ws AND " + TeamAudience.RESULT_READABLE);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("readableTeams", TeamReaders.parameter(f.readableTeams()));
+        params.put("readableTeams", f.teamContent().teamsParameter());
+        params.put("endedReviews", f.teamContent().endedReviewsParameter());
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());
         if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());

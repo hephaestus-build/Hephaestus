@@ -8,7 +8,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +25,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public Page<Review> search(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, Set<UUID> readableTeams, Pageable page) {
+            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
@@ -62,7 +61,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     // A filter by practice would otherwise tell which practices a team review judged to a reader
                     // who may not read the team.
                     + " AND " + TeamAudience.RESULT_READABLE);
-            params.put("readableTeams", TeamReaders.parameter(readableTeams));
+            params.put("readableTeams", content.teamsParameter());
+            params.put("endedReviews", content.endedReviewsParameter());
             add(basis, params, "p.slug=:practice", "practice", filter.practiceSlug());
             add(basis, params, "g.slug=:group", "group", filter.groupSlug());
             where.append(" AND " + basis + ")");

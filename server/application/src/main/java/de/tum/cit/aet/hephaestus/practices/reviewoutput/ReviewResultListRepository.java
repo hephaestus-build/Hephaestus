@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
@@ -40,13 +41,19 @@ public interface ReviewResultListRepository extends Repository<Result, UUID> {
 
     record ProblemSummary(UUID resultId, UUID id, Severity severity, String summary) {}
 
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultListRepository$FeedbackCount(
-            b.resultId, f.state, COUNT(DISTINCT f.id))
-        FROM Feedback f JOIN FeedbackBasis b ON b.feedbackId = f.id AND b.workspaceId = f.workspaceId
-        WHERE f.workspaceId = :workspaceId AND b.resultId IN :ids GROUP BY b.resultId, f.state
-        """)
-    List<FeedbackCount> feedbackCounts(long workspaceId, Collection<UUID> ids);
+    @Query(value = """
+        SELECT b.result_id AS resultId, f.state, COUNT(DISTINCT f.id) AS count
+        FROM feedback f JOIN feedback_basis b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
+        WHERE f.workspace_id = :workspaceId AND b.result_id IN (:ids) AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
+        GROUP BY b.result_id, f.state
+        """, nativeQuery = true)
+    List<FeedbackCount> feedbackCounts(long workspaceId, Collection<UUID> ids, String endedReviews);
 
-    record FeedbackCount(UUID resultId, FeedbackState state, long count) {}
+    interface FeedbackCount {
+        UUID getResultId();
+
+        FeedbackState getState();
+
+        long getCount();
+    }
 }

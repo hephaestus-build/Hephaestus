@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
@@ -47,7 +48,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -103,10 +103,10 @@ public class ReviewSummaryQueryService {
      */
     public Page<ReviewSummaryDTO> list(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
-        var teams = filter.practiceSlug() == null && filter.groupSlug() == null
-                ? Set.<UUID>of()
-                : pageReferences.readableTeams(workspaceId);
-        var found = reviews.search(workspaceId, filter, setupId, teams, page);
+        var content = filter.practiceSlug() == null && filter.groupSlug() == null
+                ? TeamContent.NONE
+                : pageReferences.teamContent(workspaceId);
+        var found = reviews.search(workspaceId, filter, setupId, content, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
@@ -182,8 +182,8 @@ public class ReviewSummaryQueryService {
             var event = eventId == null ? null : reads.refs.events().get(eventId);
             var practices = practices(review, rows, reads);
             var view = reads.member;
-            // The page references read the versions again after the counts: a version that ended in between, and whose
-            // rows the job deleted, must not read as shown with zero counts.
+            // Member routes read the version state again after the counts. The sweep may have deleted the
+            // rows.
             var later = Objects.requireNonNull(reads.refs.states().get(review.getId()));
             var state = view == null || later == ReviewContentState.UNAVAILABLE
                     ? later
@@ -191,8 +191,11 @@ public class ReviewSummaryQueryService {
             boolean shown = state == ReviewContentState.SHOWN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
-            var feedback = reads.feedback.getOrDefault(review.getId(), Map.of());
-            // A team member learns only of the feedback states that a developer may learn of: staff read the rest on
+            var feedback = state == ReviewContentState.UNAVAILABLE
+                    ? Map.<FeedbackState, Integer>of()
+                    : reads.feedback.getOrDefault(review.getId(), Map.of());
+            // A team member learns only of the feedback states that a developer may learn of: staff read
+            // the rest on
             // their own routes.
             if (view != null) feedback = visibleToDeveloper(feedback);
             summaries.put(
@@ -316,11 +319,14 @@ public class ReviewSummaryQueryService {
             if (!itemReviews.isEmpty())
                 reviews.itemResultCounts(ws, itemReviews).forEach(this::addResults);
             if (!scans.isEmpty()) reviews.scanResultCounts(ws, scans).forEach(this::addResults);
-            reviews.feedbackCounts(ws, ids)
+            var content = !onMemberRoutes && page.stream().anyMatch(r -> r.getAudience() == ReviewAudience.TEAM)
+                    ? pageReferences.teamContent(ws)
+                    : null;
+            reviews.feedbackCounts(ws, ids, (content == null ? TeamContent.NONE : content).endedReviewsParameter())
                     .forEach(row -> feedback.computeIfAbsent(
                                     row.getReviewId(), ignored -> new EnumMap<>(FeedbackState.class))
                             .put(row.getState(), Math.toIntExact(row.getCount())));
-            refs = pageReferences.read(ws, page);
+            refs = pageReferences.read(ws, page, content);
             var setupIds = page.stream()
                     .map(Review::getSetupId)
                     .filter(Objects::nonNull)

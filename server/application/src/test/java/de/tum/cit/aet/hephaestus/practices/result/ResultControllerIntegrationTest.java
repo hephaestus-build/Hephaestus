@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -145,12 +146,14 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .param("actor", scenarioAccountId)
                 .param("at", Timestamp.from(at))
                 .update();
-        assertThat(presentation.boundFeedback(result)).singleElement().satisfies(row -> {
-            assertThat(row.id()).isEqualTo(feedback);
-            assertThat(row.withdrawn()).isTrue();
-            assertThat(row.deliveredAt()).isEqualTo(at);
-        });
-        assertThat(presentation.disagreements(result))
+        assertThat(presentation.boundFeedback(result, TeamContent.NONE))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.id()).isEqualTo(feedback);
+                    assertThat(row.withdrawn()).isTrue();
+                    assertThat(row.deliveredAt()).isEqualTo(at);
+                });
+        assertThat(presentation.disagreements(result, TeamContent.NONE))
                 .singleElement()
                 .satisfies(row -> assertThat(row.comment()).isEqualTo("This is already covered."));
         // A new private rating on the same disagreement does not move the time an admin reads.
@@ -161,7 +164,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .param("feedback", feedback)
                 .param("at", Timestamp.from(at.plusMillis(500)))
                 .update();
-        assertThat(presentation.disagreements(result))
+        assertThat(presentation.disagreements(result, TeamContent.NONE))
                 .singleElement()
                 .satisfies(row -> assertThat(row.respondedAt()).isEqualTo(at));
         // The developer's own result leaves a withdrawn piece out; the admin's bound read above keeps it.
@@ -172,7 +175,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.feedback.length()")
                 .isEqualTo(0);
         var other = data.scenario();
-        assertThat(communication.boundFeedback(other.workspace().getId(), result.getId()))
+        assertThat(communication.boundFeedback(other.workspace().getId(), result.getId(), "{}"))
                 .isEmpty();
         assertThat(communication.ownFeedback(
                         ws, Objects.requireNonNull(other.account().getId()), List.of(result.getId())))
@@ -192,7 +195,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .param("feedback", feedback)
                 .param("at", Timestamp.from(at.plusSeconds(1)))
                 .update();
-        assertThat(presentation.disagreements(result)).isEmpty();
+        assertThat(presentation.disagreements(result, TeamContent.NONE)).isEmpty();
         get("/practices/results/" + result.getId())
                 .expectStatus()
                 .isOk()

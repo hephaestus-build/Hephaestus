@@ -132,7 +132,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(withheld.feedback().delivered()).isEqualTo(1);
         assertThat(listRows.problemSummaries(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(listRows.problemCounts(ws, Set.of(foreign.getId()))).isEmpty();
-        assertThat(listRows.feedbackCounts(ws, Set.of(foreign.getId()))).isEmpty();
+        assertThat(listRows.feedbackCounts(ws, Set.of(foreign.getId()), "{}")).isEmpty();
         assertThat(listRows.markTimes(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(plans.fullScans(read.sql())).isEmpty();
     }

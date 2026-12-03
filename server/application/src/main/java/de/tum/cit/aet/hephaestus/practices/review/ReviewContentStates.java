@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,17 +43,25 @@ public class ReviewContentStates {
      * guard once for every team the reader may read.
      */
     public Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page) {
-        var unavailable = unavailable(workspaceId, page);
-        Set<UUID> teams = page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
-                ? readers.readableTeams(workspaceId)
-                : Set.of();
+        return forReader(workspaceId, page, null);
+    }
+
+    Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page, @Nullable TeamContent content) {
+        var unchecked = content == null
+                ? page
+                : page.stream().filter(r -> !content.checked(r)).toList();
+        var unavailable = unavailable(workspaceId, unchecked);
+        Set<UUID> teams =
+                content == null && page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
+                        ? readers.readableTeams(workspaceId)
+                        : Set.of();
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
         for (var review : page)
             states.put(
                     review.getId(),
-                    unavailable.contains(review.getId())
+                    unavailable.contains(review.getId()) || (content != null && content.ended(review))
                             ? ReviewContentState.UNAVAILABLE
-                            : TeamReaders.readable(review, teams)
+                            : (content == null ? TeamReaders.readable(review, teams) : content.admits(review))
                                     ? ReviewContentState.SHOWN
                                     : ReviewContentState.HIDDEN);
         return states;

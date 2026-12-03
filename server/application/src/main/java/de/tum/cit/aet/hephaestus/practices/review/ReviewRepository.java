@@ -26,6 +26,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
+    String SUBMITTED_TEAM_REVIEWS_WITH_RESULTS = """
+        SELECT q.* FROM review q
+        WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.version_kind = 'SUBMITTED_VERSION'
+          AND q.audience_team_id = ANY(CAST(:teamIds AS uuid[]))
+          AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = q.workspace_id AND r.review_id = q.id)
+        """;
+
+    /** The submitted versions whose results can appear on the reader's shared routes. */
+    @Query(value = SUBMITTED_TEAM_REVIEWS_WITH_RESULTS, nativeQuery = true)
+    List<Review> findSubmittedTeamReviewsWithResults(long workspaceId, String teamIds);
+
     /** The review's pinned producer, NULL until its first seal chooses one. */
     @Query(
             value = "SELECT feedback_producer FROM review WHERE workspace_id = :workspaceId AND id = :reviewId",
@@ -128,10 +139,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /** The feedback counts of each review on the page, per state, in one read. */
     @Query(
-            value = "SELECT review_id AS reviewId,state,count(*) AS count FROM feedback WHERE workspace_id=:ws"
-                    + " AND review_id IN (:ids) GROUP BY review_id,state",
+            value = "SELECT f.review_id AS reviewId,f.state,count(*) AS count FROM feedback f WHERE"
+                    + " f.workspace_id=:ws AND f.review_id IN (:ids)"
+                    + " AND " + TeamAudience.FEEDBACK_AVAILABLE
+                    + " GROUP BY f.review_id,f.state",
             nativeQuery = true)
-    List<ReviewFeedbackStateCount> feedbackCounts(long ws, Collection<UUID> ids);
+    List<ReviewFeedbackStateCount> feedbackCounts(long ws, Collection<UUID> ids, String endedReviews);
 
     interface ReviewFeedbackStateCount extends FeedbackStateCount {
         UUID getReviewId();
