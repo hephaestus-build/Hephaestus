@@ -17,10 +17,16 @@ import {
 	fetchGoAdvisory,
 } from "./check-release-vulnerabilities.ts";
 import { isSet } from "./lib/env.ts";
-import { isImageIndex, selectPlatformDigest } from "./lib/image-scan.ts";
-import { asRecord, asString, readJsonFile } from "./lib/json.ts";
+import {
+	isImageIndex,
+	manifestDigest,
+	selectPlatformDigest,
+	type Subject as ScanSubject,
+} from "./lib/image-scan.ts";
+import { asArray, asRecord, asString, readJsonFile } from "./lib/json.ts";
 import { scanJvmRuntime } from "./lib/jvm-runtime.ts";
 import { output, run } from "./lib/process.ts";
+import { retryRegistryRead } from "./lib/registry.ts";
 import { SYFT_CONFIG, syftImageArguments } from "./lib/syft.ts";
 import {
 	extractWebApp,
@@ -33,7 +39,7 @@ import {
 import { captureReleaseSourceSbom } from "./release-source-sbom.ts";
 import { parseResolvedImages, type ResolvedImage } from "./resolve-release-images.ts";
 import { planUpstreamSubjects } from "./scan-upstream-images.ts";
-import type { Subject } from "./verify-release-evidence.ts";
+import { PLATFORM_INVENTORY, type Subject } from "./verify-release-evidence.ts";
 
 /**
  * The platforms every release image is evidenced on, in the order the manifest must list them.
@@ -52,6 +58,15 @@ export interface EvidenceImage {
 	readonly repository: string;
 }
 
+/** One installer platform image, as `platform-images.json` records it. */
+export interface PlatformImage {
+	readonly image: string;
+	readonly indexDigest: string;
+	readonly repository: string;
+	/** The tag a k3s-bundled image was resolved from, so a reviewer sees what the run resolved. */
+	readonly tag?: string;
+}
+
 export interface ManifestMetadata {
 	readonly commit: string;
 	readonly durationSeconds: number;
@@ -62,8 +77,10 @@ export interface ManifestMetadata {
 export interface EvidenceManifest extends ManifestMetadata {
 	readonly schemaVersion: 1;
 	readonly bundledNpmSbom: 2;
+	readonly platformEvidence: 1;
 	readonly sourceSbom: 1;
 	readonly subjects: readonly Subject[];
+	readonly platformSubjects: readonly Subject[];
 }
 
 const DIGEST = /^sha256:[a-f0-9]{64}$/u;
@@ -120,6 +137,7 @@ export function planEvidenceSubjects(
 export function buildManifest(
 	subjects: readonly Subject[],
 	metadata: ManifestMetadata,
+	platformSubjects: readonly Subject[],
 ): EvidenceManifest {
 	return {
 		schemaVersion: 1,
@@ -129,8 +147,84 @@ export function buildManifest(
 		generatedAt: metadata.generatedAt,
 		durationSeconds: metadata.durationSeconds,
 		bundledNpmSbom: 2,
+		platformEvidence: 1,
 		subjects,
+		platformSubjects,
 	};
+}
+
+/**
+ * The installer's platform images that the chart images do not already cover: an image whose index digest
+ * a chart image has is evidenced once, under the chart.
+ */
+export function planPlatformImages(
+	platform: readonly PlatformImage[],
+	chart: readonly EvidenceImage[],
+): PlatformImage[] {
+	const covered = new Set(chart.map(({ indexDigest }) => indexDigest));
+	const names = new Set(chart.map(({ image }) => image));
+	return platform.filter(({ image, indexDigest }) => {
+		if (covered.has(indexDigest)) {
+			return false;
+		}
+		if (names.has(image)) {
+			throw new Error(`${image} names both a chart image and a different platform image`);
+		}
+		return true;
+	});
+}
+
+/**
+ * The platform plan that `scan-platform-images.ts --plan` wrote in a job with an install: this job loads no package,
+ * so it reads the plan, not the YAML pins. An empty plan, or one without the k3s subjects, is refused.
+ */
+export function readPlatformPlan(value: unknown): ScanSubject[] {
+	const plan = asRecord(value, "platform plan");
+	if (plan.schemaVersion !== 1) {
+		throw new Error("platform plan must use schema version 1");
+	}
+	const subjects = asArray(plan.subjects, "platform plan subjects").map((item, index) => {
+		const subject = asRecord(item, `platform plan subject ${index}`);
+		const image = asString(subject.image, `platform plan subject ${index} image`);
+		const repository = asString(subject.repository, `platform plan subject ${index} repository`);
+		const reference = asString(subject.reference, `platform plan subject ${index} reference`);
+		if (
+			!/^[a-z0-9][a-z0-9-]*$/u.test(image) ||
+			!/^[a-z0-9./-]+$/u.test(repository) ||
+			!(reference.startsWith(`${repository}@sha256:`) || reference.startsWith(`${repository}:`))
+		) {
+			throw new Error(`platform plan subject ${index} is malformed`);
+		}
+		return { image, reference, repository };
+	});
+	if (!subjects.some(({ image }) => image === "k3s" || image.startsWith("k3s-"))) {
+		throw new Error("the platform plan is empty or has no k3s subjects");
+	}
+	if (new Set(subjects.map(({ image }) => image)).size !== subjects.length) {
+		throw new Error("the platform plan names an image twice");
+	}
+	return subjects;
+}
+
+/** Each platform subject bound to its index digest; a k3s-bundled image is resolved from its tag. */
+async function resolvePlatformImages(subjects: readonly ScanSubject[]): Promise<PlatformImage[]> {
+	const images: PlatformImage[] = [];
+	for (const subject of subjects) {
+		const pinned = /@(?<digest>sha256:[a-f0-9]{64})$/u.exec(subject.reference)?.groups?.digest;
+		if (pinned !== undefined) {
+			images.push({ image: subject.image, indexDigest: pinned, repository: subject.repository });
+			continue;
+		}
+		const tag = subject.reference.slice(subject.repository.length + 1);
+		const indexDigest = await retryRegistryRead(subject.reference, async () =>
+			manifestDigest(subject.reference, AbortSignal.timeout(120_000)),
+		);
+		if (!DIGEST.test(indexDigest)) {
+			throw new Error(`${subject.reference} resolved to no index digest`);
+		}
+		images.push({ image: subject.image, indexDigest, repository: subject.repository, tag });
+	}
+	return images;
 }
 
 /** `webapp-linux-amd64`, the stem every evidence document for one subject is named by. */
@@ -327,10 +421,11 @@ export async function generateReleaseEvidence(options: {
 	commit: string;
 	digestsPath: string;
 	directory: string;
+	platformPlanPath: string;
 	release: string;
 }): Promise<EvidenceManifest> {
 	const startedAt = Date.now();
-	const { commit, digestsPath, directory, release } = options;
+	const { commit, digestsPath, directory, platformPlanPath, release } = options;
 	await mkdir(directory, { recursive: true });
 	await captureReleaseSourceSbom(directory, commit, release);
 	await writeFile(
@@ -342,18 +437,40 @@ export async function generateReleaseEvidence(options: {
 		parseResolvedImages(await readFile(digestsPath, "utf8")),
 		await readJsonFile(inventoryPath),
 	);
-	const digests = await resolvePlatformDigests(images);
-	const subjects = planEvidenceSubjects(
+	// The installer's platform images, judged in this run with the same vulnerability database as the chart
+	// images: an earlier CI verdict does not count at release (docs/contributor/vulnerability-remediation.mdx).
+	const platformImages = planPlatformImages(
+		await resolvePlatformImages(readPlatformPlan(await readJsonFile(platformPlanPath))),
 		images,
-		(image, platform) => digests.get(`${image.image}\0${platform}`) ?? "",
 	);
-	await captureSubjects(subjects, async (subject) => captureSubject(subject, directory));
-	const manifest = buildManifest(subjects, {
-		commit,
-		durationSeconds: Math.round((Date.now() - startedAt) / 1000),
-		generatedAt: new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"),
-		release,
-	});
+	const platformEvidenceImages = platformImages.map(({ image, indexDigest, repository }) => ({
+		image,
+		indexDigest,
+		provenance: "platform" as const,
+		repository,
+	}));
+	const digests = await resolvePlatformDigests([...images, ...platformEvidenceImages]);
+	const digestOf = (image: EvidenceImage, platform: Platform) =>
+		digests.get(`${image.image}\0${platform}`) ?? "";
+	const subjects = planEvidenceSubjects(images, digestOf);
+	const platformSubjects = planEvidenceSubjects(platformEvidenceImages, digestOf);
+	await captureSubjects([...subjects, ...platformSubjects], async (subject) =>
+		captureSubject(subject, directory),
+	);
+	const manifest = buildManifest(
+		subjects,
+		{
+			commit,
+			durationSeconds: Math.round((Date.now() - startedAt) / 1000),
+			generatedAt: new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"),
+			release,
+		},
+		platformSubjects,
+	);
+	await writeFile(
+		path.join(directory, PLATFORM_INVENTORY),
+		`${JSON.stringify({ schemaVersion: 1, images: platformImages }, null, 2)}\n`,
+	);
 	await writeFile(path.join(directory, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 	// The policy and the inventory the bundle was judged against travel with it: an evidence bundle
 	// that cannot be re-evaluated is a claim, not evidence.
@@ -370,6 +487,9 @@ export async function generateReleaseEvidence(options: {
 	return manifest;
 }
 
+const USAGE =
+	"usage: generate-release-evidence <directory> --release <tag> --commit <sha> --digests <tsv> --platform-subjects <plan>";
+
 if (import.meta.main) {
 	const [directory, ...rest] = process.argv.slice(2);
 	const flags = new Map<string, string>();
@@ -377,21 +497,30 @@ if (import.meta.main) {
 		const flag = rest[index];
 		const value = rest[index + 1];
 		if (flag === undefined || value === undefined || !flag.startsWith("--")) {
-			throw new Error(
-				"usage: generate-release-evidence <directory> --release <tag> --commit <sha> --digests <tsv>",
-			);
+			throw new Error(USAGE);
 		}
 		flags.set(flag.slice(2), value);
 	}
 	const release = flags.get("release");
 	const commit = flags.get("commit");
 	const digestsPath = flags.get("digests");
-	if (!isSet(directory) || !isSet(release) || !isSet(commit) || !isSet(digestsPath)) {
-		throw new Error(
-			"usage: generate-release-evidence <directory> --release <tag> --commit <sha> --digests <tsv>",
-		);
+	const platformPlanPath = flags.get("platform-subjects");
+	if (
+		!isSet(directory) ||
+		!isSet(release) ||
+		!isSet(commit) ||
+		!isSet(digestsPath) ||
+		!isSet(platformPlanPath)
+	) {
+		throw new Error(USAGE);
 	}
-	const manifest = await generateReleaseEvidence({ commit, digestsPath, directory, release });
+	const manifest = await generateReleaseEvidence({
+		commit,
+		digestsPath,
+		directory,
+		platformPlanPath,
+		release,
+	});
 	process.stdout.write(
 		`Evidenced ${manifest.subjects.length} subjects for ${release} in ${manifest.durationSeconds}s\n`,
 	);

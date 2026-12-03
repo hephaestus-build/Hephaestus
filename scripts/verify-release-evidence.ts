@@ -18,6 +18,7 @@ import {
 	evaluate,
 	exactUtcTime,
 	needsComponentEvidence,
+	validatedTrivyReport,
 } from "./check-release-vulnerabilities.ts";
 import { isCommit } from "./commit-image-lock.ts";
 import { asString, readJsonFileSync } from "./lib/json.ts";
@@ -43,13 +44,15 @@ export interface Subject {
 	image: string;
 	indexDigest: string;
 	platform: "linux/amd64" | "linux/arm64";
-	provenance: "first-party" | "upstream";
+	provenance: "first-party" | "upstream" | "platform";
 	repository: string;
 }
 
 interface Manifest {
 	schemaVersion: 1;
 	subjects: Subject[];
+	/** The installer's platform images, when the manifest declares `platformEvidence`; empty otherwise. */
+	platformSubjects: Subject[];
 }
 type JsonObject = Record<string, unknown>;
 interface ExpectedImage {
@@ -57,6 +60,8 @@ interface ExpectedImage {
 	provenance: Subject["provenance"];
 	repository: string;
 }
+/** The platform image inventory a bundle carries when its manifest declares `platformEvidence`. */
+export const PLATFORM_INVENTORY = "platform-images.json";
 /** This release must include the checksum signature before its version is published. */
 export function requiresSignedEvidence(release: string): boolean {
 	return releaseAtLeast(release, "v0.86.2");
@@ -162,9 +167,11 @@ function persistOrVerify(file: string, value: unknown, writeValidation: boolean)
 }
 
 export function validateLicenseReport(value: unknown, reference: string): void {
-	if (!record(value) || value.ArtifactName !== reference || !Array.isArray(value.Results)) {
+	if (!record(value) || value.ArtifactName !== reference) {
 		throw new Error(`license report is not bound to ${reference}`);
 	}
+	// The license report is the vulnerability scan's own report, so it is complete in the same way.
+	validatedTrivyReport(value);
 }
 
 export function indexContainsSubject(value: unknown, subject: Subject): boolean {
@@ -313,7 +320,9 @@ function parseSubject(
 		typeof item.indexDigest !== "string" ||
 		!digestPattern.test(item.indexDigest) ||
 		typeof item.repository !== "string" ||
-		(item.provenance !== "first-party" && item.provenance !== "upstream")
+		(item.provenance !== "first-party" &&
+			item.provenance !== "upstream" &&
+			item.provenance !== "platform")
 	) {
 		throw new Error(`release manifest subject ${index} is malformed`);
 	}
@@ -336,23 +345,51 @@ function parseSubject(
 	};
 }
 
-export function validateManifest(
-	value: unknown,
-	inventoryValue: unknown,
-	firstPartyNamespace: string,
-): Manifest {
-	if (!record(value) || value.schemaVersion !== 1 || !Array.isArray(value.subjects)) {
-		throw new Error("release manifest must use schema version 1 and contain subjects");
+/** Every platform image of `platform-images.json`, with what its subjects must record. */
+function expectedPlatformImagesOf(value: unknown): Map<string, ExpectedImage> {
+	if (!record(value) || value.schemaVersion !== 1 || !Array.isArray(value.images)) {
+		throw new Error("platform image inventory is malformed");
 	}
-	const expectedImages = expectedImagesOf(inventoryValue, firstPartyNamespace);
-	const subjects = value.subjects.map((item, index) => parseSubject(item, index, expectedImages));
+	const expected = new Map<string, ExpectedImage>();
+	for (const item of value.images) {
+		if (
+			!record(item) ||
+			typeof item.image !== "string" ||
+			!imagePattern.test(item.image) ||
+			typeof item.repository !== "string" ||
+			!item.repository ||
+			typeof item.indexDigest !== "string" ||
+			!digestPattern.test(item.indexDigest) ||
+			(item.tag !== undefined && typeof item.tag !== "string")
+		) {
+			throw new Error("platform image inventory contains an invalid image");
+		}
+		if (expected.has(item.image)) {
+			throw new Error(`duplicate platform image: ${item.image}`);
+		}
+		expected.set(item.image, {
+			indexDigest: item.indexDigest,
+			provenance: "platform",
+			repository: item.repository,
+		});
+	}
+	return expected;
+}
+
+/** The subjects of `items`: exactly amd64 and arm64 for each expected image, sharing one index digest. */
+function parseSubjects(
+	items: readonly unknown[],
+	expectedImages: ReadonlyMap<string, ExpectedImage>,
+	kind: "" | "platform ",
+): Subject[] {
+	const subjects = items.map((item, index) => parseSubject(item, index, expectedImages));
 	if (
 		new Set(subjects.map(({ image, platform }) => `${image}\0${platform}`)).size !== subjects.length
 	) {
-		throw new Error("release manifest contains duplicate image platforms");
+		throw new Error(`release manifest contains duplicate ${kind}image platforms`);
 	}
 	if (new Set(subjects.map(({ image }) => image)).size !== expectedImages.size) {
-		throw new Error("release manifest does not match the image inventory");
+		throw new Error(`release manifest does not match the ${kind}image inventory`);
 	}
 	for (const image of expectedImages.keys()) {
 		const imageSubjects = subjects.filter((subject) => subject.image === image);
@@ -364,7 +401,49 @@ export function validateManifest(
 			throw new Error(`${image} subjects must share one index digest`);
 		}
 	}
-	return { schemaVersion: 1, subjects };
+	return subjects;
+}
+
+/**
+ * The manifest's subjects, checked against the inventories. A manifest that declares `platformEvidence`
+ * carries the installer's platform images in `platformSubjects`, checked against `platform-images.json`;
+ * they stay out of `subjects`, which the joint lock and the chart read. A manifest without the key has no
+ * platform subjects, and an older verifier ignores both keys.
+ */
+export function validateManifest(
+	value: unknown,
+	inventoryValue: unknown,
+	firstPartyNamespace: string,
+	platformInventoryValue?: unknown,
+): Manifest {
+	if (!record(value) || value.schemaVersion !== 1 || !Array.isArray(value.subjects)) {
+		throw new Error("release manifest must use schema version 1 and contain subjects");
+	}
+	const expectedImages = expectedImagesOf(inventoryValue, firstPartyNamespace);
+	const subjects = parseSubjects(value.subjects, expectedImages, "");
+	if (subjects.some(({ provenance }) => provenance === "platform")) {
+		throw new Error("platform images belong in platformSubjects, not subjects");
+	}
+	if (sbomInventoryVersion(value, "platformEvidence", false) === 0) {
+		if (value.platformSubjects !== undefined || platformInventoryValue !== undefined) {
+			throw new Error("platform evidence is present, but the manifest does not declare it");
+		}
+		return { schemaVersion: 1, subjects, platformSubjects: [] };
+	}
+	if (!Array.isArray(value.platformSubjects) || platformInventoryValue === undefined) {
+		throw new Error(
+			"a manifest that declares platformEvidence needs platformSubjects and platform-images.json",
+		);
+	}
+	const expectedPlatform = expectedPlatformImagesOf(platformInventoryValue);
+	const chartDigests = new Set(subjects.map(({ indexDigest }) => indexDigest));
+	for (const [image, expected] of expectedPlatform) {
+		if (expectedImages.has(image) || chartDigests.has(expected.indexDigest ?? "")) {
+			throw new Error(`${image} is a chart image; it is listed once, under the chart`);
+		}
+	}
+	const platformSubjects = parseSubjects(value.platformSubjects, expectedPlatform, "platform ");
+	return { schemaVersion: 1, subjects, platformSubjects };
 }
 
 function command(commandName: string, args: string[], capture = false, cwd?: string): string {
@@ -460,6 +539,25 @@ function evaluationTime(manifest: JsonObject, historical: boolean): Date {
 	return historical ? generatedAt : new Date();
 }
 
+/**
+ * The platform image inventory that the bundle carries, or `undefined` when the manifest declares no platform
+ * evidence and the bundle has no inventory. A capture must evidence the platform images; a historical bundle
+ * carries them only when it declares them, and a stray inventory fails in `validateManifest`.
+ */
+function platformInventoryOf(
+	directory: string,
+	manifestValue: JsonObject,
+	covered: ReadonlySet<string> | undefined,
+): unknown {
+	const declared =
+		sbomInventoryVersion(manifestValue, "platformEvidence", covered === undefined) >= 1;
+	const file = path.join(directory, PLATFORM_INVENTORY);
+	if (declared) {
+		requireChecksumCoverage(covered, [PLATFORM_INVENTORY]);
+	}
+	return declared || existsSync(file) ? readJsonFileSync(file) : undefined;
+}
+
 export function verifyReleaseEvidence(
 	directory: string,
 	mode: VerificationMode = "verify",
@@ -509,19 +607,19 @@ export function verifyReleaseEvidence(
 		manifestValue,
 		readJsonFileSync(path.join(directory, "release-images.json")),
 		releaseIdentityFor(release).namespace,
+		platformInventoryOf(directory, manifestValue, covered),
 	);
+	const evidenced = [...manifest.subjects, ...manifest.platformSubjects];
 	const policy = readJsonFileSync(path.join(directory, "vulnerability-policy.json"));
 	// A stored schema 2 policy is read only to verify this signed bundle, each exception bound to its own
 	// digest; writing a validation always holds the bundle to the current schema.
 	const historical = mode === "verify" || mode === "verify-signatures";
 	requireChecksumCoverage(covered, [
-		...manifest.subjects.flatMap((subject) =>
-			subjectEvidenceFiles(subject, carriesWebApp(subject)),
-		),
+		...evidenced.flatMap((subject) => subjectEvidenceFiles(subject, carriesWebApp(subject))),
 		...componentAdvisories(policy, undefined, historical).map(advisoryFile),
 	]);
 	const evaluatedAt = evaluationTime(manifestValue, historical);
-	for (const subject of manifest.subjects) {
+	for (const subject of evidenced) {
 		const suffix = subject.platform.replace("/", "-");
 		const prefix = path.join(directory, `${subject.image}-${suffix}`);
 		const syft = readJsonFileSync(`${prefix}.syft.json`);

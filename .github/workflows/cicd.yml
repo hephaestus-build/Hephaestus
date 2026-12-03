@@ -1566,9 +1566,11 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # Frozen, unlike tag-images: the plan of the installer's platform subjects reads their YAML pins, and this job holds
+      # no write token. tag-images takes the same plan from its own planning job, bound by sha256.
       - uses: ./.github/actions/setup-toolchain
         with:
-          install: "none"
+          install: "frozen"
 
       # A merge group runs none of the Kubernetes drills, so a break that two merged changes cause
       # together shows first in the nightly run. No release ships past it. A merge group that only
@@ -1609,8 +1611,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
+          node scripts/scan-platform-images.ts --plan platform-plan.json
           node scripts/generate-release-evidence.ts evidence \
-            --release "$RELEASE" --commit "$COMMIT" --digests release-images.tsv
+            --release "$RELEASE" --commit "$COMMIT" --digests release-images.tsv \
+            --platform-subjects platform-plan.json
           node scripts/verify-release-evidence.ts evidence --write-validation
           # Again without --write-validation, which re-derives the validation documents and fails if
           # they changed: the release runs the verifier twice for the same reason.

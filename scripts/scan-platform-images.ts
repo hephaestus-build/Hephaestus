@@ -447,10 +447,40 @@ async function enforcePlatformPolicy(subjects: readonly Subject[]): Promise<void
 	}
 }
 
+/**
+ * The platform subjects as the release evidence reads them: only image, repository and reference. The evidence job
+ * runs with no installed packages, so a job with an install writes this plan and hands it over by artifact and sha256.
+ * Registry resolution and the per-platform binding stay in the evidence job.
+ */
+export function platformPlan(subjects: readonly Subject[]): {
+	schemaVersion: 1;
+	subjects: { image: string; repository: string; reference: string }[];
+} {
+	return {
+		schemaVersion: 1,
+		subjects: subjects.map(({ image, repository, reference }) => ({
+			image,
+			repository,
+			reference,
+		})),
+	};
+}
+
 if (import.meta.main) {
 	const mode = process.argv[2];
+	if (mode === "--plan") {
+		const file = process.argv[3];
+		if (file === undefined || file === "") {
+			throw new Error("Usage: scan-platform-images.ts --plan <file>");
+		}
+		await writeFile(
+			file,
+			`${JSON.stringify(platformPlan(await verifiedPlatformSubjects()), null, 2)}\n`,
+		);
+		process.exit(0);
+	}
 	if (mode !== undefined && mode !== "--check-pins" && mode !== "--policy") {
-		throw new Error("Usage: scan-platform-images.ts [--check-pins | --policy]");
+		throw new Error("Usage: scan-platform-images.ts [--check-pins | --policy | --plan <file>]");
 	}
 	if (mode === "--policy") {
 		// Clear both platforms before any acquisition can fail and leave an old scan behind.

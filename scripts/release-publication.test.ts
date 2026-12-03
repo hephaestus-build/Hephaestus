@@ -273,7 +273,8 @@ if (tool === 'git') {
   } else throw new Error('Unexpected helm command');
 } else if (tool === 'docker') {
   if (args.includes('--raw')) {
-    console.log(JSON.stringify({manifests:read('manifest.json').subjects.map(subject => ({digest:subject.digest, platform:{os:'linux', architecture:subject.platform.split('/')[1]}}))}));
+    const evidence = read('manifest.json');
+    console.log(JSON.stringify({manifests:[...evidence.subjects, ...evidence.platformSubjects].map(subject => ({digest:subject.digest, platform:{os:'linux', architecture:subject.platform.split('/')[1]}}))}));
   } else if (args.includes('inspect')) {
     const reference = args[3];
     const digest = reference.includes('@') ? reference.split('@')[1] : read('aliases')[reference];
@@ -411,16 +412,31 @@ async function fixture(directory: string, source = commit, tag = release) {
 			})),
 		),
 	];
+	// The installer's platform image, which the release scans but does not publish.
+	const platformImage = {
+		image: "k3s",
+		repository: "docker.io/rancher/k3s",
+		indexDigest: `sha256:${"c".repeat(64)}`,
+	};
+	const platformSubjects = platforms.map((architecture, index) => ({
+		...platformImage,
+		provenance: "platform",
+		digest: `sha256:${String(index + 7).repeat(64)}`,
+		platform: `linux/${architecture}`,
+	}));
 	const manifest = {
 		schemaVersion: 1,
 		release: fixtureRelease,
 		commit: source,
 		generatedAt,
 		bundledNpmSbom: 2,
+		platformEvidence: 1,
 		sourceSbom: 1,
 		subjects,
+		platformSubjects,
 	};
 	await json("manifest.json", manifest);
+	await json("platform-images.json", { schemaVersion: 1, images: [platformImage] });
 	const identity = { type: "file", name: "hephaestus-build/Hephaestus", version: source };
 	const artifacts = [
 		{ name: "example", version: "1.0.0", type: "npm", locations: [] },
@@ -487,7 +503,7 @@ async function fixture(directory: string, source = commit, tag = release) {
 		{ encoding: "utf8", env: environment, timeout: 30_000 },
 	);
 	assert.equal(produced.status, 0, produced.stderr);
-	for (const subject of subjects) {
+	for (const subject of [...subjects, ...platformSubjects]) {
 		const prefix = `${subject.image}-${subject.platform.replace("/", "-")}`;
 		const reference = `${subject.repository}@${subject.digest}`;
 		const packagePath = "/app/package.json";
@@ -1097,9 +1113,13 @@ for (const scenario of ["absent", "same-source-draft", ...writerRefusals.keys()]
 						await readFile(path.join(directory, file)),
 					);
 				}
+				// The evidence of the installer's k3s images is evidence, not a loose install file.
 				const archived = await readdir(archive);
 				assert.deepEqual(
-					archived.filter((file) => file.startsWith("k3s-")),
+					archived.filter(
+						(file) =>
+							file.startsWith("k3s-") && !/-linux-(?:amd64|arm64)\.[a-z-]+\.json$/u.test(file),
+					),
 					[],
 				);
 				return;
