@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,6 +52,41 @@ class ReviewAttemptCustodyTest extends BaseUnitTest {
     private PreparedJobInputs inputs() {
         prepared.incrementAndGet();
         return new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null);
+    }
+
+    @Test
+    void shouldReadAHeldAttemptsRetainedInputsOnceUntilTheirDigestChangesOrTheyAreReleased() {
+        var reads = new AtomicInteger();
+        Supplier<Map<String, byte[]>> read = () -> {
+            reads.incrementAndGet();
+            return Map.of("context/work.md", new byte[] {1});
+        };
+        custody.hold(attempt, this::inputs);
+
+        var first = custody.retained(attempt, "sealed", read);
+        assertThat(custody.retained(attempt, "sealed", read)).isSameAs(first);
+        assertThat(reads).hasValue(1);
+
+        custody.retained(attempt, "admitted again", read);
+        assertThat(reads).hasValue(2);
+
+        custody.release(attempt);
+        custody.retained(attempt, "admitted again", read);
+        assertThat(reads).hasValue(3);
+    }
+
+    @Test
+    void shouldReadTheRetainedInputsOfAnAttemptItDoesNotHoldOnEveryCall() {
+        var reads = new AtomicInteger();
+        Supplier<Map<String, byte[]>> read = () -> {
+            reads.incrementAndGet();
+            return Map.of();
+        };
+
+        custody.retained(attempt, "sealed", read);
+        custody.retained(attempt, "sealed", read);
+
+        assertThat(reads).hasValue(2);
     }
 
     @Test

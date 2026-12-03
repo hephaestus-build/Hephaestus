@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -136,8 +137,8 @@ class WorkPlaceShadowComparisonTest {
     @Test
     void shouldDifferOnlyInNotReachedWhenAPracticeHasOnlyAPrivateResult() throws Exception {
         var basis = ComposerReplay.basis(MAPPER.readTree("""
-                {"scenario": "oversized", "copyCapabilities": ["SUMMARY", "LINE_NOTE", "PRACTICE_PAGE", "CONVERSATION"]}
-                """));
+            {"scenario": "oversized", "copyCapabilities": ["SUMMARY", "LINE_NOTE", "PRACTICE_PAGE", "CONVERSATION"]}
+            """));
         var server = new ComposerReplay.Server(basis);
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
@@ -285,7 +286,14 @@ class WorkPlaceShadowComparisonTest {
 
     private static CompositionPlans plans(ComposerReplay.Server server) {
         return new CompositionPlans(
-                server.admission, server.continuation, server.assignments, server.items, MAPPER, server.trace);
+                server.admission,
+                server.continuation,
+                server.assignments,
+                server.items,
+                MAPPER,
+                server.trace,
+                server.custody,
+                new SimpleMeterRegistry());
     }
 
     private static ReviewCompositionTurn legacyTurn(

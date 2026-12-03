@@ -50,6 +50,17 @@ public class ReviewAttemptCustody {
     }
 
     /**
+     * The retained composition inputs of an attempt that this replica holds, read once while their digest stays the
+     * same. A composition renders from them on every route, and each read decodes and verifies every retained file. The
+     * caller checks their custody before each use; a new digest reads them again. They go with the attempt's inputs, by
+     * the same releases. An attempt that this replica does not hold reads them every time.
+     */
+    public Map<String, byte[]> retained(AdmissionIdentity attempt, String digest, Supplier<Map<String, byte[]>> read) {
+        Held inputs = held.get(attempt);
+        return inputs == null ? read.get() : inputs.retained(digest, read);
+    }
+
+    /**
      * Releases the attempt's inputs once the caller's transaction commits, or now outside one: its folder is retired,
      * and its capture closes. A transaction that rolls back keeps them, since its run did not end.
      */
@@ -100,14 +111,18 @@ public class ReviewAttemptCustody {
         }
     }
 
+    /** The retained composition inputs of an attempt, under the digest they were read with. */
+    private record Retained(String digest, Map<String, byte[]> files) {}
+
     /** One attempt's inputs, prepared once. */
     private static final class Held {
         private @Nullable PreparedJobInputs inputs;
+        private @Nullable Retained retained;
         private boolean closed;
 
         private final ReentrantLock preparation = new ReentrantLock();
 
-        /** Guards {@link #inputs} and {@link #closed}. */
+        /** Guards {@link #inputs}, {@link #retained} and {@link #closed}. */
         private final ReentrantLock state = new ReentrantLock();
 
         PreparedJobInputs get(Supplier<PreparedJobInputs> prepare) {
@@ -138,10 +153,30 @@ public class ReviewAttemptCustody {
             }
         }
 
+        /** The inputs read under {@code digest}. Two first calls may both read them; a released one keeps none. */
+        Map<String, byte[]> retained(String digest, Supplier<Map<String, byte[]>> read) {
+            state.lock();
+            try {
+                Retained kept = retained;
+                if (kept != null && kept.digest().equals(digest)) return kept.files();
+            } finally {
+                state.unlock();
+            }
+            var files = read.get();
+            state.lock();
+            try {
+                if (!closed) retained = new Retained(digest, files);
+                return files;
+            } finally {
+                state.unlock();
+            }
+        }
+
         void close() {
             state.lock();
             try {
                 closed = true;
+                retained = null;
                 if (inputs != null) inputs.close();
             } finally {
                 state.unlock();

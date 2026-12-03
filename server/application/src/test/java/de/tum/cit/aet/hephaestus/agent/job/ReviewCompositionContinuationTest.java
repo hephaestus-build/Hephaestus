@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.job;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,6 +38,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         basis.setBasisVersion(ReviewCompositionBasis.VERSION);
         basis.setExpiresAt(Instant.EPOCH);
         basis.setCopyId(UUID.randomUUID());
+        basis.setPayload(new JsonMapper().createObjectNode());
         when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
         when(receipts.vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1, 0))
                 .thenReturn(true);
@@ -73,6 +75,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         basis.setAdmissionDigest("original");
         basis.setAdmissionAttempt(0);
         basis.setCopyId(UUID.randomUUID());
+        basis.setPayload(new JsonMapper().createObjectNode());
         when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
         when(receipts.vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1, 0))
                 .thenReturn(false);
@@ -91,5 +94,41 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                         unavailable -> assertThat(unavailable.erased()).isTrue());
         verify(files, never()).prepare(any(), any(), any());
         verify(files, never()).beginPersonCapture(any());
+    }
+
+    @Test
+    void shouldStopAHeldCompositionWhenItsCaptureWasErasedWithoutReadingTheRetainedFiles() {
+        var bases = mock(ReviewCompositionBasisRepository.class);
+        var receipts = mock(AttemptCopyReceipts.class);
+        var job = RuntimeReviewTestData.job();
+        RuntimeJobTestData.attempt(job, 1);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("original");
+        var copy = UUID.randomUUID();
+        var custody = mock(ReviewCompositionBasisRepository.Custody.class);
+        when(custody.getCopyId()).thenReturn(copy);
+        when(custody.getAdmissionAttempt()).thenReturn(0);
+        when(custody.getAdmissionDigest()).thenReturn("original");
+        when(custody.getBasisVersion()).thenReturn(ReviewCompositionBasis.VERSION);
+        when(custody.getBasisDigest()).thenReturn("b".repeat(64));
+        when(custody.getExpiresAt()).thenReturn(Instant.now().plusSeconds(60));
+        when(custody.getCopies()).thenReturn("[]");
+        when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
+        when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1, 0)).thenReturn(false);
+        var continuation = new ReviewCompositionContinuation(
+                bases,
+                mock(JobEvidenceFiles.class),
+                receipts,
+                new JsonMapper(),
+                mock(ReviewAssignmentStore.class),
+                mock(FeedbackRepair.class),
+                mock(AgentCapacityProperties.class),
+                mock(ReviewRunKind.class));
+
+        assertThatThrownBy(() -> continuation.requireRetained(job))
+                .isInstanceOfSatisfying(
+                        ReviewCompositionContinuation.InputsUnavailableException.class,
+                        unavailable -> assertThat(unavailable.erased()).isTrue());
+        verify(bases, never()).findByWorkspaceIdAndJobId(anyLong(), any());
     }
 }
