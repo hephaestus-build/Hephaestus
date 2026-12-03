@@ -21,7 +21,8 @@ import tools.jackson.databind.ObjectMapper;
  * workspace's repositories, like a repository's {@code owner/name}, so it stays while the workspace exists. Erasure
  * removes it from a purged workspace: its login, slug, display name and connection names give way to
  * {@code erased-<id>}, and {@link WorkspaceNamespaceReservation} tokens keep its slugs reserved. A selected
- * connection of a workspace that still exists keeps its login until the workspace is purged, so the store defers it.
+ * connection of a workspace that still exists waits for the workspace's purge, so the store defers it: after a Resume
+ * the step runs over its whole frozen selection again.
  */
 final class InstallationAccountPersonDataStore extends JdbcPersonDataStore implements DefersSelectedRows {
     static final String ERASED_DISPLAY_NAME = "Erased workspace";
@@ -56,20 +57,13 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
         this.slugs = slugs;
     }
 
-    /**
-     * Takes the selected connections, and the person's connections that match now, in purged workspaces. After a Resume
-     * the step gets its whole frozen selection again, so a workspace renamed and purged since is reached by its key. A
-     * workspace erased by an earlier run is erased again: users choose a workspace's names, so no stored name proves an
-     * earlier erasure, and a second rename keeps no personal data.
-     */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         Map<Long, Namespace> purged = new LinkedHashMap<>();
-        for (JsonNode row : querySelectedOrMatching(
+        for (JsonNode row : querySelected(
                 "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug)::text",
                 "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED'",
-                selection,
-                frozenScope)) {
+                selection)) {
             purged.computeIfAbsent(
                             row.path("workspace").asLong(),
                             id -> new Namespace(

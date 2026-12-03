@@ -180,20 +180,6 @@ public class JdbcPersonDataStore implements PersonDataContributor {
         return command + " WHERE " + where;
     }
 
-    /**
-     * The selected rows and the rows that match the frozen scope now. A store that defers a selected row until a later
-     * state, and erases it only then, finds it here when a later pass gets only the rows that a Resume added.
-     */
-    protected List<JsonNode> querySelectedOrMatching(
-            String projection, String from, PersonDataSelection selection, PersonScope frozenScope) {
-        var bindings = new LinkedHashMap<>(parameters(frozenScope, mapper));
-        bindings.putAll(selectionParameters(selection));
-        return jdbc.query(
-                "SELECT " + projection + " FROM " + from + " WHERE (" + selected() + ") OR (" + predicate + ")",
-                bindings,
-                (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
-    }
-
     protected List<JsonNode> querySelected(String projection, String from, PersonDataSelection selection) {
         if (selection.rows().isEmpty()) return List.of();
         return jdbc.query(
