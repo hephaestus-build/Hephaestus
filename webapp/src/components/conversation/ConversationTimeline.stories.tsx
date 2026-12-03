@@ -1102,9 +1102,22 @@ export const ComposerGrowth = meta.story({
 			// learns after the scroll lands. The jump button reads the same state.
 			await expect(jump).toHaveAttribute("data-active", "false");
 		});
+		// The scroller's state at each attempt, so a failure says why the view did not follow (#5377).
+		const composerBefore = composer.getBoundingClientRect().height;
+		const state = () =>
+			[
+				`scrollable=${viewport.dataset.scrollable ?? "none"}`,
+				`jump active=${jump.dataset.active ?? "none"}`,
+				`composer ${composerBefore}px -> ${composer.getBoundingClientRect().height}px`,
+				`scrollTop=${viewport.scrollTop} scrollHeight=${viewport.scrollHeight} clientHeight=${viewport.clientHeight}`,
+				`focus=${document.activeElement === composer ? "composer" : (document.activeElement?.tagName ?? "none")}`,
+			].join("; ");
 		await userEvent.type(composer, "One{Shift>}{Enter}{/Shift}Two{Shift>}{Enter}{/Shift}Three");
 		await waitFor(async () => {
-			await expect(atEnd(), "distance from the end after the composer grew").toBeLessThanOrEqual(1);
+			await expect(
+				atEnd(),
+				`distance from the end after the composer grew (${state()})`,
+			).toBeLessThanOrEqual(1);
 		});
 
 		viewport.scrollTop = 0;
