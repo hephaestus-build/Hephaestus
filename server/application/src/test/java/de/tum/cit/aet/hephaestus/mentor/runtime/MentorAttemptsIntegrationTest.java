@@ -198,7 +198,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         personalAdmission = mock(PersonalModelAdmission.class);
         when(personalAdmission.admit(anyLong())).thenAnswer(call -> personalDecision);
         when(personalAdmission.authorizeResult(any())).thenAnswer(call -> resultAuthority);
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorAppQuestionRepository.class),
+                mock(MentorPlaceRepository.class),
+                mock(PersonalModelAdmission.class),
+                mock(MentorEffects.class));
         attempts = wiring(authorization, store(), List.of());
     }
 

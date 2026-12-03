@@ -189,7 +189,7 @@ class MentorAnswerVotesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRemoveTheVoteWithItsAnswerItsWorkspaceAndThePerson() {
+    void shouldRemoveTheVoteWithItsAnswerAndThePersonAndKeepItThroughAWorkspacePurge() {
         UUID request = request(owner);
         UUID personalPlace = place(owner, null);
         UUID withRequest = message(owner, personalPlace, "ANSWER", request);
@@ -206,8 +206,8 @@ class MentorAnswerVotesIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(mounted)).containsExactly("HELPFUL");
         new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.deleteWorkspaceData(workspace));
         assertThat(stored(mounted))
-                .as("the purge deletes the place, its answer and its vote")
-                .isEmpty();
+                .as("the purge keeps the person's app place, its answer and its vote: the account owns the history")
+                .containsExactly("HELPFUL");
 
         UUID kept = answer(owner, personalPlace);
         assertThat(votes.setFromApp(kept, owner, null, AnswerVote.NOT_HELPFUL))
@@ -283,9 +283,9 @@ class MentorAnswerVotesIntegrationTest extends BaseIntegrationTest {
     private UUID message(long account, UUID place, String kind, UUID request) {
         UUID id = UUID.randomUUID();
         as(account, () -> jdbc.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'Words', now())
-                """, id, account, place, kind, id.toString(), request));
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, seq, text, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(max(seq), 0) + 1 FROM mentor_message WHERE place_id = ?), 'Words', now())
+                """, id, account, place, kind, id.toString(), request, place));
         return id;
     }
 

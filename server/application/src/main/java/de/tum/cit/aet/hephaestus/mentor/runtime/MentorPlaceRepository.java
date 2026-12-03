@@ -8,7 +8,9 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** The SQL of a person's places, which are account-owned under row-level security. */
-@WorkspaceAgnostic("A place belongs to its account; row-level security scopes it, and the owner function purges it")
+@WorkspaceAgnostic(
+        "A place belongs to its account; row-level security scopes it. A purge or a Slack disconnect erases only a Slack"
+                + " place, and person erasure every place")
 public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
     /** The account's personal app place, which no workspace holds. */
     @Query(
@@ -22,7 +24,8 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
             """, nativeQuery = true)
     Optional<UUID> findInWorkspace(@Param("account") long account, @Param("workspace") long workspace);
 
-    /** Every account's places of the workspace, or only its Slack places; each message goes with its place. */
-    @Query(value = "SELECT public.mentor_erase_places(:workspace, :slackOnly)", nativeQuery = true)
-    int erase(@Param("workspace") long workspace, @Param("slackOnly") boolean slackOnly);
+    /** Every account's Slack places of the workspace; each message goes with its place, and an app place stays. */
+    // The released function keeps its Slack-only flag, so a server of the previous release still finds it.
+    @Query(value = "SELECT public.mentor_erase_places(:workspace, true)", nativeQuery = true)
+    int eraseSlack(@Param("workspace") long workspace);
 }

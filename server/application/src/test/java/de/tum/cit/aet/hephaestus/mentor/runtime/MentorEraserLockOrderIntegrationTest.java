@@ -484,9 +484,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
 
     private UUID message(UUID id, UUID place, UUID request, String kind) {
         owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'How do I split this change?', now())
-                """, id, person, place, kind, id.toString(), request);
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, seq, text, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(max(seq), 0) + 1 FROM mentor_message WHERE place_id = ?), 'How do I split this change?', now())
+                """, id, person, place, kind, id.toString(), request, place);
         return id;
     }
 

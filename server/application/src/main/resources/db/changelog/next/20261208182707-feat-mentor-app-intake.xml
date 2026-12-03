@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796516185000-1" author="hephaestus">
+        <comment>The mentor's app intake. A question that a person asks in their own conversation has no workspace, so its source has none; every other source keeps its workspace. A person's client event id names one app question of theirs. A message gets its place's next sequence number, and a question keeps the page it was asked from. No intake writes these rows before this release, so the new NOT NULL columns meet no rows. The account owns a person's mentoring history, and a workspace is only its work context, so a workspace purge now keeps the person's app questions and places. It still erases the workspace's team rows, its Slack rows and the rows that no source holds, in the one lock order.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- Only the person's own app question has no workspace. A Slack question keeps its binding's workspace, a team question
+-- its team's, and a question in a workspace conversation that workspace as its work context. The workspace owns none of
+-- them: a purge finds a team's rows and the Slack rows by it, and keeps the person's app questions.
+ALTER TABLE public.mentor_source
+    ALTER COLUMN workspace_id DROP NOT NULL,
+    ADD CONSTRAINT ck_mentor_source_workspace
+        CHECK (workspace_id IS NOT NULL OR (owner_kind = 'PERSONAL' AND transport = 'APP'));
+-- A retried ask finds the first question by its client event id, in any of the person's places.
+CREATE UNIQUE INDEX uk_mentor_source_app_event ON public.mentor_source (account_id, native_message_id)
+    WHERE transport = 'APP' AND owner_kind = 'PERSONAL';
+
+-- The place's last message number. A writer raises it under the place's row lock, so a place's numbers have no gaps
+-- and no duplicates.
+ALTER TABLE public.mentor_place ADD COLUMN last_seq BIGINT NOT NULL DEFAULT 0;
+-- No released writer inserts a message, so the unique number meets no released row; the default only fills the column.
+ALTER TABLE public.mentor_message
+    ADD COLUMN seq BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN page_context VARCHAR(500),
+    ADD CONSTRAINT uk_mentor_message_seq UNIQUE (place_id, seq),
+    ADD CONSTRAINT ck_mentor_message_page_context CHECK (page_context IS NULL OR kind = 'QUESTION');
+
+-- A workspace purge erases what the workspace owns: its teams' questions, every Slack question as a Slack disconnect
+-- does, and the rows that no source holds, such as a sealed review's request. A person's app questions stay with their
+-- requests, events and messages, because the account owns its mentoring history. An effect only delivers through the
+-- workspace's routes, so every effect goes. The purge still locks every row of the workspace in the one order of
+-- mentor_lock_workspace_rows before the first delete.
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM public.mentor_lock_workspace_rows($1);
+        DELETE FROM public.mentor_event e
+            WHERE (e.workspace_id = $1
+                    OR e.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1))
+                AND NOT EXISTS (SELECT 1 FROM public.mentor_source k
+                    WHERE k.id = e.source_id AND k.owner_kind = 'PERSONAL' AND k.transport = 'APP');
+        DELETE FROM public.mentor_request r
+            WHERE (r.workspace_id = $1
+                    OR r.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1))
+                AND NOT EXISTS (SELECT 1 FROM public.mentor_source k
+                    WHERE k.id = r.source_id AND k.owner_kind = 'PERSONAL' AND k.transport = 'APP');
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1;
+        DELETE FROM public.mentor_source
+            WHERE workspace_id = $1 AND NOT (owner_kind = 'PERSONAL' AND transport = 'APP');
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+-- Both tables that the check reads are locked first, so no writer adds a row between the check and the drop.
+LOCK TABLE public.mentor_source, public.mentor_message IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_source WHERE workspace_id IS NULL)
+        OR EXISTS (SELECT 1 FROM public.mentor_message) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the mentor app intake with rows.';
+    END IF;
+END
+$$;
+ALTER TABLE public.mentor_message
+    DROP CONSTRAINT ck_mentor_message_page_context,
+    DROP CONSTRAINT uk_mentor_message_seq,
+    DROP COLUMN page_context,
+    DROP COLUMN seq;
+ALTER TABLE public.mentor_place DROP COLUMN last_seq;
+DROP INDEX public.uk_mentor_source_app_event;
+ALTER TABLE public.mentor_source
+    DROP CONSTRAINT ck_mentor_source_workspace,
+    ALTER COLUMN workspace_id SET NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM public.mentor_lock_workspace_rows($1);
+        DELETE FROM public.mentor_event e WHERE e.workspace_id = $1
+            OR e.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1);
+        DELETE FROM public.mentor_request r WHERE r.workspace_id = $1
+            OR r.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1);
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1;
+        DELETE FROM public.mentor_source WHERE workspace_id = $1;
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -231,10 +231,13 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("Words of event-1");
     }
 
-    /** A workspace purge and a Slack disconnect or restore, which both run with no owner bound. */
+    /**
+     * A workspace purge and a Slack disconnect or restore, which both run with no owner bound. Both erase the Slack
+     * places, and both keep the app places: the account owns its mentoring history.
+     */
     @ParameterizedTest
     @ValueSource(strings = {"purge", "slack-disconnect"})
-    void shouldEraseEveryPersonsPlacesOfOnlyThatWorkspace(String path) {
+    void shouldEraseEveryPersonsSlackPlacesOfOnlyThatWorkspaceAndKeepTheAppPlaces(String path) {
         long first = account();
         long second = account();
         long purged = unusedWorkspace();
@@ -254,12 +257,10 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
             slackContent.eraseWorkspace(purged);
         }
 
-        List<UUID> kept = path.equals("purge") ? List.of(personal, keptSlack) : List.of(firstApp, personal, keptSlack);
-        assertThat(as(first, () -> ownPlaces(first))).containsExactlyInAnyOrderElementsOf(kept);
+        assertThat(as(first, () -> ownPlaces(first))).containsExactlyInAnyOrder(firstApp, personal, keptSlack);
         assertThat(as(first, () -> texts(firstSlack))).isEmpty();
         assertThat(as(first, () -> texts(personal))).containsExactly("Words of event-2");
-        assertThat(as(first, () -> texts(firstApp)))
-                .containsExactlyElementsOf(path.equals("purge") ? List.<String>of() : List.of("Words of event-1"));
+        assertThat(as(first, () -> texts(firstApp))).containsExactly("Words of event-1");
         assertThat(as(second, () -> ownPlaces(second))).isEmpty();
         assertThat(as(second, () -> texts(secondThread))).isEmpty();
     }
@@ -327,11 +328,13 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         as(
                 account,
-                () -> jdbc.update("""
+                () -> jdbc.update(
+                        """
                 INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, parent_message_id,
-                    text, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, now())
-                """, id, account, place, kind, nativeId, request, parent, "Words of " + nativeId));
+                    seq, text, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(max(seq), 0) + 1 FROM mentor_message WHERE place_id = ?),
+                    ?, now())
+                """, id, account, place, kind, nativeId, request, parent, place, "Words of " + nativeId));
         return id;
     }
 

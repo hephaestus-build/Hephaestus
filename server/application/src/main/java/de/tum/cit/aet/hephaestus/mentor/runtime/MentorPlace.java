@@ -14,12 +14,13 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
  * One history that one person reads (ADR 0159): their personal app conversation, their app conversation in a
- * workspace, a Slack DM or a Slack DM thread. Its coordinates never change. A workspace purge deletes the workspace's
- * places, and a Slack disconnect its Slack places; each message goes with its place.
+ * workspace, a Slack DM or a Slack DM thread. Its coordinates never change. A workspace purge and a Slack disconnect
+ * delete the workspace's Slack places, and each message goes with its place. An app place stays: the account owns it.
  */
 @Entity
 @PersonOwned
@@ -59,6 +60,10 @@ public class MentorPlace {
     /** The verified root ts of a Slack DM thread. */
     @Column(length = 64)
     private @Nullable String threadRoot;
+
+    /** The place's last message number, 0 before its first; a writer raises it under the place's row lock. */
+    @ColumnDefault("0")
+    private long lastSeq;
 
     @Column(nullable = false)
     private Instant createdAt;

@@ -13,8 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The mentor rows of a workspace belong to many accounts and teams, so no owner scope reaches them all: owner functions
  * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
- * workspace purge erases every row here. A disconnect also erases the Slack places with their answers, and a purge
- * every place of the workspace. A second call erases nothing.
+ * workspace purge erases the Slack questions and the teams' questions. Both erase the Slack places with their answers.
+ * A person's app questions and places stay: the account owns its mentoring history, and the workspace is only their
+ * work context. A second call erases nothing.
  *
  * <p>The purge runs this after the Slack content eraser and before it deletes the reviews and the project teams. It locks
  * every mentor row of the workspace in the order of every mentor eraser, as a member's erasure does, so the two wait
@@ -33,14 +34,14 @@ public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, Workspace
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseSlackRows(long workspaceId) {
         sources.eraseSlack(workspaceId);
-        places.erase(workspaceId, true);
+        places.eraseSlack(workspaceId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteWorkspaceData(Long workspaceId) {
         sources.eraseWorkspace(workspaceId);
-        places.erase(workspaceId, false);
+        places.eraseSlack(workspaceId);
     }
 
     /**

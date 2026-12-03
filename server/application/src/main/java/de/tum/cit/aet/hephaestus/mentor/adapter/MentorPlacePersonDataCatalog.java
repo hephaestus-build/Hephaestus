@@ -39,7 +39,7 @@ public class MentorPlacePersonDataCatalog implements PersonDataCatalog {
                 new PlaceStore("mentor_answer_vote", "id,answer_id,vote,updated_at", 384),
                 new PlaceStore(
                         "mentor_message",
-                        "id,place_id,kind,native_id,request_id,parent_message_id,text,created_at",
+                        "id,place_id,seq,kind,native_id,request_id,parent_message_id,text,page_context,created_at",
                         387),
                 new PlaceStore(
                         "mentor_place", "id,kind,workspace_id,binding_id,container_id,thread_root,created_at", 388));

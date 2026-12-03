@@ -245,9 +245,10 @@ class MentorAnswerVotesSlackIntegrationTest extends BaseIntegrationTest {
                         '1.1', 'provider-event:1', 0)
                     """, request, owner, source);
             jdbc.update("""
-                    INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                    VALUES (?, ?, ?, 'ANSWER', ?, ?, 'Words', now())
-                    """, answer, owner, place, answer.toString(), request);
+                    INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, seq, text,
+                        created_at)
+                    VALUES (?, ?, ?, 'ANSWER', ?, ?, (SELECT COALESCE(max(seq), 0) + 1 FROM mentor_message WHERE place_id = ?), 'Words', now())
+                    """, answer, owner, place, answer.toString(), request, place);
             if (outcome == null) return 0;
             return jdbc.update(
                     """
