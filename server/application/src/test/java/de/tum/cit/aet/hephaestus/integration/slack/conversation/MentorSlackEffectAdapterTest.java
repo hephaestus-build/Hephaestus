@@ -620,12 +620,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotDeleteAReplyThatPassesTheAgeLimitBeforeTheSendBoundary() {
+    void shouldNotDeleteAReplyThatPassesTheAgeLimitWhileTheWriteFenceRuns() {
         var adapter = connected();
         String ts = SlackTs.ofInstant(NOW.minus(Duration.ofHours(24)).plusSeconds(1));
-        retraction(RetractReason.QUESTION_DELETED, ts);
+        var allowed = effect(EffectKind.RETRACT, retract(RetractReason.QUESTION_DELETED, ts));
+        when(runtime.check(REF, NO_READERS)).thenReturn(allowed).thenAnswer(call -> {
+            now = NOW.plusSeconds(2);
+            return allowed;
+        });
         doAnswer(call -> {
-                    now = NOW.plusSeconds(2);
                     assertThat(call.<BooleanSupplier>getArgument(1).getAsBoolean())
                             .isFalse();
                     throw new SlackSendException(7L, "D1", "not_admitted");
@@ -634,7 +637,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .delete(eq(ts), any());
 
         assertKept(adapter.execute(attempt(false)), "TOO_OLD");
-        verify(runtime).check(REF, NO_READERS);
+        verify(runtime, times(2)).check(REF, NO_READERS);
     }
 
     @Test

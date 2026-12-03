@@ -149,12 +149,13 @@ final class MentorSlackRetraction {
 
     /**
      * Deletes in an attempt that has no started delete behind it. Deleting twice is harmless, so a lost response is
-     * read back and tried again within the action's attempts. The age limit is asked again at the send boundary.
+     * read back and tried again within the action's attempts. The age limit is asked again after the write fence.
      */
     private ActionResult delete(
             RetractReason reason, MentorSlackWire.Fence fence, SlackMessageService.BoundRoute bound, String ts) {
         try {
-            bound.delete(ts, () -> !tooOld(reason, ts) && fence.getAsBoolean());
+            // The age is asked last: the fence can wait for its lock and its proof, and nothing but the send follows.
+            bound.delete(ts, () -> fence.getAsBoolean() && !tooOld(reason, ts));
             return new ActionResult.Done(ts);
         } catch (SlackSendException failure) {
             var code = failure.slackError();
