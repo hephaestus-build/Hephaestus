@@ -132,7 +132,9 @@ public class MentorTeamAttempts {
      * The control pass over one team's live requests of one kind (R2 § 2.2), with the personal precedence: a request
      * whose deadline passed expires; one whose current attempt ran out of work time, or out of claims after its lease
      * lapsed, fails. Its attempts end first, and the request settles only once none is left. A review request records
-     * its team post as not run, and its ending as withheld with the request's reason, in the same transaction.
+     * its team post as not run, and its ending as withheld with the request's reason, in the same transaction. The
+     * candidate read takes no lock, so the pass reads each request's rule again after it holds the request, and that
+     * read decides.
      *
      * @throws TeamReviewEndings.Busy when an ending finds its team or thread held; nothing of this pass commits
      */
@@ -143,12 +145,14 @@ public class MentorTeamAttempts {
         UUID id = team.teamId();
         if (attempts.lockOwnerOrSkip(workspace, id).isEmpty()) return 0;
         int settled = 0;
-        for (var overdue : attempts.overdue(workspace, id, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
-            UUID request = overdue.getRequest();
-            @Nullable UUID review = overdue.getReview();
+        for (var candidate : attempts.overdue(workspace, id, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
+            UUID request = candidate.getRequest();
+            @Nullable UUID review = candidate.getReview();
             if (review != null && !feedback.tryHoldReview(workspace, review)) continue;
             if (attempts.lockLiveOrSkip(workspace, id, request).isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
+            var overdue = attempts.overdueHeld(workspace, id, request, MentorAttempt.MAX_CLAIMS);
+            if (overdue.isEmpty()) continue;
+            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;

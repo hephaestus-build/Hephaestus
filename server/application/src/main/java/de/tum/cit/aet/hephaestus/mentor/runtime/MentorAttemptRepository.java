@@ -285,12 +285,13 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("lease") double leaseSeconds);
 
     /**
-     * The account's live requests of the kind that a precedence rule ends, with the rule's request reason: the request
-     * deadline passed, its current attempt's work deadline passed, or that attempt's lease lapsed with no claim left. It
-     * locks nothing. Each rule stays true once it holds: no transition moves a deadline, and neither a claim nor a renew
-     * takes a lapsed lease that has no claim left.
+     * The account's live requests that a precedence rule ends, with the rule's request reason: the request deadline
+     * passed, its current attempt's work deadline passed, or that attempt's lease lapsed with no claim left. A request
+     * version has at most one attempt. Each rule stays true once it holds: no transition moves a deadline, and neither
+     * a claim nor a renew takes a lapsed lease that has no claim left. A renew that extended the lease before it lapsed
+     * can still commit after a read without a lock, so only {@link #overdueHeld} decides.
      */
-    @Query(value = """
+    String OVERDUE = """
             SELECT r.id AS request, r.version AS version,
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
@@ -298,10 +299,14 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'PERSONAL' AND a.state <> 'ENDED'
-            WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.kind = :kind
-                AND r.state IN ('OPEN', 'RUNNING')
+            WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.state IN ('OPEN', 'RUNNING')
                 AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))
+            """;
+
+    /** The control pass's candidates of the kind ({@link #OVERDUE}), by request deadline. It locks nothing. */
+    @Query(value = OVERDUE + """
+                AND r.kind = :kind
             ORDER BY r.deadline, r.id
             LIMIT :limit
             """, nativeQuery = true)
@@ -310,6 +315,20 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("kind") String kind,
             @Param("maxClaims") int maxClaims,
             @Param("limit") int limit);
+
+    /**
+     * The request's precedence rule ({@link #OVERDUE}) at this version, or nothing when no rule holds. Read after
+     * {@link #lockLiveOrSkip}: a claim, a renew and a commit hold the request before the attempt, so none of them is
+     * still running, and this statement reads the time after the lock.
+     */
+    @Query(value = OVERDUE + """
+                AND r.id = :request AND r.version = :version
+            """, nativeQuery = true)
+    Optional<Overdue> overdueHeld(
+            @Param("account") long account,
+            @Param("request") UUID request,
+            @Param("version") int version,
+            @Param("maxClaims") int maxClaims);
 
     /**
      * The live request at the version that the overdue read saw, or nothing when it settled, moved to a new version or

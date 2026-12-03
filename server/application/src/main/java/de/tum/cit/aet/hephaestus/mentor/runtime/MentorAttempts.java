@@ -121,7 +121,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * The control pass over one account's live requests of one kind (R2 § 2.2). A request whose deadline passed expires;
      * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
      * first, and the request settles only once none is left. A review request records every outcome as not run. It
-     * never waits: a held owner row, request or attempt leaves that request to the next pass.
+     * never waits: a held owner row, request or attempt leaves that request to the next pass. The candidate read takes
+     * no lock, so the pass reads each request's rule again after it holds the request, and that read decides.
      *
      * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
      * still records a refused author's events. Only an account whose writes the fence admits gets the effects that the
@@ -135,10 +136,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         @Nullable MentorRequestKindRules rules = rules(kind);
         int settled = 0;
-        for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
-            UUID request = overdue.getRequest();
-            if (attempts.lockLiveOrSkip(account, request, overdue.getVersion()).isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
+        for (var candidate : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
+            UUID request = candidate.getRequest();
+            int version = candidate.getVersion();
+            if (attempts.lockLiveOrSkip(account, request, version).isEmpty()) continue;
+            var overdue = attempts.overdueHeld(account, request, version, MentorAttempt.MAX_CLAIMS);
+            if (overdue.isEmpty()) continue;
+            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;

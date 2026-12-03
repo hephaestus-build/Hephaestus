@@ -157,6 +157,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The dispatch fence and a renew, personal or team, do the same as the lease check.
   The fence takes the attempt row `FOR SHARE`, and a renew takes it `FOR NO KEY UPDATE`.
   Each lock names only the lease epoch and token, and the time is read after the last lock.
+  A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
 - Every mentor eraser locks its mentor rows before its first delete, each table in one pass by id: sources, requests, events, effects, messages, then places.
   A member's erasure step locks the account's rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
