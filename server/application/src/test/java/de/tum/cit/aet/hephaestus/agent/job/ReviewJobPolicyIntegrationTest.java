@@ -96,6 +96,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
@@ -1694,8 +1695,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var versions = context.getBean(PracticeVersionService.class);
         var kind = new ItemKind("scm.pull_request");
         var definition = DefinitionTestFixtures.definition(kind, "Pool fixture", "Pool fixture", null);
-        var method = mapper.writeValueAsString(
-                RuntimeReviewTestData.assignment(1L, null).practice().method());
+        var slots =
+                RuntimeReviewTestData.assignment(1L, null).practice().method().models();
+        String digest = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
+        var method = mapper.writeValueAsString(new ReviewMethod(1, digest, slots));
         long item = job.getInput().itemId();
         var frozen = LongStream.rangeClosed(1, 32)
                 .mapToObj(index -> {
@@ -2412,7 +2416,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var inHouse = binding(DataHandlingTier.IN_HOUSE);
         var job = queued(inHouse);
         var routedElsewhere = binding(DataHandlingTier.CLOUD);
-        doReturn(Optional.of(routedElsewhere)).when(policy).binding(any(ReviewJob.class));
+        doReturn(Optional.of(routedElsewhere)).when(policy).binding(any(ReviewJob.class), any());
 
         assertThat(claimLeased(job)).isEmpty();
         assertThat(jobs.findById(job.getId()))
