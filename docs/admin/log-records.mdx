@@ -174,7 +174,7 @@ Investigate the journal bucket before retrying the entry.
 The `team_work.retention.changed` event follows a change of a course end.
 It carries the journal entry ID in `privacy.journal.entry.id` and the workspace in `workspace.id`.
 `team_work.cleared` says whether the change cleared the course end.
-For a set, `team_work.course_ends_on_day` and `team_work.keep_until_day` hold the course end and the keep-until as days since 1970-01-01.
+For a set, `team_work.ends_on_day` and `team_work.keep_until_day` hold the course end and the keep-until as days since 1970-01-01.
 The fact names no person, so the event carries all of it. A recovery without the journal bucket lists the fact from this event.
 
 ## Agent-job lifecycle

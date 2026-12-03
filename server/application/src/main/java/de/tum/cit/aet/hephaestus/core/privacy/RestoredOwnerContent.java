@@ -56,7 +56,7 @@ final class RestoredOwnerContent {
     }
 
     /** Sets or clears each course end again, in the order the journal recorded them. */
-    void changeCourseEndsAgain(List<PersonDataRecovery.CourseEndChange> changes) {
+    void changeCourseEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
         for (var change : changes)
             teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
     }

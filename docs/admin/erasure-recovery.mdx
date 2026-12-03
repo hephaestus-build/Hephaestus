@@ -86,7 +86,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
-| `TEAM_COURSE_END_CHANGED` | `workspaceId`, `cleared`, and for a set `courseEndsOnDay` and `keepUntilDay` | `team_work.retention.changed` |
+| `TEAM_WORK_END_CHANGED` | `workspaceId`, `cleared`, and for a set `endsOnDay` and `keepUntilDay` | `team_work.retention.changed` |
 
 Each ID in the references is the internal ID that the event names.
 A workspace, connection, account or Slack message ID is a whole number.
@@ -97,9 +97,9 @@ Rules for these kinds:
 
 - `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
 - `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
-- `TEAM_COURSE_END_CHANGED`: each course end that a workspace admin set or cleared.
+- `TEAM_WORK_END_CHANGED`: each course end that a workspace admin set or cleared.
   Take the references from the `team_work.retention.changed` event with the same `privacy.journal.entry.id`.
-  It carries them as `team_work.cleared`, `team_work.course_ends_on_day` and `team_work.keep_until_day`.
+  It carries them as `team_work.cleared`, `team_work.ends_on_day` and `team_work.keep_until_day`.
   Always give `recordedAt`, because the last fact of a workspace sets its course end.
   A fact of this kind without `recordedAt` stops startup.
 - `SLACK_CHANNEL_ERASED`: a channel that an admin revoked, or that Slack deleted.
@@ -396,7 +396,7 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each course workspace with a `TEAM_COURSE_END_CHANGED` fact has the course end of its last fact.
+5. Each course workspace with a `TEAM_WORK_END_CHANGED` fact has the course end of its last fact.
    No available version of the workspace ends after the smallest `keepUntilDay` of its facts.
 
 ## Troubleshooting

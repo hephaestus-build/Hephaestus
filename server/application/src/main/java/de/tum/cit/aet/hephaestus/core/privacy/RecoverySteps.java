@@ -49,7 +49,7 @@ class RecoverySteps {
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
         content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));
         // After the purges: a workspace that the restore does not hold, or that is purged, keeps no course end.
-        content.changeCourseEndsAgain(RecoveryOrder.courseEndChanges(replays).stream()
+        content.changeCourseEndsAgain(RecoveryOrder.workEndChanges(replays).stream()
                 .filter(change -> purges.holds(change.workspaceId()))
                 .toList());
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {

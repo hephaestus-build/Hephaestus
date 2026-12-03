@@ -108,7 +108,7 @@ final class PersonDataRecovery implements SmartLifecycle {
     record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
 
     /** A course end that was set, with the keep-until it shortened versions to, or cleared: both are then null. */
-    record CourseEndChange(
+    record WorkEndChange(
             long workspaceId,
             @Nullable LocalDate courseEndsOn,
             @Nullable Instant keepUntil) {}
@@ -219,7 +219,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
         // The last course end of a workspace wins, so its facts need the order that the journal recorded them in.
-        if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_COURSE_END_CHANGED)
+        if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
                 || (recordedAt != null && recordedAt.isAfter(now))
                 || refs.values().stream().anyMatch(value -> value instanceof Instant time && time.isAfter(now))) {
             throw new IllegalStateException();

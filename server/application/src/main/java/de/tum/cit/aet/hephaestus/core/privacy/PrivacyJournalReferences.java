@@ -66,7 +66,7 @@ final class PrivacyJournalReferences {
             "repositoryId",
             "monitorId",
             "consentId",
-            "courseEndsOnDay",
+            "endsOnDay",
             "keepUntilDay");
     private static final Set<String> BOOLEANS =
             Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared");
@@ -149,7 +149,7 @@ final class PrivacyJournalReferences {
         if (!refs.keySet().containsAll(required)
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
-                || (kind == PrivacyJournalKind.TEAM_COURSE_END_CHANGED && !validCourseEndChange(refs))
+                || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
@@ -183,7 +183,7 @@ final class PrivacyJournalReferences {
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
-            case TEAM_COURSE_END_CHANGED -> Set.of("courseEndsOnDay", "keepUntilDay");
+            case TEAM_WORK_END_CHANGED -> Set.of("endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
@@ -198,10 +198,10 @@ final class PrivacyJournalReferences {
      * lies in the range that a change accepts, and the keep-until follows it by at least a day and at most the longest
      * keep period. So two swapped days, which would end the work months early, refuse the fact.
      */
-    private static boolean validCourseEndChange(Map<String, Object> refs) {
+    private static boolean validWorkEndChange(Map<String, Object> refs) {
         if (Boolean.TRUE.equals(refs.get("cleared")))
-            return !refs.containsKey("courseEndsOnDay") && !refs.containsKey("keepUntilDay");
-        if (!(refs.get("courseEndsOnDay") instanceof Number courseEnd)
+            return !refs.containsKey("endsOnDay") && !refs.containsKey("keepUntilDay");
+        if (!(refs.get("endsOnDay") instanceof Number courseEnd)
                 || !(refs.get("keepUntilDay") instanceof Number keepUntil)) return false;
         long day = courseEnd.longValue();
         long until = keepUntil.longValue();
@@ -274,7 +274,7 @@ final class PrivacyJournalReferences {
                     "repositoryId",
                     "monitorId",
                     "consentId",
-                    "courseEndsOnDay",
+                    "endsOnDay",
                     "keepUntilDay" -> positiveLong(value);
             case "entryId",
                     "keepTokenId",

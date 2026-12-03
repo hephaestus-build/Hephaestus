@@ -40,7 +40,7 @@ class RecoveryOrderTest {
     }
 
     @Test
-    void shouldReadEachCourseEndChangeInRecordingOrderAfterThePurges() {
+    void shouldReadEachWorkEndChangeInRecordingOrderAfterThePurges() {
         var earlier = Instant.parse("2026-11-24T12:00:00Z");
         var set = new Replay(
                 UUID.fromString("00000000-0000-4000-8000-000000000007"),

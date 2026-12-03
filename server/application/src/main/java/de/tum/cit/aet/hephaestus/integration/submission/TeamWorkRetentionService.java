@@ -106,7 +106,7 @@ public class TeamWorkRetentionService {
         if (before == null || retention.delete(workspaceId) == 0) {
             // A repeated request answers only once the first one's recovery record is stored.
             journal.confirmPending(
-                    PrivacyJournalKind.TEAM_COURSE_END_CHANGED, Map.of("workspaceId", workspaceId, "cleared", true));
+                    PrivacyJournalKind.TEAM_WORK_END_CHANGED, Map.of("workspaceId", workspaceId, "cleared", true));
             return;
         }
         audit.record(ConfigAuditEntry.deleted(
@@ -126,23 +126,23 @@ public class TeamWorkRetentionService {
     private void recordChange(
             long workspaceId, @Nullable LocalDate courseEndsOn, @Nullable Instant keepUntil, int versionsShortened) {
         UUID entryId = UUID.randomUUID();
-        @Nullable Long courseEndsOnDay = courseEndsOn == null ? null : courseEndsOn.toEpochDay();
+        @Nullable Long endsOnDay = courseEndsOn == null ? null : courseEndsOn.toEpochDay();
         @Nullable
         Long keepUntilDay = keepUntil == null
                 ? null
                 : LocalDate.ofInstant(keepUntil, ZoneOffset.UTC).toEpochDay();
         journal.record(
                 entryId,
-                PrivacyJournalKind.TEAM_COURSE_END_CHANGED,
-                courseEndsOnDay == null || keepUntilDay == null
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                endsOnDay == null || keepUntilDay == null
                         ? Map.of("workspaceId", workspaceId, "cleared", true)
                         : Map.of(
                                 "workspaceId",
                                 workspaceId,
                                 "cleared",
                                 false,
-                                "courseEndsOnDay",
-                                courseEndsOnDay,
+                                "endsOnDay",
+                                endsOnDay,
                                 "keepUntilDay",
                                 keepUntilDay));
         TransactionCallbacks.afterCommit(() -> log.atInfo()
@@ -150,7 +150,7 @@ public class TeamWorkRetentionService {
                 .addKeyValue("privacy.journal.entry.id", entryId)
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
                 .addKeyValue("team_work.cleared", courseEndsOn == null)
-                .addKeyValue("team_work.course_ends_on_day", courseEndsOnDay)
+                .addKeyValue("team_work.ends_on_day", endsOnDay)
                 .addKeyValue("team_work.keep_until_day", keepUntilDay)
                 .addKeyValue("team_work.versions_shortened", versionsShortened)
                 .log("Changed the course end"));
