@@ -52,6 +52,7 @@ import {
 	updateUserSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	HostGrant,
 	NotificationPreferences,
 	SlackUserPreferences,
 	UpdateNotificationPreferences,
@@ -689,13 +690,21 @@ function weeklyDigestStateOf(
 function useHostGrantsState(): HostGrantsSectionProps["state"] {
 	const queryClient = useQueryClient();
 	const hostGrantsQuery = useQuery(listHostGrantsOptions({}));
+	// A grant that has ended leaves the list at once, so no later failed read can show it as active.
+	const dropGrant = (grantId: string) => {
+		queryClient.setQueryData<HostGrant[]>(listHostGrantsQueryKey(), (grants) =>
+			grants?.filter((grant) => grant.grantId !== grantId),
+		);
+	};
 	const revokeHostGrant = useMutation({
 		...filedUnder(HOST_GRANT_REVOKE_KEY, revokeHostGrantMutation()),
-		onSuccess: () => {
+		onSuccess: (_data, { path }) => {
+			dropGrant(path.grantId);
 			toast.success("Editor disconnected");
 		},
-		onError: (error) => {
+		onError: (error, { path }) => {
 			if (isProblemType(error, "grant-unavailable")) {
+				dropGrant(path.grantId);
 				toast.info("That editor was already disconnected");
 				return;
 			}
@@ -710,23 +719,23 @@ function useHostGrantsState(): HostGrantsSectionProps["state"] {
 	const revokingIds = usePendingMutationIds(HOST_GRANT_REVOKE_KEY, (variables) =>
 		pathString(variables, "grantId"),
 	);
-	// The last list that loaded stays when a later read fails; the error shows only without one.
+	const retry = () => {
+		void hostGrantsQuery.refetch();
+	};
+	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
 	if (hostGrantsQuery.data !== undefined) {
 		return {
 			status: "ready",
 			grants: hostGrantsQuery.data,
 			revokingIds,
 			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
+			refreshError: hostGrantsQuery.isError
+				? { error: hostGrantsQuery.error, onRetry: retry }
+				: undefined,
 		};
 	}
 	if (hostGrantsQuery.isError) {
-		return {
-			status: "error",
-			error: hostGrantsQuery.error,
-			onRetry: () => {
-				void hostGrantsQuery.refetch();
-			},
-		};
+		return { status: "error", error: hostGrantsQuery.error, onRetry: retry };
 	}
 	return { status: "loading" };
 }

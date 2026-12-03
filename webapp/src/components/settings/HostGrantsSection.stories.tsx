@@ -147,6 +147,23 @@ export const Loading = meta.story({
 	},
 });
 
+/** A later read failed: the last list stays, with the failure and a retry above it. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			grants,
+			revokingIds: new Set<string>(),
+			onRevoke,
+			refreshError: { error: new Error("Network error"), onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not refresh your connected editors")).toBeVisible();
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+	},
+});
+
 /** Error: the list did not load. */
 export const LoadError = meta.story({
 	args: { state: { status: "error", error: new Error("Network error"), onRetry: fn() } },

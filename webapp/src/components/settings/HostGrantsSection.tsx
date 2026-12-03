@@ -18,6 +18,8 @@ export type HostGrantsState =
 			/** The grants being revoked: each shows a spinner and blocks a repeat click. */
 			revokingIds: ReadonlySet<string>;
 			onRevoke: (grantId: string) => void;
+			/** A later read failed: the list shown is the last one that loaded, and it may be out of date. */
+			refreshError?: { error: unknown; onRetry: () => void };
 	  };
 
 export interface HostGrantsSectionProps {
@@ -114,6 +116,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 		);
 	}
 
+	const refreshError = state.status === "ready" ? state.refreshError : undefined;
 	return (
 		<section className="space-y-4" aria-labelledby={HEADING_ID}>
 			<div className="space-y-1">
@@ -126,6 +129,13 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 					show its reviews. Each connection ends after 60 minutes. Revoke ends it now.
 				</p>
 			</div>
+			{refreshError && (
+				<QueryErrorAlert
+					error={refreshError.error}
+					title="We could not refresh your connected editors"
+					onRetry={refreshError.onRetry}
+				/>
+			)}
 			{body}
 		</section>
 	);

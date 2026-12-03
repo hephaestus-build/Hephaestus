@@ -129,9 +129,7 @@ describe("connected editors on the settings page", () => {
 		);
 
 		await screen.findByText("We could not disconnect that editor. Try again.");
-		await waitFor(() =>
-			expect(screen.queryByText("We could not load your connected editors")).toBeNull(),
-		);
+		await screen.findByText("We could not refresh your connected editors");
 		expect(
 			within(await editorsList())
 				.getAllByRole("listitem")
@@ -140,6 +138,32 @@ describe("connected editors on the settings page", () => {
 			"Figma plugin in FigJam for Team Maple",
 			"Figma plugin in Figma Design for Team Birch",
 		]);
+	});
+
+	it("drops a revoked grant at once and offers a retry when the read after it fails", async () => {
+		server.use(
+			http.get("*/user/host-grants", () => HttpResponse.json(grants), { once: true }),
+			http.get("*/user/host-grants", () =>
+				HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+			),
+			http.delete("*/user/host-grants/:grantId", () => new HttpResponse(null, { status: 204 })),
+		);
+		renderRouteAt("/settings");
+		const list = await editorsList();
+
+		fireEvent.click(
+			within(list).getByRole("button", { name: "Revoke Figma plugin in FigJam for Team Maple" }),
+		);
+
+		await screen.findByText("We could not refresh your connected editors");
+		expect(
+			within(await editorsList())
+				.getAllByRole("listitem")
+				.map((row) => row.getAttribute("aria-label")),
+		).toStrictEqual(["Figma plugin in Figma Design for Team Birch"]);
+		expect(
+			screen.queryByRole("button", { name: "Revoke Figma plugin in FigJam for Team Maple" }),
+		).toBeNull();
 	});
 
 	it("holds every row whose revoke is still in flight", async () => {
