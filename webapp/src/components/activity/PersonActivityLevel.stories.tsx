@@ -1,11 +1,11 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { Button } from "@/components/ui/button";
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind, withProvider } from "@/stories/decorators";
-import { settledDrawerPanel } from "@/stories/overlay";
+import { expectDismissed, expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
@@ -203,6 +203,8 @@ export const GitLabDark = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
+const hide = fn();
+
 /** An admin who may count the account and leave the person out sees both, in the level's footer. */
 export const WithAdminActions = meta.story({
 	args: {
@@ -211,12 +213,25 @@ export const WithAdminActions = meta.story({
 				Treat as automation
 			</Button>
 		),
-		hideAction: <HidePersonAction name="Ada Lovelace" pending={false} onConfirm={fn()} />,
+		hideAction: <HidePersonAction name="Ada Lovelace" pending={false} onConfirm={hide} />,
 	},
-	play: async () => {
+	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Treat as automation" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Hide from activity" })).toBeVisible();
+		const hideButton = panel.getByRole("button", { name: "Hide from activity" });
+		await expect(hideButton).toBeVisible();
+		// The question opens over the level; Cancel closes only the question, not the person's level.
+		await userEvent.click(hideButton);
+		const dialog = await screen.findByRole("alertdialog");
+		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByRole("heading", { name: "Hide Ada Lovelace from activity?" }),
+		).toBeVisible();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await expectDismissed("alertdialog");
+		await expect(hide).not.toHaveBeenCalled();
+		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
+		await expect(hideButton).toHaveFocus();
 	},
 });
 
