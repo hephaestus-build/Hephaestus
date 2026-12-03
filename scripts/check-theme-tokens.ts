@@ -34,6 +34,9 @@ const WASH_TEXT = {
 	"highlight-wash": ["foreground", "muted-foreground", "highlight"],
 	"success-wash": ["foreground"],
 } as const;
+const WASH_SURFACES = Object.entries(WASH_TEXT).flatMap(([wash, tones]) =>
+	GROUNDS.map((ground) => ({ wash, ground, tones })),
+);
 /** Lines that identify a control or show focus. */
 const EDGES = ["ring", "control-edge"] as const;
 
@@ -104,7 +107,7 @@ export function linearSrgb(value: string): readonly [number, number, number] | u
 const luminance = ([r, g, b]: readonly [number, number, number]): number =>
 	0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-function ratio(first: number, second: number): number {
+function contrastRatio(first: number, second: number): number {
 	return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
@@ -114,7 +117,7 @@ export function contrast(first: string, second: string): number | undefined {
 	if (one === undefined || two === undefined) {
 		return undefined;
 	}
-	return ratio(luminance(one), luminance(two));
+	return contrastRatio(luminance(one), luminance(two));
 }
 
 const TINT =
@@ -201,17 +204,15 @@ export function measure(
 				pairs.push({ theme, foreground, ground, minimum, ratio });
 			}
 		}
-		for (const [wash, tones] of Object.entries(WASH_TEXT)) {
-			for (const ground of GROUNDS) {
-				const surface = washLuminance(tokens, themeTokens.get(wash) ?? "", ground);
-				for (const foreground of tones) {
-					const pair = { theme, foreground, ground: `${wash} over ${ground}`, minimum: TEXT };
-					const text = linearSrgb(resolve(tokens, foreground) ?? "");
-					if (surface === undefined || text === undefined) {
-						unmeasured.push(label(pair));
-					} else {
-						pairs.push({ ...pair, ratio: ratio(luminance(text), surface) });
-					}
+		for (const { wash, ground, tones } of WASH_SURFACES) {
+			const surface = washLuminance(tokens, themeTokens.get(wash) ?? "", ground);
+			for (const foreground of tones) {
+				const pair = { theme, foreground, ground: `${wash} over ${ground}`, minimum: TEXT };
+				const text = linearSrgb(resolve(tokens, foreground) ?? "");
+				if (surface === undefined || text === undefined) {
+					unmeasured.push(label(pair));
+				} else {
+					pairs.push({ ...pair, ratio: contrastRatio(luminance(text), surface) });
 				}
 			}
 		}
