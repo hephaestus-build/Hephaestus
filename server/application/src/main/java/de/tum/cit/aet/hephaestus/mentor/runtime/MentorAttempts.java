@@ -100,15 +100,20 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return leases;
     }
 
-    /** Extends a lease that still runs while its request is live at its version; false when the holder lost it. */
+    /**
+     * Extends a lease that still runs while its request is live at its version; false when the holder lost it. It holds
+     * the attempt before the update reads the time, so a lease that lapsed while the lock waited is not extended.
+     */
     @Transactional
     public boolean renew(AttemptLease lease, Duration duration) {
-        if (!fence.holdForAccountWrite(lease.accountId())) return false;
-        owners.ofJob(lease.accountId());
-        if (attempts.shareLiveRequest(lease.accountId(), lease.requestId(), lease.requestVersion())
-                .isEmpty()) return false;
-        return attempts.renew(
-                        lease.accountId(), lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
+        long account = lease.accountId();
+        if (!fence.holdForAccountWrite(account)) return false;
+        owners.ofJob(account);
+        if (attempts.shareLiveRequest(account, lease.requestId(), lease.requestVersion())
+                        .isEmpty()
+                || attempts.lockHeldLease(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
+                        .isEmpty()) return false;
+        return attempts.renew(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
                 == 1;
     }
 
@@ -390,7 +395,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * erases takes these in the same order: authority, then the provider store, then the mentor rows. Only a Slack
      * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only. A
      * busy authority guard is no refusal: it fails the caller's transaction with a {@link CannotAcquireLockException},
-     * and the caller checks again later.
+     * and the caller checks again later. It reads the lease time only after it holds the attempt, so a lease that lapsed
+     * while the lock waited is not current.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
@@ -419,8 +425,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (storeShowsDeleted(target)) return false;
         if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
         if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
-                .isEmpty()) return false;
-        return attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR))
+                        .isEmpty()
+                || attempts.shareHeldLease(
+                                account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
+                        .isEmpty()) return false;
+        return attempts.observedOnRoute(credential, seconds(ProviderObservation.FRESH_FOR))
                 .orElse(false);
     }
 
@@ -457,7 +466,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (rules == null || !fence.holdForAccountWrite(account)) return false;
         if (attempts.shareLiveReview(account, answers.getRequest(), answers.getVersion())
                         .isEmpty()
-                || attempts.shareHeldRoute(credential).isEmpty()) return false;
+                || attempts.shareHeldLease(
+                                account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
+                        .isEmpty()
+                || !attempts.routeLive(credential)) return false;
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, answers.getRequest())
                 .orElseThrow();
         var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, credential.attemptId())

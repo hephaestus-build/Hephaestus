@@ -150,7 +150,25 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("request") UUID request,
             @Param("version") int version);
 
-    /** Extends a running lease, never past the work deadline. */
+    /**
+     * The team's attempt while the claim's epoch and token still hold it, held for {@link #renew}. It names no time
+     * condition: PostgreSQL rechecks a row lock's conditions only on a row that changed while it waited, so the update
+     * reads the time after this lock.
+     */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+                AND lease_epoch = :epoch AND lease_token = :token AND state = 'LEASED'
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockHeldLease(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
+    /** Extends a running lease, never past the work deadline. The caller holds the attempt ({@link #lockHeldLease}). */
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), deadline)

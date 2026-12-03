@@ -101,6 +101,8 @@ public class MentorTeamAttempts {
     /**
      * Extends a lease that still runs while its request is live at its version; false when the holder lost it. A renew
      * holds a lease that is running, so it waits for the workspace row rather than lose the lease to a settings change.
+     * It holds the attempt before the update reads the time, so a lease that lapsed while the lock waited is not
+     * extended.
      */
     @Transactional
     public boolean renew(TeamAttemptLease lease, Duration duration) {
@@ -108,7 +110,14 @@ public class MentorTeamAttempts {
         if (!workspaces.holdActive(team.workspaceId())) return false;
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         if (attempts.shareLiveRequest(team.workspaceId(), team.teamId(), lease.requestId(), lease.requestVersion())
-                .isEmpty()) return false;
+                        .isEmpty()
+                || attempts.lockHeldLease(
+                                team.workspaceId(),
+                                team.teamId(),
+                                lease.attemptId(),
+                                lease.leaseEpoch(),
+                                lease.leaseToken())
+                        .isEmpty()) return false;
         return attempts.renew(
                         team.workspaceId(),
                         team.teamId(),

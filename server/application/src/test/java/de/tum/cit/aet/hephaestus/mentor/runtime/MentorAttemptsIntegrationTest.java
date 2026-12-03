@@ -572,7 +572,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         AttemptCredential credential = credential(lease);
         assertThat(current(credential)).isTrue();
 
-        MentorAttemptLeaseWait.assertRefused(owner, lease, "Slack dispatch", () -> current(credential));
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "Slack dispatch", () -> current(credential));
     }
 
     /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
@@ -871,7 +871,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         assertThat(renew(lease, LEASE)).isTrue();
 
-        MentorAttemptLeaseWait.assertRefused(owner, lease, "renewal", () -> renew(lease, LEASE));
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "renewal", () -> renew(lease, LEASE));
     }
 
     /**

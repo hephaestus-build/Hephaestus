@@ -244,7 +244,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         AttemptCredential credential = credential(lease, route);
         assertThat(current(credential)).isTrue();
 
-        MentorAttemptLeaseWait.assertRefused(owner, lease, "review dispatch", () -> current(credential));
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "review dispatch", () -> current(credential));
     }
 
     /**

@@ -172,11 +172,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
     /**
-     * The attempt when the credential still holds it on its frozen route: whether its observation of the asker was bound
-     * at this epoch and is still fresh. The observation must name the request's reader epoch, and its readers must
-     * include the asker. An observation stamped after the database clock is not fresh: an app clock that runs ahead
-     * would otherwise keep it fresh past its window. Held against a reclaim, a renew and the commit. The caller already
-     * holds the request, which this statement only reads.
+     * Whether the held attempt's lease and work deadline still run on the database clock on the credential's frozen
+     * route, and its observation of the asker was bound at this epoch and is still fresh: nothing when the lease or the
+     * route does not hold. The observation must name the request's reader epoch, and its readers must include the
+     * asker. An observation stamped after the database clock is not fresh: an app clock that runs ahead would otherwise
+     * keep it fresh past its window. Read after {@link #shareHeldLease}, which holds the attempt; the caller already
+     * holds the request. It locks nothing.
      */
     @Query(value = """
             SELECT COALESCE(a.observed_epoch = a.lease_epoch
@@ -188,20 +189,19 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :#{#c.accountId()} AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
                 AND a.id = :#{#c.attemptId()}
-                AND a.lease_epoch = :#{#c.leaseEpoch()} AND a.lease_token = :#{#c.leaseToken()} AND a.state = 'LEASED'
                 AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
                 AND a.route_model_id = :#{#c.modelId()} AND a.route_connection_id = :#{#c.connectionId()}
                 AND a.route_payer = :#{#c.payer().name()}
                 AND a.route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
-            FOR SHARE OF a
             """, nativeQuery = true)
-    Optional<Boolean> shareHeldAttempt(@Param("c") AttemptCredential credential, @Param("fresh") double freshSeconds);
+    Optional<Boolean> observedOnRoute(@Param("c") AttemptCredential credential, @Param("fresh") double freshSeconds);
 
     /**
-     * The personal attempt while the claim's epoch and token still hold it, shared until the transaction ends, against a
-     * reclaim and the commit. It names only columns that a reclaim or an end changes: PostgreSQL rechecks a row lock's
-     * conditions only on a row that changed while it waited, so a time condition here could pass for a lease that lapsed
-     * during the wait. {@link #leaseLive} reads the time after the lock.
+     * The personal attempt while the claim's epoch and token still hold it, shared until the transaction ends, against
+     * a reclaim, a renew and the commit. It names only columns that a reclaim or an end changes: PostgreSQL rechecks a
+     * row lock's conditions only on a row that changed while it waited, so a time condition here could pass for a lease
+     * that lapsed during the wait. {@link #leaseLive}, {@link #observedOnRoute} and {@link #routeLive} read the time
+     * after the lock.
      */
     @Query(value = """
             SELECT id FROM mentor_attempt
@@ -248,7 +248,23 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     boolean heldOnPersonalRoute(@Param("attempt") UUID attempt, @Param("r") PersonalRoute route);
 
-    /** Extends a running lease, never past the work deadline. */
+    /**
+     * The personal attempt while the claim's epoch and token still hold it, held for {@link #renew}. As in {@link
+     * #shareHeldLease}, it names no time condition: the update reads the time after this lock.
+     */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt
+                AND lease_epoch = :epoch AND lease_token = :token AND state = 'LEASED'
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockHeldLease(
+            @Param("account") long account,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
+    /** Extends a running lease, never past the work deadline. The caller holds the attempt ({@link #lockHeldLease}). */
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), deadline)
@@ -442,18 +458,20 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     Optional<UUID> shareLiveReview(
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
-    /** The attempt while the credential still holds it on its frozen route, held against a reclaim and the commit. */
+    /**
+     * Whether the held attempt's lease and work deadline still run on the database clock on the credential's frozen
+     * route. Read after {@link #shareHeldLease}; it locks nothing.
+     */
     @Query(value = """
-            SELECT id FROM mentor_attempt
-            WHERE account_id = :#{#c.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#c.attemptId()}
-                AND lease_epoch = :#{#c.leaseEpoch()} AND lease_token = :#{#c.leaseToken()} AND state = 'LEASED'
-                AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
-                AND route_model_id = :#{#c.modelId()} AND route_connection_id = :#{#c.connectionId()}
-                AND route_payer = :#{#c.payer().name()}
-                AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
-            FOR SHARE
+            SELECT EXISTS (
+                SELECT 1 FROM mentor_attempt
+                WHERE account_id = :#{#c.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#c.attemptId()}
+                    AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
+                    AND route_model_id = :#{#c.modelId()} AND route_connection_id = :#{#c.connectionId()}
+                    AND route_payer = :#{#c.payer().name()}
+                    AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint))
             """, nativeQuery = true)
-    Optional<UUID> shareHeldRoute(@Param("c") AttemptCredential credential);
+    boolean routeLive(@Param("c") AttemptCredential credential);
 
     interface Held {
         boolean getHeld();

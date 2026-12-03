@@ -169,6 +169,17 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_attempt", attempt)).containsEntry("lease_epoch", second.leaseEpoch());
     }
 
+    @Test
+    void shouldRefuseTeamRenewalWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        var review = request(team, "now() + interval '1 hour'");
+        attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        var lease = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        assertThat(attempts.renew(lease, LEASE)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(
+                owner, lease.attemptId(), "team renewal", () -> attempts.renew(lease, LEASE));
+    }
+
     /** A team holds at most two leases, and background work at most one of them, as a person does. */
     @Test
     void shouldLeaseAtMostTwoAttemptsPerTeamAndOneInTheBackground() {

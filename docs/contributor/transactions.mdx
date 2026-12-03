@@ -154,6 +154,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   For a Stop, a reclaim or a lapsed lease, the cutoff is the lease check.
   One that commits after the lease check does not refuse that call, also while the grant still waits for the settings row.
   The next call checks the lease again and is refused.
+  The dispatch fence and a renew, personal or team, do the same as the lease check: they lock the attempt row on its claim, and then read the time.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
 - Every mentor eraser locks its mentor rows before its first delete, each table in one pass by id: sources, requests, events, effects, messages, then places.
   A member's erasure step locks the account's rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
