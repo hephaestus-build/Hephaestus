@@ -237,6 +237,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(lease, route))).isFalse();
     }
 
+    @Test
+    void shouldRefuseReviewDispatchWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        AttemptLease lease = leased();
+        assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route));
+        AttemptCredential credential = credential(lease, route);
+        assertThat(current(credential)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease, "review dispatch", () -> current(credential));
+    }
+
     /**
      * V10 and V11: consent withdrawn or the author gone before the commit ends it with that reason. The commit's
      * guards hold the account and the membership shared, so a change that races it waits.
