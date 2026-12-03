@@ -34,10 +34,12 @@ export const SANDBOX_RESOURCE_LOADER_OPTIONS = {
 };
 
 /**
- * The Node.js options of each process that holds the sandbox credential. Without them, a signal from any process of the
- * sandbox's user opens the inspector, which reads the holder's memory.
+ * The Node.js options of each process that holds the sandbox credential. Without `--disable-sigusr1`, a signal from any
+ * process of the sandbox's user opens the inspector, which reads the holder's memory. Without
+ * `--no-global-search-paths`, a module that is not in the image resolves from folders under HOME, which commands can
+ * write.
  */
-export const CREDENTIAL_HOLDER_NODE_OPTIONS = "--disable-sigusr1";
+export const CREDENTIAL_HOLDER_NODE_OPTIONS = "--disable-sigusr1 --no-global-search-paths";
 
 /**
  * This process's sandbox credential, which its parent writes to its standard input. A process of the sandbox's user can

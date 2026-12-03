@@ -126,6 +126,7 @@ void test("the sandbox's entrypoint gives the driver the claim's token on standa
 	assert.equal(readFileSync(path.join(bin, "input"), "utf8").trim(), "sandbox-token-sentinel");
 	assert.deepEqual(readFileSync(path.join(bin, "arguments"), "utf8").trim().split("\n"), [
 		"--disable-sigusr1",
+		"--no-global-search-paths",
 		"/opt/pi-sdk/driver.js",
 	]);
 });

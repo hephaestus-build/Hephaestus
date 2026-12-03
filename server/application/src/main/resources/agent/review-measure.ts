@@ -196,6 +196,28 @@ export async function readMeasureContext(
 	}
 }
 
+/**
+ * Stops every other process in the sandbox. A sandbox also serves its review's next attempt, and a command of an earlier
+ * attempt can outlive it and change the programs that this attempt runs with the token. The driver is the container's
+ * first process, so a signal to -1 reaches every other process there. Elsewhere, as in a test, it would reach every
+ * process of the user, so it is sent only as the first process. With no other process, the signal reaches none.
+ */
+export function stopLeftovers(
+	kill: (pid: number, signal: NodeJS.Signals) => void = (pid, signal) => process.kill(pid, signal),
+	self: number = process.pid,
+): void {
+	if (self !== 1) {
+		return;
+	}
+	try {
+		kill(-1, "SIGKILL");
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
+			throw error;
+		}
+	}
+}
+
 /** The REVIEW kind: it measures the review, and the server admits what the upload brings. */
 export const measureReview: KindRunner = async (run): Promise<RunOutcome> => {
 	const { signal } = run;
@@ -205,12 +227,7 @@ export const measureReview: KindRunner = async (run): Promise<RunOutcome> => {
 	}
 	const env = measureEnvironment(run, context);
 	const credential = (run.gateway.headers.authorization ?? "").replace(/^Bearer /u, "");
-	// A sandbox also serves its review's next attempt. A command of an earlier attempt can outlive it and change the
-	// programs that this attempt runs with the token. The driver is the container's first process, so a signal to -1
-	// reaches every other process in the sandbox. Elsewhere, as in a test, it would reach every process of the user.
-	if (process.pid === 1) {
-		process.kill(-1, "SIGKILL");
-	}
+	stopLeftovers();
 	// Each attempt's /workspace starts from its own captured workspace, never from what an earlier attempt extracted or
 	// wrote there.
 	await emptyDirectory(VOLUME);

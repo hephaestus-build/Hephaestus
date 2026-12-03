@@ -120,6 +120,9 @@ The sandbox nodes need these items:
    Without it, a sandbox can use all free process IDs of its node.
    Then no Pod on the node can start a process.
    The one-host platform sets 4096 in `k3s-kubelet.yaml`.
+7. Under the default runtime, a Yama ptrace scope of 1 or higher on each sandbox node (`kernel.yama.ptrace_scope`).
+   Without it, a sandbox command can read the memory of the sandbox token's holder ([The sandbox token](#the-sandbox-token)).
+   gVisor enforces scope 1 itself.
 
 The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4 and 6 on your cluster.
 It checks item 6 only for a template whose runtime is not gVisor.

@@ -244,7 +244,7 @@ const child = spawn(process.execPath, ["--max-old-space-size=256", "/workspace/p
 		PI_PRACTICE_INPUT_TOKENS: "342000",
 		PI_SESSION_LIMIT: "64",
 		// As the review kind sets it (review-measure.ts).
-		NODE_OPTIONS: "--disable-sigusr1",
+		NODE_OPTIONS: "--disable-sigusr1 --no-global-search-paths",
 		LLM_PROXY_URL: `http://127.0.0.1:${address.port}/v1`,
 		LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
 		...git,

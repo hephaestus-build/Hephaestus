@@ -17,6 +17,7 @@ import {
 	parseMeasureContext,
 	readMeasureContext,
 	runToEnd,
+	stopLeftovers,
 } from "../../../main/resources/agent/review-measure.ts";
 
 const RUN = "0b1d4b71-5f1e-4a52-9a43-7e0c4b0d8a11";
@@ -63,7 +64,7 @@ void test("each program of the measurement reaches the gateway with the run's cl
 	assert.equal(env.AGENT_BUDGET_MS, "60000");
 	assert.equal(env.LLM_PROXY_URL, "http://10.43.0.12:8081/internal/llm");
 	assert.ok(!Object.values(env).some((value) => value.includes("sandbox-token")));
-	assert.equal(env.NODE_OPTIONS, "--disable-sigusr1");
+	assert.equal(env.NODE_OPTIONS, "--disable-sigusr1 --no-global-search-paths");
 	assert.deepEqual(JSON.parse(env.LLM_PROXY_CLAIM ?? ""), {
 		"x-agent-run": RUN,
 		"x-agent-epoch": "3",
@@ -278,4 +279,27 @@ void test("a denied stop keeps the measurement workspace occupied until its chil
 		await endChild();
 	}
 	assert.equal(await running, 128);
+});
+
+void test("the first process stops the other processes before an attempt, and none left is no failure", () => {
+	const sent: [number, NodeJS.Signals][] = [];
+	stopLeftovers((pid, signal) => {
+		sent.push([pid, signal]);
+	}, 1);
+	assert.deepEqual(sent, [[-1, "SIGKILL"]]);
+
+	const none = Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+	stopLeftovers(() => {
+		throw none;
+	}, 1);
+	const refused = Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+	assert.throws(
+		() =>
+			stopLeftovers(() => {
+				throw refused;
+			}, 1),
+		refused,
+	);
+
+	stopLeftovers(() => assert.fail("only the first process signals -1"), 4242);
 });
