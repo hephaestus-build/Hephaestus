@@ -19,8 +19,8 @@ import org.junit.jupiter.api.Test;
 /**
  * #5668: an erasure's last step redacts every answer after a copying tool result in each workspace it selected. An
  * erasure admitted before this release did not expire the ready exports of the accounts with a conversation there, so the
- * upgrade expires them once. After it, the admission trigger, also on a resume, expires them. The data correction stops
- * a rollback.
+ * upgrade expires them once. After it, the admission trigger, also on a resume, expires them, and so does a selection that
+ * grows while the request stays stopped. The data correction stops a rollback.
  */
 @Tag("database")
 class ExportPendingAnswerRedactionMigrationTest {
@@ -81,6 +81,32 @@ class ExportPendingAnswerRedactionMigrationTest {
                                     + " CAST(selections_json AS jsonb) FROM person_data_request WHERE id='" + REQUEST
                                     + "')) AS o(account_id)"))
                     .contains("978003");
+
+            // Codex review of #5950: a resume that finds more of a person keeps the larger selection and stays FAILED.
+            // The owners that the new selection names lose their ready exports then, not only on entry to ERASING.
+            String refused = "00000000-0000-0000-0000-000000978092";
+            PracticeMigrationFixture.execute(owner, """
+                    INSERT INTO person_data_request(id,completed_json,counts_json,created_at,expires_at,state,version,
+                        scope_json,selections_json)
+                    VALUES('%s','{}','{}',now(),now() + interval '1 day','FAILED',0,'{"identities":[]}','{}');
+                    """.formatted(refused));
+            PracticeMigrationFixture.execute(owner, "DELETE FROM account_export WHERE account_id IN (978003,978007)");
+            readyExport(owner, 978003);
+            readyExport(owner, 978007);
+            PracticeMigrationFixture.execute(
+                    owner, "UPDATE person_data_request SET state='FAILED' WHERE id='" + REQUEST + "'");
+            assertThat(PracticeMigrationFixture.column(owner, EXPORTS))
+                    .as("a stop without a new selection expires nothing")
+                    .containsExactly("978003:READY", "978007:READY");
+            PracticeMigrationFixture.execute(owner, """
+                    UPDATE person_data_request SET selections_json =
+                        '{"conversation_entry_tool_result_copy":{"rows":[{"columns":{"workspace_id":"978001",
+                          "broad":"true","outline_sources":"[]","sandbox_ids":"[]"}}]}}'
+                    WHERE id = '%s'
+                    """.formatted(refused));
+            assertThat(PracticeMigrationFixture.column(owner, EXPORTS))
+                    .as("a refused resume that commits a larger selection expires the exports it now names")
+                    .containsExactly("978003:EXPIRED", "978007:EXPIRED");
 
             assertThatThrownBy(() -> liquibase.rollback(1, new Contexts("prod"), new LabelExpression()))
                     .as("the data correction cannot be rolled back")

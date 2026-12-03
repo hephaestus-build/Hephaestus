@@ -73,6 +73,20 @@ $$;
             ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1796194500388-3" author="hephaestus">
+        <comment>A resume can find more of the person and keep the larger selection while the request stays FAILED, for example when it finds an external copy that the administrator has not resolved. An erasure that runs can change its selection too. The admission trigger fires only on entry to ERASING, so the exports of the owners that the new selection names would stay ready. This trigger names them whenever an active request's selection changes and the admission trigger does not fire.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE TRIGGER trg_person_data_request_reselected_exports
+    AFTER UPDATE OF selections_json ON public.person_data_request
+    FOR EACH ROW
+    WHEN (NEW.state IN ('ERASING', 'FAILED') AND (OLD.state = 'ERASING' OR NEW.state = 'FAILED')
+          AND NEW.selections_json IS NOT NULL AND NEW.selections_json IS DISTINCT FROM OLD.selections_json)
+    EXECUTE FUNCTION public.account_export_erasure_admitted();
+        ]]></sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_person_data_request_reselected_exports ON public.person_data_request</sql>
+        </rollback>
+    </changeSet>
     <changeSet id="1796194500388-2" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="account_export" columnName="account_id"/>

@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -91,9 +92,9 @@ final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPer
                 """
                 SELECT e.id FROM conversation_entry e
                 JOIN conversation c ON c.id=e.conversation_id AND c.workspace_id=e.workspace_id
-                WHERE e.id IN (:answers) AND c.account_id=:owner
+                WHERE e.id = ANY(:answers) AND c.account_id=:owner
                 """,
-                Map.of("answers", answers, "owner", ownerAccountId),
+                Map.of("answers", new SqlArrayValue("uuid", answers.toArray()), "owner", ownerAccountId),
                 (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class))));
     }
 
