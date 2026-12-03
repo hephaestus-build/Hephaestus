@@ -87,12 +87,12 @@ export const ActiveJob = meta.story({
 	},
 });
 
-export const AnnouncedByHeader: Story = {
+export const AnnouncedByHeader = meta.story({
 	args: { activeJob: runningJob, announce: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
-};
+});
 
 /**
  * The server is running a backfill. The announcement follows the *job*, not the trigger: whatever this

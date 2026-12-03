@@ -331,7 +331,7 @@ export const ActiveJobRunning = meta.story({
 	},
 });
 
-export const TrackedJob: Story = {
+export const FollowedJob = meta.story({
 	args: {
 		status: { ...baseStatus, activeJob: runningJob },
 		syncRun: { job: runningJob, historyHref },
@@ -347,7 +347,7 @@ export const TrackedJob: Story = {
 	},
 });
 
-export const Cancelling: Story = {
+export const Cancelling = meta.story({
 	args: {
 		isCancelling: true,
 		status: { ...baseStatus, activeJob: { ...runningJob, cancelRequested: true } },
@@ -416,11 +416,11 @@ export const ConnectionInactive = meta.story({
 	},
 });
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { status: undefined, isLoading: true, syncRun: { historyHref } },
 });
 
-export const Missing: Story = {
+export const Missing = meta.story({
 	args: { status: undefined, isConnectionActive: false, syncRun: { historyHref } },
 });
 

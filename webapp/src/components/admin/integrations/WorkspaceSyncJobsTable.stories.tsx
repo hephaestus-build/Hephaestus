@@ -138,12 +138,12 @@ const meta = preview.meta({
 
 export const Default = meta.story({ args: { jobs } });
 
-export const FollowedRun: Story = {
+export const FollowedRun = meta.story({
 	args: { jobs: allStatuses, followedJobId: 50 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("row", { name: /this run/iu })).toHaveTextContent("Running");
 	},
-};
+});
 
 /** Every status the wire can report, including the queued/no-duration and warning edges. */
 export const AllStatuses = meta.story({ args: { jobs: allStatuses } });
