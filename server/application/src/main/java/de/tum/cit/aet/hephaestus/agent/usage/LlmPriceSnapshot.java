@@ -20,7 +20,7 @@ public record LlmPriceSnapshot(
     /**
      * Decimal places the ledger keeps: {@code llm_usage_event.cost_usd} is {@code NUMERIC(18,6)}.
      */
-    static final int LEDGER_SCALE = 6;
+    public static final int LEDGER_SCALE = 6;
 
     /** Banker's rounding, so a long run of amounts does not drift up. */
     static final RoundingMode LEDGER_ROUNDING = RoundingMode.HALF_EVEN;
@@ -32,7 +32,8 @@ public record LlmPriceSnapshot(
     // Bound costs to the precision binary64 can preserve on the JSON wire.
     private static final BigDecimal EXACT_ON_WIRE_CEILING = BigDecimal.valueOf(1_000_000_000L);
 
-    private static final BigDecimal MAX_COST = EXACT_ON_WIRE_CEILING.subtract(MIN_COST);
+    /** The largest cost or bound that the ledger stores. */
+    public static final BigDecimal MAX_COST = EXACT_ON_WIRE_CEILING.subtract(MIN_COST);
 
     /**
      * The price of an attempt whose real price cannot be recovered. Instance-funded because the

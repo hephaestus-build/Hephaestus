@@ -304,6 +304,14 @@ groups:
         annotations:
           summary: LLM budget admission kept refusing work for 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusPersonalGrantsUnbounded
+        expr: sum(increase(llm_personal_grants_total{job="hephaestus",result="unbounded"}[10m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Personal AI calls kept being refused because no cost bound held
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusModelRefusalsReachCallers
         expr: >-
           sum by (pool) (increase(llm_pool_upstream_throttled_total{job="hephaestus"}[10m]))

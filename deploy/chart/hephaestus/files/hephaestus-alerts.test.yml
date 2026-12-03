@@ -716,6 +716,26 @@ tests:
               summary: LLM budget admission kept refusing work for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: personal grants refused as unbounded for 15 minutes fire, other refusals do not
+    interval: 1m
+    input_series:
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="unbounded"}'
+        values: "0 0 0+1x30"
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="capacity"}'
+        values: "0+5x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusPersonalGrantsUnbounded
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusPersonalGrantsUnbounded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Personal AI calls kept being refused because no cost bound held
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a consumer that stays behind fires, a short catch-up and short waits do not
     interval: 1m
     input_series:

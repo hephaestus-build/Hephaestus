@@ -142,6 +142,12 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   It takes only the attempt row `FOR SHARE`, so a claim skips the attempt until the grant ends, and a commit waits for it.
   It reads the lease time, the request and the attempt's frozen personal route only after it holds the row.
   A row lock rechecks its conditions only on a row that changed while the lock waited.
+  The personal dispatch grant (`PersonalModelAdmission.grant`) then locks the instance settings row `FOR UPDATE`, and then the frozen model and its connection `FOR SHARE`.
+  Every personal debit, and every edit of the personal slots and caps, takes the settings row, so two grants never both take the last capacity.
+  Last, it locks the usage row that it reuses, and only then does it read `clock_timestamp()`.
+  That one reading sets the month of the caps, the month of the reuse rule and the date of the open row.
+  `now()` is the start of the transaction, which can be before midnight while the locks waited.
+  The grant commits its own transaction before the call starts, so a change that commits first refuses the call.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
 - An erasure and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).

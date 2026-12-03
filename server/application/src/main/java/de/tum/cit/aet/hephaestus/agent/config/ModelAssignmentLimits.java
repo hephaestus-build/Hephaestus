@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.config;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -24,6 +25,15 @@ public final class ModelAssignmentLimits {
      * review's.
      */
     public static final int MAX_CONVERSATION_TURN_SECONDS = 900;
+
+    /**
+     * The longest one conversation model call runs, a minute past its turn's ceiling. The dispatcher checks the deadline
+     * every few seconds, stops the turn and cancels the call; it gives the host 30 seconds to end the turn. A bound at
+     * the ceiling could cut the call first, as a plain timeout that Pi retries, instead of a deadline. A personal call's
+     * open row is settled at its bound after it.
+     */
+    public static final Duration CONVERSATION_CALL_CEILING =
+            Duration.ofSeconds(MAX_CONVERSATION_TURN_SECONDS).plusMinutes(1);
 
     /**
      * The smallest context window Hephaestus works in. Its fixed prompt (instructions, tools and the situation) takes about

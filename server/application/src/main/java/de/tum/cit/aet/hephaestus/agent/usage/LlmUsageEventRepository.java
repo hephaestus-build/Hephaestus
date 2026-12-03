@@ -146,6 +146,41 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("call") LlmUsageRecorder.OpenCall call,
             @Param("costUsd") @Nullable BigDecimal costUsd);
 
+    /**
+     * Writes one personal call {@code OPEN}, dated {@code at}: the grant's own clock, sampled after its locks, so the row
+     * falls in the month whose caps the grant checked. The personal purse pays, and the account is its payer.
+     */
+    @WorkspaceAgnostic("A personal call has no workspace; the personal purse of the instance pays it")
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+        INSERT INTO llm_usage_event (
+            id, workspace_id, lease_epoch, settle_after, initial_pricing_state, call_state, job_type, source_type,
+            source_id, source_attempt, model_kind, model, cost_usd, pricing_state, funding_source, applied_price_id,
+            applied_instance_model_id, applied_per_1m_input_usd, applied_per_1m_output_usd, applied_per_1m_cache_read_usd,
+            applied_per_1m_cache_write_usd, cost_bound_usd, total_calls, payer_account_id, started_at, occurred_at
+        ) VALUES (
+            :#{#call.id()}, NULL, :#{#call.leaseEpoch()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()},
+            'OPEN', 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', :#{#call.attemptId()}, :#{#call.leaseEpoch()},
+            'CHAT', :#{#call.model()}, :costUsd, :#{#call.price().pricingState().name()}, 'INSTANCE',
+            :#{#call.price().appliedPriceId()}, :#{#call.modelId()}, :#{#call.price().per1mInputUsd()},
+            :#{#call.price().per1mOutputUsd()}, :#{#call.price().per1mCacheReadUsd()},
+            :#{#call.price().per1mCacheWriteUsd()}, :#{#call.costBoundUsd()}, 1, :#{#call.payerAccountId()},
+            :#{#call.at()}, :#{#call.at()}
+        )
+        """, nativeQuery = true)
+    int insertPersonalOpen(
+            @Param("call") LlmUsageRecorder.PersonalOpenCall call, @Param("costUsd") @Nullable BigDecimal costUsd);
+
+    /** Raises an open personal call's bound to what its resend may cost, so the increment that a grant checked counts. */
+    @WorkspaceAgnostic("A personal call has no workspace; the personal purse of the instance pays it")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+        UPDATE llm_usage_event SET cost_bound_usd = :bound
+        WHERE id = :id AND workspace_id IS NULL AND source_type = 'PERSONAL_CONVERSATION' AND call_state = 'OPEN'
+            AND cost_bound_usd < :bound
+        """, nativeQuery = true)
+    int raisePersonalBound(@Param("id") UUID id, @Param("bound") BigDecimal bound);
+
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM llm_usage_event
                         WHERE workspace_id IS NULL AND source_type = 'PRODUCT_FEEDBACK_DRAFT'

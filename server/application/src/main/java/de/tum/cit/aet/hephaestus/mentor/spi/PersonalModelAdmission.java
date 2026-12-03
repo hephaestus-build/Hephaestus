@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
+import java.math.BigDecimal;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
 /**
  * Whether an account's personal conversation, which has no workspace, may run on the instance's personal model and be
  * paid from its personal purse. The agent module implements it. Readiness and admission share one ordered rule set:
@@ -20,6 +24,18 @@ public interface PersonalModelAdmission {
      * mentor row, in the fence, account, mentor-rows order. A fence that the caller already holds takes no new wait.
      */
     PersonalAdmission admit(long accountId);
+
+    /**
+     * Grants one model call of a leased personal attempt and holds its bound against the personal purse. It runs and
+     * commits its own transaction, so the caller holds none and sends the call only after a {@link PersonalGrant.Granted}.
+     * A change that commits before the grant refuses the call; one that commits after leaves the granted call billable.
+     *
+     * @param boundUsd the most that the call can cost at the route's frozen price; {@code null} when nothing bounds it
+     * @param reuseCallId the open row of this attempt's earlier send, which the provider refused without billing it;
+     *     {@code null} for a new hold
+     */
+    PersonalGrant grant(
+            PersonalAttemptCredential credential, @Nullable BigDecimal boundUsd, @Nullable UUID reuseCallId);
 
     /**
      * Whether the person's consent still covers publishing a result of {@code route}. It needs the caller's transaction,
