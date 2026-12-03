@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { ChildProcess, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -12,6 +23,11 @@ import {
 } from "../../../main/resources/agent/context-folder.ts";
 import type { SandboxRefusal } from "../../../main/resources/agent/conversation-host-protocol.ts";
 import { archiveOf, tarOf } from "./turn-worker.ts";
+
+/** The permission bits of a mode. */
+function permissions(file: string): string {
+	return (statSync(file).mode % 0o1000).toString(8);
+}
 
 function loaded(
 	files: Readonly<Record<string, string>>,
@@ -295,5 +311,131 @@ await test("an item the server cannot supply remains absent", async () => {
 		});
 	} finally {
 		close();
+	}
+});
+
+await test("a link in a loaded repository changes no mode outside the context folder", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	const source = mkdtempSync(path.join(tmpdir(), "context-folder-link-"));
+	try {
+		mkdirSync(path.join(outside, "kept"), { mode: 0o700 });
+		writeFileSync(path.join(outside, "kept", "notes.txt"), "mine\n", { mode: 0o600 });
+		chmodSync(outside, 0o500);
+		writeFileSync(path.join(source, "README.md"), "api\n");
+		symlinkSync(outside, path.join(source, "elsewhere"));
+		const archive = execFileSync("tar", ["-c", "-f", "-", "-C", source, "README.md", "elsewhere"]);
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async () => loaded({}, { archive: archiveOf(archive) })),
+		);
+		try {
+			// The first load makes the tree read-only; the second makes it writable again before it goes.
+			for (let load = 0; load < 2; load += 1) {
+				const result = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+				assert.ok(result.ok);
+			}
+			const repository = path.join(root, "repos/github.com/acme/api");
+			assert.ok(lstatSync(path.join(repository, "elsewhere")).isSymbolicLink());
+			assert.equal(permissions(path.join(repository, "README.md")), "444");
+			assert.equal(permissions(outside), "500");
+			assert.equal(permissions(path.join(outside, "kept")), "700");
+			assert.equal(permissions(path.join(outside, "kept", "notes.txt")), "600");
+		} finally {
+			close();
+		}
+	} finally {
+		// A failed run can leave both read-only.
+		chmodSync(outside, 0o700);
+		chmodSync(path.join(outside, "kept"), 0o700);
+		rmSync(outside, { recursive: true, force: true });
+		rmSync(source, { recursive: true, force: true });
+	}
+});
+
+await test("a load replaces a link at its path and extracts nothing through it", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	try {
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async (requested) => loaded({ "README.md": "api\n" }, { path: requested })),
+		);
+		try {
+			const first = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+			assert.ok(first.ok);
+			const web = path.join(root, "repos/github.com/acme/web");
+			symlinkSync(outside, web);
+
+			const second = await folder.load({ path: "repos/github.com/acme/web" }, signal);
+			assert.ok(second.ok);
+
+			assert.equal(lstatSync(web).isDirectory(), true);
+			assert.equal(readFileSync(path.join(web, "README.md"), "utf8"), "api\n");
+			assert.equal(existsSync(path.join(outside, "README.md")), false);
+			assert.equal(permissions(outside), "700");
+		} finally {
+			close();
+		}
+	} finally {
+		rmSync(outside, { recursive: true, force: true });
+	}
+});
+
+await test("a load through a link among its parent folders is refused and changes nothing outside", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	try {
+		mkdirSync(path.join(outside, "api"));
+		writeFileSync(path.join(outside, "api", "notes.txt"), "mine\n");
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async (requested) => loaded({ "README.md": "api\n" }, { path: requested })),
+		);
+		try {
+			const first = await folder.load({ path: "repos/github.com/other/web" }, signal);
+			assert.ok(first.ok);
+			symlinkSync(outside, path.join(root, "repos/github.com/acme"));
+
+			const linked = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+
+			assert.equal(linked.ok, false);
+			assert.equal(readFileSync(path.join(outside, "api", "notes.txt"), "utf8"), "mine\n");
+			assert.equal(existsSync(path.join(outside, "api", "README.md")), false);
+		} finally {
+			close();
+		}
+	} finally {
+		rmSync(outside, { recursive: true, force: true });
+	}
+});
+
+await test("a context folder that a link replaced is not emptied through the link, and no load goes through it", async () => {
+	const outside = mkdtempSync(path.join(tmpdir(), "context-folder-outside-"));
+	try {
+		writeFileSync(path.join(outside, "notes.txt"), "mine\n");
+		const { folder, root, close } = folderIn(
+			server(DOCUMENTS, async (requested) => loaded({ "README.md": "api\n" }, { path: requested })),
+		);
+		try {
+			// Before the first preparation.
+			rmSync(root, { recursive: true });
+			symlinkSync(outside, root);
+			const first = await folder.load({ path: "repos/github.com/acme/api" }, signal);
+			assert.ok(first.ok);
+			assert.equal(lstatSync(root).isDirectory(), true);
+			assert.equal(readFileSync(path.join(outside, "notes.txt"), "utf8"), "mine\n");
+
+			// After it.
+			execFileSync("chmod", ["-R", "u+w", root]);
+			rmSync(root, { recursive: true });
+			symlinkSync(outside, root);
+			const second = await folder.load({ path: "repos/github.com/acme/web" }, signal);
+			assert.equal(second.ok, false);
+			assert.equal(readFileSync(path.join(outside, "notes.txt"), "utf8"), "mine\n");
+			assert.equal(existsSync(path.join(outside, "repos")), false);
+		} finally {
+			if (lstatSync(root).isSymbolicLink()) {
+				rmSync(root);
+				mkdirSync(root);
+			}
+			close();
+		}
+	} finally {
+		rmSync(outside, { recursive: true, force: true });
 	}
 });
