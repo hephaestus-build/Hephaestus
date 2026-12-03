@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -883,11 +884,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
 
-        int settled = MentorAttemptLeaseWait.controlAfterRenew(
-                owner, transactions, lease.attemptId(), () -> attempts.renew(lease, LEASE), afterOverdue -> {
+        var controlled = MentorAttemptLeaseWait.controlAfterRenew(
+                owner, transactions, lease.attemptId(), () -> attempts.renew(lease, LEASE), seen -> {
                     var pass = new MentorAttempts(
-                            MentorAttemptLeaseWait.afterOverdue(
-                                    MentorAttemptRepository.class, attemptRows, afterOverdue),
+                            MentorAttemptLeaseWait.watched(MentorAttemptRepository.class, attemptRows, seen),
                             copies,
                             fence,
                             owners,
@@ -898,7 +898,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                             .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
                 });
 
-        assertThat(settled).isZero();
+        assertThat(controlled.seen().candidates(MentorAttemptRepository.Overdue.class))
+                .as("the pass read the lapse without a lock")
+                .extracting(MentorAttemptRepository.Overdue::getRequest, MentorAttemptRepository.Overdue::getReason)
+                .containsExactly(tuple(request, "ATTEMPTS_EXHAUSTED"));
+        assertThat(controlled.seen().rechecks())
+                .as("the pass read the rule again under the request lock")
+                .isOne();
+        assertThat(controlled.settled()).isZero();
         assertThat(attempt(request)).containsEntry("state", "LEASED");
         assertThat(owner.queryForObject(
                         "SELECT leased_until > now() + interval '1 minute' FROM mentor_attempt WHERE id = ?",

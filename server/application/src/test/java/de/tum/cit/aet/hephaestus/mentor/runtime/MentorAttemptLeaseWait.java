@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -79,25 +82,29 @@ final class MentorAttemptLeaseWait {
 
     /**
      * A renew of the attempt's last claim extends its lease before the lease lapses, and commits only after a control
-     * pass read the lapse without a lock. {@code control} runs the pass with the hook that it calls after its {@code
-     * overdue} read, and returns what the pass settled. The renew uses the same 4-second window as {@link
-     * #assertRefused(JdbcTemplate, UUID, String, Runnable, Supplier)}.
+     * pass read the lapse without a lock. {@code control} runs the pass on a repository that {@link #watched} wraps
+     * with the given {@link Seen}, and returns what the pass settled.
+     *
+     * <p>The lapse runs on the database clock: the renew's update needs the lease to still run, and while the renew
+     * holds the row, no other writer can move the committed expiry. So the 4-second window, as in {@link
+     * #assertRefused(JdbcTemplate, UUID, String, Runnable, Supplier)}, starts in the renew's own transaction, just
+     * before the renew, and a slow start of that transaction cannot use it up.
      */
-    static int controlAfterRenew(
+    static Controlled controlAfterRenew(
             JdbcTemplate owner,
             PlatformTransactionManager transactions,
             UUID attempt,
             Supplier<Boolean> renew,
-            Function<Runnable, Integer> control)
+            Function<Seen, Integer> control)
             throws Exception {
-        owner.update("""
-                UPDATE mentor_attempt SET claims = ?, leased_until = clock_timestamp() + interval '4 seconds'
-                WHERE id = ?
-                """, MentorAttempt.MAX_CLAIMS, attempt);
-        var renewing = HeldTransaction.holdIn(
-                new TransactionTemplate(transactions),
-                owner,
-                () -> assertThat(renew.get()).as("the renew before the lapse").isTrue());
+        var renewing = HeldTransaction.holdIn(new TransactionTemplate(transactions), owner, () -> {
+            // The owner's own connection commits this at once, before the renew holds the row.
+            owner.update("""
+                    UPDATE mentor_attempt SET claims = ?, leased_until = clock_timestamp() + interval '4 seconds'
+                    WHERE id = ?
+                    """, MentorAttempt.MAX_CLAIMS, attempt);
+            assertThat(renew.get()).as("the renew before the lapse").isTrue();
+        });
         try {
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))
@@ -105,20 +112,55 @@ final class MentorAttemptLeaseWait {
                             "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
                             Boolean.class,
                             attempt)));
-            return control.apply(() -> commit(renewing));
+            var seen = new Seen(() -> commit(renewing));
+            return new Controlled(control.apply(seen), seen);
         } finally {
             commit(renewing);
         }
     }
 
-    /** The repository, with {@code after} run each time its {@code overdue} read has returned. */
-    static <T> T afterOverdue(Class<T> type, T repository, Runnable after) {
+    /** What a control pass settled, and what it read through {@link #watched}. */
+    record Controlled(int settled, Seen seen) {}
+
+    /**
+     * What a control pass read through {@link #watched}: the candidates of its {@code overdue} read, and how often it
+     * read a request's rule again under the request lock ({@code overdueHeld}).
+     */
+    static final class Seen {
+        private final Runnable afterOverdue;
+        private final List<Object> candidates = new CopyOnWriteArrayList<>();
+        private final AtomicInteger rechecks = new AtomicInteger();
+
+        private Seen(Runnable afterOverdue) {
+            this.afterOverdue = afterOverdue;
+        }
+
+        <R> List<R> candidates(Class<R> row) {
+            return candidates.stream().map(row::cast).toList();
+        }
+
+        int rechecks() {
+            return rechecks.get();
+        }
+    }
+
+    /**
+     * The repository, recording into {@code seen} what each {@code overdue} and {@code overdueHeld} read returned, and
+     * running the hook of {@code seen} once each {@code overdue} read has returned.
+     */
+    static <T> T watched(Class<T> type, T repository, Seen seen) {
         var proxy = new ProxyFactory();
         proxy.setTarget(repository);
         proxy.addInterface(type);
         proxy.addAdvice((MethodInterceptor) invocation -> {
             Object result = invocation.proceed();
-            if (invocation.getMethod().getName().equals("overdue")) after.run();
+            String name = invocation.getMethod().getName();
+            if (name.equals("overdue") && result instanceof List<?> rows) {
+                seen.candidates.addAll(rows);
+                seen.afterOverdue.run();
+            } else if (name.equals("overdueHeld")) {
+                seen.rechecks.incrementAndGet();
+            }
             return result;
         });
         return type.cast(proxy.getProxy());
