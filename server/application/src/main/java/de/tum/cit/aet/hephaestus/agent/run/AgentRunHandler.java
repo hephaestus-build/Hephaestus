@@ -39,6 +39,14 @@ public interface AgentRunHandler {
 
     record Continued(AgentRunRef next) implements LossOutcome {}
 
+    /**
+     * The run's deadline passed with retries left. A kind whose work goes on in another run replaces the run, as
+     * {@link #lost} does, and answers {@link Continued}; any other answer ends the run through {@link #ended}.
+     */
+    default LossOutcome overdue(AgentRunFence fence) {
+        return new End();
+    }
+
     /** The run ends without its holder: its leases were lost too often, or its deadline passed. */
     void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason);
 }

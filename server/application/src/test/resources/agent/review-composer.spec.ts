@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { composeReview, type Session } from "../../../main/resources/agent/review-composer.ts";
 
@@ -166,4 +167,52 @@ void test("a provider failure is sent again by default", async () => {
 	});
 
 	assert.ok(modelCalls > 1, String(modelCalls));
+});
+
+void test("a composition starts no step that its longest step so far cannot finish before the deadline", async () => {
+	let deadline = 0;
+	const { paths, fetch } = gateway(async (path) => {
+		if (path.endsWith("/next")) {
+			await sleep(400);
+			deadline = Date.now() + 1000;
+			return json({
+				session,
+				unavailable: null,
+				deadline: new Date(deadline).toISOString(),
+				lastAttempt: false,
+			});
+		}
+		if (path.endsWith("/chat/completions")) {
+			return json({
+				choices: [{ message: { role: "assistant", content: null, tool_calls: [toolCall()] } }],
+			});
+		}
+		if (path.endsWith("/tools/check_package")) {
+			await sleep(700);
+			return json({ text: "checked", published: false, ending: null, stop: null });
+		}
+		if (path.endsWith("/close")) {
+			return json({ handedOn: "DEADLINE" });
+		}
+		return new Response(null, { status: 204 });
+	});
+
+	const outcome = await composeReview({
+		compositionUrl: "http://gateway/composition",
+		proxyUrl: "http://gateway/llm",
+		headers: {},
+		fetch,
+	});
+
+	// The check took 700 ms and left less than that: the next model call could overrun the deadline, so the run
+	// closes now, inside its close window, and hands the composition on.
+	assert.ok(Date.now() < deadline, "the close started before the deadline");
+	assert.deepEqual(outcome, { leaseLost: false, handedOn: "DEADLINE", failure: null });
+	assert.deepEqual(paths, [
+		"/composition/next",
+		"/llm/chat/completions",
+		"/composition/tools/check_package",
+		"/composition/stop",
+		"/composition/close",
+	]);
 });

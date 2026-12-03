@@ -99,6 +99,7 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         var fence = lease.fence();
         return claims.claimLeased(fence)
                 .map(started -> {
+                    claims.startCompositionWindow(lease);
                     gateway.save(
                             new SandboxRun(sandbox, fence, lease.kind(), lease.attempt()),
                             started.job(),

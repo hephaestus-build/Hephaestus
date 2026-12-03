@@ -128,6 +128,8 @@ class Run {
 	readonly #finished = new Set<Destination>();
 	#deadline = Number.POSITIVE_INFINITY;
 	#deadlineText = "";
+	/** The longest step this composition waited on so far: a session, a check or a model call. */
+	#longestStepMs = 0;
 	#lastAttempt = false;
 	#calls = 0;
 	/** Why the current session ended without deciding everything it was given. */
@@ -148,7 +150,7 @@ class Run {
 	}
 
 	async #next(): Promise<Next | null> {
-		const next = await this.#client.next(this.#finished);
+		const next = await this.#timed(this.#client.next(this.#finished));
 		if (next !== null && this.#deadlineText === "") {
 			// The first answer fixes the composition's deadline; later sessions keep it.
 			this.#deadlineText = next.deadline;
@@ -190,6 +192,13 @@ class Run {
 					this.#stops.set("CONVERSATION", ended);
 					return;
 				}
+			}
+			if (this.#expired()) {
+				// No further step fits before the deadline, so the close starts now: another attempt composes the
+				// private feedback, or the last one withholds it.
+				this.#stops.set("PRACTICE_PAGE", "DEADLINE");
+				this.#stops.set("CONVERSATION", "DEADLINE");
+				return;
 			}
 			next = await this.#next();
 		}
@@ -248,8 +257,23 @@ class Run {
 		return this.#expired() ? "DEADLINE" : "STEP_LIMIT";
 	}
 
+	/**
+	 * Whether a step that starts now may not finish before the deadline: the longest step so far no longer fits. The
+	 * close runs after the deadline, in the run's short close window, so a step that overran it would leave the run to
+	 * be ended without its close.
+	 */
 	#expired(): boolean {
-		return Date.now() >= this.#deadline;
+		return Date.now() + this.#longestStepMs >= this.#deadline;
+	}
+
+	/** Waits on one step, and keeps how long the longest step took. */
+	async #timed<T>(step: Promise<T>): Promise<T> {
+		const started = Date.now();
+		try {
+			return await step;
+		} finally {
+			this.#longestStepMs = Math.max(this.#longestStepMs, Date.now() - started);
+		}
 	}
 
 	/**
@@ -279,7 +303,7 @@ class Run {
 		return new ModelSession(
 			async (protocol, body) => {
 				this.#calls += 1;
-				return this.#client.model(protocol, body);
+				return this.#timed(this.#client.model(protocol, body));
 			},
 			session.model,
 			session.system,
@@ -291,7 +315,7 @@ class Run {
 		session: Session,
 		call: { id: string; name: string; arguments: unknown },
 	): Promise<ToolAnswer> {
-		return this.#client.tool(
+		const answer = this.#client.tool(
 			call.name,
 			{
 				destination: session.destination,
@@ -301,6 +325,8 @@ class Run {
 			},
 			this.#deadlineText,
 		);
+		// A publication waits for its readback until the deadline, so its time says nothing about the next step.
+		return call.name === "publish_package" ? answer : this.#timed(answer);
 	}
 
 	// ------------------------------------------------------------ the review on the work
@@ -381,6 +407,9 @@ class Run {
 				askedOnceMore = true;
 				reply = await model.send(session.finish);
 				continue;
+			}
+			if (this.#expired()) {
+				return { ending: await this.#stopped("DEADLINE"), published };
 			}
 			const results: ToolResult[] = [];
 			let ending: Ending | null = null;
@@ -464,6 +493,10 @@ class Run {
 				reply = await model.send(session.finish);
 				continue;
 			}
+			if (this.#expired()) {
+				this.#stopFor("DEADLINE");
+				break;
+			}
 			const results: ToolResult[] = [];
 			for (const call of reply.toolCalls) {
 				const result = await this.#tool(session, call);
@@ -473,7 +506,7 @@ class Run {
 			if (accepted) {
 				return;
 			}
-			if (!room) {
+			if (!room || this.#expired()) {
 				this.#stopFor(this.#limitReached());
 				break;
 			}

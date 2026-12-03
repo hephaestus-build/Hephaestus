@@ -190,7 +190,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AgentRunRef continueAfter(
-            AgentRunRef ended, int lastEpoch, Charge charge, Duration delay, Duration executionWindow) {
+            AgentRunRef ended, int lastEpoch, Charge charge, Duration delay, @Nullable Duration executionWindow) {
         AgentRun previous = ended(ended);
         return insert(
                 previous.getWorkspaceId(),
@@ -211,7 +211,8 @@ public class AgentRuns {
      * attempt: the work's attempts count across both steps.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueAs(AgentRunRef ended, int lastEpoch, AgentRunKind kind, Duration executionWindow) {
+    public AgentRunRef continueAs(
+            AgentRunRef ended, int lastEpoch, AgentRunKind kind, @Nullable Duration executionWindow) {
         AgentRun previous = ended(ended);
         if (previous.getKind() == kind) throw new IllegalArgumentException("A run of the same kind continues it");
         return insert(
@@ -233,7 +234,7 @@ public class AgentRuns {
      * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef resume(AgentRunRef ended, int lastEpoch, AgentRunKind kind, Duration executionWindow) {
+    public AgentRunRef resume(AgentRunRef ended, int lastEpoch, AgentRunKind kind, @Nullable Duration executionWindow) {
         AgentRun previous = ended(ended);
         boolean again = previous.getKind() == kind;
         return insert(
@@ -254,9 +255,29 @@ public class AgentRuns {
      * The conditional end is the fence winner; a renewal or another reaper rolls the whole continuation back.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueExpired(AgentRunFence fence, Duration delay, Duration executionWindow) {
+    public AgentRunRef continueExpired(AgentRunFence fence, Duration delay, @Nullable Duration executionWindow) {
         if (runs.endExpiredForContinuation(fence.runId(), fence.workspaceId(), fence.epoch(), timing.read()) != 1)
             throw new StaleRunException(fence);
+        return continueEnded(fence, delay, executionWindow);
+    }
+
+    /**
+     * {@link #continueExpired} for a run whose deadline passed: it ends as {@link AgentRunStopReason#DEADLINE}, spends
+     * its attempt, and its successor continues the work under a deadline of its own.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef continueOverdue(AgentRunFence fence, Duration delay, @Nullable Duration executionWindow) {
+        if (runs.endExpired(
+                        fence.runId(),
+                        fence.workspaceId(),
+                        fence.epoch(),
+                        AgentRunStopReason.DEADLINE.name(),
+                        timing.read())
+                != 1) throw new StaleRunException(fence);
+        return continueEnded(fence, delay, executionWindow);
+    }
+
+    private AgentRunRef continueEnded(AgentRunFence fence, Duration delay, @Nullable Duration executionWindow) {
         int calls = runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch());
         TransactionCallbacks.afterCommit(() -> settled(calls));
         AgentRun previous = ended(fence.run());
@@ -611,7 +632,7 @@ public class AgentRuns {
 
     /**
      * {@link #endBy} for the claim that still holds the run. A claim that lost its run moves no deadline: a requeued
-     * review or turn starts its next claim without one. A composition keeps its creation deadline.
+     * review or turn starts its next claim without one. A composition keeps the deadline of its first claim.
      *
      * @return whether the claim still holds the run
      */
