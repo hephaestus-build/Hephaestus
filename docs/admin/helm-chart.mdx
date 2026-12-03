@@ -283,7 +283,7 @@ The chart then opens only these paths:
 | From | To | Port |
 | --- | --- | --- |
 | `networkPolicy.gateway` pods | `server` | 8080 |
-| `server` and the migration Job | PostgreSQL | TCP 5432, or the configured external port |
+| `server`, the migration Job, and the PostgreSQL exporter and monitor when the chart deploys them | PostgreSQL | TCP 5432, or the configured external port |
 | `server` | `networkPolicy.externalEgress` | 443 |
 | `server`, if `config.email.host` is set | `networkPolicy.externalEgress` | `config.email.port` |
 | `server`, with `sandbox.enabled` | The Kubernetes API, `networkPolicy.kubernetesApi` | Its port |
@@ -291,7 +291,7 @@ The chart then opens only these paths:
 | `server`, for each item of `networkPolicy.modelEndpoints` and `networkPolicy.scmEndpoints` | Its `cidr` | Its `ports` |
 | Review and conversation sandboxes | `server` | 8081, the sandbox gateway |
 | PostgreSQL and the backup Jobs, with backups on | `postgresql.backup.s3`, or `networkPolicy.externalEgress` | `postgresql.backup.s3.port` |
-| The backup Jobs, with backups on | PostgreSQL | 8432, the pgBackRest TLS server |
+| The backup Jobs, with backups on | PostgreSQL | 8432, the pgBackRest TLS server, and 5432 |
 | Pods of this release in the release namespace | `networkPolicy.dns` pods | UDP and TCP 53 |
 | `networkPolicy.metrics` pods | `server` | 9090, the management port |
 | `networkPolicy.metrics` pods | The PostgreSQL exporter | Its metrics port |

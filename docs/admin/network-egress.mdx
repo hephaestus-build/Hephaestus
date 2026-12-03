@@ -8,7 +8,7 @@ This page lists the outbound destinations for the Helm deployment and its host.
 Use it to build a firewall allowlist.
 [Network policy](./helm-chart#network-policy) lists the connections inside the cluster.
 
-Operator-installed components can require other destinations, such as image registries for an observability stack and the DNS provider API for a DNS-01 ACME issuer.
+Operator-installed components can require more destinations, such as the image registries of an observability stack.
 
 By default, the server's `networkPolicy.externalEgress` rule allows TCP port 443 to `0.0.0.0/0`, except for the CIDRs in `networkPolicy.externalEgress.except`.
 The rule checks the destination IP address and port.
