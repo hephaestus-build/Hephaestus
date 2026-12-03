@@ -696,8 +696,9 @@ The browser authenticates the stream with its cookie, and a native client with `
   Thus a revocation commits only after a frame that the server already admitted.
 - The server tries the account and workspace rows without a wait.
   Any write to one of these rows holds it, for example an item event or a settings save.
-  While a writer holds a row, the frame waits and tries again, for up to 2 seconds.
+  While a writer holds a row, the frame waits and tries again, for about 2 seconds.
   After that, the stream closes, and the client opens a new one.
+  A stream that opens while a writer holds a row gets `503` after the same wait, and the client tries again.
 - After a revocation, the server sends no frame and closes the stream.
   A queued frame that the server read before the revocation is not sent.
   Each server checks its own streams, so a removed member gets no more content on any server.
