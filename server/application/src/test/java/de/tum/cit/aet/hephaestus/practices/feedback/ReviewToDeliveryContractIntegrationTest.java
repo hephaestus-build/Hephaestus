@@ -683,7 +683,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             .getBasisDigest())
                     .isEqualTo(firstBasis.getBasisDigest());
             jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
+                    "UPDATE review_item SET"
+                            + " staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
                             + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
                     Instant.now().minusSeconds(1).toString(),
                     review.workspaceId(),
@@ -815,7 +816,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var sealed = composerHandoff(review);
             jdbc.update(
-                    "UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb WHERE workspace_id=? AND job_id=?",
+                    "UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb WHERE workspace_id=? AND"
+                            + " job_id=?",
                     review.workspaceId(),
                     review.identity().jobId());
 
@@ -1131,7 +1133,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             mayHaveMentor(first);
             long author = first.developerId();
             jdbc.update(
-                    "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
+                    "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER',"
+                            + " 'PERSON')",
                     second.workspaceId(),
                     author);
             assertThat(admitSealed(first, "a".repeat(64))).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
@@ -1283,8 +1286,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // A private history file that the staged inputs kept: the seal of a new producer never reads it again.
             var canary = Base64.getEncoder().encodeToString("PRIVATE-HISTORY-CANARY".getBytes(StandardCharsets.UTF_8));
             assertThat(jdbc.update(
-                            "UPDATE review_composition_basis SET payload=jsonb_set(payload, '{files,inputs/history/canary.md}',"
-                                    + " to_jsonb(?::text)) WHERE workspace_id=? AND job_id=?",
+                            "UPDATE review_composition_basis SET payload=jsonb_set(payload,"
+                                    + " '{files,inputs/history/canary.md}', to_jsonb(?::text)) WHERE workspace_id=? AND"
+                                    + " job_id=?",
                             canary,
                             review.workspaceId(),
                             review.identity().jobId()))
@@ -1398,8 +1402,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /** An active, visible member who made an explicit AI choice and keeps practice feedback delivery on. */
     private void mayHaveMentor(ClaimedReview review) {
         jdbc.update(
-                "UPDATE account SET status='ACTIVE', ai_choice='CLOUD', ai_choice_at=now(), feedback_delivery_enabled=true"
-                        + " WHERE id=?",
+                "UPDATE account SET status='ACTIVE', ai_choice='CLOUD', ai_choice_at=now(),"
+                        + " feedback_delivery_enabled=true WHERE id=?",
                 review.developerId());
         jdbc.update(
                 "UPDATE membership SET hidden=false, left_at=NULL WHERE workspace_id=? AND account_id=?",
@@ -1498,7 +1502,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             admission.stage(review.identity(), request(review));
             RuntimeJobTestData.updateJobs(
                     jdbc,
-                    "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason='CANCELLED_BY_REQUESTER' WHERE id=?",
+                    "UPDATE review_job SET"
+                            + " status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason='CANCELLED_BY_REQUESTER'"
+                            + " WHERE id=?",
                     review.identity().jobId());
             await().untilAsserted(() -> {
                 ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
@@ -1515,7 +1521,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         });
             });
             assertThat(jdbc.queryForObject(
-                            "SELECT staged_payload IS NULL FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
+                            "SELECT staged_payload IS NULL FROM review_item WHERE workspace_id=? AND review_id=? AND"
+                                    + " practice_id=? AND item_id=?",
                             Boolean.class,
                             review.workspaceId(),
                             review.reviewId(),
@@ -1524,7 +1531,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             assertThat(resultIds(review)).isEmpty();
             var ended = jdbc.queryForMap(
-                    "SELECT lower(status) AS status,lower(stop_reason) AS reason FROM review WHERE workspace_id=? AND id=?",
+                    "SELECT lower(status) AS status,lower(stop_reason) AS reason FROM review WHERE workspace_id=? AND"
+                            + " id=?",
                     review.workspaceId(),
                     review.reviewId());
             // The counter is global: another review's composition may end while this test runs (its release resumes a
@@ -1579,7 +1587,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             admission.stage(review.identity(), request(review));
             jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
+                    "UPDATE review_item SET"
+                            + " staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
                             + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
                     Instant.now().minusSeconds(1).toString(),
                     review.workspaceId(),
@@ -1612,15 +1621,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /** One model call of the job's current attempt that ended with this measured usage. */
     private void measuredCall(ReviewJob job, long input, long output, long cacheRead, long cacheWrite) {
         jdbc.update("""
-                INSERT INTO llm_usage_event (id, workspace_id, run_id, lease_epoch, call_state, job_type, source_type,
-                    source_id, source_attempt, review_id, model_kind, input_tokens, output_tokens, cache_read_tokens,
-                    cache_write_tokens, pricing_state, funding_source, cost_usd, usage_provenance,
-                    measurement_verification, started_at, occurred_at)
-                SELECT gen_random_uuid(), j.workspace_id, j.run_id, r.lease_epoch, 'ENDED', 'PRACTICE_REVIEW',
-                    'REVIEW_JOB', j.id, r.lease_epoch - 1, j.review_id, 'CHAT', ?, ?, ?, ?, 'NO_CHARGE', 'INSTANCE', 0,
-                    'PROXY', 'VERIFIED', now(), now()
-                FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = ?
-                """, input, output, cacheRead, cacheWrite, job.getId());
+            INSERT INTO llm_usage_event (id, workspace_id, run_id, lease_epoch, call_state, job_type, source_type,
+                source_id, source_attempt, review_id, model_kind, input_tokens, output_tokens, cache_read_tokens,
+                cache_write_tokens, pricing_state, funding_source, cost_usd, usage_provenance,
+                measurement_verification, started_at, occurred_at)
+            SELECT gen_random_uuid(), j.workspace_id, j.run_id, r.lease_epoch, 'ENDED', 'PRACTICE_REVIEW',
+                'REVIEW_JOB', j.id, r.lease_epoch - 1, j.review_id, 'CHAT', ?, ?, ?, ?, 'NO_CHARGE', 'INSTANCE', 0,
+                'PROXY', 'VERIFIED', now(), now()
+            FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = ?
+            """, input, output, cacheRead, cacheWrite, job.getId());
     }
 
     @Test
@@ -1646,7 +1655,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .as("the handoff was lost too: the retry limit fails the review")
                     .isEqualTo(ReviewJobStatus.FAILED);
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM llm_usage_event WHERE workspace_id=? AND source_id=? AND source_attempt=?",
+                            "SELECT count(*) FROM llm_usage_event WHERE workspace_id=? AND source_id=? AND"
+                                    + " source_attempt=?",
                             Integer.class,
                             review.workspaceId(),
                             job.getId(),
@@ -2562,7 +2572,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     meters,
                     mock(FeedbackRepair.class),
                     trace,
-                    new CompositionPlans(admission, continuation, assignments, descriptors, mapper, trace));
+                    new CompositionPlans(
+                            admission,
+                            continuation,
+                            assignments,
+                            descriptors,
+                            mapper,
+                            trace,
+                            new ReviewAttemptCustody(agentRuns),
+                            meters));
             // The sandbox's composer loop finds no time left before its first call, so it closes every destination
             // with the deadline; on the last attempt the server withholds them instead of handing them on.
             var identity = new ResultAdmissionService.AdmissionIdentity(
@@ -2852,7 +2870,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var originalReport = mapper.createObjectNode().put("sealedReport", "retained");
             RuntimeJobTestData.updateJobs(
                     jdbc,
-                    "UPDATE review_job SET status='COMPLETED',completed_at=now(),output=?::jsonb WHERE workspace_id=? AND id=?",
+                    "UPDATE review_job SET status='COMPLETED',completed_at=now(),output=?::jsonb WHERE workspace_id=?"
+                            + " AND id=?",
                     originalReport.toString(),
                     review.workspaceId(),
                     review.identity().jobId());
@@ -2949,7 +2968,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // End the resumed review within this test, so no later test counts its end.
             RuntimeJobTestData.updateJobs(
                     jdbc,
-                    "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason='CANCELLED_BY_REQUESTER' WHERE id=?",
+                    "UPDATE review_job SET"
+                            + " status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason='CANCELLED_BY_REQUESTER'"
+                            + " WHERE id=?",
                     ended.getId());
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
                 ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
@@ -3079,8 +3100,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         UUID publicationId = publications.getFirst();
                         // The staleness monitor marks this committed publication failed after its process stops.
                         jdbc.update(
-                                "UPDATE event_publication SET status='FAILED',publication_date=?,last_resubmission_date=?"
-                                        + " WHERE id=?",
+                                "UPDATE event_publication SET"
+                                        + " status='FAILED',publication_date=?,last_resubmission_date=? WHERE id=?",
                                 Timestamp.from(Instant.EPOCH),
                                 Timestamp.from(Instant.EPOCH),
                                 publicationId);
@@ -3342,8 +3363,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             indexed = items.saveAndFlush(indexed);
             UUID ownerReview = UUID.randomUUID();
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
-                            + "audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
+                    "INSERT INTO"
+                            + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                            + " VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                     ownerReview,
                     owner.workspace().getId(),
                     indexed.getId(),
@@ -3436,9 +3458,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             var result = response.admitted().getFirst().resultId();
             var arguments = mapper.readTree("""
-                    {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
-                     "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
-                    """.formatted(result, SUMMARY));
+                {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
+                 "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
+                """.formatted(result, SUMMARY));
             var checked =
                     sessions.tool(job, review.identity(), toolCall(session, "check_package", arguments, deadline));
             String draftId = mapper.readTree(checked.text()).path("draftId").asString();
@@ -3809,7 +3831,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
                 assertThat(runState(composeRun)).isEqualTo("ENDED");
                 var usage = jdbc.queryForList(
-                        "SELECT call_state, total_calls FROM llm_usage_event WHERE workspace_id = ? AND source_id = ? AND run_id = ?",
+                        "SELECT call_state, total_calls FROM llm_usage_event WHERE workspace_id = ? AND source_id = ?"
+                                + " AND run_id = ?",
                         review.workspaceId(),
                         job.getId(),
                         composeRun);
@@ -3874,8 +3897,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 assertThat(call.path("stream").asBoolean()).isTrue());
                 // Each tool call ran only after the server recorded the streamed answer that wrote it.
                 assertThat(jdbc.queryForList(
-                                "SELECT tool, used_at FROM composer_transcript_part"
-                                        + " WHERE workspace_id = ? AND run_id = ? AND kind = 'CALL' ORDER BY created_at",
+                                "SELECT tool, used_at FROM composer_transcript_part WHERE workspace_id = ? AND run_id"
+                                        + " = ? AND kind = 'CALL' ORDER BY created_at",
                                 review.workspaceId(),
                                 composeRun))
                         .extracting(row -> row.get("tool"), row -> row.get("used_at") != null)
@@ -4174,9 +4197,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var message = mapper.createObjectNode().put("role", "assistant");
         if (!asked && messages.toString().contains(QUOTE)) {
             call(message, "check_package", """
-                    {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
-                     "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
-                    """.formatted(result, SUMMARY));
+                {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
+                 "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
+                """.formatted(result, SUMMARY));
         } else if (draftId != null && !published) {
             call(
                     message,
@@ -4213,7 +4236,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionPlans plans() {
-        return new CompositionPlans(admission, continuation, assignments, descriptors, mapper, toolTrace);
+        return new CompositionPlans(
+                admission,
+                continuation,
+                assignments,
+                descriptors,
+                mapper,
+                toolTrace,
+                new ReviewAttemptCustody(agentRuns),
+                meters);
     }
 
     private static CompositionSessions.ToolCall toolCall(
