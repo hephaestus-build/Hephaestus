@@ -1685,6 +1685,8 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		"--timeout",
 		"120s",
 	]);
+	// The new node is a sandbox node too, with a firewall of its own. Loading replaces the table on the others.
+	await sandboxIcmp(DEV_CLUSTER);
 	const replacement = asArray(
 		asRecord(
 			parseJson(
