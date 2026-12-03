@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+	accessSync,
 	chmodSync,
+	constants,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	renameSync,
 	rmSync,
-	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -174,6 +175,15 @@ void test("both workflow checks are path-scoped and keep independent outcomes an
 	assert.equal(verdict.getIn(["env", "SCHEMA"]), `\${{ steps.schema.outcome }}`);
 });
 
+function executable(file: string): boolean {
+	try {
+		accessSync(file, constants.X_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 for (const state of ["matching base", "different generated base", "dirty generated file"]) {
 	void test(
 		`apply the generated API artifact with a ${state}`,
@@ -191,7 +201,7 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			const section = docs.split("### Generated API drift\n")[1]?.split("\n### ")[0];
 			const repair = section?.match(/```sh\n(?<commands>[^`]*git apply --check[^`]*)```/u)?.groups
 				?.commands;
-			assert.ok(repair);
+			assert.ok(repair !== undefined && repair !== "", "the repair commands");
 
 			const artifact = path.join(repo, ".context/openapi-generated");
 			mkdirSync(artifact, { recursive: true });
@@ -233,13 +243,13 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			if (state === "matching base") {
 				assert.equal(applied.status, 0, applied.stderr);
 				assert.equal(readFileSync(path.join(repo, spec), "utf8"), "generated spec\n");
-				assert.equal(statSync(path.join(repo, spec)).mode & 0o111, 0o111);
+				assert.equal(executable(path.join(repo, spec)), true);
 				assert.deepEqual(readFileSync(path.join(repo, added)), binary);
 				assert.equal(existsSync(path.join(repo, removed)), false);
 			} else {
 				assert.equal(applied.status, 1, applied.stderr);
 				assert.equal(readFileSync(path.join(repo, spec), "utf8"), "original\n");
-				assert.equal(statSync(path.join(repo, spec)).mode & 0o111, 0);
+				assert.equal(executable(path.join(repo, spec)), false);
 				assert.equal(readFileSync(path.join(repo, removed), "utf8"), "original\n");
 				assert.equal(existsSync(path.join(repo, added)), false);
 				assert.equal(readFileSync(path.join(repo, unchanged), "utf8"), `${state}\n`);
