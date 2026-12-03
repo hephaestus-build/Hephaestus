@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -40,6 +41,9 @@ class TeamLinkMemberReachIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private TeamProjectService teamProjects;
 
+    @Autowired
+    private ConsentService consents;
+
     private Workspace course;
     private long newcomer;
     private long student;
@@ -68,7 +72,7 @@ class TeamLinkMemberReachIntegrationTest extends AbstractWorkspaceIntegrationTes
         cups = rows.team(workspace, "Cups", student);
         mugs = rows.team(workspace, "Mugs", classmate);
         String token = teamProjects.createJoinLink(workspace, cups, null).link().token();
-        newcomer = id(persistAccount("Nia Newcomer"));
+        newcomer = person("Nia Newcomer");
         client.post()
                 .uri("/workspaces/{slug}/team-projects/joins", course.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token(newcomer)))
@@ -146,8 +150,23 @@ class TeamLinkMemberReachIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private long member(String name, WorkspaceRole role) {
-        long account = id(persistAccount(name));
+        long account = person(name);
         workspaceMembershipService.createMembership(course, account, role);
+        return account;
+    }
+
+    /** An account that accepted the transparency notice, as every person does at first login before any page loads. */
+    private long person(String name) {
+        return consented(id(persistAccount(name)));
+    }
+
+    private long consented(long account) {
+        var status = consents.status(account);
+        String organization = status.researchOrganization();
+        consents.completeFirstLogin(
+                account,
+                new ConsentService.FirstLoginConsentDTO(
+                        status.noticeVersion(), true, organization == null ? null : false, organization));
         return account;
     }
 

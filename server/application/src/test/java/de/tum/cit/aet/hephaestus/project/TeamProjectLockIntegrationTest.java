@@ -53,6 +53,9 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private TeamProjectService teamProjects;
 
     @Autowired
+    private TeamProjectJoinService joins;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -410,7 +413,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.revokeJoinLink(workspace, team));
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, classmate, token));
 
         assertThat(rows.members(team)).containsExactly(student);
     }
@@ -419,7 +422,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldRevokeALinkAfterAJoinThatHeldIt() throws Exception {
         long classmate = classmate();
         String token = link();
-        var held = hold(() -> teamProjects.join(workspace, classmate, token));
+        var held = hold(() -> joins.join(workspace, classmate, token));
 
         var revoking = CompletableFuture.runAsync(() -> teamProjects.revokeJoinLink(workspace, team));
         held.commitAfter(revoking, () -> assertThat(revoking).isNotDone());
@@ -437,7 +440,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.remove(workspace, team));
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, classmate, token));
 
         assertThat(rows.members(team)).containsExactly(student);
     }
@@ -446,7 +449,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveATeamAfterAJoinByLinkThatRanBeside() throws Exception {
         long classmate = classmate();
         String token = link();
-        var held = hold(() -> teamProjects.join(workspace, classmate, token));
+        var held = hold(() -> joins.join(workspace, classmate, token));
 
         removeBeside(held);
     }
@@ -457,7 +460,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> memberships.leave(workspace, classmate));
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, classmate, token));
 
         assertThat(rows.members(team)).containsExactly(student);
     }
@@ -472,7 +475,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
             jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", classmate);
         });
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, classmate, token));
 
         assertThat(rows.members(team)).containsExactly(student);
     }
@@ -483,7 +486,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
 
-        var joining = CompletableFuture.supplyAsync(() -> teamProjects.join(workspace, classmate, token));
+        var joining = CompletableFuture.supplyAsync(() -> joins.join(workspace, classmate, token));
         held.commitAfter(joining, () -> assertThat(joining).isNotDone());
 
         assertThat(joining.get(20, TimeUnit.SECONDS).joinedAt()).isEqualTo(rows.joinedAt(team, classmate));
@@ -496,7 +499,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.revokeJoinLink(workspace, team));
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, newcomer, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, newcomer, token));
 
         assertThat(rows.members(team)).containsExactly(student);
         assertThat(memberships(newcomer)).isZero();
@@ -506,7 +509,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldRevokeALinkAfterAJoinThatAdmittedAPersonWhoWasNotAMember() throws Exception {
         long newcomer = newcomer();
         String token = link();
-        var held = hold(() -> teamProjects.join(workspace, newcomer, token));
+        var held = hold(() -> joins.join(workspace, newcomer, token));
 
         var revoking = CompletableFuture.runAsync(() -> teamProjects.revokeJoinLink(workspace, team));
         held.commitAfter(revoking, () -> assertThat(revoking).isNotDone());
@@ -522,7 +525,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> lifecycle.suspendWorkspace(course.getWorkspaceSlug()));
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, newcomer, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, newcomer, token));
 
         assertThat(rows.members(team)).containsExactly(student);
         assertThat(memberships(newcomer)).isZero();
@@ -532,9 +535,9 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldAdmitAPersonOnceWhenTheirTwoJoinsRunBesideEachOther() throws Exception {
         long newcomer = newcomer();
         String token = link();
-        var held = hold(() -> teamProjects.join(workspace, newcomer, token));
+        var held = hold(() -> joins.join(workspace, newcomer, token));
 
-        var again = CompletableFuture.supplyAsync(() -> teamProjects.join(workspace, newcomer, token));
+        var again = CompletableFuture.supplyAsync(() -> joins.join(workspace, newcomer, token));
         held.commitAfter(again, () -> assertThat(again).isNotDone());
 
         assertThat(again.get(20, TimeUnit.SECONDS).joinedAt()).isEqualTo(rows.joinedAt(team, newcomer));
@@ -552,7 +555,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
             jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", newcomer);
         });
 
-        assertRefusedAfter(held, () -> teamProjects.join(workspace, newcomer, token));
+        assertRefusedAfter(held, () -> joins.join(workspace, newcomer, token));
 
         assertThat(rows.members(team)).containsExactly(student);
         assertThat(memberships(newcomer)).isZero();

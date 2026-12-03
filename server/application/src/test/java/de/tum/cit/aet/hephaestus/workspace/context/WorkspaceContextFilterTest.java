@@ -36,8 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -63,21 +61,16 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     private final WorkspaceElevationAudit elevationAudit = mock(WorkspaceElevationAudit.class);
     private final FilterChain chain = mock(FilterChain.class);
     private final ConsentGate consent = mock(ConsentGate.class);
-    private final WorkspaceContextFilter filter = filter(new StaticListableBeanFactory(Map.of("consentGate", consent))
-            .getBeanProvider(ConsentGate.class));
-
-    private WorkspaceContextFilter filter(ObjectProvider<ConsentGate> consentGate) {
-        return new WorkspaceContextFilter(
-                workspaces,
-                memberships,
-                mock(CurrentAccountUsers.class),
-                mock(WorkspaceSlugHistoryRepository.class),
-                JsonMapper.builder().build(),
-                elevationAudit,
-                mock(WorkspaceActorSelector.class),
-                mock(AdminPasskeyAccess.class),
-                consentGate);
-    }
+    private final WorkspaceContextFilter filter = new WorkspaceContextFilter(
+            workspaces,
+            memberships,
+            mock(CurrentAccountUsers.class),
+            mock(WorkspaceSlugHistoryRepository.class),
+            JsonMapper.builder().build(),
+            elevationAudit,
+            mock(WorkspaceActorSelector.class),
+            mock(AdminPasskeyAccess.class),
+            consent);
 
     static Stream<String> slugsThatStartWithARegistrySegment() {
         return WorkspaceContextFilter.REGISTRY_SEGMENTS.stream()
@@ -175,20 +168,6 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
         assertThat(problem(refused)).isEqualTo(problem(closed));
         assertThat(problem(refused)).containsEntry("detail", WorkspaceNotFound.detail(TEAM_SLUG));
         verifyNoInteractions(chain, elevationAudit);
-    }
-
-    /** Where no consent gate runs, as in the test profile, the join routes open as the gate would let them. */
-    @Test
-    void shouldOpenAJoinRouteWhereNoConsentGateRuns() throws Exception {
-        teamWorkspace();
-        signInAsPerson(NEWCOMER);
-        var request = post("/workspaces/" + TEAM_SLUG + "/team-projects/joins");
-        var response = new MockHttpServletResponse();
-
-        filter(new StaticListableBeanFactory().getBeanProvider(ConsentGate.class))
-                .doFilter(request, response, chain);
-
-        verify(chain).doFilter(request, response);
     }
 
     /** The gate opens the two routes and nothing more: any other route stays closed to a person who is not a member. */

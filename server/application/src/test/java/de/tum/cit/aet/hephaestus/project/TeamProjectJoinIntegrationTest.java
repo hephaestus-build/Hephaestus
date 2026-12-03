@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -67,6 +68,12 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TeamProjectService teamProjects;
+
+    @Autowired
+    private TeamProjectJoinService joins;
+
+    @Autowired
+    private ConsentService consents;
 
     private TeamProjectRows rows;
     private Workspace course;
@@ -194,7 +201,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKeepTheLinkFromMembersAndOutsiders() {
-        long outsider = id(persistAccount("Oz Outsider"));
+        long outsider = person("Oz Outsider");
         for (var method : List.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.DELETE)) {
             link(method, student, team).expectStatus().isForbidden().expectBody(Void.class);
             link(method, outsider, team).expectStatus().isNotFound().expectBody(Void.class);
@@ -206,7 +213,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldOpenNoOtherWorkspaceRouteToAPersonWhoIsNotAMember() {
         String token = madeLink();
-        long outsider = id(persistAccount("Oz Outsider"));
+        long outsider = person("Oz Outsider");
         String slug = course.getWorkspaceSlug();
         var notMember = notMember(outsider);
 
@@ -231,10 +238,28 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(rows.members(team)).isEmpty();
     }
 
+    /**
+     * A signed-in person who has not accepted the transparency notice gets the answer that every other route gives a
+     * person who is not a member, not the consent gate's own answer, which would tell that the workspace exists.
+     */
+    @Test
+    void shouldAnswerAPersonWhoHasNotAcceptedTheNoticeAsAWorkspaceThatDoesNotExist() {
+        String token = madeLink();
+        long undecided = id(persistAccount("Una Undecided"));
+
+        var refusals = List.of(refusal(preview(undecided, token)), refusal(join(undecided, token)));
+
+        assertThat(refusals).containsOnly(notMember(undecided));
+        assertThat(membership(undecided)).isNull();
+        assertThat(rows.members(team)).isEmpty();
+        consented(undecided);
+        preview(undecided, token).expectStatus().isOk().expectBody(Void.class);
+    }
+
     @Test
     void shouldAnswerNotFoundWhileTeamMentoringIsOffAndInAPersonalSpace() {
         String token = madeLink();
-        long outsider = id(persistAccount("Oz Outsider"));
+        long outsider = person("Oz Outsider");
         rows.teamMentoring(workspace, false);
 
         for (var method : List.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.DELETE)) {
@@ -247,7 +272,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         leave(student, team).expectStatus().isNotFound().expectBody(Void.class);
         assertThat(membership(outsider)).isNull();
 
-        long owner = id(persistAccount("Pat Personal"));
+        long owner = person("Pat Personal");
         long space = PersonalSpaceFixtures.insert(jdbc, owner);
         rows.teamMentoring(space, true);
         Workspace personal = workspaces.findById(space).orElseThrow();
@@ -273,7 +298,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldAdmitNoOneToAWorkspaceThatIsNotActive() {
         String token = madeLink();
-        long outsider = id(persistAccount("Oz Outsider"));
+        long outsider = person("Oz Outsider");
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
         var notMember = notMember(outsider);
 
@@ -304,7 +329,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMakeAPersonWhoIsNotAMemberAWorkspaceMemberAndATeamMember() {
         String token = madeLink();
-        long newcomer = id(persistAccount("Nia Newcomer"));
+        long newcomer = person("Nia Newcomer");
         Instant before = rows.databaseTime();
 
         var joined = joined(newcomer, token);
@@ -342,7 +367,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMakeOneWorkspaceMembershipWhenAPersonWhoWasNotAMemberJoinsAgain() {
         String token = madeLink();
-        long newcomer = id(persistAccount("Nia Newcomer"));
+        long newcomer = person("Nia Newcomer");
         var first = joined(newcomer, token);
         var joinedWorkspace = Objects.requireNonNull(membership(newcomer)).get("joined_at");
 
@@ -365,8 +390,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldNeverGrantAStaffRoleAndKeepTheRoleAMemberHas() {
         String token = madeLink();
         long owner = member(course, "Olu Owner", WorkspaceRole.OWNER);
-        long newcomer = id(persistAccount("Nia Newcomer"));
-        long operator = id(persistInstanceAdmin("Ines Instance"));
+        long newcomer = person("Nia Newcomer");
+        long operator = consented(id(persistInstanceAdmin("Ines Instance")));
         var before = staff(admin, owner, student);
 
         joined(admin, token);
@@ -401,7 +426,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldTellAPersonWhoIsNotAMemberThatJoiningAddsTheWorkspaceAndWriteNothing() {
         String token = madeLink();
-        long newcomer = id(persistAccount("Nia Newcomer"));
+        long newcomer = person("Nia Newcomer");
         int audited = rows.audit(team).size();
 
         var shown = preview(newcomer, token)
@@ -447,7 +472,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String ofNeighbour =
                 teamProjects.createJoinLink(neighbourWorkspace, theirs, null).link().token();
         String unknown = "A".repeat(43);
-        long newcomer = id(persistAccount("Nia Newcomer"));
+        long newcomer = person("Nia Newcomer");
 
         var refusals = new ArrayList<Map<String, Object>>();
         refusals.add(notMember(newcomer));
@@ -473,11 +498,11 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspaceMembershipService.leave(workspace, left);
         long blocked = member(course, "Bea Blocked", WorkspaceRole.MEMBER);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", blocked);
-        long blockedOutsider = id(persistAccount("Bo Blocked"));
+        long blockedOutsider = person("Bo Blocked");
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", blockedOutsider);
         long deleting = member(course, "Dee Deleting", WorkspaceRole.MEMBER);
         jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", deleting);
-        long deletingOutsider = id(persistAccount("Del Deleting"));
+        long deletingOutsider = person("Del Deleting");
         jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", deletingOutsider);
         long unclaimed =
                 id(accountRepository.save(AccountFixtures.withStatus("Uma Unclaimed", Account.Status.UNCLAIMED)));
@@ -486,10 +511,10 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 id(accountRepository.save(AccountFixtures.withStatus("Ulf Unclaimed", Account.Status.UNCLAIMED)));
         long erased = member(course, "Eve Erased", WorkspaceRole.MEMBER);
         restrictAsErased(erased);
-        long erasedOutsider = id(persistAccount("Edd Erased"));
+        long erasedOutsider = person("Edd Erased");
         restrictAsErased(erasedOutsider);
         String unknownLink = catchThrowableOfType(
-                        EntityNotFoundException.class, () -> teamProjects.join(workspace, student, "A".repeat(43)))
+                        EntityNotFoundException.class, () -> joins.join(workspace, student, "A".repeat(43)))
                 .getMessage();
         var before = new LinkedHashMap<Long, @Nullable Map<String, @Nullable Object>>();
         for (long account : List.of(left, blockedOutsider, deletingOutsider, unclaimedOutsider, erasedOutsider)) {
@@ -506,7 +531,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 unclaimedOutsider,
                 erased,
                 erasedOutsider)) {
-            assertThatThrownBy(() -> teamProjects.join(workspace, account, token))
+            assertThatThrownBy(() -> joins.join(workspace, account, token))
                     .isInstanceOf(EntityNotFoundException.class)
                     .hasMessage(unknownLink);
         }
@@ -564,7 +589,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepTheWorkspaceMembershipOfAPersonWhoLeavesTheTeam() {
         String token = madeLink();
-        long newcomer = id(persistAccount("Nia Newcomer"));
+        long newcomer = person("Nia Newcomer");
         joined(newcomer, token);
         var admitted = membership(newcomer);
 
@@ -580,7 +605,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRefuseATokenThatIsNoToken() {
         madeLink();
-        long newcomer = id(persistAccount("Nia Newcomer"));
+        long newcomer = person("Nia Newcomer");
         for (String token : List.of("", "A".repeat(42), "A".repeat(44), "A".repeat(42) + "+")) {
             for (long account : List.of(student, newcomer)) {
                 join(account, token).expectStatus().isBadRequest().expectBody(Void.class);
@@ -737,8 +762,23 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long member(Workspace in, String name, WorkspaceRole role) {
-        long account = id(persistAccount(name));
+        long account = person(name);
         workspaceMembershipService.createMembership(in, account, role);
+        return account;
+    }
+
+    /** An account that accepted the transparency notice, as every person does at first login before any page loads. */
+    private long person(String name) {
+        return consented(id(persistAccount(name)));
+    }
+
+    private long consented(long account) {
+        var status = consents.status(account);
+        String organization = status.researchOrganization();
+        consents.completeFirstLogin(
+                account,
+                new ConsentService.FirstLoginConsentDTO(
+                        status.noticeVersion(), true, organization == null ? null : false, organization));
         return account;
     }
 
