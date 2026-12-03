@@ -118,8 +118,10 @@ const viteConfig = defineConfig({
 			},
 			// The story tests. Storybook's own runner (`storybook tools test run`, the Testing widget)
 			// loads this file from the package root and selects the project that `storybookTest` names,
-			// so the project lives here. It does not extend the app's root options.
+			// so the project lives here. It does not extend the app's root options: those would add the
+			// app's plugins a second time and the app server's `strictPort` to the browser server.
 			{
+				extends: false,
 				plugins: [
 					...appSourcePlugins(),
 					storybookTest({
@@ -130,9 +132,6 @@ const viteConfig = defineConfig({
 				resolve: {
 					tsconfigPaths: true,
 				},
-				// The browser server would otherwise take the app server's `strictPort`. Story runs in
-				// other worktrees on the same host hold the default port; this one takes the next.
-				server: { strictPort: false },
 				optimizeDeps: {
 					noDiscovery: true,
 					include: [
