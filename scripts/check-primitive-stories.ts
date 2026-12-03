@@ -21,13 +21,8 @@ const PRIMITIVE_TREE = "webapp/src/components/ui";
 /** The primitives that had no story when this check started. Remove an entry when its story lands. */
 export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"alert-dialog",
-	"avatar",
-	"badge",
 	"breadcrumb",
-	"bubble",
-	"button-group",
 	"calendar",
-	"chart",
 	"checkbox",
 	"collapsible",
 	"combobox",
@@ -39,9 +34,7 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"input-group",
 	"label",
 	"listbox",
-	"marker",
 	"message-scroller",
-	"message",
 	"pagination",
 	"popover",
 	// The motion helpers of every overlay. `motion.stories.tsx` proves them across the overlays, so
