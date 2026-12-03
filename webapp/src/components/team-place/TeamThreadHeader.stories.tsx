@@ -1,6 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow, expectReachableControls } from "@/stories/reflow";
+
 import { REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
 import { TeamThreadHeader } from "./TeamThreadHeader";
 
@@ -54,5 +56,17 @@ export const MentorPaused = meta.story({
 				"Hephaestus is not mentoring this team now. Reviews show their observations.",
 			),
 		).toBeVisible();
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableControls([
+			canvas.getByRole("link", { name: "Open the reviewed version" }),
+		]);
 	},
 });

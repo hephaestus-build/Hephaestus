@@ -2,6 +2,8 @@ import { useState } from "react";
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow, expectReachableControls } from "@/stories/reflow";
+
 import { Button } from "@/components/ui/button";
 
 import { RecordTeamDecisionForm, type RecordTeamDecisionFormProps } from "./RecordTeamDecisionForm";
@@ -236,5 +238,28 @@ export const FailedError = meta.story({
 	args: { recordError: "FAILED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Your decision was not recorded. Try again.")).toBeVisible();
+	},
+});
+
+export const Reflow = meta.story({
+	...EmptyNoteWithPrompt.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		const radios = canvas.getAllByRole("radio", { name: /^(?:Open|Acted on|Dismissed)/u });
+		const labels = radios.map((radio) => {
+			const label = radio.closest("label");
+			if (label === null) {
+				throw new Error("The radio's label is its touch target.");
+			}
+			return label;
+		});
+		await expectReachableControls([
+			...labels,
+			canvas.getByRole("textbox", { name: "Note" }),
+			canvas.getByRole("button", { name: "Use the template" }),
+			canvas.getByRole("button", { name: "Record" }),
+		]);
 	},
 });
