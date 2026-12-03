@@ -61,8 +61,9 @@ interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
             @Param("notice") UUID notice);
 
     /**
-     * How many notices hold a slot on the date, the latest settlement or waiting notice's creation since the read's
-     * start, and whether the notice that a send names still waits to send ({@code 1}) or not ({@code 0}).
+     * How many notices hold a slot on the date; the last notice, which is the latest delivered or unconfirmed settlement
+     * since the read's start or the creation of a waiting notice, however old; and whether the notice that a send names
+     * still waits to send ({@code 1}) or not ({@code 0}).
      */
     record Notices(Long today, @Nullable Instant last, Long sending) {}
 }

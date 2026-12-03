@@ -198,7 +198,7 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountANoticeThatStillWaitsFromThePreviousLocalDate() {
         long owner = person();
-        // Committed at 21:55 in Berlin on Sunday and not sent yet: its notification falls today.
+        // Committed at 21:55 in Berlin on Sunday and still waiting to send: it holds today's slot until it settles.
         notice(owner, Instant.parse("2026-12-06T20:55:00Z"), null);
 
         assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
