@@ -1449,6 +1449,26 @@ tests:
               summary: A sandbox could still reach the Kubernetes API 10 seconds after it started, so its network policy does not hold
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: one sandbox token from a foreign address fires, an unbound sandbox after an upgrade does not
+    interval: 1m
+    input_series:
+      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="foreign_address"}'
+        values: "0x5 1x20"
+      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="unbound"}'
+        values: "0 7x20"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HephaestusSandboxTokenForeignAddress
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: HephaestusSandboxTokenForeignAddress
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: A sandbox token arrived from another address than its sandbox's, and the server took the sandbox back
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   # Server A reconciles every minute; server B stops at minute 10.
   - name: a server whose evidence reconcile stopped fires, a reconciling server does not
     interval: 1m

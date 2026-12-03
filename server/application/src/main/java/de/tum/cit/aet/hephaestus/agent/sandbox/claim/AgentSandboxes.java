@@ -107,6 +107,8 @@ public class AgentSandboxes {
         DRAFT_REQUEUED,
         /** The sandbox token arrived from a different address than the first call. */
         FOREIGN_ADDRESS,
+        /** A server of the previous release made the sandbox ready without binding its address. */
+        UNBOUND,
         /**
          * Its claim put the run back on a hold, such as a full model pool. The run is not due, so the sandbox would only
          * keep a slot that the dispatch needs, until the reaper's next pass.
@@ -268,10 +270,15 @@ public class AgentSandboxes {
             var other = sandboxes.lockReadyFromAnotherAddress(
                     token.sandboxId(), token.workspaceId(), token.subjectKey(), address);
             other.ifPresent(row -> {
+                String bound = row.getAddress();
+                if (bound == null) {
+                    revoke(live(row), Revocation.UNBOUND);
+                    return;
+                }
                 revoke(live(row), Revocation.FOREIGN_ADDRESS);
                 TransactionCallbacks.afterCommit(
                         () -> SandboxEvents.event(log.atWarn(), "agent.sandbox.address_mismatch", row)
-                                .addKeyValue("sandbox.bound_address", row.getAddress())
+                                .addKeyValue("sandbox.bound_address", bound)
                                 .addKeyValue("sandbox.caller_address", address)
                                 .log("Sandbox token used from a different address"));
             });

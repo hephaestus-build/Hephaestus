@@ -653,6 +653,14 @@ groups:
         annotations:
           summary: A sandbox could still reach the Kubernetes API 10 seconds after it started, so its network policy does not hold
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The first call from another address takes the sandbox back, so one such call is enough to alert.
+      - alert: HephaestusSandboxTokenForeignAddress
+        expr: sum(increase(agent_sandbox_revoked_total{job="hephaestus",reason="foreign_address"}[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A sandbox token arrived from another address than its sandbox's, and the server took the sandbox back
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A pass runs every 30 seconds and on each erasure; held copies and failed cleanup keep the last success stale.
       - alert: HephaestusEvidenceReconcileStalled
         expr: time() - evidence_reconcile_last_success_seconds{job="hephaestus"} > 600
