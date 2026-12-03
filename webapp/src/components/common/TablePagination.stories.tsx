@@ -104,7 +104,9 @@ export const LinkNavigation = meta.story({
 	args: {
 		page: 1,
 		totalPages: 3,
-		renderPageLink: (targetPage, props) => <a {...props} href={`?status=FAILED&page=${targetPage}`} />,
+		renderPageLink: (targetPage, props) => (
+			<a {...props} href={`?status=FAILED&page=${targetPage}`} />
+		),
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {

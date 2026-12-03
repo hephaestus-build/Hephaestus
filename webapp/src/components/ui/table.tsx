@@ -3,7 +3,7 @@ import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import { firstNonBlank, hasText } from "@/lib/text";
 
-/** Give each table a caption or an accessible name so its scroll region can share that name. */
+// The scroll region uses the table's caption when no explicit name is available.
 function Table({
 	"aria-label": label,
 	"aria-labelledby": labelledBy,
@@ -110,13 +110,6 @@ function TableFooter({
 	);
 }
 
-const ROW_DIVIDER = {
-	after: "border-b",
-	before: "border-t",
-	both: "border-y",
-	none: "",
-};
-
 function TableRow({
 	className,
 	variant = "default",
@@ -124,7 +117,7 @@ function TableRow({
 	...props
 }: ComponentProps<"tr"> & {
 	variant?: "default" | "static" | "highlighted";
-	divider?: keyof typeof ROW_DIVIDER;
+	divider?: "after" | "before" | "both" | "none";
 }) {
 	return (
 		<tr
@@ -133,9 +126,8 @@ function TableRow({
 			data-divider={divider}
 			className={cn(
 				"transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
-				ROW_DIVIDER[divider],
-				variant === "static" && "hover:bg-transparent",
-				variant === "highlighted" && "bg-accent dark:bg-accent/30 dark:hover:bg-accent/50",
+				"data-[divider=after]:border-b data-[divider=before]:border-t data-[divider=both]:border-y",
+				"data-[variant=highlighted]:bg-accent data-[variant=static]:hover:bg-transparent dark:data-[variant=highlighted]:bg-accent/30 dark:data-[variant=highlighted]:hover:bg-accent/50",
 				className,
 			)}
 			{...props}
