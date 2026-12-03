@@ -572,10 +572,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String resolution = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person());
         // As the live gate writes it: the account, the identities of the request's scope and the reply's digest.
-        String settled = """
+        String settled =
+                """
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],"replyDigests":["%s"]}}"""
-                .formatted(stopped.person(), stopped.subject(), PersonDataReplyDeletions.digest(workspace, locator));
+                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],"replyDigests":["%s"]}}""".formatted(stopped.person(), stopped.subject(), PersonDataReplyDeletions.digest(workspace, locator));
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
         // resumes it.
         if (facts == ReplyFacts.NONE || facts == ReplyFacts.SETTLED) resumable.add(stopped.request());
@@ -681,8 +681,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String person = """
                 {"kind":"PERSON_ERASED","refs":{"identities":%s,"externalCopiesRemoved":true}}""".formatted(identities);
         String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"identities":%s,"replyDigests":["%s"]}}"""
-                .formatted(identities, PersonDataReplyDeletions.digest(workspace, locator));
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"identities":%s,"replyDigests":["%s"]}}""".formatted(identities, PersonDataReplyDeletions.digest(workspace, locator));
 
         var events = recover(
                 settledFact ? factsManifest(administratorId, person, settled) : factsManifest(administratorId, person),
@@ -800,10 +799,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String first = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false},
                  "recordedAt":"%s"}""".formatted(person, now.minusSeconds(180));
-        String settled = """
+        String settled =
+                """
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]},
-                 "recordedAt":"%s"}""".formatted(
-                        person, PersonDataReplyDeletions.digest(workspace, accountReply), now.minusSeconds(120));
+                 "recordedAt":"%s"}""".formatted(person, PersonDataReplyDeletions.digest(workspace, accountReply), now.minusSeconds(120));
         String again = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
@@ -868,11 +867,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.add(workspace, retained);
         replies.add(workspace, settledReply);
         String erased = """
-                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}"""
-                .formatted(person);
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}""".formatted(person);
         String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]}}"""
-                .formatted(person, PersonDataReplyDeletions.digest(workspace, settledReply));
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]}}""".formatted(person, PersonDataReplyDeletions.digest(workspace, settledReply));
 
         var events = recover(factsManifest(administratorId, erased, settled), service);
 

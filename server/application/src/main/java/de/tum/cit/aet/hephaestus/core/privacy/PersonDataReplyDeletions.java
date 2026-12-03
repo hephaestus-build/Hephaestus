@@ -142,7 +142,8 @@ class PersonDataReplyDeletions {
             // Only the replies that a settled fact names: the restore can hold a reply that the original erasure never
             // froze, for example one whose rows retention removed before it ran.
             if (!recovery.settledReplies().isEmpty())
-                jdbc.query(
+                jdbc
+                        .query(
                                 "SELECT id,workspace_id,locator FROM person_data_reply_deletion WHERE request_id=?"
                                         + " AND resolved_at IS NULL AND outcome IS NULL",
                                 (rs, n) -> new Object[] {
@@ -174,7 +175,8 @@ class PersonDataReplyDeletions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void settled(UUID request, PersonScope person) {
-        List<String> digests = jdbc.query(
+        List<String> digests = jdbc
+                .query(
                         "SELECT workspace_id,locator FROM person_data_reply_deletion WHERE request_id=?"
                                 + " AND (resolved_at IS NOT NULL OR outcome IN ('DELETED','ALREADY_GONE'))"
                                 + " ORDER BY workspace_id,locator",

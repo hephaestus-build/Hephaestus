@@ -798,8 +798,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.runRecovery(
                 request,
                 new PersonDataReplyDeletions.Evidence(
-                        true,
-                        Set.of(PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)))));
+                        true, Set.of(PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)))));
 
         assertComplete(request);
     }
