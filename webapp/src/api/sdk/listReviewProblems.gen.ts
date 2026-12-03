@@ -24,7 +24,13 @@ export const listReviewProblems = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listReviewProblemsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/problems",
 		...options,
 	});

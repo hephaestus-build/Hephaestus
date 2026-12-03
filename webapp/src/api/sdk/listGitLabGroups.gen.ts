@@ -16,7 +16,13 @@ export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabGroupsData, ThrowOnError>,
 ): RequestResult<ListGitLabGroupsResponses, ListGitLabGroupsErrors, ThrowOnError> =>
 	(options.client ?? client).post<ListGitLabGroupsResponses, ListGitLabGroupsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/gitlab/groups",
 		...options,
 		headers: {

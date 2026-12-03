@@ -22,7 +22,13 @@ export const listConsumerDeadLetters = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listConsumerDeadLettersResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/integrations/dead-letters",
 		...options,
 	});

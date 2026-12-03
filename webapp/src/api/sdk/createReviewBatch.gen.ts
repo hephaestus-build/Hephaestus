@@ -22,7 +22,13 @@ export const createReviewBatch = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: createReviewBatchResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-batches",
 		...options,
 		headers: {

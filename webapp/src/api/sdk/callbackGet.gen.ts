@@ -10,7 +10,13 @@ export const callbackGet = <ThrowOnError extends boolean = false>(
 ): RequestResult<CallbackGetResponses, CallbackGetErrors, ThrowOnError> =>
 	(options.client ?? client).get<CallbackGetResponses, CallbackGetErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/oauth/callback/{kind}",
 		...options,
 	});

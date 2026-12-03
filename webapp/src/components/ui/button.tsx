@@ -1,6 +1,14 @@
 import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, MouseEvent, MouseEventHandler, ReactNode } from "react";
+import type {
+	ComponentProps,
+	FocusEvent,
+	KeyboardEvent,
+	MouseEvent,
+	MouseEventHandler,
+	PointerEvent,
+	ReactNode,
+} from "react";
 
 import { cn } from "cn";
 import { Spinner } from "@/components/ui/spinner";
@@ -14,8 +22,7 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  * 2. `destructive-outline` and `warning-outline`, one outlined shape in each status tone.
  * 3. `size="inline"`, a button that sits inside a sentence.
  * 4. The `shape` axis.
- * 5. `aria-pressed` is styled wherever `aria-expanded` is, in the dark theme too: a pressed toggle
- *    rendered as a Button has to look pressed, and upstream styles only the expanded case.
+ * 5. `data-pressed` styles a held action or a controlled `aria-pressed` response.
  * 6. `highlight`, the accent a practice surface carries at most one of — `webapp/DESIGN.md`
  *    § Practice surfaces palette owns when a surface may wear it.
  * 7. The transition lists the colour and shadow properties that change on hover and focus, and the
@@ -25,13 +32,13 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  * 8. `pending`, for a button whose action is in flight. Upstream leaves a caller to disable the
  *    button and render a `<Spinner />` in it, so each call site timed its own spinner or flashed it
  *    for a quick action. `webapp/DESIGN.md` § Loading and errors owns the rule; see `Button`.
- * 9. `outline` compounds `dark:focus-visible:border-ring`. Its `dark:border-input` comes later than
- *    the base `focus-visible:border-ring` at the same specificity, so the focused edge lost the ring
- *    colour in the dark theme (WCAG 2.2 SC 2.4.7).
+ * 9. `action` shares its primary treatment with a tracking toggle.
  * 10. `tabIndex={0}`, which a caller can override. Safari's default Tab order skips a `<button>`
  *    or a link without it (only Option-Tab reaches them).
  * 11. The press scales the button to 0.97 (`webapp/DESIGN.md` § Motion), except under reduced motion.
  */
+const OUTLINE_REST = "border-button-outline-edge bg-button-outline";
+
 const buttonVariants = cva(
 	"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 motion-safe:active:scale-[0.97] dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
@@ -40,22 +47,30 @@ const buttonVariants = cva(
 				// Plain `hover:`, not `[a]:hover:` — that variant compiles to `&:is(a):hover`, which gives
 				// hover feedback to a button rendered as a link and to no other.
 				default: "bg-primary text-primary-foreground hover:bg-primary/80",
-				outline:
-					"border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 dark:focus-visible:border-ring dark:aria-expanded:bg-muted dark:aria-pressed:bg-muted",
+				outline: `${OUTLINE_REST} hover:bg-button-outline-hover hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground data-pressed:bg-muted data-pressed:text-foreground`,
+				action: `${OUTLINE_REST} hover:border-primary hover:bg-primary hover:text-primary-foreground [&:is(:active,:focus-visible,[data-pressed])]:border-primary [&:is(:active,:focus-visible,[data-pressed])]:bg-primary [&:is(:active,:focus-visible,[data-pressed])]:text-primary-foreground`,
 				secondary:
-					"bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground aria-pressed:bg-secondary aria-pressed:text-secondary-foreground",
+					"bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground data-pressed:bg-secondary data-pressed:text-secondary-foreground",
 				ghost:
-					"hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground dark:hover:bg-muted/50",
+					"hover:bg-button-ghost-hover hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground data-pressed:bg-muted data-pressed:text-foreground",
 				quiet:
-					"text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground dark:hover:bg-muted/50",
+					"text-muted-foreground hover:bg-button-ghost-hover hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground data-pressed:bg-muted data-pressed:text-foreground",
 				destructive:
-					"bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/70 dark:focus-visible:ring-destructive/40",
+					"bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
 				"destructive-outline":
 					"border-destructive/30 bg-background text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/20 dark:bg-input/30 dark:hover:bg-destructive/20 dark:focus-visible:ring-destructive/40",
 				"warning-outline":
 					"border-warning/30 bg-background text-warning hover:bg-warning/10 hover:text-warning focus-visible:ring-warning/20 dark:bg-input/30 dark:hover:bg-warning/20 dark:focus-visible:ring-warning/40",
 				link: "text-primary underline-offset-4 hover:underline",
 				highlight: "bg-highlight text-highlight-foreground hover:bg-highlight/90",
+			},
+			pressedTone: {
+				success:
+					"data-pressed:border-success/40 data-pressed:bg-success-pressed data-pressed:text-success data-pressed:hover:bg-success-pressed-hover data-pressed:hover:text-success",
+				destructive:
+					"data-pressed:border-destructive/40 data-pressed:bg-destructive-pressed data-pressed:text-destructive data-pressed:hover:bg-destructive-pressed-hover data-pressed:hover:text-destructive",
+				neutral:
+					"data-pressed:border-foreground/25 data-pressed:bg-muted data-pressed:text-foreground data-pressed:hover:bg-muted data-pressed:hover:text-foreground",
 			},
 			size: {
 				default:
@@ -81,6 +96,12 @@ const buttonVariants = cva(
 				pill: "rounded-full",
 			},
 		},
+		compoundVariants: [
+			{
+				pressedTone: ["success", "destructive", "neutral"],
+				className: "data-pressed:focus-visible:border-ring data-pressed:focus-visible:ring-ring",
+			},
+		],
 		defaultVariants: {
 			variant: "default",
 			size: "default",
@@ -88,6 +109,14 @@ const buttonVariants = cva(
 		},
 	},
 );
+
+function markPress(element: HTMLElement, pressed: boolean) {
+	// Browsers do not consistently match `:active` while Enter is held.
+	element.toggleAttribute(
+		"data-pressed",
+		pressed && !element.matches(":disabled, [aria-disabled=true]"),
+	);
+}
 
 /**
  * `pending` acts at once and shows itself late. At once, the button ignores activation, so a second
@@ -105,6 +134,7 @@ const buttonVariants = cva(
 function Button({
 	className,
 	variant = "default",
+	pressedTone,
 	size = "default",
 	shape = "default",
 	pending = false,
@@ -113,6 +143,7 @@ function Button({
 	tabIndex = 0,
 	onClick,
 	children,
+	"aria-pressed": ariaPressed,
 	...props
 }: Omit<ComponentProps<typeof ButtonPrimitive>, "onClick" | "className" | "children"> &
 	VariantProps<typeof buttonVariants> & {
@@ -122,10 +153,49 @@ function Button({
 		onClick?: MouseEventHandler<HTMLButtonElement>;
 	}) {
 	const showSpinner = usePendingSpinner(pending);
+	const pressEvents =
+		variant === "action" && ariaPressed === undefined
+			? {
+					onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+						props.onPointerDown?.(event);
+						if (event.button === 0 && !event.defaultPrevented) {
+							markPress(event.currentTarget, true);
+						}
+					},
+					onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+						markPress(event.currentTarget, false);
+						props.onPointerUp?.(event);
+					},
+					onPointerLeave(event: PointerEvent<HTMLButtonElement>) {
+						markPress(event.currentTarget, false);
+						props.onPointerLeave?.(event);
+					},
+					onPointerCancel(event: PointerEvent<HTMLButtonElement>) {
+						markPress(event.currentTarget, false);
+						props.onPointerCancel?.(event);
+					},
+					onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+						props.onKeyDown?.(event);
+						if (!event.defaultPrevented && (event.key === "Enter" || event.key === " ")) {
+							markPress(event.currentTarget, true);
+						}
+					},
+					onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
+						if (event.key === "Enter" || event.key === " ") {
+							markPress(event.currentTarget, false);
+						}
+						props.onKeyUp?.(event);
+					},
+					onBlur(event: FocusEvent<HTMLButtonElement>) {
+						markPress(event.currentTarget, false);
+						props.onBlur?.(event);
+					},
+				}
+			: undefined;
 	return (
 		<ButtonPrimitive
 			className={cn(
-				buttonVariants({ variant, size, shape }),
+				buttonVariants({ variant, pressedTone, size, shape }),
 				"[&>[data-slot=spinner]+svg]:hidden",
 				className,
 			)}
@@ -140,6 +210,9 @@ function Button({
 				})
 			}
 			{...props}
+			aria-pressed={ariaPressed}
+			data-pressed={ariaPressed === true || ariaPressed === "true" ? "" : undefined}
+			{...pressEvents}
 			// A press on a disabled button starts nothing, not even in a part that renders it: a tooltip
 			// trigger would take it as a press and keep the reason shut until the pointer left.
 			{...((disabled || pending) && { onPointerDown: undefined, onMouseDown: undefined })}

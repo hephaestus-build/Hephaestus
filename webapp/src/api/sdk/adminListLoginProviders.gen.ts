@@ -22,7 +22,13 @@ export const adminListLoginProviders = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminListLoginProvidersResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers",
 		...options,
 	});

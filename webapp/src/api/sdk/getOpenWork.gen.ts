@@ -16,7 +16,13 @@ export const getOpenWork = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError>({
 		responseTransformer: getOpenWorkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const getPracticeReviewSettings = <ThrowOnError extends boolean = false>(
 		GetPracticeReviewSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-settings",
 		...options,
 	});

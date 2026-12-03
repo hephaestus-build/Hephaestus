@@ -20,7 +20,13 @@ export const updatePasskeyProtection = <ThrowOnError extends boolean = false>(
 		UpdatePasskeyProtectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/protection",
 		...options,
 		headers: {

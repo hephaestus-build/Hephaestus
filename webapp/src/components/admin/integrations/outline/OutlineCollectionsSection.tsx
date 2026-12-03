@@ -146,7 +146,7 @@ export function OutlineCollectionsSection({
 	let content: ReactNode;
 	if (isLoading) {
 		content = (
-			<Table>
+			<Table aria-label="Outline collections">
 				<CollectionsTableHeader />
 				<TableRowsSkeleton columns={["w-36", "w-16", "w-20", null]} rows={3} />
 			</Table>
@@ -163,7 +163,7 @@ export function OutlineCollectionsSection({
 		content = (
 			<>
 				{refreshAlert}
-				<Table>
+				<Table aria-label="Outline collections">
 					<CollectionsTableHeader />
 					<TableBody>
 						{collections.map((collection) => (

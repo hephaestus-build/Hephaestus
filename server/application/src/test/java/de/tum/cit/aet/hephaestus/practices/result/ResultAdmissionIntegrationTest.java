@@ -525,7 +525,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 c.startLine(),
                                 c.endLine(),
                                 c.quote(),
-                                c.verification()))
+                                c.verification(),
+                                null))
                         .toList(),
                 p.basis(),
                 p.nextStep());

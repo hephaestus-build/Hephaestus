@@ -20,7 +20,13 @@ export const approveMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		ApproveMcpConsentRequestErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/mcp/oauth/requests/{requestId}/approval",
 		...options,
 	});

@@ -20,7 +20,13 @@ export const getPracticeRelease = <ThrowOnError extends boolean = false>(
 		GetPracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}",
 		...options,
 	});

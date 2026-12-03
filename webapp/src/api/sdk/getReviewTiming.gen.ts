@@ -20,7 +20,13 @@ export const getReviewTiming = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetReviewTimingResponses, GetReviewTimingErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewTimingResponses, GetReviewTimingErrors, ThrowOnError>({
 		responseTransformer: getReviewTimingResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/timing",
 		...options,
 	});

@@ -13,7 +13,13 @@ export const getCatalogGroup = <ThrowOnError extends boolean = false>(
 	options: Options<GetCatalogGroupData, ThrowOnError>,
 ): RequestResult<GetCatalogGroupResponses, GetCatalogGroupErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetCatalogGroupResponses, GetCatalogGroupErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}",
 		...options,
 	});

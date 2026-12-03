@@ -19,7 +19,13 @@ export const getActivityPerson = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<GetActivityPersonResponses, GetActivityPersonErrors, ThrowOnError>(
 		{
 			responseTransformer: getActivityPersonResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/activity/people/{userId}",
 			...options,
 		},

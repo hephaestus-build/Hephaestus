@@ -24,7 +24,13 @@ export const setPracticeRepository = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: setPracticeRepositoryResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository",
 		...options,
 		headers: {

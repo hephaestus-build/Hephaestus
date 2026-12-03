@@ -28,7 +28,13 @@ export const replaceOwnFeedbackResponse = <ThrowOnError extends boolean = false>
 		ThrowOnError
 	>({
 		responseTransformer: replaceOwnFeedbackResponseResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		...options,
 		headers: {

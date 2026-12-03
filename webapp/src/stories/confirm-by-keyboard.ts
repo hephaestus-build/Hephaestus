@@ -4,11 +4,25 @@ import { deferred, nextFrame } from "@/test/async";
 
 import { expectDismissed } from "./overlay";
 
-/** A stand-in for a confirmed request: long enough for a play to check focus while it runs. */
+const runningStandIns = new Set<() => void>();
+
+/**
+ * A stand-in for a confirmed request. It runs until the play ends it, with `expectPendingKeepsFocus`
+ * or `endStandInRequests`, so a slow runner cannot reach a check of the running state after the
+ * request already ended. A timer cannot promise that.
+ */
 export async function standInRequest(): Promise<void> {
 	const { promise, resolve } = deferred();
-	setTimeout(resolve, 200);
+	runningStandIns.add(resolve);
 	return promise;
+}
+
+/** Ends every running stand-in request, once the play has checked what it shows while they run. */
+export function endStandInRequests(): void {
+	for (const end of runningStandIns) {
+		end();
+	}
+	runningStandIns.clear();
 }
 
 /**
@@ -46,7 +60,12 @@ async function focusedOn(dialog: HTMLElement, name: string) {
 export async function expectPendingKeepsFocus(container: HTMLElement, name: string): Promise<void> {
 	await nextFrame();
 	await nextFrame();
-	const running = within(container).getByRole("button", { name });
-	await expect(running).toHaveAttribute("aria-disabled", "true");
-	await expect(running).toHaveFocus();
+	try {
+		const running = within(container).getByRole("button", { name });
+		await expect(running).toHaveAttribute("aria-disabled", "true");
+		await expect(running).toHaveFocus();
+	} finally {
+		// The request ends now, also after a failed check, so the next story starts with none running.
+		endStandInRequests();
+	}
 }

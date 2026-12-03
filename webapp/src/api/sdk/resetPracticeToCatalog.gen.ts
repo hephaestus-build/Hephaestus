@@ -19,7 +19,13 @@ export const resetPracticeToCatalog = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: resetPracticeToCatalogResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/catalog-customization",
 		...options,
 	});

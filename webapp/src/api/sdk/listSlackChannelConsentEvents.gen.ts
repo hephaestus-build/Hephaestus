@@ -26,7 +26,13 @@ export const listSlackChannelConsentEvents = <ThrowOnError extends boolean = fal
 		ThrowOnError
 	>({
 		responseTransformer: listSlackChannelConsentEventsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
 		...options,
 	});

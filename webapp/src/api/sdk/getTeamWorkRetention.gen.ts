@@ -22,7 +22,13 @@ export const getTeamWorkRetention = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getTeamWorkRetentionResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
 		...options,
 	});

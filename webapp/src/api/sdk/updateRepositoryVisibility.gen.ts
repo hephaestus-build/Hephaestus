@@ -21,7 +21,13 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 		UpdateRepositoryVisibilityErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility",
 		...options,
 		headers: {

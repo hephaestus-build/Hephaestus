@@ -23,7 +23,13 @@ export const listConnectionProviderRepairs = <ThrowOnError extends boolean = fal
 		ThrowOnError
 	>({
 		responseTransformer: listConnectionProviderRepairsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs",
 		...options,
 	});

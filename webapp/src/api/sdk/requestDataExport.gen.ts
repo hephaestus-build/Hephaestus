@@ -20,7 +20,13 @@ export const requestDataExport = <ThrowOnError extends boolean = false>(
 		RequestDataExportErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/exports",
 		...options,
 	});

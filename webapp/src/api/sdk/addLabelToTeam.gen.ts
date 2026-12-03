@@ -18,7 +18,13 @@ export const addLabelToTeam = <ThrowOnError extends boolean = false>(
 ): RequestResult<AddLabelToTeamResponses, AddLabelToTeamErrors, ThrowOnError> =>
 	(options.client ?? client).put<AddLabelToTeamResponses, AddLabelToTeamErrors, ThrowOnError>({
 		responseTransformer: addLabelToTeamResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		...options,
 	});

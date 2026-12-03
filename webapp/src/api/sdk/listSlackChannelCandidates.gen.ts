@@ -24,7 +24,13 @@ export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>
 		ListSlackChannelCandidatesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/candidates",
 		...options,
 	});

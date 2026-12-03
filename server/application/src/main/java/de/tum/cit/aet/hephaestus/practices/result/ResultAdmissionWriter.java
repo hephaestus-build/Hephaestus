@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewInvocationFence;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemCustody;
@@ -12,9 +13,11 @@ import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.practices.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -32,6 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -200,7 +204,21 @@ public class ResultAdmissionWriter {
                 .anyMatch(x ->
                         x.verification() == null || x.verification().status() != CitationVerificationStatus.VERIFIED))
             return CandidateRefusal.QUOTE_UNVERIFIED;
+        if (citations(c).anyMatch(x -> ElementAnchor.required(x.sourceKind()) && x.anchor() == null))
+            return CandidateRefusal.CITATION_ELEMENT_UNRESOLVED;
         return null;
+    }
+
+    private static Stream<EvidenceCitation> citations(ResultCandidate c) {
+        var example = c.example();
+        return Stream.of(
+                        c.problems().stream().flatMap(p -> p.citations().stream()),
+                        c.evidence().citations().stream(),
+                        c.evidence().openQuestions().stream()
+                                .map(OpenQuestion::citation)
+                                .filter(Objects::nonNull),
+                        example == null ? Stream.<EvidenceCitation>empty() : Stream.of(example.citation()))
+                .flatMap(stream -> stream);
     }
 
     private static ResponseStatusException conflict(String message) {

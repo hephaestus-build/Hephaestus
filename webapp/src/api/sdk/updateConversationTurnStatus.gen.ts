@@ -28,7 +28,13 @@ export const updateConversationTurnStatus = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: updateConversationTurnStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}/status",
 		...options,
 		headers: {

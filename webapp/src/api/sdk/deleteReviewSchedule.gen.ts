@@ -20,7 +20,13 @@ export const deleteReviewSchedule = <ThrowOnError extends boolean = false>(
 		DeleteReviewScheduleErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
 		...options,
 	});

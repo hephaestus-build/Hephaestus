@@ -17,7 +17,13 @@ export const resetCatalogOrder = <ThrowOnError extends boolean = false>(
 		ResetCatalogOrderErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/order",
 		...options,
 	});

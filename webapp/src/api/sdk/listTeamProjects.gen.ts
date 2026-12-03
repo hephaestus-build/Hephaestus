@@ -16,7 +16,13 @@ export const listTeamProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListTeamProjectsData, ThrowOnError>,
 ): RequestResult<ListTeamProjectsResponses, ListTeamProjectsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListTeamProjectsResponses, ListTeamProjectsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects",
 		...options,
 	});

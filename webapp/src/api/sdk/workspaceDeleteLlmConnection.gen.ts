@@ -24,7 +24,13 @@ export const workspaceDeleteLlmConnection = <ThrowOnError extends boolean = fals
 		WorkspaceDeleteLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{id}",
 		...options,
 	});

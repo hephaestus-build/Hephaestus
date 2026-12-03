@@ -24,7 +24,13 @@ export const getGitLabRepositorySelection = <ThrowOnError extends boolean = fals
 		GetGitLabRepositorySelectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories/selection",
 		...options,
 	});

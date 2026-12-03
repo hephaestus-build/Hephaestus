@@ -96,9 +96,8 @@ Two rules keep the layers apart:
   Thus, a fix in `ui/` does not reach them.
   Check: after these three move, `no-restricted-imports` refuses `@ui-sdk/react` in a product area.
 - **A color role that a component restates for dark mode is a missing token or variant.**
-  `PracticeFeedbackCard` and `ReviewsTable` both write the accent wash as `bg-highlight/5 dark:bg-highlight/10`.
-  `ActionButton`, `ResponseButton` and `ReviewsTable` each restyle a pressed button, and repeat each class under `dark:` to win (§ Styling).
-  Put the value in a token, or the state in a primitive variant, and use it from there.
+  Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
+  Use a primitive variant for pressed controls.
   An image or prose that inverts (`dark:invert`, `dark:prose-invert`) restates no role.
   Neither does `ModeToggle`, because the theme is its subject.
   Check: a review question. "Does a `dark:` class outside `ui/` restate a color role?"

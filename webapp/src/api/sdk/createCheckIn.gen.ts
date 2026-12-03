@@ -18,7 +18,13 @@ export const createCheckIn = <ThrowOnError extends boolean = false>(
 ): RequestResult<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError>({
 		responseTransformer: createCheckInResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/check-ins",
 		...options,
 		headers: {

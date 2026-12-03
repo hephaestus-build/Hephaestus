@@ -12,7 +12,13 @@ export const refresh = <ThrowOnError extends boolean = false>(
 	options?: Options<RefreshData, ThrowOnError>,
 ): RequestResult<RefreshResponses, RefreshErrors, ThrowOnError> =>
 	(options?.client ?? client).post<RefreshResponses, RefreshErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/refresh",
 		...options,
 	});

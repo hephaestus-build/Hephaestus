@@ -17,7 +17,13 @@ export const getFeedbackModeRollup = <ThrowOnError extends boolean = false>(
 		GetFeedbackModeRollupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
 		...options,
 	});

@@ -688,7 +688,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         1,
                         1,
                         quote,
-                        new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest))),
+                        new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest),
+                        null)),
                 new IntroducedBasis(0, "The problem is introduced here."),
                 "Correct " + key + ".");
     }

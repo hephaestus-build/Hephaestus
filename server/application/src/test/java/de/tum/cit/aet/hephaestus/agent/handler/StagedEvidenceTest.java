@@ -159,7 +159,8 @@ class StagedEvidenceTest extends BaseUnitTest {
                 new CitationProof(
                         CitationVerificationStatus.VERIFIED,
                         ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8)),
-                        ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8))));
+                        ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8))),
+                null);
         return new ResultCandidate(
                 31,
                 32,

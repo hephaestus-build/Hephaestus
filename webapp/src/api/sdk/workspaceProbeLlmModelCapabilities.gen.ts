@@ -24,7 +24,13 @@ export const workspaceProbeLlmModelCapabilities = <ThrowOnError extends boolean 
 		WorkspaceProbeLlmModelCapabilitiesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/models/{id}/capabilities",
 		...options,
 	});

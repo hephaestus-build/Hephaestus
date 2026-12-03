@@ -24,7 +24,13 @@ export const workspaceListAvailableLlmModels = <ThrowOnError extends boolean = f
 		WorkspaceListAvailableLlmModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/available-models",
 		...options,
 	});

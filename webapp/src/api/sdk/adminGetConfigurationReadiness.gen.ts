@@ -24,7 +24,13 @@ export const adminGetConfigurationReadiness = <ThrowOnError extends boolean = fa
 		AdminGetConfigurationReadinessErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/configuration-readiness",
 		...options,
 	});

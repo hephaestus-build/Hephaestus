@@ -4,6 +4,8 @@ import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { expectFocusRing } from "@/stories/focus";
+import { themeColor } from "@/stories/theme-color";
 
 /** `pending` and its timing are described on `Button`; `webapp/DESIGN.md` § Loading and errors owns the rule. */
 const meta = preview.meta({
@@ -18,6 +20,61 @@ const SPINNER = '[data-slot="spinner"]';
 
 /** One button, driven by the controls panel. */
 export const Default = meta.story();
+
+export const Destructive = meta.story({
+	args: { variant: "destructive", children: "Delete workspace" },
+	play: async ({ args, canvas, userEvent }) => {
+		const button = canvas.getByRole("button", { name: "Delete workspace" });
+		await expect(getComputedStyle(button).color).toBe(
+			themeColor(button, "destructive-foreground", "color"),
+		);
+		await expect(getComputedStyle(button).backgroundColor).toBe(themeColor(button, "destructive"));
+		await userEvent.tab();
+		await expectFocusRing(button);
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onClick).toHaveBeenCalledOnce();
+	},
+});
+
+export const DestructiveDark = meta.story({ ...Destructive.input, globals: { theme: "dark" } });
+
+function HelpfulButton({ onClick, ...props }: ComponentProps<typeof Button>) {
+	const [pressed, setPressed] = useState(false);
+	return (
+		<Button
+			{...props}
+			aria-pressed={pressed}
+			onClick={(event) => {
+				onClick?.(event);
+				setPressed((wasPressed) => !wasPressed);
+			}}
+		/>
+	);
+}
+
+export const Pressed = meta.story({
+	args: { variant: "outline", pressedTone: "success", children: "Helpful" },
+	render: (args) => <HelpfulButton {...args} />,
+	play: async ({ args, canvas, userEvent }) => {
+		const button = canvas.getByRole("button", { name: "Helpful", pressed: false });
+		await expect(button).not.toHaveAttribute("data-pressed");
+		await expect(getComputedStyle(button).backgroundColor).toBe(
+			themeColor(button, "button-outline"),
+		);
+		await userEvent.tab();
+		await userEvent.keyboard(" ");
+		await expect(args.onClick).toHaveBeenCalledOnce();
+		await expect(button).toHaveAttribute("data-pressed");
+		await expect(button).toHaveAttribute("aria-pressed", "true");
+		await expect(getComputedStyle(button).backgroundColor).toBe(
+			themeColor(button, "success-pressed"),
+		);
+		await expect(getComputedStyle(button).color).toBe(themeColor(button, "success", "color"));
+		await expectFocusRing(button);
+	},
+});
+
+export const PressedDark = meta.story({ ...Pressed.input, globals: { theme: "dark" } });
 
 /** An action that has taken longer than a second: the spinner stands in for the leading icon. */
 export const Pending = meta.story({

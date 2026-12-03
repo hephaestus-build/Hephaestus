@@ -74,3 +74,12 @@ export const Syncing = meta.story({
 		await expect(badge).not.toHaveTextContent("Failed");
 	},
 });
+
+export const AnnouncedByHeader = meta.story({
+	args: { isSyncing: true, announce: false },
+	play: async ({ canvas }) => {
+		const badge = canvas.getByRole("status", { name: "Connection health: Syncing" });
+		await expect(badge).toBeVisible();
+		await expect(badge).toHaveAttribute("aria-live", "off");
+	},
+});

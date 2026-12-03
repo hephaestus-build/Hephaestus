@@ -14,7 +14,13 @@ export const adoptGroup = <ThrowOnError extends boolean = false>(
 ): RequestResult<AdoptGroupResponses, AdoptGroupErrors, ThrowOnError> =>
 	(options.client ?? client).post<AdoptGroupResponses, AdoptGroupErrors, ThrowOnError>({
 		responseTransformer: adoptGroupResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/groups/{slug}",
 		...options,
 	});

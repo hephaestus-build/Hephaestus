@@ -28,7 +28,13 @@ export const updateOutlineCollectionState = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: updateOutlineCollectionStateResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
 		...options,
 		headers: {

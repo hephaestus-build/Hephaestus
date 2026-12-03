@@ -26,7 +26,13 @@ export const replayInstallationDeadLetter = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: replayInstallationDeadLetterResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/integration/dead-letters/{id}/replays",
 		...options,
 	});

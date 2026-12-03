@@ -14,7 +14,13 @@ export const listSessions = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListSessionsResponses, ListSessionsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<ListSessionsResponses, ListSessionsErrors, ThrowOnError>({
 		responseTransformer: listSessionsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/sessions",
 		...options,
 	});

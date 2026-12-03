@@ -22,7 +22,13 @@ export const adminUpdateLlmCallPool = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminUpdateLlmCallPoolResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/{id}",
 		...options,
 		headers: {

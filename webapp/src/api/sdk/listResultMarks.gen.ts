@@ -18,7 +18,13 @@ export const listResultMarks = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListResultMarksResponses, ListResultMarksErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListResultMarksResponses, ListResultMarksErrors, ThrowOnError>({
 		responseTransformer: listResultMarksResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
 		...options,
 	});

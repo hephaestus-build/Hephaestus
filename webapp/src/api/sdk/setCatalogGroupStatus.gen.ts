@@ -17,7 +17,13 @@ export const setCatalogGroupStatus = <ThrowOnError extends boolean = false>(
 		SetCatalogGroupStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}/status",
 		...options,
 		headers: {

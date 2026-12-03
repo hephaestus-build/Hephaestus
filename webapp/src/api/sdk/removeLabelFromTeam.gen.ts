@@ -22,7 +22,13 @@ export const removeLabelFromTeam = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: removeLabelFromTeamResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		...options,
 	});

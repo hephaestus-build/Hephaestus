@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import {
+	endStandInRequests,
 	expectPendingKeepsFocus,
 	openConfirmByKeyboard,
 	standInRequest,
@@ -239,6 +240,7 @@ export const DismissedWhileDeleting = meta.story({
 		await expect(dialog.isConnected).toBe(false);
 		await waitFor(async () => expect(trigger).toHaveFocus());
 
+		endStandInRequests();
 		await waitFor(async () =>
 			expect(canvas.getByRole("heading", { name: "Login providers" })).toHaveFocus(),
 		);

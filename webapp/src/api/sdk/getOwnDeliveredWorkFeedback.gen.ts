@@ -28,7 +28,13 @@ export const getOwnDeliveredWorkFeedback = <ThrowOnError extends boolean = false
 		ThrowOnError
 	>({
 		responseTransformer: getOwnDeliveredWorkFeedbackResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/on-work",
 		...options,
 	});

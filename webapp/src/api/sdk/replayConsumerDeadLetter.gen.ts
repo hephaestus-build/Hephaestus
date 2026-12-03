@@ -22,7 +22,13 @@ export const replayConsumerDeadLetter = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: replayConsumerDeadLetterResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays",
 		...options,
 	});

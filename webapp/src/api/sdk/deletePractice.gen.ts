@@ -13,7 +13,13 @@ export const deletePractice = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeData, ThrowOnError>,
 ): RequestResult<DeletePracticeResponses, DeletePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).delete<DeletePracticeResponses, DeletePracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		...options,
 	});

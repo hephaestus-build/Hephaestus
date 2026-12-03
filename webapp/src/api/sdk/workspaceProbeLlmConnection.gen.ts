@@ -24,7 +24,13 @@ export const workspaceProbeLlmConnection = <ThrowOnError extends boolean = false
 		WorkspaceProbeLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{id}/probe",
 		...options,
 	});

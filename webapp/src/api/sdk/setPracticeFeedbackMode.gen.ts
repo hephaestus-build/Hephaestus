@@ -19,7 +19,13 @@ export const setPracticeFeedbackMode = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: setPracticeFeedbackModeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/feedback-mode",
 		...options,
 		headers: {

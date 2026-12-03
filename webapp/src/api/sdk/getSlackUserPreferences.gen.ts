@@ -20,7 +20,13 @@ export const getSlackUserPreferences = <ThrowOnError extends boolean = false>(
 		GetSlackUserPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/slack/preferences",
 		...options,
 	});

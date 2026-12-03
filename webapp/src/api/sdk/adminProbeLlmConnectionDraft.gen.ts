@@ -24,7 +24,13 @@ export const adminProbeLlmConnectionDraft = <ThrowOnError extends boolean = fals
 		AdminProbeLlmConnectionDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/probe",
 		...options,
 		headers: {

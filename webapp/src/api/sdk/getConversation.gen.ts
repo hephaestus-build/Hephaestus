@@ -18,7 +18,13 @@ export const getConversation = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetConversationResponses, GetConversationErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetConversationResponses, GetConversationErrors, ThrowOnError>({
 		responseTransformer: getConversationResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation",
 		...options,
 	});

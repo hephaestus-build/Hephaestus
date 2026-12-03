@@ -24,7 +24,13 @@ export const updateSlackUserPreferences = <ThrowOnError extends boolean = false>
 		UpdateSlackUserPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/me/preferences",
 		...options,
 		headers: {

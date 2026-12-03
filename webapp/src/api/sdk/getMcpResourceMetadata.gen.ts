@@ -20,7 +20,13 @@ export const getMcpResourceMetadata = <ThrowOnError extends boolean = false>(
 		GetMcpResourceMetadataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/oauth-protected-resource/{resourcePath}",
 		...options,
 	});

@@ -19,7 +19,13 @@ export const savePracticeDraft = <ThrowOnError extends boolean = false>(
 ): RequestResult<SavePracticeDraftResponses, SavePracticeDraftErrors, ThrowOnError> =>
 	(options.client ?? client).put<SavePracticeDraftResponses, SavePracticeDraftErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 			...options,
 			headers: {

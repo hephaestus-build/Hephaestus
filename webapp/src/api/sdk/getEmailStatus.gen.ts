@@ -16,7 +16,13 @@ export const getEmailStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetEmailStatusData, ThrowOnError>,
 ): RequestResult<GetEmailStatusResponses, GetEmailStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetEmailStatusResponses, GetEmailStatusErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/email/status",
 		...options,
 	});

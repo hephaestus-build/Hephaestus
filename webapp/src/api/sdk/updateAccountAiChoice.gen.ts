@@ -22,7 +22,13 @@ export const updateAccountAiChoice = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: updateAccountAiChoiceResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/ai-choice",
 		...options,
 		headers: {

@@ -713,7 +713,7 @@ export function WorkspaceSyncResourcesTable({
 	if (isLoading) {
 		const columns = columnsFor(expectedClassKeys ?? []);
 		return (
-			<Table>
+			<Table aria-label={resourceNounPlural}>
 				<ResourcesTableHeader columns={columns} resourceNoun={resourceNoun} />
 				<TableRowsSkeleton
 					columns={["w-40", "w-24", ...columns.map(() => "w-12"), null]}
@@ -856,7 +856,11 @@ export function WorkspaceSyncResourcesTable({
 
 			{/* The cap and vertical scroll go on the table's own scroll container (see Table's
 			    containerClassName), so the sticky header and totals footer clip and stick against it. */}
-			<Table bordered containerClassName="max-h-[70vh] overflow-y-auto">
+			<Table
+				bordered
+				aria-label={resourceNounPlural}
+				containerClassName="max-h-[70vh] overflow-y-auto"
+			>
 				<ResourcesTableHeader
 					columns={columns}
 					resourceNoun={resourceNoun}

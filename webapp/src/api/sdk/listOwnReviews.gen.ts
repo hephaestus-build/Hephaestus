@@ -18,7 +18,13 @@ export const listOwnReviews = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListOwnReviewsResponses, ListOwnReviewsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListOwnReviewsResponses, ListOwnReviewsErrors, ThrowOnError>({
 		responseTransformer: listOwnReviewsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/reviews",
 		...options,
 	});

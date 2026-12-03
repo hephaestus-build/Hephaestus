@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import org.jspecify.annotations.Nullable;
 
+/** A cited place. Only the server sets {@code verification} and {@code anchor}, when it admits the citation. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record EvidenceCitation(
         SourceKind sourceKind,
@@ -15,4 +17,11 @@ public record EvidenceCitation(
         int startLine,
         int endLine,
         String quote,
-        @Nullable CitationProof verification) {}
+        @Nullable CitationProof verification,
+        @Nullable ElementAnchor anchor) {
+
+    public EvidenceCitation withAnchor(ElementAnchor anchor) {
+        return new EvidenceCitation(
+                sourceKind, sourcePath, path, side, commit, startLine, endLine, quote, verification, anchor);
+    }
+}

@@ -18,7 +18,13 @@ export const listMemberships = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListMembershipsResponses, ListMembershipsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListMembershipsResponses, ListMembershipsErrors, ThrowOnError>({
 		responseTransformer: listMembershipsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members",
 		...options,
 	});

@@ -12,6 +12,7 @@ import {
 	triggerSyncJobMutation,
 	updateConnectionSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { SyncJob, TriggerSyncJobData } from "@/api/types.gen";
 import {
 	returnedJobMessage,
 	type SyncTriggerType,
@@ -68,6 +69,8 @@ export interface ConnectionSyncOptions extends Pick<
 	retryConnection: () => void;
 	/** What a cancelled run finishes before it stops, when that is not one resource. */
 	cancelsAfter?: string;
+	/** A detail route can follow the returned run in place of success toasts. */
+	onJobReceived?: (job: SyncJob, path: TriggerSyncJobData["path"]) => void;
 	/** Provider-owned queries a sync run also changes; invalidated together with status, jobs and resources. */
 	invalidateAlso?: () => void;
 }
@@ -90,6 +93,7 @@ export function useConnectionSync({
 	resourceNounPlural,
 	expectedClassKeys,
 	cancelsAfter = resourceNoun,
+	onJobReceived,
 	invalidateAlso,
 }: ConnectionSyncOptions) {
 	const queryClient = useQueryClient();
@@ -132,13 +136,14 @@ export function useConnectionSync({
 	useQueryReadRefusal(jobsOptions.queryKey, jobsQuery.isError, jobsQuery.error);
 	const jobs = syncRead(jobsQuery);
 
-	const invalidateSyncActivity = async () => {
+	const invalidateSyncActivity = async (target = hasConnection ? path : undefined) => {
 		const invalidations: Promise<void>[] = [];
-		if (connectionId != null) {
-			const keyPath = { path: { workspaceSlug, connectionId } };
+		if (target) {
+			const keyPath = {
+				path: { workspaceSlug: target.workspaceSlug, connectionId: target.connectionId },
+			};
 			invalidations.push(
 				queryClient.invalidateQueries({ queryKey: getConnectionSyncStatusQueryKey(keyPath) }),
-
 				queryClient.invalidateQueries({ queryKey: listConnectionSyncJobsQueryKey(keyPath) }),
 				queryClient.invalidateQueries({
 					queryKey: listConnectionSyncResourcesQueryKey(keyPath),
@@ -151,9 +156,13 @@ export function useConnectionSync({
 
 	const triggerSync = useMutation({
 		...triggerSyncJobMutation(),
-		onSuccess: async (job) => {
-			toast.message(returnedJobMessage(job));
-			await invalidateSyncActivity();
+		onSuccess: async (job, { path: target }) => {
+			if (onJobReceived) {
+				onJobReceived(job, target);
+			} else {
+				toast.message(returnedJobMessage(job));
+			}
+			await invalidateSyncActivity(target);
 		},
 		onError: (e) => {
 			toast.error("We could not start the sync", { description: problemDetailOf(e) });
@@ -162,9 +171,13 @@ export function useConnectionSync({
 
 	const cancelJob = useMutation({
 		...updateConnectionSyncJobMutation(),
-		onSuccess: async () => {
-			toast.success(`Canceling the sync. It stops after the current ${cancelsAfter}.`);
-			await invalidateSyncActivity();
+		onSuccess: async (job, { path: target }) => {
+			if (onJobReceived) {
+				onJobReceived(job, target);
+			} else {
+				toast.success(`Canceling the sync. It stops after the current ${cancelsAfter}.`);
+			}
+			await invalidateSyncActivity(target);
 		},
 		onError: (e) => {
 			toast.error("We could not cancel the sync", { description: problemDetailOf(e) });
@@ -174,7 +187,12 @@ export function useConnectionSync({
 	// Sync and Backfill share one mutation, so the header learns which one is in flight from the
 	// variables rather than from a bare `isPending`. The wire type also admits `INITIAL`, which
 	// `triggerSyncOfType` never sends, so the in-flight value is narrowed back to what it can be.
-	const pendingTriggerType = triggerSync.isPending ? triggerSync.variables.body.type : undefined;
+	const isCurrentConnection = (target: TriggerSyncJobData["path"]) =>
+		target.workspaceSlug === workspaceSlug && target.connectionId === connectionId;
+	const pendingTriggerType =
+		triggerSync.isPending && isCurrentConnection(triggerSync.variables.path)
+			? triggerSync.variables.body.type
+			: undefined;
 	const triggeringType: SyncTriggerType | null =
 		pendingTriggerType === "RECONCILIATION" || pendingTriggerType === "BACKFILL"
 			? pendingTriggerType
@@ -205,7 +223,7 @@ export function useConnectionSync({
 		isConnectionActive,
 		credentialsUnreadableSince,
 		triggeringType,
-		isCancelling: cancelJob.isPending,
+		isCancelling: cancelJob.isPending && isCurrentConnection(cancelJob.variables.path),
 		onRetry: () => {
 			retryConnection();
 			if (hasConnection) {

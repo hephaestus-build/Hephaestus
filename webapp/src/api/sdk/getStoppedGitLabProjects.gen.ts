@@ -20,7 +20,13 @@ export const getStoppedGitLabProjects = <ThrowOnError extends boolean = false>(
 		GetStoppedGitLabProjectsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories/stopped",
 		...options,
 	});

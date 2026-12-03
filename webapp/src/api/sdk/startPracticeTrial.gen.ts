@@ -24,7 +24,13 @@ export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: startPracticeTrialResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-trials",
 		...options,
 		headers: {

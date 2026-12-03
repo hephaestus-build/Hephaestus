@@ -20,7 +20,13 @@ export const removeModelAssignment = <ThrowOnError extends boolean = false>(
 		RemoveModelAssignmentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		...options,
 	});

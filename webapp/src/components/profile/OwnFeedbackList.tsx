@@ -153,7 +153,6 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 							tone={toneOf(def.badgeVariant)}
 							pressed={shownResolution === value}
 							disabled={isPending}
-							className="bg-background"
 							onClick={() => chooseResolution(value)}
 						>
 							{def.label}

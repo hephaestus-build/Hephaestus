@@ -17,7 +17,13 @@ export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetUsersWithTeamsResponses, GetUsersWithTeamsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetUsersWithTeamsResponses, GetUsersWithTeamsErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/users",
 			...options,
 		},

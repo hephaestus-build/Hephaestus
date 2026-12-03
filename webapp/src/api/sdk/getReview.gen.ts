@@ -14,7 +14,13 @@ export const getReview = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetReviewResponses, GetReviewErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewResponses, GetReviewErrors, ThrowOnError>({
 		responseTransformer: getReviewResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}",
 		...options,
 	});

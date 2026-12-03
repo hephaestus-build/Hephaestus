@@ -22,7 +22,13 @@ export const registerSlackChannel = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: registerSlackChannelResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels",
 		...options,
 		headers: {

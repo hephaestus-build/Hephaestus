@@ -26,7 +26,13 @@ export const registerOutlineCollection = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: registerOutlineCollectionResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections",
 		...options,
 		headers: {

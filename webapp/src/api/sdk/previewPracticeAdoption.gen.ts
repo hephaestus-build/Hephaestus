@@ -20,7 +20,13 @@ export const previewPracticeAdoption = <ThrowOnError extends boolean = false>(
 		PreviewPracticeAdoptionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
 		...options,
 	});

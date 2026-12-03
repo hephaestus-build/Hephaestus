@@ -134,6 +134,8 @@ public class ProblemComparison {
                 object.remove("startLine");
                 object.remove("endLine");
                 object.remove("verification");
+                // The anchor names the version that the review read, which every later version changes.
+                object.remove("anchor");
                 if (withoutCommit) object.remove("commit");
             }
             citations.add(citation);

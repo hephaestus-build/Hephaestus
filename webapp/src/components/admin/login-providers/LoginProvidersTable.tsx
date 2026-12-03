@@ -126,7 +126,7 @@ export function LoginProvidersTable({
 
 	return (
 		<>
-			<Table>
+			<Table aria-label="Sign-in providers">
 				<TableHeader>
 					<TableRow>
 						<TableHead>Provider</TableHead>
@@ -276,7 +276,7 @@ export function LoginProvidersTable({
 /** Skeleton rows in the real table shell, so the layout does not jump when the data lands. */
 function LoadingRows() {
 	return (
-		<Table>
+		<Table aria-label="Sign-in providers">
 			<TableHeader>
 				<TableRow>
 					<TableHead>Provider</TableHead>

@@ -22,7 +22,13 @@ export const listScanReportItems = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listScanReportItemsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items",
 		...options,
 	});

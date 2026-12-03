@@ -22,7 +22,13 @@ export const updateConnectionSyncJob = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: updateConnectionSyncJobResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs/{jobId}",
 		...options,
 		headers: {

@@ -12,6 +12,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { statusToneClass } from "@/components/common/status-def";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 
 import { CardTitleLink } from "./CardTitleLink";
 import {
@@ -205,17 +206,17 @@ function BreakdownTable<T>({
 			shown.length === 0 ? (
 				<p className={OVERVIEW_TYPE.empty}>{empty}</p>
 			) : (
-				<table
+				<Table
 					aria-label={caption}
 					aria-busy={state.stale || undefined}
-					className={cn("w-full table-fixed", state.stale && STALE)}
+					className={cn("table-fixed", state.stale && STALE)}
 				>
-					<tbody>
+					<TableBody>
 						{shown.map((row) => (
 							<BreakdownTableRow key={row.key} row={row} workspaceSlug={workspaceSlug} />
 						))}
-					</tbody>
-				</table>
+					</TableBody>
+				</Table>
 			);
 	}
 	return (
@@ -232,8 +233,8 @@ function BreakdownTable<T>({
 function BreakdownTableRow({ row, workspaceSlug }: { row: BreakdownRow; workspaceSlug: string }) {
 	const Icon = row.def.icon;
 	return (
-		<tr className="relative hover:bg-muted/50">
-			<th scope="row" className={cn("py-0.5 pr-2 text-left font-normal", OVERVIEW_TYPE.label)}>
+		<TableRow divider="none" className="relative">
+			<TableHead scope="row" className={cn("h-auto py-0.5 pl-0 font-normal", OVERVIEW_TYPE.label)}>
 				<span className="flex min-w-0 items-center gap-1.5">
 					<Icon aria-hidden className="size-3.5 shrink-0" />
 					{row.target === undefined ? (
@@ -248,9 +249,11 @@ function BreakdownTableRow({ row, workspaceSlug }: { row: BreakdownRow; workspac
 						</InlineLink>
 					)}
 				</span>
-			</th>
-			<td className={cn("w-16 py-0.5 text-right", OVERVIEW_TYPE.value)}>{row.count}</td>
-		</tr>
+			</TableHead>
+			<TableCell className={cn("w-16 px-0 py-0.5 text-right", OVERVIEW_TYPE.value)}>
+				{row.count}
+			</TableCell>
+		</TableRow>
 	);
 }
 

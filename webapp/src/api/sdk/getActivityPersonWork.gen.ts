@@ -22,7 +22,13 @@ export const getActivityPersonWork = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getActivityPersonWorkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work",
 		...options,
 	});

@@ -26,7 +26,13 @@ export const getPracticeWorkspaceOverview = <ThrowOnError extends boolean = fals
 		GetPracticeWorkspaceOverviewErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/workspace-overview",
 		...options,
 	});

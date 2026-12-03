@@ -20,7 +20,13 @@ export const getPublicActivityChoice = <ThrowOnError extends boolean = false>(
 		GetPublicActivityChoiceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/public-activity",
 		...options,
 	});

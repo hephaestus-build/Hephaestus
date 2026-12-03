@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
+import { themeColor } from "@/stories/theme-color";
 
 import { deferred } from "@/test/async";
 import { AddCollectionDialog } from "./AddCollectionDialog";
@@ -108,7 +109,16 @@ export const PopulatedSearchable = meta.story({
 		within(dialog).getByText("Design System");
 		await expect(within(dialog).queryByText("Research Notes")).not.toBeInTheDocument();
 
-		await userEvent.click(within(dialog).getByRole("option", { name: /design system/iu }));
+		const design = within(dialog).getByRole("option", { name: /design system/iu });
+		const check = design.querySelector<HTMLElement>(":scope > span[aria-hidden=true]");
+		if (check === null) {
+			throw new Error("Expected the collection option's check indicator.");
+		}
+		await expect(design).toHaveAttribute("aria-selected", "false");
+		await expect(getComputedStyle(check).borderTopColor).toBe(
+			themeColor(check, "control-edge", "border-top-color"),
+		);
+		await userEvent.click(design);
 		await expect(within(dialog).getByRole("button", { name: /add 1 collection/iu })).toBeEnabled();
 	},
 });

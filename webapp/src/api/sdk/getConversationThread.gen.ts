@@ -22,7 +22,13 @@ export const getConversationThread = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getConversationThreadResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
 		...options,
 	});

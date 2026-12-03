@@ -26,7 +26,13 @@ export const adminTriageProductFeedback = <ThrowOnError extends boolean = false>
 		ThrowOnError
 	>({
 		responseTransformer: adminTriageProductFeedbackResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/{feedbackId}",
 		...options,
 		headers: {

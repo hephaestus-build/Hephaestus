@@ -24,7 +24,13 @@ export const getPasskeyRegistrationOptions = <ThrowOnError extends boolean = fal
 		GetPasskeyRegistrationOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/registration-options",
 		...options,
 	});

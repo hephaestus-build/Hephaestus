@@ -16,7 +16,13 @@ export const registerPasskey = <ThrowOnError extends boolean = false>(
 	options: Options<RegisterPasskeyData, ThrowOnError>,
 ): RequestResult<RegisterPasskeyResponses, RegisterPasskeyErrors, ThrowOnError> =>
 	(options.client ?? client).post<RegisterPasskeyResponses, RegisterPasskeyErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys",
 		...options,
 		headers: {

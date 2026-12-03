@@ -273,7 +273,7 @@ function CollectionPicker({
 						>
 							<span
 								aria-hidden="true"
-								className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-input"
+								className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-control-edge"
 							>
 								{checked && <CheckIcon className="size-3.5" />}
 							</span>

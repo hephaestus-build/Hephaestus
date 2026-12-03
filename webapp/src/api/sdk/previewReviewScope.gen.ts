@@ -17,7 +17,13 @@ export const previewReviewScope = <ThrowOnError extends boolean = false>(
 		PreviewReviewScopeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-settings/scope-preview",
 		...options,
 		headers: {

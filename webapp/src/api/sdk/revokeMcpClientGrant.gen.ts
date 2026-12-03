@@ -20,7 +20,13 @@ export const revokeMcpClientGrant = <ThrowOnError extends boolean = false>(
 		RevokeMcpClientGrantErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/mcp-grants/{grantId}",
 		...options,
 	});

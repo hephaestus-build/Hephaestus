@@ -15,7 +15,13 @@ export const createPractice = <ThrowOnError extends boolean = false>(
 ): RequestResult<CreatePracticeResponses, CreatePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreatePracticeResponses, CreatePracticeErrors, ThrowOnError>({
 		responseTransformer: createPracticeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices",
 		...options,
 		headers: {

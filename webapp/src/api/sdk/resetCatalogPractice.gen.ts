@@ -17,7 +17,13 @@ export const resetCatalogPractice = <ThrowOnError extends boolean = false>(
 		ResetCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/override",
 		...options,
 	});

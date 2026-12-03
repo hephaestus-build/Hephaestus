@@ -18,7 +18,13 @@ export const createResultMark = <ThrowOnError extends boolean = false>(
 ): RequestResult<CreateResultMarkResponses, CreateResultMarkErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreateResultMarkResponses, CreateResultMarkErrors, ThrowOnError>({
 		responseTransformer: createResultMarkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
 		...options,
 		headers: {

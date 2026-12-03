@@ -22,7 +22,13 @@ export const getOwnActivityWork = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getOwnActivityWorkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/me/work",
 		...options,
 	});

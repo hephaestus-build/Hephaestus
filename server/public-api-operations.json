@@ -32,6 +32,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /host/grant",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /mcp/oauth/requests/{requestId}",
 		"access": "internal"
 	},

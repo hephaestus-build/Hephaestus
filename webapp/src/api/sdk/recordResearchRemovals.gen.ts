@@ -22,7 +22,13 @@ export const recordResearchRemovals = <ThrowOnError extends boolean = false>(
 		RecordResearchRemovalsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures/{datasetId}/removal-receipts",
 		...options,
 		headers: {

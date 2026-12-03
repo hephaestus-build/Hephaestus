@@ -20,7 +20,13 @@ export const dismissMemberOnboarding = <ThrowOnError extends boolean = false>(
 		DismissMemberOnboardingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/dismissal",
 		...options,
 	});

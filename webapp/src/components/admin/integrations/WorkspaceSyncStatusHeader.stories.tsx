@@ -10,6 +10,7 @@ import { daysBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
 const SYNC_INTERVAL_SECONDS = 3600;
+const historyHref = "#scm-sync-history";
 
 const baseStatus: ConnectionSyncStatus = {
 	connectionId: 7,
@@ -330,6 +331,22 @@ export const ActiveJobRunning = meta.story({
 	},
 });
 
+export const FollowedJob = meta.story({
+	args: {
+		status: { ...baseStatus, activeJob: runningJob },
+		syncRun: { job: runningJob, historyHref },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status", { name: "Sync run status" })).toHaveTextContent(
+			"Sync in progress",
+		);
+		await expect(canvas.getByRole("link", { name: "Sync history" })).toHaveAttribute(
+			"href",
+			historyHref,
+		);
+	},
+});
+
 export const Cancelling = meta.story({
 	args: {
 		isCancelling: true,
@@ -399,9 +416,13 @@ export const ConnectionInactive = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { status: undefined, isLoading: true } });
+export const Loading = meta.story({
+	args: { status: undefined, isLoading: true, syncRun: { historyHref } },
+});
 
-export const Missing = meta.story({ args: { status: undefined, isConnectionActive: false } });
+export const Missing = meta.story({
+	args: { status: undefined, isConnectionActive: false, syncRun: { historyHref } },
+});
 
 export const LoadError = meta.story({
 	args: {
@@ -422,6 +443,24 @@ export const StatusLoadError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/could not load github sync status/iu);
+	},
+});
+
+export const FollowedRunStatusLoadError = meta.story({
+	args: {
+		status: { ...baseStatus, activeJob: runningJob },
+		error: { failedQuery: "status", cause: new Error("503 Service Unavailable") },
+		syncRun: {
+			job: runningJob,
+			details: "Details could not load. Status unconfirmed.",
+			historyHref,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status", { name: "Sync run status" })).toHaveTextContent(
+			"Sync in progress",
+		);
+		canvas.getByText("Details could not load. Status unconfirmed.");
 	},
 });
 

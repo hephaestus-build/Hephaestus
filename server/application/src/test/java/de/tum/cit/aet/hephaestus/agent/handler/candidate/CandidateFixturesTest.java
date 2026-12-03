@@ -300,6 +300,10 @@ class CandidateFixturesTest extends BaseUnitTest {
         ObjectNode forgedProof = fixture("candidate-met-with-example.json");
         firstCitation(forgedProof).putObject("verification").put("status", "MATCHED");
         assertRefused(forgedProof, CandidateRefusal.MALFORMED_CANDIDATE);
+
+        ObjectNode forgedAnchor = fixture("candidate-met-with-example.json");
+        firstCitation(forgedAnchor).putObject("anchor").put("elementId", "1:1");
+        assertRefused(forgedAnchor, CandidateRefusal.MALFORMED_CANDIDATE);
     }
 
     @Test

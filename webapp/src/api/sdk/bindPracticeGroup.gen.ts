@@ -16,7 +16,13 @@ export const bindPracticeGroup = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).put<BindPracticeGroupResponses, BindPracticeGroupErrors, ThrowOnError>(
 		{
 			responseTransformer: bindPracticeGroupResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
 			...options,
 			headers: {

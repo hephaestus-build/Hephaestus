@@ -19,7 +19,13 @@ export const listReviewBatches = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<ListReviewBatchesResponses, ListReviewBatchesErrors, ThrowOnError>(
 		{
 			responseTransformer: listReviewBatchesResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/review-batches",
 			...options,
 		},

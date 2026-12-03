@@ -14,7 +14,13 @@ export const getOwnResult = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetOwnResultResponses, GetOwnResultErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnResultResponses, GetOwnResultErrors, ThrowOnError>({
 		responseTransformer: getOwnResultResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}",
 		...options,
 	});

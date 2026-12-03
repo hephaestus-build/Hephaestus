@@ -26,7 +26,13 @@ export const getPracticeWorkspaceTiles = <ThrowOnError extends boolean = false>(
 		GetPracticeWorkspaceTilesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/tiles",
 		...options,
 	});

@@ -21,7 +21,13 @@ export const releaseConnectionProviderRepair = <ThrowOnError extends boolean = f
 		ReleaseConnectionProviderRepairErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs/{repairId}/release",
 		...options,
 		headers: {

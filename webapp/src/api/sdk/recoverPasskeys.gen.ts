@@ -16,7 +16,13 @@ export const recoverPasskeys = <ThrowOnError extends boolean = false>(
 	options: Options<RecoverPasskeysData, ThrowOnError>,
 ): RequestResult<RecoverPasskeysResponses, RecoverPasskeysErrors, ThrowOnError> =>
 	(options.client ?? client).post<RecoverPasskeysResponses, RecoverPasskeysErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/recovery",
 		...options,
 		headers: {

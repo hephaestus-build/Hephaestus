@@ -16,7 +16,13 @@ export const getAllTeams = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError>({
 		responseTransformer: getAllTeamsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams",
 		...options,
 	});

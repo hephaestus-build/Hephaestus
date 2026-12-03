@@ -22,7 +22,13 @@ export const clearOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: clearOwnFeedbackResponseResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		...options,
 	});

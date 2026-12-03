@@ -16,7 +16,13 @@ export const purgeWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<PurgeWorkspaceData, ThrowOnError>,
 ): RequestResult<PurgeWorkspaceResponses, PurgeWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).delete<PurgeWorkspaceResponses, PurgeWorkspaceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}",
 		...options,
 	});

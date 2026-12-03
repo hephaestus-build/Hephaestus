@@ -20,7 +20,13 @@ export const listPracticeDrafts = <ThrowOnError extends boolean = false>(
 		ListPracticeDraftsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts",
 		...options,
 	});

@@ -20,7 +20,13 @@ export const getPublicActivityPolicy = <ThrowOnError extends boolean = false>(
 		GetPublicActivityPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-activity",
 		...options,
 	});

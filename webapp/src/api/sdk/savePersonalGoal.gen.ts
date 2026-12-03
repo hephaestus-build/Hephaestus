@@ -16,7 +16,13 @@ export const savePersonalGoal = <ThrowOnError extends boolean = false>(
 	options: Options<SavePersonalGoalData, ThrowOnError>,
 ): RequestResult<SavePersonalGoalResponses, SavePersonalGoalErrors, ThrowOnError> =>
 	(options.client ?? client).put<SavePersonalGoalResponses, SavePersonalGoalErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/personal-goal",
 		...options,
 		headers: {

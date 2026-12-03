@@ -17,7 +17,13 @@ export const reorderCatalogGroups = <ThrowOnError extends boolean = false>(
 		ReorderCatalogGroupsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/reorder",
 		...options,
 		headers: {

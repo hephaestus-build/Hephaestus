@@ -16,7 +16,13 @@ export const reportWebVitals = <ThrowOnError extends boolean = false>(
 	options: Options<ReportWebVitalsData, ThrowOnError>,
 ): RequestResult<ReportWebVitalsResponses, ReportWebVitalsErrors, ThrowOnError> =>
 	(options.client ?? client).post<ReportWebVitalsResponses, ReportWebVitalsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/web-vitals",
 		...options,
 		headers: {

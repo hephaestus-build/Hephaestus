@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationToCheck;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
@@ -57,7 +58,11 @@ public class ScmCitationVerifier implements CitationVerifier {
     }
 
     @Override
-    public List<CitationRefusal> verify(CitationCheck check) {
+    public CitationVerdict verify(CitationCheck check) {
+        return CitationVerdict.refused(refusals(check));
+    }
+
+    private List<CitationRefusal> refusals(CitationCheck check) {
         if (!kinds().contains(check.item().kind())) throw new IllegalArgumentException("Unsupported SCM citation kind");
         boolean change = check.item().kind().equals(ScmItemEvents.PULL_REQUEST)
                 || check.item().kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW);

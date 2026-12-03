@@ -21,7 +21,13 @@ export const countReviewFeedbackByReason = <ThrowOnError extends boolean = false
 		CountReviewFeedbackByReasonErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/reasons",
 		...options,
 	});

@@ -123,7 +123,7 @@ class ReviewJobLifecycleServiceTest extends BaseUnitTest {
             ReviewJob job = createJobWithStatus(ReviewJobStatus.CANCELLED);
             UUID jobId = job.getId();
 
-            when(jobRepository.findByIdAndWorkspaceId(jobId, 1L)).thenReturn(Optional.of(job));
+            when(jobRepository.findByIdAndWorkspaceIdForUpdate(jobId, 1L)).thenReturn(Optional.of(job));
 
             ReviewJob result = service.cancel(1L, jobId);
 
@@ -139,7 +139,7 @@ class ReviewJobLifecycleServiceTest extends BaseUnitTest {
             ReviewJob job = createJobWithStatus(terminalStatus);
             UUID jobId = job.getId();
 
-            when(jobRepository.findByIdAndWorkspaceId(jobId, 1L)).thenReturn(Optional.of(job));
+            when(jobRepository.findByIdAndWorkspaceIdForUpdate(jobId, 1L)).thenReturn(Optional.of(job));
 
             assertThatThrownBy(() -> service.cancel(1L, jobId))
                     .isInstanceOf(ReviewJobStateConflictException.class)
@@ -149,7 +149,7 @@ class ReviewJobLifecycleServiceTest extends BaseUnitTest {
         @Test
         void shouldThrow404ForNonExistentJob() {
             UUID jobId = UUID.randomUUID();
-            when(jobRepository.findByIdAndWorkspaceId(jobId, 1L)).thenReturn(Optional.empty());
+            when(jobRepository.findByIdAndWorkspaceIdForUpdate(jobId, 1L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.cancel(1L, jobId)).isInstanceOf(EntityNotFoundException.class);
         }

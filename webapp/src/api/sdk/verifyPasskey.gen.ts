@@ -16,7 +16,13 @@ export const verifyPasskey = <ThrowOnError extends boolean = false>(
 	options: Options<VerifyPasskeyData, ThrowOnError>,
 ): RequestResult<VerifyPasskeyResponses, VerifyPasskeyErrors, ThrowOnError> =>
 	(options.client ?? client).post<VerifyPasskeyResponses, VerifyPasskeyErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/verification",
 		...options,
 		headers: {
