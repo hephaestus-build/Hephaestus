@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 
 @Schema(
-        description = "A team project as its readers see it: its name and the names of its current members. It never"
-                + " carries a role, a date, a login or a former member")
+        description = "A team project as its readers see it: its name and its current members' names. It never"
+                + " carries a role, a date or a former member")
 public record TeamProjectViewDTO(
         @NonNull UUID id, @NonNull String name, @NonNull List<TeamProjectViewMemberDTO> members) {}

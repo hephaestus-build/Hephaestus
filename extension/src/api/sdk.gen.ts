@@ -652,9 +652,12 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
+	GetTeamProjectData,
+	GetTeamProjectErrors,
 	GetTeamProjectJoinLinkData,
 	GetTeamProjectJoinLinkErrors,
 	GetTeamProjectJoinLinkResponses,
+	GetTeamProjectResponses,
 	GetTeamReviewData,
 	GetTeamReviewErrors,
 	GetTeamReviewFileCoverageData,
@@ -771,6 +774,9 @@ import type {
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackErrors,
 	ListMyProductFeedbackResponses,
+	ListMyTeamProjectsData,
+	ListMyTeamProjectsErrors,
+	ListMyTeamProjectsResponses,
 	ListOutlineCollectionCandidatesData,
 	ListOutlineCollectionCandidatesErrors,
 	ListOutlineCollectionCandidatesResponses,
@@ -10859,6 +10865,50 @@ export const joinTeamProject = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List your team projects
+ *
+ * The team projects that you are a current member of, by name. A workspace admin also gets only their own.
+ */
+export const listMyTeamProjects = <ThrowOnError extends boolean = false>(
+	options: Options<ListMyTeamProjectsData, ThrowOnError>,
+): RequestResult<ListMyTeamProjectsResponses, ListMyTeamProjectsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListMyTeamProjectsResponses,
+		ListMyTeamProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/mine",
+		...options,
+	});
+
+/**
+ * Get a team project
+ *
+ * Its name and the names of its current members. Reading it changes nothing.
+ */
+export const getTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamProjectData, ThrowOnError>,
+): RequestResult<GetTeamProjectResponses, GetTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetTeamProjectResponses, GetTeamProjectErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}",
+		...options,
 	});
 
 /**

@@ -70,6 +70,9 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void aMemberReadsTheTeamWithItsCurrentMembersNamesOnly() {
+        teamProjects.addMember(workspace, cups, alan);
+        teamProjects.removeMember(workspace, cups, alan);
+
         var body = Objects.requireNonNull(read(ada, cups)
                 .expectStatus()
                 .isOk()
@@ -203,14 +206,14 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getResponseBody());
     }
 
-    /** The parts of the problem that could tell one refusal from another; its detail and instance name the id asked. */
+    /** The parts of the problem that could tell one refusal from another; its instance names the requested path. */
     private static Map<String, Object> refusal(WebTestClient.ResponseSpec response) {
         var body = Objects.requireNonNull(response.expectStatus()
                 .isNotFound()
                 .expectBody(new ParameterizedTypeReference<LinkedHashMap<String, Object>>() {})
                 .returnResult()
                 .getResponseBody());
-        body.keySet().retainAll(List.of("type", "title", "status"));
+        body.keySet().retainAll(List.of("type", "title", "status", "detail"));
         return body;
     }
 

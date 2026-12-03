@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+// One snapshot for the guard and the payload: a reader removed while the request runs never sees a later member.
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class TeamProjectReadService {
 
     private final ProjectTeamRepository teams;

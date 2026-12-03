@@ -8212,6 +8212,30 @@ export type TeamProjectMember = {
 };
 
 /**
+ * A team project that the reader is a current member of
+ */
+export type TeamProjectRef = {
+	id: string;
+	name: string;
+};
+
+/**
+ * A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member
+ */
+export type TeamProjectView = {
+	id: string;
+	members: Array<TeamProjectViewMember>;
+	name: string;
+};
+
+/**
+ * A current member of a team project, by name. Without a known name, the name is a login at one of the workspace's providers
+ */
+export type TeamProjectViewMember = {
+	displayName: string;
+};
+
+/**
  * A team, by name
  */
 export type TeamRef = {
@@ -25362,6 +25386,80 @@ export type JoinTeamProjectResponses = {
 };
 
 export type JoinTeamProjectResponse = JoinTeamProjectResponses[keyof JoinTeamProjectResponses];
+
+export type ListMyTeamProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/mine";
+};
+
+export type ListMyTeamProjectsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyTeamProjectsError = ListMyTeamProjectsErrors[keyof ListMyTeamProjectsErrors];
+
+export type ListMyTeamProjectsResponses = {
+	/**
+	 * Your team projects
+	 */
+	200: Array<TeamProjectRef>;
+};
+
+export type ListMyTeamProjectsResponse =
+	ListMyTeamProjectsResponses[keyof ListMyTeamProjectsResponses];
+
+export type GetTeamProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamId}";
+};
+
+export type GetTeamProjectErrors = {
+	/**
+	 * No team project that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamProjectError = GetTeamProjectErrors[keyof GetTeamProjectErrors];
+
+export type GetTeamProjectResponses = {
+	/**
+	 * The team project
+	 */
+	200: TeamProjectView;
+};
+
+export type GetTeamProjectResponse = GetTeamProjectResponses[keyof GetTeamProjectResponses];
 
 export type LeaveTeamProjectData = {
 	body?: never;
