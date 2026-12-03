@@ -957,9 +957,8 @@ logging:
         org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter: INFO
         # The HTTP clients log request bodies under their own names too. Token requests and responses can
         # contain credentials.
-        # A rejected request's exception quotes the values it rejected, and these two log exceptions.
+        # A rejected request's exception quotes the values it rejected, and the resolver logs the exception.
         org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
-        org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod: INFO
         org.springframework.web.client.DefaultRestClient: INFO
         org.springframework.web.client.RestTemplate: INFO
         org.springframework.web.HttpLogging: INFO
