@@ -793,10 +793,12 @@ Its first claim sets the work deadline from `composition-timeout`.
 The time that the run waits in the queue does not count.
 A later claim of the same run keeps that deadline.
 Every destination, model call and provider readback uses that deadline.
+
 The run reserves one more minute for the composer to record its stop and close before the driver aborts.
 The composer measures each of its steps: a session, a check and a model call.
 It starts a step only if its longest step so far can end before the work deadline.
 Thus, the close starts before the work deadline and ends in the reserved minute.
+
 A resumed composition or a retry gets a new run with its own deadline.
 A retry keeps the review's attempt limit and backoff.
 
