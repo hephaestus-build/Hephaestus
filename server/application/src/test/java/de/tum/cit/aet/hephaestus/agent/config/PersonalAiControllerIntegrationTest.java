@@ -1,0 +1,232 @@
+package de.tum.cit.aet.hephaestus.agent.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/**
+ * The route answers readiness only, in admission's order, and the scope operations move it both ways. The tier slot
+ * and the caps belong to the whole instance, so each test sets both before it runs.
+ */
+@Tag("integration")
+class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String PERSON = "mock-jwt-token-for-test-user";
+    private static final String SCOPE = "/user/personal-ai/scope";
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private PersonalModelAssignmentRepository assignments;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long account;
+
+    @BeforeEach
+    void setUpTheInstance() {
+        assignments.deleteAll();
+        assignments.save(new PersonalModelAssignment(DataHandlingTier.CLOUD, cloudModel(), Instant.now()));
+        // The test cleanup truncates the seeded singleton, so the test writes the whole row.
+        jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
+                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
+                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
+        account = accountId(persistUser("testuser"));
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = NULL, ai_choice_at = NULL,"
+                        + " ai_personal_scope_at = NULL WHERE id = ?",
+                account);
+    }
+
+    @Test
+    void shouldAskToChooseWhenThereIsNoChoice() {
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CHOOSE_AI"));
+    }
+
+    @Test
+    void shouldSayOffWhenThePersonChoseNoAi() {
+        choose("NO_AI", true);
+
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "AI_OFF"));
+    }
+
+    @Test
+    void shouldAskToConfirmAnUnconfirmedScope() {
+        choose("CLOUD", false);
+
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+    }
+
+    @Test
+    void shouldReadNotSetUpAndNeverConfirmScopeForAConfirmedScopeWithoutACap() {
+        choose("CLOUD", true);
+        jdbc.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = NULL");
+
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "NOT_SET_UP"));
+    }
+
+    @Test
+    void shouldReadNotSetUpWithoutAnEligibleModel() {
+        choose("IN_HOUSE_ONLY", true);
+
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai"))
+                .as("the only assigned model is a cloud model")
+                .isEqualTo(Map.of("readiness", "NOT_SET_UP"));
+    }
+
+    @Test
+    void shouldBeReadyAndStateNoBudget() {
+        choose("CLOUD", true);
+
+        // The whole body is the readiness: no spend, cap, amount or reset time.
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "READY"));
+    }
+
+    @Test
+    void shouldRefuseAnAccountThatCannotUsePersonalAi() {
+        choose("CLOUD", true);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+
+        client.get()
+                .uri("/user/personal-ai")
+                .headers(headers -> headers.setBearerAuth(PERSON))
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+    }
+
+    @Test
+    void shouldConfirmTheScopeAndWithdrawItAgain() {
+        choose("CLOUD", false);
+
+        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "READY"));
+        Instant confirmedAt = Objects.requireNonNull(scopeAt());
+
+        assertThat(exchange(HttpMethod.PUT, SCOPE))
+                .as("a second confirmation is the same confirmation")
+                .isEqualTo(Map.of("readiness", "READY"));
+        assertThat(scopeAt()).isEqualTo(confirmedAt);
+
+        assertThat(exchange(HttpMethod.DELETE, SCOPE)).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+        assertThat(scopeAt()).isNull();
+        assertThat(exchange(HttpMethod.DELETE, SCOPE)).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+
+        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "READY"));
+        assertThat(scopeAt()).isNotNull();
+    }
+
+    @Test
+    void shouldConfirmNothingWithoutAChoiceThatAllowsAi() {
+        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "CHOOSE_AI"));
+        assertThat(scopeAt()).isNull();
+
+        choose("NO_AI", false);
+        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "AI_OFF"));
+        assertThat(scopeAt()).isNull();
+    }
+
+    @Test
+    void shouldConfirmAScopeThatReadsNotSetUpWithoutACap() {
+        choose("CLOUD", false);
+        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL");
+
+        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "NOT_SET_UP"));
+        assertThat(exchange(HttpMethod.DELETE, SCOPE)).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+    }
+
+    @Test
+    void shouldClearTheScopeWhenTheChoiceChanges() {
+        choose("CLOUD", false);
+        exchange(HttpMethod.PUT, SCOPE);
+
+        client.put()
+                .uri("/user/ai-choice")
+                .headers(headers -> headers.setBearerAuth(PERSON))
+                .bodyValue(Map.of("choice", "IN_HOUSE_ONLY"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+    }
+
+    private Map<String, Object> exchange(HttpMethod method, String path) {
+        return Objects.requireNonNull(client.method(method)
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(PERSON))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private void choose(String choice, boolean confirmed) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = now(), ai_personal_scope_at = "
+                        + (confirmed ? "now()" : "NULL") + " WHERE id = ?",
+                choice,
+                account);
+    }
+
+    private @Nullable Instant scopeAt() {
+        @Nullable
+        Timestamp at =
+                jdbc.queryForObject("SELECT ai_personal_scope_at FROM account WHERE id = ?", Timestamp.class, account);
+        return at == null ? null : at.toInstant();
+    }
+
+    private LlmModel cloudModel() {
+        var connection = connections.save(LlmCatalogTestFixtures.connection("personal-ai-" + System.nanoTime()));
+        LlmModel model = LlmCatalogTestFixtures.model(connection, "personal-ai-" + System.nanoTime(), "personal-test");
+        model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
+        model.setContextWindow(100_000);
+        model.setMaxOutputTokens(4_000);
+        model = models.save(model);
+        LlmModelPrice price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(BigDecimal.ONE);
+        price.setPer1mOutputUsd(BigDecimal.ONE);
+        price.setPer1mCacheReadUsd(BigDecimal.ONE);
+        price.setPer1mCacheWriteUsd(BigDecimal.ONE);
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
+        return model;
+    }
+}
