@@ -88,6 +88,60 @@ export const UnnamedOverflowIsATabStopWithoutARegion = meta.story({
 	},
 });
 
+export const ControlsInsideKeepTheirOwnTabStops = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		className: "min-w-lg",
+		children: (
+			<>
+				<TableCaption>Members</TableCaption>
+				<TableBody>
+					<TableRow variant="static">
+						<TableCell>Ada</TableCell>
+						<TableCell>
+							<Button size="sm">Remove Ada</Button>
+						</TableCell>
+					</TableRow>
+				</TableBody>
+			</>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const table = canvas.getByRole("table", { name: "Members" });
+		await waitFor(async () => {
+			await expect(table.parentElement).toHaveAttribute("data-overflowing");
+		});
+		await expect(table.parentElement).not.toHaveAttribute("tabindex");
+		await expect(table.parentElement).not.toHaveAttribute("role");
+
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "Remove Ada" })).toHaveFocus();
+	},
+});
+
+export const FocusStaysWhenOverflowEnds = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: { className: "min-w-lg" },
+	play: async ({ canvas, userEvent }) => {
+		const scroller = await canvas.findByRole("region", { name: "Review counts" });
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(scroller).toHaveFocus();
+
+		canvas.getByRole("table", { name: "Review counts" }).classList.remove("min-w-lg");
+		await waitFor(async () => {
+			await expect(scroller).not.toHaveAttribute("data-overflowing");
+		});
+		await expect(scroller).toHaveFocus();
+		await expect(scroller).toHaveAttribute("tabindex", "0");
+
+		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "After the table" })).toHaveFocus();
+		await expect(scroller).not.toHaveAttribute("tabindex");
+	},
+});
+
 export const OverflowAddsANamedTabStop = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: { className: "min-w-lg" },

@@ -3,8 +3,13 @@ import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import { firstNonBlank, hasText } from "@/lib/text";
 
-// An overflowing wrapper is always a Tab stop. It is a region only when the table has a name to
-// share: a table referenced by `aria-labelledby` without a caption is named by all of its text.
+// Chrome's rule on every browser: an overflowing wrapper is a Tab stop only when nothing inside it
+// takes focus, since arrow keys on a focused control already scroll it. It stays one while it holds
+// focus, so a resize never drops the reader's place. It is a region only when the table has a name:
+// a table referenced by `aria-labelledby` without a caption is named by all of its text.
+const FOCUSABLE =
+	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
 function Table({
 	"aria-label": label,
 	"aria-labelledby": labelledBy,
@@ -25,6 +30,8 @@ function Table({
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [overflowing, setOverflowing] = useState(false);
 	const [captioned, setCaptioned] = useState(false);
+	const [interactive, setInteractive] = useState(false);
+	const [focused, setFocused] = useState(false);
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -38,6 +45,7 @@ function Table({
 		}
 		const observer = new ResizeObserver(() => {
 			setCaptioned(table.caption != null);
+			setInteractive(table.querySelector(FOCUSABLE) != null);
 			setOverflowing(
 				container.scrollWidth > container.clientWidth ||
 					container.scrollHeight > container.clientHeight,
@@ -48,7 +56,8 @@ function Table({
 		return () => observer.disconnect();
 	}, []);
 
-	const region = overflowing && (hasText(label) || hasText(labelledBy) || captioned);
+	const stop = (overflowing && !interactive) || focused;
+	const region = stop && (hasText(label) || hasText(labelledBy) || captioned);
 
 	return (
 		<div
@@ -63,7 +72,13 @@ function Table({
 			role={region ? "region" : undefined}
 			aria-label={region ? label : undefined}
 			aria-labelledby={region ? regionLabelledBy : undefined}
-			tabIndex={overflowing ? 0 : undefined}
+			tabIndex={stop ? 0 : undefined}
+			onFocus={(event) => setFocused(event.target === event.currentTarget)}
+			onBlur={(event) => {
+				if (event.target === event.currentTarget) {
+					setFocused(false);
+				}
+			}}
 		>
 			<table
 				id={tableId}
