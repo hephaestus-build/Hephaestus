@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
@@ -159,7 +160,7 @@ public class ItemEventReviewListener {
     private void edge(long workspaceId, long itemId, List<ItemEventService.Open> window) {
         replaceMoved(workspaceId, itemId);
         var newest = window.getLast();
-        RuntimeException refusal = null;
+        RuntimeException refusal;
         try {
             reviews.request(ReviewRequest.builder()
                     .workspaceId(workspaceId)
@@ -175,12 +176,12 @@ public class ItemEventReviewListener {
                             .filter(id -> !id.equals(newest.id()))
                             .collect(Collectors.toSet()))
                     .build());
-        } catch (ReviewRequestRejected | ItemCaptureException stopped) {
+            // A recorded or replayed review has decided its own window. An older occasion that it did not
+            // coalesce stays open, and the ledger offers it again.
+            return;
+        } catch (ReviewRequestRejected | ItemCaptureException | EntityNotFoundException stopped) {
             refusal = stopped;
         }
-        // A recorded or replayed review has decided its own window. An older occasion that it did not coalesce stays
-        // open, and the ledger offers it again.
-        if (refusal == null) return;
         var settlement = settlement(refusal);
         transactions.run(() -> {
             lockWorkspace(workspaceId);
@@ -191,6 +192,10 @@ public class ItemEventReviewListener {
                     .toList();
             // The refusal was for the window's newest occasion. Once another offer decided it, it decides nothing.
             if (open.stream().noneMatch(waiting -> waiting.id().equals(newest.id()))) return;
+            // A missing dependency gives no verdict on the item. Confirm the item left the index under the lock.
+            if (refusal instanceof EntityNotFoundException
+                    && items.find(workspaceId, itemId).isPresent())
+                throw new IllegalStateException("A dependency of the event review could not be found", refusal);
             apply(
                     workspaceId,
                     itemId,
@@ -226,6 +231,8 @@ public class ItemEventReviewListener {
 
     /** The outcome of a refused request. A fault fails the publication, which is sent again. */
     private static Settlement settlement(RuntimeException stop) {
+        if (stop instanceof EntityNotFoundException)
+            return new Settlement(OccasionSettlement.Outcome.ITEM_UNAVAILABLE, ReviewRequestReason.ITEM_NOT_VISIBLE);
         if (stop instanceof ItemCaptureException capture)
             return switch (capture.code()) {
                 case ITEM_REMOVED ->
