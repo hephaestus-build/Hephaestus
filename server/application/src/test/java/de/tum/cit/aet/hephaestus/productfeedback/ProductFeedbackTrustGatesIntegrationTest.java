@@ -759,6 +759,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
         ActionTestSupport.drain(executor, jdbc);
         verify(issues, never()).create(any(), anyString(), anyString(), any());
+        // One pass routes the report private; the next one hands it over.
+        fileWhatIsDue(id);
         fileWhatIsDue(id);
 
         verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
