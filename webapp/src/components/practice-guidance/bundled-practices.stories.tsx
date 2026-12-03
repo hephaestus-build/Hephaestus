@@ -1,4 +1,3 @@
-import { Suspense, use } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -26,6 +25,10 @@ const groupsLoading = loadBundledPracticeGroups();
 
 type BundledPracticeGroups = Awaited<typeof groupsLoading>;
 
+// Set by the loader, so the first render already holds every practice. A Suspense fallback would
+// commit first, and a play in a plain Storybook frame would start before the practices exist.
+let loadedGroups: BundledPracticeGroups | undefined;
+
 function shownGroups(groups: BundledPracticeGroups, group: string) {
 	return group === ALL_GROUPS ? groups : groups.filter((candidate) => candidate.slug === group);
 }
@@ -38,7 +41,10 @@ function shownVisualAlts(groups: BundledPracticeGroups, group: string) {
 }
 
 function BundledPractices({ group, guides }: BundledPracticesArgs) {
-	const groups = use(groupsLoading);
+	const groups = loadedGroups;
+	if (groups === undefined) {
+		throw new Error("The bundled practices render only after the story's loader has read them");
+	}
 	return (
 		<div className="flex flex-col gap-16">
 			{shownGroups(groups, group).map(({ slug, name, practices }) => {
@@ -96,15 +102,11 @@ function BundledPractices({ group, guides }: BundledPracticesArgs) {
 const meta = preview.type<{ args: BundledPracticesArgs }>().meta({
 	loaders: [
 		async () => {
-			await groupsLoading;
+			loadedGroups = await groupsLoading;
 			return {};
 		},
 	],
-	render: (args) => (
-		<Suspense>
-			<BundledPractices {...args} />
-		</Suspense>
-	),
+	render: (args) => <BundledPractices {...args} />,
 	parameters: { layout: "padded" },
 	args: { group: ALL_GROUPS, guides: true },
 	argTypes: {
