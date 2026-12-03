@@ -9,6 +9,7 @@ import { sortPracticeGroups } from "@/components/practice-vocabulary/practice-gr
 import type {
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
+	WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import type { PracticeGroupDetail } from "@/hooks/use-practice-group-detail";
 import { hasText } from "@/lib/text";
@@ -80,6 +81,8 @@ export interface PracticeGroupDetailDrawerProps {
 	 * Wires one card's rating to wherever the ratings are kept; without it the cards cannot be rated.
 	 */
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
+	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** The practice level's tab, from the route's search params; the route owns the navigation. */
 	practiceTab: PracticeTab;
 	/** The feedback card a link asked for on the practice level's Feedback tab. */
@@ -127,6 +130,7 @@ export function PracticeGroupDetailDrawer({
 	feedbackCards,
 	groupOverview,
 	ratingProps,
+	onOpenObservation,
 	practiceTab,
 	markedFeedbackId,
 	renderObservation,
@@ -241,6 +245,7 @@ export function PracticeGroupDetailDrawer({
 								selectedObservation={selectedObservation}
 								feedbackCards={feedbackCards}
 								ratingProps={ratingProps}
+								onOpenObservation={onOpenObservation}
 								skeletonRows={skeletonRows}
 								// The group level is under the practice's whenever the group is known, so a
 								// card's group name goes back to it.

@@ -377,6 +377,24 @@ export const SelectedObservationStillLoading = meta.story({
 });
 
 /**
+ * The observation a card opened could not be read, for instance because its sources are no longer
+ * readable: the tab says so and shows nothing of it.
+ */
+export const SelectedObservationRefused = meta.story({
+	args: {
+		...selectedArgs,
+		feed: { ...readyFeed, reviews: [], hasMore: false },
+		observationFilter: { observationId: detailResult.id },
+		selectedObservation: { status: "error", error: { status: 404 }, onRetry: fn() },
+	},
+	play: async () => {
+		// The own read answers an observation the reader may not read as not found.
+		await expectSettledVisible(await screen.findByText("We could not find this observation"));
+		await expect(screen.queryByText(newestSummary)).not.toBeInTheDocument();
+	},
+});
+
+/**
  * The timeframe of Reviews of your work, in the tab row right of Guide: All time by default, so
  * nothing is hidden; a choice is kept with the other filters and read by the server.
  */

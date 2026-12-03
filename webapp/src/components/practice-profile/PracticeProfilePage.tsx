@@ -18,6 +18,7 @@ import {
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
+	type WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { countPracticeStandings } from "@/components/practice-vocabulary/standing-counts";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -53,6 +54,8 @@ export interface PracticeProfilePageProps {
 	 * asks for the Guide tab, where the practice is explained.
 	 */
 	onOpenPractice?: (practiceSlug: string, tab?: PracticeTab) => void;
+	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
+	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** The tab over the feedback cards, from the route's `feedback` search param. */
 	feedbackTab: FeedbackTab;
 	onFeedbackTabChange?: (tab: FeedbackTab) => void;
@@ -131,6 +134,7 @@ export function PracticeProfilePage({
 	ratingProps,
 	onOpenGroup,
 	onOpenPractice,
+	onOpenObservation,
 	feedbackTab,
 	onFeedbackTabChange,
 	firstRun,
@@ -226,6 +230,9 @@ export function PracticeProfilePage({
 										}
 										onOpenPractice={onOpenPractice}
 										onOpenGroup={onOpenGroup && openGroupBySlug}
+										onOpenObservation={
+											onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
+										}
 									/>
 								))}
 						</div>

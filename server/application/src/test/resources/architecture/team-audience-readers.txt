@@ -105,7 +105,7 @@ ResultRepository#findById ALL_ROWS NEVER_SERVED FeedbackThreadResolver decides a
 ResultRepository#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers and checks only: admission, the attempt read of the agent runtime, source authorization, and the scan comparison written at close into its own review
 ResultRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA loads by ids that the caller's own guarded read or writer chose: a feedback's basis, one review's pairs, a guidance's sources, retention
 ResultRepository#findByWorkspaceIdAndItemIdAndEndedAtIsNull ALL_ROWS NEVER_SERVED currentness writers end and mark stale an item's open results; they serve no row
-ResultRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the results of one review whose audience the caller checked with TeamAudience.shown (practice profile, own trace, practice-page basis, repair)
+ResultRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the results of one review whose audience the caller checked with TeamAudience.shown (practice profile, own trace, repair)
 ResultRepository#findCurrentClaim ALL_ROWS NEVER_SERVED the claim writer ends the open result of a pair in its lineage; it serves no row
 ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previous results, scoped to the report review's lineage; reuse never crosses a team boundary
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer

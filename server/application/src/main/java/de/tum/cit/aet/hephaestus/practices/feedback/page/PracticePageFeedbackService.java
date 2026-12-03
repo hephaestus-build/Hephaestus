@@ -266,7 +266,7 @@ public class PracticePageFeedbackService {
                         ? List.of()
                         : card.resolution().cleanWork().stream()
                                 .map(work -> new PracticePageCleanWorkDTO(
-                                        basis.resultId(feedback.getWorkspaceId(), practice.getId(), work),
+                                        work.resultId(),
                                         work.reviewId(),
                                         Objects.requireNonNull(references.get(work.itemId())),
                                         work.at()))

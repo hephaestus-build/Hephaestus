@@ -9,6 +9,7 @@ record EvidenceOpportunity(
         @NonNull ItemKind itemKind,
         long itemId,
         @NonNull UUID reviewId,
+        @NonNull UUID resultId,
         @NonNull Instant occurredAt,
         @NonNull OutcomeVector outcomes,
         @NonNull TrendBundle bundle) {
@@ -25,6 +26,6 @@ record EvidenceOpportunity(
     }
 
     EvidenceOpportunity withBundle(TrendBundle value) {
-        return new EvidenceOpportunity(itemKind, itemId, reviewId, occurredAt, outcomes, value);
+        return new EvidenceOpportunity(itemKind, itemId, reviewId, resultId, occurredAt, outcomes, value);
     }
 }

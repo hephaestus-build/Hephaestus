@@ -67,6 +67,8 @@ export interface ReviewedWorkOutcome {
 	/** When the work was reviewed; the timeline orders by it and shows it as the short day, "28 Aug". */
 	date: Date;
 	outcome: Outcome;
+	/** The observation that recorded what the review saw; an example's work has none. */
+	observationId?: string;
 }
 
 /**
@@ -77,6 +79,14 @@ export interface CleanWork {
 	ref: ItemRef;
 	/** When the piece was reviewed; the timeline orders and dates it by this. */
 	date: Date;
+	/** The observation that counted it clean; an example's work has none. */
+	observationId?: string;
+}
+
+/** A piece of work on the card's timeline, by the observation that recorded it. */
+export interface WorkObservation {
+	observationId: string;
+	ref: ItemRef;
 }
 
 /** The practice's pill carries its group's icon and color, muted like the group's name without one. */
@@ -193,6 +203,11 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	onLearnMore?: () => void;
 	onOpenPractice?: (slug: string) => void;
 	onOpenGroup?: (slug: string) => void;
+	/**
+	 * Opens the observation behind a piece of work on the timeline. Without it, a piece links only
+	 * to the work itself.
+	 */
+	onOpenObservation?: (work: WorkObservation) => void;
 	className?: string;
 }
 
@@ -326,6 +341,7 @@ export function PracticeFeedbackCard({
 	onLearnMore,
 	onOpenPractice,
 	onOpenGroup,
+	onOpenObservation,
 	className,
 }: PracticeFeedbackCardProps) {
 	const headingId = useId();
@@ -525,6 +541,7 @@ export function PracticeFeedbackCard({
 							cleanKeys={cleanKeys}
 							earlier={earlier}
 							missing={missing}
+							onOpenObservation={onOpenObservation}
 						/>
 					</div>
 					{(!closed || (onResolve && answerable)) && (

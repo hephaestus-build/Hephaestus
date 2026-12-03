@@ -49,6 +49,7 @@ import {
 	type PracticeProfilePageProps,
 } from "@/components/practice-profile/PracticeProfilePage";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
+import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
 import {
 	ObservationDetailSkeleton,
@@ -199,13 +200,22 @@ function PracticeProfile() {
 	// that is open stays underneath. A practice whose standing this workspace does not carry opens
 	// alone and the level says so. A tab asked for, such as a card's "Learn more" asking for the
 	// guide, is the practice level's own search; without one the level opens on its default tab.
-	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) => {
+	const pushPractice = (practiceSlug: string, levelSearch?: Partial<PracticeProfileSearch>) => {
 		const groupSlug = practiceStandings.find((entry) => entry.slug === practiceSlug)?.groupSlug;
 		void stackControls.push(
 			[...(hasText(groupSlug) ? [practiceGroupLevel(groupSlug)] : []), practiceLevel(practiceSlug)],
-			practiceTab === undefined ? undefined : { practiceTab },
+			levelSearch,
 		);
 	};
+	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
+		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+	// A card's piece of work opens the observation that recorded it, as a review row's "Open
+	// observation" does. The own result read checks it again when it opens.
+	const openObservation = (practiceSlug: string, work: WorkObservation) =>
+		pushPractice(practiceSlug, {
+			practiceTab: "results",
+			...observationLinkSearch({ id: work.observationId, item: work.ref }),
+		});
 
 	const pageProps = {
 		latestReview: composed.latestReview,
@@ -215,6 +225,7 @@ function PracticeProfile() {
 		ratingProps: feedback.ratingProps,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
+		onOpenObservation: openObservation,
 		feedbackTab: search.feedback,
 		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
 		firstRun:
@@ -255,6 +266,7 @@ function PracticeProfile() {
 				feedbackCards={feedback.cards}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
+				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
 				markedFeedbackId={search.feedbackCard}

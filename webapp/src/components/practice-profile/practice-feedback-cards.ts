@@ -90,6 +90,7 @@ export function toFeedbackCard(
 		ref: evidence.item,
 		date: evidence.recordedAt,
 		outcome: "NOT_MET",
+		observationId: evidence.resultId,
 	}));
 	return {
 		feedbackId: feedback.id,
@@ -116,6 +117,7 @@ export function toFeedbackCard(
 		cleanWork: feedback.cleanWork.map((clean) => ({
 			ref: clean.item,
 			date: clean.recordedAt,
+			observationId: clean.resultId,
 		})),
 		cleanNeeded: feedback.cleanNeeded,
 		state: withdrawn ? "withdrawn" : (closure?.state ?? (feedback.readAt ? "open" : "new")),

@@ -4,11 +4,13 @@ import { cn } from "cn";
 import { FOCUS_RING } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDay, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { OUTCOME_DEFS, type Outcome } from "./outcome-defs";
 import type { TimelinePiece } from "./practice-feedback-timeline";
+import type { WorkObservation } from "./PracticeFeedbackCard";
 
 /** What a screen reader hears for each outcome on the timeline, in the student's words. */
 const OUTCOME_WORDS: Record<Outcome, string> = {
@@ -77,7 +79,7 @@ function Place({
 } & ComponentProps<"li">) {
 	return (
 		<li className="flex min-w-14 flex-1 flex-col items-center gap-1 text-center" {...props}>
-			<span aria-hidden className="flex h-4 w-full items-center gap-1.5">
+			<span className="flex h-4 w-full items-center gap-1.5">
 				<JointLine kind={left} side="before" />
 				{marker}
 				<JointLine kind={right} side="after" />
@@ -141,7 +143,9 @@ function FeedbackCreated({ right }: { right: Joint }) {
  * green, and the pieces still missing to resolve it wait as small hollow dots at the end, the last
  * one marked "resolves", so the line shows what the meter counts. It is an ordered list, and each
  * item reads "#17, 28 August, needed attention"; a piece before the feedback adds "before this
- * feedback". A narrow screen scrolls the line inside its own box, newest in view.
+ * feedback". A piece with an observation opens it from its marker, "Open the observation", while
+ * its label keeps the link to the work. A narrow screen scrolls the line inside its own box, newest
+ * in view.
  */
 export function FeedbackWorkTimeline({
 	pieces,
@@ -149,6 +153,7 @@ export function FeedbackWorkTimeline({
 	earlier,
 	missing,
 	createdAt,
+	onOpenObservation,
 }: {
 	pieces: TimelinePiece[];
 	createdAt: Date;
@@ -157,6 +162,7 @@ export function FeedbackWorkTimeline({
 	earlier: number;
 	/** The clean pieces still missing to resolve the feedback; zero once it can no longer resolve. */
 	missing: number;
+	onOpenObservation?: (work: WorkObservation) => void;
 }) {
 	const scroller = useRef<HTMLDivElement>(null);
 	const isClean = (index: number) => {
@@ -215,6 +221,20 @@ export function FeedbackWorkTimeline({
 					const def = definitionFor(OUTCOME_DEFS, piece.outcome);
 					const Icon = def.icon;
 					const beforeFeedback = index < split;
+					const { observationId } = piece;
+					const icon = (
+						<Icon
+							aria-hidden
+							data-outcome={piece.outcome}
+							data-before-feedback={beforeFeedback ? "" : undefined}
+							className={cn(
+								"size-4 shrink-0",
+								beforeFeedback && piece.outcome === "MET"
+									? "text-muted-foreground"
+									: statusToneClass(def.badgeVariant),
+							)}
+						/>
+					);
 					return (
 						<Fragment key={piece.key}>
 							{hasDivider && index === split && <FeedbackCreated right="plain" />}
@@ -222,16 +242,30 @@ export function FeedbackWorkTimeline({
 								left={before(index)}
 								right={after(index)}
 								marker={
-									<Icon
-										data-outcome={piece.outcome}
-										data-before-feedback={beforeFeedback ? "" : undefined}
-										className={cn(
-											"size-4 shrink-0",
-											beforeFeedback && piece.outcome === "MET"
-												? "text-muted-foreground"
-												: statusToneClass(def.badgeVariant),
-										)}
-									/>
+									observationId !== undefined && onOpenObservation ? (
+										<Tooltip>
+											<TooltipTrigger
+												render={
+													<button
+														type="button"
+														data-observation-action=""
+														aria-label={`Open the observation on ${piece.ref.label}, ${formatDay(piece.date)}`}
+														onClick={() => onOpenObservation({ observationId, ref: piece.ref })}
+														// The marker keeps its place on the line; the padding only widens what a press hits.
+														className={cn(
+															"-m-1 shrink-0 cursor-pointer rounded-full p-1",
+															FOCUS_RING,
+														)}
+													/>
+												}
+											>
+												{icon}
+											</TooltipTrigger>
+											<TooltipContent>Open the observation</TooltipContent>
+										</Tooltip>
+									) : (
+										icon
+									)
 								}
 							>
 								<span className="flex flex-col leading-tight">
