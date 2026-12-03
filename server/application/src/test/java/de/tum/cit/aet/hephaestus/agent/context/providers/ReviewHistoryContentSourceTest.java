@@ -204,6 +204,6 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
                 List.of(20L),
                 null,
                 complete,
-                projection);
+                projection, true);
     }
 }

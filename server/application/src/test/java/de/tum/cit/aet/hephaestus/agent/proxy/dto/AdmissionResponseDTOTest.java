@@ -182,7 +182,7 @@ class AdmissionResponseDTOTest {
                         List.of(),
                         null,
                         true,
-                        null),
+                        null, true),
                 List.of(new PrivateFeedbackHistory.Basis(earlier, "handles-errors", 7L, ResultOutcome.NOT_MET)),
                 currentness,
                 false,

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestDTO;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestFacts;
@@ -170,7 +171,9 @@ class ConversationEntryViews {
                         link,
                         assessments.observationOfProblem(workspaceId, accountId, link.id()));
             case FEEDBACK ->
+                // The piece's words stay withheld while the reader cannot read its support, as its history reads it.
                 feedback.find(workspaceId, link.id(), accountId)
+                        .filter(FeedbackHistoryEntry::wordsAllowed)
                         .map(shown -> ConversationLinkDTO.available(
                                 ConversationLinkDTO.Kind.FEEDBACK,
                                 link.id(),
