@@ -130,7 +130,12 @@ public class ConversationTurnContexts {
      * A built context and the sources outside the conversation that its documents archive holds. The handoff that
      * releases the context binds them ({@link #bindSources}).
      */
-    record Prepared(Context context, List<ConversationBasis.Source> sources) {}
+    record Prepared(Context context, List<ConversationBasis.Source> sources) {
+        /** Whether the archive holds a repository's words, so its handoff marks the sandbox ({@link ConversationTurns#read}). */
+        boolean carriesRepository() {
+            return sources.stream().anyMatch(source -> source.kind() == BasisSourceEdge.SourceKind.REPOSITORY);
+        }
+    }
 
     /**
      * The turn's context: its path, situation, model and documents. Each part reads in a short transaction of its own.

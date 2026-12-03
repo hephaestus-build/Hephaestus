@@ -504,6 +504,33 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(heard).isEmpty();
     }
 
+    /** #5277: a pull request's merge readiness document reports the pull request's repository. */
+    @Test
+    void shouldReportThePullRequestsRepositoryForItsMergeReadiness() {
+        PullRequest authored = pullRequest(course, 64, student);
+        Set<Long> heard = new TreeSet<>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void outlineDocument(long documentId, String file) {
+                throw new AssertionError("A merge readiness holds no Outline document");
+            }
+
+            @Override
+            public void repository(long repositoryId, String file) {
+                heard.add(repositoryId);
+            }
+        };
+
+        assertThat(mergeReadiness.read(
+                        workspace.getId(),
+                        accountId(student),
+                        MergeReadinessContentSource.resourceOf(authored.getId()),
+                        sources))
+                .isPresent();
+
+        assertThat(heard).containsExactly(course.getId());
+    }
+
     @Test
     void shouldAnswerOnlyItsOwnItemPaths() {
         Issue authored = issue(course, 51, student, "My own task.");

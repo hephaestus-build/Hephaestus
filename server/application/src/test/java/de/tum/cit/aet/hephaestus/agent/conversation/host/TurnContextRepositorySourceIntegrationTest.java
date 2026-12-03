@@ -42,11 +42,16 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -190,6 +195,51 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(lease(kind, run.sandbox())).isEmpty();
 
         assertThat(sandboxes.isLive(run.sandbox())).isFalse();
+    }
+
+    /**
+     * A lost lease: the attempt never ends, and the driver pulls again from the same sandbox. The mark alone decides,
+     * so the claim takes the sandbox back.
+     */
+    @Test
+    void shouldServeNoLaterRunInTheSandboxOfAFetchWhoseAttemptNeverEnded() {
+        ask("What blocks my issue?");
+        var contexts = fetching(Set.of(11L));
+        TurnSandboxRunKind kind = kind(contexts);
+        SandboxRun run = claim(kind);
+        controller(contexts).document(run, new TurnContextController.LoadRequest(ISSUE));
+
+        assertThat(lease(kind, run.sandbox())).isEmpty();
+
+        assertThat(sandboxes.isLive(run.sandbox())).isFalse();
+    }
+
+    /**
+     * Two fetch handoffs of one attempt at once: each takes the sandbox row exclusively from the start, so neither waits
+     * on the other's shared lock. Both bind their repositories, and the sandbox is marked.
+     */
+    @Test
+    void shouldBindTwoParallelFetchesWithoutADeadlock() throws Exception {
+        ConversationTurn turn = ask("What blocks my issues?");
+        var contexts = fetching(Set.of(31L, 32L));
+        SandboxRun run = claim(kind(contexts));
+        var controller = controller(contexts);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            List<Future<?>> fetches = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                fetches.add(pool.submit(() -> {
+                    start.await();
+                    return controller.document(run, new TurnContextController.LoadRequest(ISSUE));
+                }));
+            }
+            start.countDown();
+            for (Future<?> fetch : fetches) fetch.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(sources(turn.getId()))
+                .containsExactlyInAnyOrder("REPOSITORY 31 FETCH  null", "REPOSITORY 32 FETCH  null");
+        assertThat(carriesSource(run)).isTrue();
     }
 
     /**

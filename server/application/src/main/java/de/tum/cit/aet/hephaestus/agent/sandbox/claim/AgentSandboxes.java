@@ -334,22 +334,27 @@ public class AgentSandboxes {
         if (result.retired()) deleteRevoked(sandbox);
         // A sandbox that carried a source is taken back when its driver pulls, right after the turn that read the
         // source. Its subject gets a new sandbox now, so the next turn finds one booted. It takes only the slot that
-        // the retired sandbox freed: only once that sandbox's claim and row are gone, and only below the cap. The
-        // take-back above is the guard. If this request fails, the next turn's dispatch requests a sandbox, as for
-        // any subject without one.
+        // the retired sandbox freed: only once that sandbox's claim and row are gone, and only below the cap. Like a
+        // dispatch pass on another replica, the check and the request are not atomic, so the count can pass the cap by
+        // one. The take-back above is the guard: if this request fails, the next turn's dispatch requests a sandbox,
+        // as for any subject without one.
         Integer cap = runs.capacity().turns();
         if (result.replace()
                 && sandboxes.findDeleting(sandbox.id(), sandbox.workspaceId()).isEmpty()
                 && (cap == null || live(sandbox.kind()) < cap)) {
             try {
                 ensure(sandbox.workspaceId(), sandbox.subjectKey(), sandbox.kind());
+            } catch (InactiveWorkspaceException | MaintenanceInProgressException expected) {
+                log.debug("No new sandbox for a subject whose workspace stopped or whose database migrates");
             } catch (RuntimeException e) {
+                meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE).increment();
                 log.atWarn()
                         .addKeyValue("event.name", "agent.sandbox.replacement_failed")
                         .addKeyValue(StructuredLogKeys.SUBJECT_KEY, sandbox.subjectKey())
+                        .addKeyValue(StructuredLogKeys.WORKSPACE_ID, sandbox.workspaceId())
                         .addKeyValue("error.type", e.getClass().getName())
-                        .log(
-                                "No replacement for a sandbox that carried a source; the next turn's dispatch requests one");
+                        .setCause(e)
+                        .log("No new sandbox after a take-back; the next turn's dispatch requests one");
             }
         }
         return Optional.ofNullable(result.lease());
