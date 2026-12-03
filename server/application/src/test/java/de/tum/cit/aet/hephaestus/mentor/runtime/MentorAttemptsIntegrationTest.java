@@ -88,6 +88,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long MODEL = 7;
     private static final long CONNECTION = 9;
+    private static final DataHandlingTier CLOUD = DataHandlingTier.CLOUD;
 
     @Autowired
     private MentorSourceRepository rows;
@@ -544,6 +545,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         String message = message();
         ask(message);
         AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(first);
         assertThat(isCurrent(personal(first))).isTrue();
         assertThat(isCurrent(personal(first.accountId(), first, UUID.randomUUID())))
                 .as("another token")
@@ -568,6 +570,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAPersonalCredentialWhoseRequestSettledMovedOnOrExpired() {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(lease);
         assertThat(isCurrent(personal(lease))).isTrue();
 
         owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
@@ -588,6 +591,63 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A personal credential holds only for an attempt that runs on exactly its frozen personal route, so the person's
+     * purse never pays for a workspace's attempt or for a route that admission did not freeze for this attempt.
+     */
+    @Test
+    void shouldRefuseAPersonalCredentialForAnAttemptThatRunsOnAnotherRoute() {
+        ask(message());
+        AttemptLease unfrozen = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(unfrozen)))
+                .as("an attempt with no frozen route")
+                .isFalse();
+        prepare(unfrozen);
+        assertThat(isCurrent(personal(unfrozen)))
+                .as("an attempt that a workspace pays for")
+                .isFalse();
+
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(lease);
+        PersonalRoute frozen = route(lease.accountId());
+        assertThat(isCurrent(personal(lease, frozen))).isTrue();
+
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId() + 1, MODEL, CONNECTION, CLOUD, 1, 4_096))))
+                .as("another account's route")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL + 1, CONNECTION, CLOUD, 1, 4_096))))
+                .as("another model")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION + 1, CLOUD, 1, 4_096))))
+                .as("another connection")
+                .isFalse();
+        assertThat(isCurrent(personal(
+                        lease,
+                        with(frozen, frozen.accountId(), MODEL, CONNECTION, DataHandlingTier.IN_HOUSE, 1, 4_096))))
+                .as("another tier")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION, CLOUD, 2, 4_096))))
+                .as("another price row")
+                .isFalse();
+        assertThat(isCurrent(personal(
+                        lease, new PersonalRoute(frozen.accountId(), MODEL, CONNECTION, CLOUD, 1, 64_000, 4_096))))
+                .as("another context window")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION, CLOUD, 1, 2_048))))
+                .as("another output limit")
+                .isFalse();
+
+        // Every personal term stays frozen: only the payer differs, so this row isolates the payer check.
+        owner.update(
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                workspace,
+                lease.attemptId());
+        assertThat(isCurrent(personal(lease, frozen)))
+                .as("the same terms, paid by a workspace")
+                .isFalse();
+    }
+
+    /**
      * A lease that lapses while the check waits for the attempt row is not current. Another transaction holds the row and
      * then ends without changing it, as a prepare that finds the lease lapsed does. PostgreSQL rechecks a row lock's
      * conditions only on a row that changed while it waited, so the check must read the time after the lock.
@@ -596,6 +656,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAPersonalCredentialWhoseLeaseLapsedWhileTheCheckWaitedForTheAttempt() throws Exception {
         ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(lease);
         owner.update(
                 "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 seconds' WHERE id = ?",
                 lease.attemptId());
@@ -1377,12 +1438,39 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonalAttemptCredential personal(long account, AttemptLease lease, UUID token) {
+        return new PersonalAttemptCredential(account, lease.attemptId(), lease.leaseEpoch(), token, route(account));
+    }
+
+    private PersonalAttemptCredential personal(AttemptLease lease, PersonalRoute route) {
         return new PersonalAttemptCredential(
-                account,
-                lease.attemptId(),
-                lease.leaseEpoch(),
-                token,
-                new PersonalRoute(account, MODEL, CONNECTION, DataHandlingTier.CLOUD, 1, 128_000, 4_096));
+                lease.accountId(), lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), route);
+    }
+
+    /** The personal route that {@link #freezePersonal} freezes, for {@code account}. */
+    private static PersonalRoute route(long account) {
+        return new PersonalRoute(account, MODEL, CONNECTION, CLOUD, 1, 128_000, 4_096);
+    }
+
+    /** {@code frozen} with one changed term: the owner, model, connection, tier, price row or output limit. */
+    private static PersonalRoute with(
+            PersonalRoute frozen,
+            long account,
+            long model,
+            long connection,
+            DataHandlingTier tier,
+            long price,
+            int output) {
+        return new PersonalRoute(account, model, connection, tier, price, frozen.contextWindowTokens(), output);
+    }
+
+    /** What personal admission freezes on a held attempt: the purse pays, on {@link #route}'s terms. */
+    private void freezePersonal(AttemptLease lease) {
+        owner.update("""
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                    route_connection_id = ?, route_tier = 'CLOUD', route_price_id = 1,
+                    route_context_window_tokens = 128000, route_max_output_tokens = 4096
+                WHERE id = ?
+                """, MODEL, CONNECTION, lease.attemptId());
     }
 
     /** The lease check in its own transaction, as the proxy's grant runs it. */
