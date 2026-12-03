@@ -7,6 +7,7 @@ import { getConsentStatusQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ResearchConsent } from "@/api/types.gen";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/settings", "/consent"), ROUTE_RENDER_WAIT.timeout);
@@ -58,12 +59,15 @@ describe("account settings and a notice that falls due again", () => {
 	});
 });
 
-function showConsent(status: typeof consent, onSave: (body: ResearchConsent) => void) {
+function showConsent(
+	status: typeof consent,
+	onSave: (body: ResearchConsent) => void | Promise<void>,
+) {
 	server.use(
 		http.get("*/user/consent", () => HttpResponse.json(status)),
 		http.put<never, ResearchConsent>("*/user/consent/research", async ({ request }) => {
 			const body = await request.json();
-			onSave(body);
+			await onSave(body);
 			return HttpResponse.json({ ...status, participateInResearch: body.granted });
 		}),
 	);
@@ -71,9 +75,11 @@ function showConsent(status: typeof consent, onSave: (body: ResearchConsent) => 
 
 describe("research choice in account settings", () => {
 	it("withdraws with one switch and records the organization it named", async () => {
+		const response = deferred();
 		let saved: ResearchConsent | undefined;
-		showConsent(consent, (body) => {
+		showConsent(consent, async (body) => {
 			saved = body;
+			await response.promise;
 		});
 		renderRouteAtWithRouter("/settings");
 
@@ -82,15 +88,23 @@ describe("research choice in account settings", () => {
 			{ name: "Allow research use of my data" },
 			ROUTE_RENDER_WAIT,
 		);
-		await userEvent.click(withdraw);
-
-		await waitFor(() =>
-			expect(saved).toStrictEqual({
-				granted: false,
-				noticeVersion: WORDING_VERSION,
-				researchOrganization: "AET",
-			}),
-		);
+		try {
+			await userEvent.click(withdraw);
+			await waitFor(() =>
+				expect(saved).toStrictEqual({
+					granted: false,
+					noticeVersion: WORDING_VERSION,
+					researchOrganization: "AET",
+				}),
+			);
+			expect(withdraw.getAttribute("aria-checked")).toBe("true");
+			expect(withdraw.getAttribute("aria-busy")).toBe("true");
+			expect(withdraw.getAttribute("aria-disabled")).not.toBe("true");
+		} finally {
+			response.resolve();
+		}
+		await waitFor(() => expect(withdraw.getAttribute("aria-busy")).toBe("false"));
+		expect(withdraw.getAttribute("aria-checked")).toBe("false");
 	});
 
 	it("withdraws while the other preferences cannot be read, since the research choice is read on its own", async () => {
