@@ -35,9 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Whether the mentor may reach a person now (ADR 0139), decided over the stored facts: the person's check-in, the
  * unprompted notices that hold a slot or set the spacing, the instance's silent mode and their time zone. The caller
  * gives the {@link Moment}. Each call binds the account as its transaction's owner, so the reads see exactly the
- * account's rows: an unbound read would count no notices and open the budget. A transaction that another account owns
- * refuses the call.
- * The binding stays on the caller's transaction after the call.
+ * account's rows: an unbound read would count no notices and, before a notice is written, open the budget. A
+ * transaction that another account owns refuses the call. The binding stays on the caller's transaction after the
+ * call.
  *
  * <p>A caller that writes a notice after {@link #unprompted} holds the account's {@code MentorOwner} row lock across the
  * decision and the write. Without it, two concurrent sends can both find the budget open.
@@ -63,8 +63,9 @@ public class ContactDecisions {
 
     /**
      * The facts of the moment that only the caller knows: the boundary it evaluates at, its evaluation time, what the
-     * person saw, and the route it claimed. A claimed route pins the contact to it; at dispatch, an unpinned contact
-     * takes the preferred route.
+     * person saw, and the route it claimed. A claimed route pins the contact to it. At dispatch, an unpinned agreed or
+     * unprompted contact takes the preferred route; an answer or a requested result never chooses one, so without a
+     * claimed route it finds none.
      */
     public record Moment(
             Boundary boundary,

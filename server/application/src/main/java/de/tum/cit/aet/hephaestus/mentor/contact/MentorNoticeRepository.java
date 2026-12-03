@@ -39,7 +39,10 @@ interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
                     de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.UNCONFIRMED)))
             """;
 
-    /** Before a notice is written: the notices that hold a slot on the date from {@code dayStart}, and the last one. */
+    /**
+     * Before a notice is written: how many notices hold a slot on the date from {@code dayStart}, and the last notice
+     * that the spacing measures from.
+     */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository$Notices(
                 count(CASE WHEN e.outcome IS NULL OR e.settledAt >= :dayStart THEN e.id END),
