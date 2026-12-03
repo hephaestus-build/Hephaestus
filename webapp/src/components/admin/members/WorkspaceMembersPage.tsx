@@ -23,6 +23,7 @@ interface WorkspaceMembersPageProps {
 	updating?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending?: boolean;
 	onToggleHidden?: (accountId: string, hidden: boolean) => void;
 	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
@@ -51,6 +52,7 @@ export function WorkspaceMembersPage({
 	updating,
 	error,
 	onRetry,
+	retryPending,
 	teamsError,
 	teamsRetrying = false,
 	onRetryTeams,
@@ -123,7 +125,12 @@ export function WorkspaceMembersPage({
 					/>
 				</div>
 			) : (
-				<QueryErrorAlert error={error} title="We could not load members" onRetry={onRetry} />
+				<QueryErrorAlert
+					error={error}
+					title="We could not load members"
+					pending={retryPending}
+					onRetry={onRetry}
+				/>
 			)}
 		</PageLayout>
 	);

@@ -104,6 +104,7 @@ function AdminMembersContainer() {
 		adminWorkspaceSlug: workspaceSlug,
 		isLoading: isWorkspaceLoading,
 		error: workspaceError,
+		retryPending: workspaceRetryPending,
 		refetch: refetchWorkspace,
 		role: readerRole,
 		chromeWorkspace,
@@ -329,11 +330,12 @@ function AdminMembersContainer() {
 				isLoading={isLoading || !hasText(workspaceSlug)}
 				updating={membersQuery.isPlaceholderData}
 				error={workspaceError ?? membersQuery.error}
+				retryPending={workspaceError !== undefined && workspaceRetryPending}
 				onRetry={() => {
 					refetchWorkspace();
 					if (hasText(workspaceSlug)) {
-						void membersQuery.refetch();
-						void teamsQuery.refetch();
+						void membersQuery.refetch({ cancelRefetch: false });
+						void teamsQuery.refetch({ cancelRefetch: false });
 					}
 				}}
 				teamsError={teamsQuery.error}

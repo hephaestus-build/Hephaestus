@@ -25,6 +25,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -1281,6 +1282,31 @@ function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
 }
 
 describe("instance administrator workspace settings", () => {
+	it("keeps Retry focused while the administration workspace loads again", async () => {
+		const target = serveTarget();
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+
+		const read = serveRead("*/workspaces/tutors", { status: 503 });
+		await act(async () => {
+			await queryClient.resetQueries({
+				queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
+			});
+		});
+		const main = screen.getByRole("main");
+		const retry = await within(main).findByRole("button", { name: "Retry" });
+		const release = deferred();
+		read.hold = release.promise;
+		read.answer = { status: 200, body: target };
+		try {
+			await expectPendingRetry(retry, () => read.count);
+			expect(screen.getAllByRole("button", { name: "Retrying…" })).toHaveLength(2);
+		} finally {
+			release.resolve();
+		}
+		await screen.findByRole("heading", { name: "Capabilities" });
+	});
+
 	it("renders verified nonmember settings and observes native workspace cache updates without a membership", async () => {
 		const target = serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
@@ -1411,6 +1437,34 @@ describe("instance administrator workspace settings", () => {
 			workspaceListItem("acme"),
 		]);
 	});
+});
+
+it("keeps Retry focused while the member workspace list loads again", async () => {
+	server.use(
+		http.get("*/user", () =>
+			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
+		),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+	);
+	const read = serveRead("*/workspaces", { status: 503 });
+	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	const listKey = listWorkspacesQueryKey();
+	await waitFor(() => {
+		expect(read.count).toBe(2);
+		expect(client.getQueryState(listKey)).toMatchObject({ status: "error", fetchStatus: "idle" });
+		screen.getByRole("button", { name: "Retry" });
+	}, ROUTE_RENDER_WAIT);
+	const retry = screen.getByRole("button", { name: "Retry" });
+
+	const release = deferred();
+	read.hold = release.promise;
+	read.answer = { status: 200, body: [workspaceListItem("acme")] };
+	try {
+		await expectPendingRetry(retry, () => read.count);
+	} finally {
+		release.resolve();
+	}
+	await screen.findByRole("heading", { name: "Capabilities" });
 });
 
 describe("the connected MCP clients", () => {

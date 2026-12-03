@@ -20,6 +20,7 @@ export function useWorkspaceAccess() {
 		workspaces,
 		isLoading: workspacesLoading,
 		error: workspacesError,
+		retryPending: workspacesRetryPending,
 	} = useActiveWorkspaceSlug();
 	const queryClient = useQueryClient();
 	const { isAuthenticated, isLoading: authLoading, isAppAdmin, username } = useAuth();
@@ -58,6 +59,11 @@ export function useWorkspaceAccess() {
 	const membership = administrationTarget === undefined ? membershipQuery.data : undefined;
 	const role = membership?.role;
 	const provider = chromeWorkspace?.providerType;
+	const accessQuery = administrationTarget === undefined ? membershipQuery : administrationQuery;
+	const retryPending =
+		administrationTarget === undefined && workspacesError !== null
+			? workspacesRetryPending
+			: accessQuery.fetchStatus === "fetching" || accessQuery.fetchStatus === "paused";
 
 	return {
 		chromeWorkspaceSlug,
@@ -83,12 +89,21 @@ export function useWorkspaceAccess() {
 			(administrationTarget === undefined
 				? (workspacesError ?? membershipQuery.error)
 				: administrationQuery.error) ?? undefined,
+		retryPending,
 		refetch: () => {
+			if (retryPending) {
+				return;
+			}
 			if (administrationTarget === undefined) {
-				void queryClient.refetchQueries({ queryKey: listWorkspacesQueryKey(), exact: true });
-				void membershipQuery.refetch();
+				void queryClient.refetchQueries(
+					{ queryKey: listWorkspacesQueryKey(), exact: true },
+					{ cancelRefetch: false },
+				);
+				if (chromeWorkspaceSlug !== undefined) {
+					void membershipQuery.refetch({ cancelRefetch: false });
+				}
 			} else {
-				void administrationQuery.refetch();
+				void administrationQuery.refetch({ cancelRefetch: false });
 			}
 		},
 	};

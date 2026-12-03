@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { SupportShare } from "@/api/types.gen";
+import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";
 import { SHARE_STATE_LABELS } from "@/components/support-share/support-share-words";
@@ -9,10 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime } from "@/lib/dates";
 
-export type SupportSharesState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "ready"; shares: SupportShare[] };
+export type SupportSharesState = PanelState<{ shares: SupportShare[] }>;
 
 export interface SupportSharesSectionProps {
 	state: SupportSharesState;
@@ -72,6 +70,7 @@ export function SupportSharesSection({ state, revoking, onRevoke }: SupportShare
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your support shares"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

@@ -88,6 +88,16 @@ export const DiscoveryFailed = meta.story({
 	},
 });
 
+export const RetryPending = meta.story({
+	args: { options: { status: "error", onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A provider name long enough to wrap; the button grows rather than clipping it. */
 export const LongProviderName = meta.story({
 	args: {

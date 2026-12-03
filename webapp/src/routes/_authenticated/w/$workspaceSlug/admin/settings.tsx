@@ -117,6 +117,7 @@ function ActiveSettings() {
 		administrationWorkspaceSlug,
 		chromeWorkspace,
 		error,
+		retryPending,
 		refetch,
 	} = useWorkspaceAccess();
 	const workspace =
@@ -143,6 +144,7 @@ function ActiveSettings() {
 				<QueryErrorAlert
 					error={error}
 					title="We could not load workspace settings"
+					pending={retryPending}
 					onRetry={refetch}
 				/>
 			</div>

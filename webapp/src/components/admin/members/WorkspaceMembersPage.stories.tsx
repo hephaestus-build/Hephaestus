@@ -118,6 +118,16 @@ export const Error = meta.story({
 	},
 });
 
+export const RetryPending = meta.story({
+	args: { ...Error.input.args, retryPending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 export const NoTeams = meta.story({
 	args: {
 		members: workspaceMemberRows(mockMemberships),

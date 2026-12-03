@@ -101,3 +101,17 @@ export const LoadError = meta.story({
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
+
+export const RetryPending = meta.story({
+	args: {
+		approvals: {
+			state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});

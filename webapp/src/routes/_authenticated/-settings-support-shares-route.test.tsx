@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SupportShare } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
@@ -59,5 +60,20 @@ describe("support shares on the settings page", () => {
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
+	});
+
+	it("keeps Retry focused while support shares load again", async () => {
+		const { readCount, finish } = holdReadRetry("*/user/support-shares", () =>
+			HttpResponse.json([active]),
+		);
+
+		renderRouteAt("/settings");
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		try {
+			await expectPendingRetry(retry, readCount);
+		} finally {
+			finish();
+		}
+		await screen.findByRole("list", { name: "Your support shares" });
 	});
 });

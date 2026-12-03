@@ -15,6 +15,7 @@ export interface TeamsTableProps {
 	isLoading?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending?: boolean;
 	/** Set when the latest read failed, so `teams` are the last known ones. */
 	refreshFailure?: RefreshFailure;
 	search: string;
@@ -86,6 +87,7 @@ export function WorkspaceTeamsTable({
 	isLoading = false,
 	error,
 	onRetry,
+	retryPending,
 	refreshFailure,
 	search,
 	onSearchChange,
@@ -148,7 +150,12 @@ export function WorkspaceTeamsTable({
 		return (
 			<PageLayout>
 				{header}
-				<QueryErrorAlert error={error} title="We could not load teams" onRetry={onRetry} />
+				<QueryErrorAlert
+					error={error}
+					title="We could not load teams"
+					pending={retryPending}
+					onRetry={onRetry}
+				/>
 			</PageLayout>
 		);
 	}

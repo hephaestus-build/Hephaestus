@@ -60,5 +60,6 @@ export function useActiveWorkspaceSlug() {
 		providerType: toScmProviderType(chromeWorkspace?.providerType),
 		isLoading: authLoading || query.isLoading,
 		error: query.error,
+		retryPending: query.fetchStatus === "fetching" || query.fetchStatus === "paused",
 	};
 }

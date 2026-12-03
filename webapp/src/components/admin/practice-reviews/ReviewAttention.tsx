@@ -76,6 +76,7 @@ function Approvals({ group: { state } }: { group: ReviewAttentionProps["approval
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the feedback awaiting your approval"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

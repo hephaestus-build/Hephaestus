@@ -299,6 +299,19 @@ export const InstanceAdministrationUnavailable = meta.story({
 	},
 });
 
+export const InstanceAdministrationRetryPending = meta.story({
+	args: {
+		...InstanceAdministrationUnavailable.input.args,
+		administrationWorkspaceError: { error: { status: 503 }, onRetry: fn(), pending: true },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A refused read says so and offers no retry, which would be refused again. */
 export const InstanceAdministrationRefused = meta.story({
 	args: {

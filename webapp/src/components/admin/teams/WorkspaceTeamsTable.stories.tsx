@@ -171,6 +171,16 @@ export const Failed = meta.story({
 	},
 });
 
+export const RetryPending = meta.story({
+	args: { ...Failed.input.args, retryPending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A failed refresh keeps the last teams and their controls, says so, and offers Retry. */
 export const RefreshFailed = meta.story({
 	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false } },

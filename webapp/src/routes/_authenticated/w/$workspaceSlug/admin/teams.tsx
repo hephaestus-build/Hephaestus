@@ -38,6 +38,7 @@ function AdminTeamsContainer() {
 		adminWorkspaceSlug: workspaceSlug,
 		isLoading: isWorkspaceLoading,
 		error: workspaceError,
+		retryPending: workspaceRetryPending,
 		refetch: refetchWorkspace,
 	} = useWorkspaceAccess();
 	const slug = workspaceSlug ?? "";
@@ -212,7 +213,7 @@ function AdminTeamsContainer() {
 	const retry = () => {
 		refetchWorkspace();
 		if (hasWorkspace) {
-			void teamsQuery.refetch();
+			void teamsQuery.refetch({ cancelRefetch: false });
 		}
 	};
 	// A refresh that failed and may pass on retry keeps the teams; anything else is the read's error.
@@ -224,6 +225,7 @@ function AdminTeamsContainer() {
 			teams={teamsQuery.data ?? []}
 			isLoading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
 			error={workspaceError ?? (refreshFailed ? undefined : teamsQuery.error)}
+			retryPending={workspaceError !== undefined && workspaceRetryPending}
 			refreshFailure={
 				refreshFailed
 					? { error: teamsQuery.error, pending: teamsQuery.isFetching, onRetry: retry }
