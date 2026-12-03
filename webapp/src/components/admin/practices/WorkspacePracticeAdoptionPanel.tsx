@@ -213,6 +213,7 @@ function PracticeAdoptionPlaceholder({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the adoption preview"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}

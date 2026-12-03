@@ -90,7 +90,7 @@ export function QueryErrorAlert({
 	const raw = ignoreDetail === true ? "" : problemDetailOf(error, "").trim();
 	const detail =
 		(status === 404 && GENERIC_NOT_FOUND.test(raw)) || INTERNAL_DETAIL.test(raw) ? "" : raw;
-	const showRetry = onRetry != null && problemIsRetryable(error);
+	const showRetry = onRetry != null && (pending || problemIsRetryable(error));
 	const what = LOAD_TITLE.exec(title)?.groups?.what;
 	const shownTitle = what != null && retitle != null ? retitle(what) : title;
 

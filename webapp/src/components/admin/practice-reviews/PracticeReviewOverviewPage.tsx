@@ -121,6 +121,7 @@ export function PracticeReviewOverviewPage({
 					<QueryErrorAlert
 						error={overview.error}
 						title="We could not load what the reviews did"
+						pending={overview.pending}
 						onRetry={overview.onRetry}
 					/>
 				) : (

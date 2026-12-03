@@ -79,6 +79,7 @@ export function WorkspacePracticePanel({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this practice"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					)}

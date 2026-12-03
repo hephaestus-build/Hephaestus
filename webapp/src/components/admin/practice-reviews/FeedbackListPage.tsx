@@ -64,12 +64,7 @@ export function FeedbackListPage({
 				total={feedback.status === "ready" ? feedback.total : undefined}
 				record={record}
 			/>
-			{feedback.status === "error" && (
-				<FeedbackResults
-					state={{ status: "error", error: feedback.error, onRetry: feedback.onRetry }}
-				/>
-			)}
-			{feedback.status === "loading" && <FeedbackResults state={{ status: "loading" }} />}
+			{feedback.status !== "ready" && <FeedbackResults state={feedback} />}
 			{feedback.status === "ready" && (
 				<>
 					<ReviewListRefresh failure={feedback.refreshFailure} noun="feedback" />

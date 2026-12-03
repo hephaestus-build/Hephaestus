@@ -12,8 +12,8 @@ import { QueryErrorAlert, type QueryErrorAlertProps } from "./QueryErrorAlert";
 /**
  * The one failed-query surface, shared by every section that loads over the network.
  *
- * The HTTP status decides three things: the severity, the guidance, and whether Retry is offered at
- * all — a 403 and a 503 are both errors, but only one gets better if you press a button.
+ * The HTTP status sets the severity, the guidance, and whether Retry is offered. A pending
+ * Retry stays in place until the reads settle.
  *
  * The server's `detail` says what happened and is more specific than anything we can infer, so it
  * leads; the status-derived next step follows. Without a `detail`, the status supplies the cause.
@@ -146,6 +146,20 @@ export const Forbidden = meta.story({
 		);
 		canvas.getByText("You do not have access to the sync history");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
+	},
+});
+
+export const ForbiddenWhileRetryPending = meta.story({
+	args: {
+		error: { status: 403, detail: "You are not an admin of this workspace." },
+		pending: true,
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("You do not have access to the sync history");
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

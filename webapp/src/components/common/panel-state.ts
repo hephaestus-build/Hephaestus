@@ -102,15 +102,15 @@ export function combinePanelStates(states: readonly LoadState[]): LoadState {
 }
 
 /**
- * The state as the three props a region that renders through every branch takes — a page whose
- * header and tabs stand while the body loads — so the route derives them once.
+ * The props for a region whose header and tabs stay in place while the body loads.
  */
 export function loadProps(state: LoadState): {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending?: boolean;
 } {
 	return state.status === "error"
-		? { loading: false, error: state.error, onRetry: state.onRetry }
+		? { loading: false, error: state.error, onRetry: state.onRetry, pending: state.pending }
 		: { loading: state.status === "loading" };
 }

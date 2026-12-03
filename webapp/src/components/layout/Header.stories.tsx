@@ -41,6 +41,7 @@ const meta = preview.meta({
 		onLogin: fn(),
 		onLogout: fn(),
 		onRetrySession: fn(),
+		sessionRetryPending: false,
 	},
 	decorators: [
 		(Story) => (
@@ -110,6 +111,24 @@ export const UnavailableMobile = meta.story({
 		await expectNoPageOverflow();
 		await expect(canvas.getByText("Not reachable")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+	},
+});
+
+export const SessionRetryPending = meta.story({
+	args: {
+		session: "unavailable",
+		sessionRetryPending: true,
+		sidebarTrigger: undefined,
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas }) => {
+		await expectNoPageOverflow();
+		const retry = canvas.getByRole("button", { name: "Retrying…" });
+		await expect(retry).toHaveAttribute("aria-disabled", "true");
+		retry.focus();
+		await expect(retry).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onRetrySession).not.toHaveBeenCalled();
 	},
 });
 

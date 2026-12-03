@@ -261,6 +261,18 @@ export const ReadFailed = meta.story({
 	},
 });
 
+export const RetryPending = meta.story({
+	args: { state: { status: "error", onRetry: fn(), pending: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
+		const opened = await card();
+		await expect(opened.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /**
  * Invitation, failure: the member's latest review failed. The step stays open and says that the
  * review did not finish; it never says that Hephaestus reviewed their work.

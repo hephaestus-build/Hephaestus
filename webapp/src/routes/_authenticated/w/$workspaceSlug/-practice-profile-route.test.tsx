@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getOwnPracticeStandingsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	PracticeProfileOverview,
 	PracticeGuidanceDto,
@@ -46,6 +47,7 @@ import {
 import { STORY_NOW } from "@/stories/story-clock";
 import { nextFrame } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole app shell and its lazy modules.
@@ -230,6 +232,52 @@ beforeEach(() => {
 const OPEN_REVIEW_PAGE = `${PAGE}?detail=${encodeURIComponent(
 	JSON.stringify(["reviews:all", `review:${openProfileReview.review.id}`]),
 )}`;
+
+it("keeps Retry focused while Practice profile loads standings again", async () => {
+	const read = holdReadRetry("*/workspaces/acme/practices/standings", () =>
+		HttpResponse.json(practiceStandings),
+	);
+	renderRouteAtWithRouter(PAGE);
+	const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(main).findByRole("button", { name: "Retry" });
+	try {
+		await expectPendingRetry(retry, read.readCount);
+	} finally {
+		read.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
+
+it("keeps the combined Retry focused when one read is refused", async () => {
+	const refusal = holdReadRetry("*/workspaces/acme/practices/reviewed", () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const slow = holdReadRetry("*/workspaces/acme/practices/standings", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const { queryClient } = renderRouteAtWithRouter(PAGE);
+	const slowKey = getOwnPracticeStandingsQueryKey({ path: { workspaceSlug: "acme" } });
+	const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(main).findByRole("button", { name: "Retry" });
+	try {
+		await waitFor(() => expect(queryClient.getQueryState(slowKey)?.status).toBe("error"));
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(refusal.readCount()).toBe(2));
+		await waitFor(() => expect(slow.readCount()).toBe(2));
+		refusal.finish();
+		await within(main).findByText("You do not have access to your practices");
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(within(main).getByRole("button", { name: "Retrying…" })).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+	} finally {
+		refusal.finish();
+		slow.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+	expect(within(main).queryByRole("button", { name: /retry/iu })).toBeNull();
+});
 
 const openReviewRowName = `See the reviewed practices for ${openProfileReview.review.item.label}, ${formatDayTime(
 	openProfileReview.review.completedAt ?? openProfileReview.review.createdAt,

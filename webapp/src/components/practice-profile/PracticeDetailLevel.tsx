@@ -402,6 +402,7 @@ export function PracticeDetailLevel({
 			<QueryErrorAlert
 				error={guidance.error}
 				title="We could not load this practice"
+				pending={guidance.pending}
 				onRetry={guidance.onRetry}
 			/>
 		);
@@ -765,6 +766,7 @@ function ObservationHistory({
 				<QueryErrorAlert
 					error={pending.error}
 					title="We could not load this observation"
+					pending={pending.pending}
 					onRetry={pending.onRetry}
 				/>
 			)}

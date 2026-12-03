@@ -271,11 +271,7 @@ function AdminUsersPage() {
 			<AdminUsersTable
 				users={filteredUsers}
 				loading={list.status === "loading"}
-				loadFailure={
-					list.status === "error"
-						? { error: list.error, onRetry: list.onRetry, pending: listQuery.isFetching }
-						: undefined
-				}
+				loadFailure={list.status === "error" ? list : undefined}
 				hasSearch={term !== ""}
 				totalLoaded={allUsers.length}
 				currentUserId={currentUserId}

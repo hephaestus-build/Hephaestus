@@ -137,6 +137,7 @@ export function WorkspaceLlmProviderPanel({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your AI providers"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

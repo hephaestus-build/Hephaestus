@@ -170,6 +170,7 @@ export function PracticeProfilePage({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your practices"
+					pending={state.pending}
 					onRetry={state.onRetry}
 					className="max-w-xl"
 				/>

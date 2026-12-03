@@ -287,3 +287,13 @@ export const MobileReflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 });
+
+export const RetryPending = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});

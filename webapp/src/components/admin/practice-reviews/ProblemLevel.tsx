@@ -57,6 +57,7 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this problem"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					) : (

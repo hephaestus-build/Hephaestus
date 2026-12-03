@@ -245,3 +245,13 @@ export const Dark = meta.story({
 		await expect(canvas.getByRole("link", { name: "8, On GitHub" })).toBeVisible();
 	},
 });
+
+export const RetryPending = meta.story({
+	args: { delivered: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});

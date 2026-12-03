@@ -177,6 +177,7 @@ export function ReviewLevel({
 							<QueryErrorAlert
 								error={state.error}
 								title="We could not load this review"
+								pending={state.pending}
 								onRetry={state.onRetry}
 							/>
 						</>
@@ -962,6 +963,7 @@ function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackC
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the feedback checks"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext } from "react";
+
+import { failedReadInFlight } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import { authClient, toUserProfile, type UserProfile } from "./auth-client";
@@ -21,6 +23,7 @@ export interface AuthContextType {
 	isError: boolean;
 	/** Who the server says is signed in. Unavailable means it could not answer; the session may still hold. */
 	session: Session;
+	sessionRetryPending: boolean;
 	/** Reads the identity again now, as when the reader asks to try again. */
 	retrySession: () => void;
 	username: string | undefined;
@@ -93,6 +96,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 	const user = userQuery.data ?? null;
 	const isLoading = userQuery.isPending;
 	const { isError } = userQuery;
+	const sessionRetryPending = failedReadInFlight(userQuery);
 
 	const userProfile = user ? toUserProfile(user) : undefined;
 
@@ -130,8 +134,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
 		isLoading,
 		isError,
 		session,
+		sessionRetryPending,
 		retrySession: () => {
-			void userQuery.refetch();
+			if (isError && !sessionRetryPending) {
+				void userQuery.refetch({ cancelRefetch: false });
+			}
 		},
 		username,
 		userRoles: user?.roles ?? [],

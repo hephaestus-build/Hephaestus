@@ -288,6 +288,17 @@ export const LoadFailed = meta.story({
 	},
 });
 
+export const RetryPending = meta.story({
+	args: { error: { status: 503 }, pending: true },
+	play: async () => {
+		const level = within(await settledDrawerPanel());
+		await expect(level.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A slug the profile does not list, such as a stale address. */
 export const Missing = meta.story({
 	args: { group: undefined, standing: undefined, practices: undefined },

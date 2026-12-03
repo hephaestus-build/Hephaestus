@@ -83,6 +83,7 @@ export function ReviewQueueNow({ workspaceSlug, state }: ReviewQueueNowProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the queue"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

@@ -64,6 +64,7 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the chart"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

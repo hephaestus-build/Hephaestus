@@ -109,6 +109,7 @@ export function ReviewsPage({
 			<QueryErrorAlert
 				error={reviews.error}
 				title="We could not load reviews"
+				pending={reviews.pending}
 				onRetry={reviews.onRetry}
 			/>
 		);

@@ -61,6 +61,7 @@ export function ConfigAuditTable({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the audit log"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

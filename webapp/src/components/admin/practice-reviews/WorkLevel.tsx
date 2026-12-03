@@ -129,6 +129,7 @@ export function WorkLevel({
 							<QueryErrorAlert
 								error={state.error}
 								title="We could not load this work"
+								pending={state.pending}
 								onRetry={state.onRetry}
 							/>
 						</>
@@ -184,6 +185,7 @@ export function WorkLevel({
 							<QueryErrorAlert
 								error={factsState.error}
 								title="We could not load what the provider reports about this work"
+								pending={factsState.pending}
 								onRetry={factsState.onRetry}
 							/>
 						)}
@@ -198,6 +200,7 @@ export function WorkLevel({
 							<QueryErrorAlert
 								error={eventsState.error}
 								title="We could not load the events on this work"
+								pending={eventsState.pending}
 								onRetry={eventsState.onRetry}
 							/>
 						)}
