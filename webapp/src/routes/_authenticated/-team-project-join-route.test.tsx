@@ -102,6 +102,24 @@ describe("team project join page", () => {
 		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
 	});
 
+	it("starts a second link on the same path fresh, without the first link's join", async () => {
+		const other = "b3RoZXJvdGhlcm90aGVyb3RoZXJvdGhlcm90aGVyb3R";
+		const calls = serveJoin();
+		const { router } = renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByRole("link", { name: "Open the workspace" });
+
+		await router.navigate({
+			to: "/join/$workspaceSlug",
+			params: { workspaceSlug: "acme" },
+			hash: other,
+		});
+
+		await screen.findByRole("button", { name: "Join" });
+		expect(calls.preview).toStrictEqual([{ token: TOKEN }, { token: other }]);
+		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
+	});
+
 	it("asks the server nothing for a link without its token", async () => {
 		const calls = serveJoin();
 		renderRouteAtWithRouter("/join/acme");

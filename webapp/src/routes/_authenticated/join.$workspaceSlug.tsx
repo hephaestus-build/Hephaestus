@@ -43,6 +43,24 @@ function TeamProjectJoinRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const hash = useLocation({ select: (location) => location.hash });
 	const token = TOKEN.test(hash) ? hash : undefined;
+	// A new link on the same path changes only the fragment, so the page would stay mounted with the
+	// last link's preview and join. The key starts each link fresh.
+	return (
+		<TeamProjectJoinFlow
+			key={`${workspaceSlug}#${token ?? ""}`}
+			workspaceSlug={workspaceSlug}
+			token={token}
+		/>
+	);
+}
+
+function TeamProjectJoinFlow({
+	workspaceSlug,
+	token,
+}: {
+	workspaceSlug: string;
+	token: string | undefined;
+}) {
 	const queryClient = useQueryClient();
 
 	// The preview is a POST so that the token stays out of the URL. It reads and changes nothing.
