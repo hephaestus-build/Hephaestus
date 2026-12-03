@@ -786,8 +786,13 @@ export function WorkspaceSyncResourcesTable({
 	const visible = [...faceted].sort((a, b) =>
 		compareResources(a, b, sortState, columns, syncIntervalSeconds, now),
 	);
-	if (refreshFailure !== undefined && visible.length === 0) {
-		return refreshAlert;
+
+	// After a failed refresh, the rows are the last ones read, so a miss says so.
+	let missMessage = `No ${resourceNounPlural} match the current filter.`;
+	if (refreshFailure !== undefined) {
+		missMessage = `None of the ${resourceNounPlural} last read match.`;
+	} else if (normalizedQuery && searched.length === 0) {
+		missMessage = `No ${resourceNounPlural} match “${query.trim()}”.`;
 	}
 
 	const clearFilters = () => {
@@ -879,13 +884,7 @@ export function WorkspaceSyncResourcesTable({
 					{visible.length === 0 ? (
 						<TableRow variant="static">
 							<TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
-								{normalizedQuery && searched.length === 0 ? (
-									<>
-										No {resourceNounPlural} match “{query.trim()}”.
-									</>
-								) : (
-									<>No {resourceNounPlural} match the current filter.</>
-								)}{" "}
+								{missMessage}{" "}
 								<Button variant="ghost" size="sm" onClick={clearFilters}>
 									Clear filters
 								</Button>

@@ -589,7 +589,12 @@ export const RefreshFailed = meta.story({
 
 		await userEvent.type(canvas.getByRole("searchbox"), "-missing");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
+		canvas.getByText(/none of the repositories last read match/iu);
 		await expect(canvas.queryByText(/no repositories match/iu)).toBeNull();
+
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+		await expect(canvas.getByRole("searchbox")).toHaveValue("");
+		canvas.getByText("ls1intum/Artemis");
 	},
 });
 
