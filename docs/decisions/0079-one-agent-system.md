@@ -830,10 +830,9 @@ A conversation sandbox that received a repository's content through a fetch or a
 ## Update — 2026-12-02: a sandbox token works only from its sandbox
 
 This update adds a fifth limit to [a tool may hold the sandbox token](#update--2026-11-09-a-tool-may-hold-the-sandbox-token).
-
-5. The gateway binds the token to the address of the sandbox's first call.
-   The gateway uses the connection peer's address.
-   It takes back the sandbox when the peer address changes.
+The gateway binds the token to the address of the sandbox's first call.
+The gateway uses the connection peer's address.
+It takes back the sandbox when the peer address changes.
 
 The server issues the token before Kubernetes assigns an address to the sandbox.
 So the first call binds it, and only that call can: a `READY` sandbox without an address is taken back at its next call.
