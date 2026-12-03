@@ -1,11 +1,17 @@
-import { expect, fn } from "storybook/test";
+import type { StoryContext } from "@storybook/react-vite";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ItemRef } from "@/api/types.gen";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
-import type { CopyProblem, CopyWords } from "./copy-on-the-work";
-import { CopyOnTheWork } from "./CopyOnTheWork";
+import type { CopyCommandOutcome } from "./copy-commands";
+import type {
+	CopyOnTheWork as CopyOnTheWorkData,
+	CopyProblem,
+	CopyWords,
+} from "./copy-on-the-work";
+import { CopyOnTheWork, type CopyOnTheWorkProps } from "./CopyOnTheWork";
 
 const ITEM: ItemRef = {
 	id: "pr-42",
@@ -31,10 +37,41 @@ const WORDS: CopyWords = {
 	],
 };
 
-const PROBLEMS: CopyProblem[] = [
-	{ problemId: "p-1", label: "A refund of zero is not tested", excluded: false },
-	{ problemId: "p-2", label: "The refund reason is not documented", excluded: true },
-];
+const ZERO_REFUND: CopyProblem = {
+	problemId: "p-1",
+	label: "A refund of zero is not tested",
+	excluded: false,
+	exclusionAllowed: false,
+};
+const REASON_DOCS: CopyProblem = {
+	problemId: "p-2",
+	label: "The refund reason is not documented",
+	excluded: true,
+	exclusionAllowed: false,
+};
+const PROBLEMS = [ZERO_REFUND, REASON_DOCS];
+
+function postedCopy() {
+	return {
+		copyState: "POSTED",
+		item: ITEM,
+		postedAt: hoursBefore(3),
+		copies: [
+			{
+				id: "c-1",
+				kind: "REVIEW",
+				postedAt: hoursBefore(3),
+				externalUrl: "https://github.com/acme/shop/pull/42#pullrequestreview-1",
+			},
+		],
+		problems: PROBLEMS.slice(0, 1),
+	} as const satisfies Omit<Extract<CopyOnTheWorkData, { copyState: "POSTED" }>, never>;
+}
+
+/** The preview opens in a portal outside the story's canvas. */
+async function screenDialog(name: string) {
+	return within(await screen.findByRole("alertdialog", { name }));
+}
 
 /**
  * The copy on the work of one piece of feedback, on its owner's practice page. One story per state
@@ -44,7 +81,10 @@ const meta = preview.meta({
 	component: CopyOnTheWork,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { state: { status: "ready", copy: { copyState: "NONE", item: ITEM } } },
+	args: {
+		state: { status: "ready", copy: { allowedCommands: [], copyState: "NONE", item: ITEM } },
+		onConfirm: fn(),
+	},
 });
 
 /** The review put nothing on the work. */
@@ -59,7 +99,13 @@ export const Writing = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "PENDING", item: ITEM, deadlineAt: minutesAfter(90), problems: PROBLEMS },
+			copy: {
+				allowedCommands: [],
+				copyState: "PENDING",
+				item: ITEM,
+				deadlineAt: minutesAfter(90),
+				problems: PROBLEMS,
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -74,6 +120,7 @@ export const Staged = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				allowedCommands: [],
 				copyState: "STAGED",
 				item: ITEM,
 				deadlineAt: minutesAfter(30),
@@ -95,7 +142,13 @@ export const AwaitingApproval = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "AWAITING_APPROVAL", item: ITEM, words: WORDS, problems: [] },
+			copy: {
+				allowedCommands: [],
+				copyState: "AWAITING_APPROVAL",
+				item: ITEM,
+				words: WORDS,
+				problems: [],
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -108,7 +161,12 @@ export const Posting = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "POSTING", item: ITEM, startedAt: minutesBefore(1) },
+			copy: {
+				allowedCommands: [],
+				copyState: "POSTING",
+				item: ITEM,
+				startedAt: minutesBefore(1),
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -122,6 +180,7 @@ export const Posted = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				allowedCommands: [],
 				copyState: "POSTED",
 				item: ITEM,
 				postedAt: hoursBefore(3),
@@ -150,7 +209,12 @@ export const NotConfirmed = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "READBACK_FAILED", item: ITEM, startedAt: hoursBefore(1) },
+			copy: {
+				allowedCommands: [],
+				copyState: "READBACK_FAILED",
+				item: ITEM,
+				startedAt: hoursBefore(1),
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -166,6 +230,7 @@ export const WithdrawnByYou = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				allowedCommands: [],
 				copyState: "WITHDRAWN",
 				item: ITEM,
 				words: WORDS,
@@ -185,6 +250,7 @@ export const WithdrawnByAdmin = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				allowedCommands: [],
 				copyState: "WITHDRAWN",
 				item: ITEM,
 				words: WORDS,
@@ -203,7 +269,13 @@ export const DeadlinePassed = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "DEADLINE_PASSED", item: ITEM, composed: true, words: WORDS },
+			copy: {
+				allowedCommands: [],
+				copyState: "DEADLINE_PASSED",
+				item: ITEM,
+				composed: true,
+				words: WORDS,
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -217,7 +289,12 @@ export const DeadlinePassedUnwritten = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "DEADLINE_PASSED", item: ITEM, composed: false },
+			copy: {
+				allowedCommands: [],
+				copyState: "DEADLINE_PASSED",
+				item: ITEM,
+				composed: false,
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -231,7 +308,12 @@ export const Withheld = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "WITHHELD", item: ITEM, reason: "ITEM_MERGED" },
+			copy: {
+				allowedCommands: [],
+				copyState: "WITHHELD",
+				item: ITEM,
+				reason: "ITEM_MERGED",
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -244,7 +326,12 @@ export const WithheldOtherReason = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			copy: { copyState: "WITHHELD", item: ITEM, reason: "VOLUME_CAPPED" },
+			copy: {
+				allowedCommands: [],
+				copyState: "WITHHELD",
+				item: ITEM,
+				reason: "VOLUME_CAPPED",
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -284,3 +371,244 @@ export const Reflow = meta.story({
 		).toBeVisible();
 	},
 });
+
+/** Withdraw shows what it removes, its result and its reverse, and sends only once confirmed. */
+export const Withdraw = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] },
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Withdraw" }));
+		const dialog = await screenDialog("Withdraw the copy from the work?");
+		await expect(dialog.getByText("1 copy on #42.")).toBeVisible();
+		await expect(dialog.getByText(/Your practice page keeps this feedback\.$/u)).toBeVisible();
+		await expect(dialog.getByText("Later, you can post the same words again.")).toBeVisible();
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" });
+	},
+});
+
+/** Post these exact words previews exactly the words that go on the work. */
+export const PostExactWords = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				copyState: "DEADLINE_PASSED",
+				item: ITEM,
+				composed: true,
+				words: WORDS,
+				allowedCommands: ["POST_EXACT", "REQUEST_NEW_COPY"],
+			},
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Post these exact words" }));
+		const dialog = await screenDialog("Post these exact words?");
+		await expect(await dialog.findByText(/A refund of zero passes this check/u)).toBeVisible();
+		await expect(
+			dialog.getByText(
+				"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
+			),
+		).toBeVisible();
+		await expect(dialog.getByText("Later, you can withdraw them.")).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Post these exact words" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" });
+	},
+});
+
+export const RequestNewCopy = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				copyState: "WITHHELD",
+				item: ITEM,
+				reason: "DELIVERY_FAILED",
+				allowedCommands: ["REQUEST_NEW_COPY"],
+			},
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Request a new copy" }));
+		const dialog = await screenDialog("Request a new copy?");
+		await expect(
+			dialog.getByText(/^Hephaestus writes a new copy\. Nothing is posted before it is written\./u),
+		).toBeVisible();
+		await expect(dialog.getByText("On #42.")).toBeVisible();
+		await expect(dialog.getByText("Once it is posted, you can withdraw it.")).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Request a new copy" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" });
+	},
+});
+
+/** Before the copy is posted, Exclude changes what will be posted. */
+export const ExcludeProblem = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				copyState: "STAGED",
+				item: ITEM,
+				deadlineAt: minutesAfter(30),
+				words: WORDS,
+				problems: [{ ...ZERO_REFUND, exclusionAllowed: true }],
+				allowedCommands: [],
+			},
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Exclude: A refund of zero is not tested" }),
+		);
+		const dialog = await screenDialog("Leave this problem out of the copy?");
+		await expect(dialog.getByText("A refund of zero is not tested")).toBeVisible();
+		await expect(dialog.getByText("The copy leaves it out.")).toBeVisible();
+		await expect(dialog.getByText("Later, you can include it again.")).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Exclude" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({
+			command: "EXCLUDE_PROBLEM",
+			problemId: "p-1",
+		});
+	},
+});
+
+/** On a posted copy, Include again edits the copy on the work. */
+export const IncludeAgainPosted = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				problems: [{ ...REASON_DOCS, exclusionAllowed: true }],
+				allowedCommands: ["WITHDRAW"],
+			},
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Include again: The refund reason is not documented" }),
+		);
+		const dialog = await screenDialog("State this problem in the copy again?");
+		await expect(dialog.getByText("The refund reason is not documented")).toBeVisible();
+		await expect(dialog.getByText("The posted copy is edited.")).toBeVisible();
+		await expect(dialog.getByText("Later, you can exclude it again.")).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Include again" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({
+			command: "INCLUDE_PROBLEM",
+			problemId: "p-2",
+		});
+	},
+});
+
+/** While a command runs, the card says so and offers nothing else. */
+export const CommandRunning = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				problems: [{ ...ZERO_REFUND, exclusionAllowed: false }],
+				allowedCommands: [],
+				pendingCommand: { command: "WITHDRAW" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Taking the copy off the work…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+const OUTCOMES = {
+	StaleRevision: [
+		{ kind: "rejected", code: "card-command.rejected.stale-revision" },
+		"The copy changed while you looked at it. Check it again, then confirm.",
+	],
+	NotAllowedNow: [
+		{ kind: "rejected", code: "card-command.rejected.not-allowed-now" },
+		"This is not possible now. The card shows what you can do.",
+	],
+	NotYetAvailable: [
+		{ kind: "rejected", code: "card-command.rejected.not-yet-available" },
+		"This is not available yet.",
+	],
+	ExclusionForbidden: [
+		{ kind: "rejected", code: "card-command.rejected.exclusion-forbidden" },
+		"Your workspace keeps this problem in the copy.",
+	],
+	OpenProposal: [
+		{ kind: "rejected", code: "card-command.rejected.open-proposal" },
+		"Hephaestus is already writing a new copy.",
+	],
+	PersonErased: [
+		{ kind: "rejected", code: "card-command.person-erased" },
+		"Your data was erased, so the copy cannot change.",
+	],
+	OperationIdReused: [
+		{ kind: "rejected", code: "card-command.rejected.operation-id-reused" },
+		"This confirmation was already used for another change. Choose the command again.",
+	],
+	RejectedOtherCode: [
+		{ kind: "rejected", code: "card-command.rejected.something-new" },
+		"We could not confirm this. Try again.",
+	],
+	RefusedAttemptLimit: [
+		{ kind: "refused", reason: "attempt-limit" },
+		"Hephaestus stopped after too many attempts.",
+	],
+	RefusedEditRefused: [
+		{ kind: "refused", reason: "edit-refused" },
+		"The work's host refused the edit twice. The posted copy stays as it was.",
+	],
+	RefusedDeadline: [{ kind: "refused", reason: "deadline" }, "Could not post in time."],
+	RefusedPublishRefused: [
+		{ kind: "refused", reason: "publish-refused" },
+		"The new copy did not pass its checks twice, so it was not posted.",
+	],
+	RefusedWorkMovedOn: [
+		{ kind: "refused", reason: "work-moved-on" },
+		"The work was merged, closed or updated first, so nothing was posted.",
+	],
+	RefusedOtherReason: [{ kind: "refused", reason: "something-new" }, "This did not work."],
+} satisfies Record<string, [CopyCommandOutcome, string]>;
+
+/** The card as posted, with what the last confirmation came back with. */
+function outcomeInput([outcome, says]: [CopyCommandOutcome, string]) {
+	const args: Partial<CopyOnTheWorkProps> = {
+		state: { status: "ready", copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] } },
+		outcome,
+	};
+	return {
+		args,
+		play: async ({ canvas }: StoryContext<CopyOnTheWorkProps>) => {
+			await expect(canvas.getByText(says)).toBeVisible();
+		},
+	};
+}
+
+/** A confirmation that the server rejected: the copy did not change. One story per code. */
+export const StaleRevision = meta.story(outcomeInput(OUTCOMES.StaleRevision));
+export const NotAllowedNow = meta.story(outcomeInput(OUTCOMES.NotAllowedNow));
+export const NotYetAvailable = meta.story(outcomeInput(OUTCOMES.NotYetAvailable));
+export const ExclusionForbidden = meta.story(outcomeInput(OUTCOMES.ExclusionForbidden));
+export const OpenProposal = meta.story(outcomeInput(OUTCOMES.OpenProposal));
+export const PersonErased = meta.story(outcomeInput(OUTCOMES.PersonErased));
+export const OperationIdReused = meta.story(outcomeInput(OUTCOMES.OperationIdReused));
+export const RejectedOtherCode = meta.story(outcomeInput(OUTCOMES.RejectedOtherCode));
+/** A command that settled refused. One story per reason. */
+export const RefusedAttemptLimit = meta.story(outcomeInput(OUTCOMES.RefusedAttemptLimit));
+export const RefusedEditRefused = meta.story(outcomeInput(OUTCOMES.RefusedEditRefused));
+export const RefusedDeadline = meta.story(outcomeInput(OUTCOMES.RefusedDeadline));
+export const RefusedPublishRefused = meta.story(outcomeInput(OUTCOMES.RefusedPublishRefused));
+export const RefusedWorkMovedOn = meta.story(outcomeInput(OUTCOMES.RefusedWorkMovedOn));
+export const RefusedOtherReason = meta.story(outcomeInput(OUTCOMES.RefusedOtherReason));
