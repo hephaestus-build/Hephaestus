@@ -72,6 +72,11 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "an account-owned row under row-level security; workspace_id names the binding's workspace, so"
                             + " its purge and its Slack disconnect erase the row"),
             Map.entry(
+                    "mentor_place",
+                    "an account-owned row under row-level security; workspace_id names the workspace mount or the"
+                            + " binding's workspace, so its purge and its Slack disconnect erase the row, and is NULL"
+                            + " for the person's own place"),
+            Map.entry(
                     "support_share",
                     "a person's share with one instance admin; workspace_id only names the workspace of the shared"
                             + " turn"),

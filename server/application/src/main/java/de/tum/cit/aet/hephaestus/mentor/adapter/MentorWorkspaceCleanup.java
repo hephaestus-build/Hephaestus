@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
@@ -12,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The mentor rows of a workspace belong to many accounts and teams, so no owner scope reaches them all: owner functions
  * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
- * workspace purge erases every row here. A second call erases nothing.
+ * workspace purge erases every row here. A disconnect also erases the Slack places with their answers, and a purge
+ * every place of the workspace. A second call erases nothing.
  */
 @Component
 @ConditionalOnServerRole
@@ -20,14 +22,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, WorkspacePurgeContributor {
     private final MentorSourceRepository sources;
+    private final MentorPlaceRepository places;
 
     @Override
     public void eraseSlackRows(long workspaceId) {
         sources.eraseSlack(workspaceId);
+        places.erase(workspaceId, true);
     }
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
         sources.eraseWorkspace(workspaceId);
+        places.erase(workspaceId, false);
     }
 }

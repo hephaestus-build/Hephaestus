@@ -154,8 +154,32 @@ erDiagram
         UUID team_id FK
     }
 
+    MentorMessage {
+        UUID id PK,UK
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID place_id FK,UK "NOT NULL"
+        VARCHAR(16) owner_kind FK "NOT NULL"
+        VARCHAR(16) kind UK "NOT NULL"
+        VARCHAR(64) native_id UK "NOT NULL"
+        UUID request_id FK,UK "NOT NULL"
+        UUID parent_message_id FK
+        TEXT text "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     MentorOwner {
         BIGINT account_id PK
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    MentorPlace {
+        UUID id PK,UK
+        BIGINT account_id FK,UK "NOT NULL"
+        VARCHAR(16) kind UK "NOT NULL"
+        BIGINT workspace_id UK
+        BIGINT binding_id UK
+        VARCHAR(255) container_id UK
+        VARCHAR(64) thread_root UK
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
@@ -246,6 +270,10 @@ erDiagram
     MentorSource ||--o{ MentorEvent : account_id
     MentorSource ||--o{ MentorEvent : team_id
     ProjectTeam ||--o{ MentorEvent : has
+    MentorMessage ||--o{ MentorMessage : references
+    MentorPlace ||--o{ MentorMessage : references
+    MentorRequest ||--o{ MentorMessage : references
+    Account ||--o{ MentorPlace : has
     Review ||--o{ MentorRequest : has
     MentorSource ||--o{ MentorRequest : references
     ProjectTeam ||--o{ MentorRequest : has
