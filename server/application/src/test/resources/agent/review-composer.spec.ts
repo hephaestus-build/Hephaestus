@@ -253,7 +253,7 @@ function slowGateway(first: Session, tools: (name: string) => Response | Promise
 	});
 }
 
-const compose = (fetch: typeof globalThis.fetch) =>
+const compose = async (fetch: typeof globalThis.fetch) =>
 	composeReview({
 		compositionUrl: "http://gateway/composition",
 		proxyUrl: "http://gateway/llm",
