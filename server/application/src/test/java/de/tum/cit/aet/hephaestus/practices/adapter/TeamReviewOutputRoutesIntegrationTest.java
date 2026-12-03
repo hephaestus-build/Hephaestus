@@ -2,27 +2,17 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
+import de.tum.cit.aet.hephaestus.practices.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
-import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -38,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +37,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -113,10 +101,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private TeamReviewObservations observations;
 
     @Autowired
-    private ContentAudienceGuard audience;
-
-    @MockitoSpyBean
-    private EvidenceAuthorization evidence;
+    private MonitoredPullRequestData monitoredPullRequests;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -188,12 +173,12 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         pair(secondReview, second, "JUDGED");
         pair(review, anchored, "JUDGED");
         sameProblem(second, anchored);
-        var ordinary = data.result(scenario, ResultOutcome.NOT_MET, third).getId();
+        var ordinary = data.result(monitoredPullRequests.of(scenario), ResultOutcome.NOT_MET, third);
         long staff = account(WorkspaceRole.ADMIN);
 
-        // The fixture copies a recorded result. Source authorization is tested separately from its wire shape.
-        doReturn(Set.of(anchored)).when(evidence).permitsAll(eq(id()), anyCollection(), any());
-        doReturn(true).when(evidence).permits(eq(id()), any(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW));
+        // The fixture copies a recorded result. The source check also needs the custody the capture kept.
+        recordCaptureCustody(review);
+        recordCaptureCustody(ordinary.getReviewId());
 
         for (long reader : List.of(a, staff)) {
             var change = compare(reader, review, secondReview)
@@ -212,7 +197,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                         .path("anchor"),
                 v3);
 
-        var nonTeam = body(get(staff, "/practices/reviews/results/" + ordinary));
+        var nonTeam = body(get(staff, "/practices/reviews/results/" + ordinary.getId()));
         assertThat(nonTeam.path("evidence")
                         .path("citations")
                         .path(0)
@@ -227,12 +212,22 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                         .isNull())
                 .isTrue();
 
-        doReturn(Set.of())
-                .when(evidence)
-                .permitsAll(eq(id()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
+        jdbc.update(
+                "UPDATE review_item SET detail = detail - 'custody' WHERE workspace_id = ? AND review_id = ?",
+                id(),
+                review);
         var hidden = compare(a, review, secondReview).path("problems").path(0).path("problem");
         assertThat(hidden.path("evidenceHidden").asBoolean()).isTrue();
         assertThat(hidden.path("anchor").isNull()).isTrue();
+    }
+
+    private void recordCaptureCustody(UUID review) {
+        assertThat(jdbc.update("""
+                UPDATE review_item
+                SET detail = jsonb_set(detail, '{custody}',
+                  '{"complete":true,"refused":false,"repositoryIds":[],"sourceJobIds":[]}')
+                WHERE workspace_id = ? AND review_id = ?
+                """, id(), review)).isOne();
     }
 
     private static void assertAnchor(JsonNode anchor, UUID version) {
@@ -245,65 +240,36 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCheckDeliveryForATeamMember() {
-        assertPurpose(a, TeamReader.MEMBER, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-    }
-
-    @Test
-    void shouldCheckOperatorReviewForStaffOutsideTheTeam() {
-        assertPurpose(account(WorkspaceRole.ADMIN), TeamReader.STAFF, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
-    }
-
-    @Test
-    void shouldCheckDeliveryForStaffWhoAreAlsoMembers() {
-        long staff = account(WorkspaceRole.OWNER);
-        join(staff, JOINED);
-
-        assertPurpose(staff, TeamReader.MEMBER, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-    }
-
-    @Test
-    void shouldSkipSourceChecksForAFormerMember() {
+    void shouldAnswerAsUnknownWhenTheReaderIsAFormerMember() {
         jdbc.update(
                 "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
                 id(),
                 team,
                 a);
 
-        assertNoReader(a);
+        assertUnknownReview(a);
     }
 
     @Test
-    void shouldSkipSourceChecksForStaffOnARemovedTeam() {
+    void shouldAnswerAsUnknownWhenStaffReadARemovedTeam() {
         long staff = account(WorkspaceRole.ADMIN);
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(), team);
 
-        assertNoReader(staff);
+        assertUnknownReview(staff);
     }
 
     @Test
-    void shouldSkipSourceChecksForAStrangerToTheTeam() {
-        assertNoReader(c);
+    void shouldAnswerAsUnknownWhenTheReaderIsAStrangerToTheTeam() {
+        assertUnknownReview(c);
         var stranger = accounts.save(AccountFixtures.withStatus("Stranger", Account.Status.ACTIVE));
-        assertNoReader(Objects.requireNonNull(stranger.getId()));
+        assertUnknownReview(Objects.requireNonNull(stranger.getId()));
     }
 
-    private void assertPurpose(long reader, TeamReader teamReader, SourceUsePurpose purpose) {
-        pair(secondReview, second, "JUDGED");
-        assertThat(audience.teamReader(id(), team, reader)).contains(teamReader);
-        assertThat(ids(results(reader, secondReview).expectStatus().isOk())).containsExactly(second.toString());
-        assertThat(compare(reader, secondReview, firstReview).path("comparison").asString())
-                .isEqualTo("COMPARABLE");
-        verify(evidence, times(2)).permitsAll(eq(id()), anyCollection(), eq(purpose));
-    }
-
-    private void assertNoReader(long reader) {
-        assertThat(audience.teamReader(id(), team, reader)).isEmpty();
+    private void assertUnknownReview(long reader) {
         var unknown = UUID.randomUUID();
         assertThat(notFound(results(reader, secondReview))).isEqualTo(notFound(results(reader, unknown)));
         assertThat(notFound(compareRequest(reader, secondReview, firstReview)))
                 .isEqualTo(notFound(compareRequest(reader, unknown, firstReview)));
-        verify(evidence, never()).permitsAll(eq(id()), anyCollection(), any());
     }
 
     private enum ReviewRead {

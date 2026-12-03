@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReader;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -86,8 +87,8 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         UUID review = reviewOf(observation);
         seal(review, SEALED, CLOSED);
 
-        assertReadable(a, review, observation);
-        assertReadable(c, review, observation);
+        assertReadable(a, review, observation, TeamReader.MEMBER);
+        assertReadable(c, review, observation, TeamReader.MEMBER);
     }
 
     @Test
@@ -144,8 +145,19 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         UUID review = reviewOf(observation);
         seal(review, SEALED, CLOSED);
 
-        assertReadable(account(WorkspaceRole.OWNER), review, observation);
-        assertReadable(account(WorkspaceRole.ADMIN), review, observation);
+        assertReadable(account(WorkspaceRole.OWNER), review, observation, TeamReader.STAFF);
+        assertReadable(account(WorkspaceRole.ADMIN), review, observation, TeamReader.STAFF);
+    }
+
+    @Test
+    void shouldClassifyStaffWhoAreOnTheTeamAsMembers() {
+        UUID observation = observation(SEALED, null);
+        UUID review = reviewOf(observation);
+        seal(review, SEALED, CLOSED);
+        long admin = account(WorkspaceRole.ADMIN);
+        join(admin, LATER_JOIN);
+
+        assertReadable(admin, review, observation, TeamReader.MEMBER);
     }
 
     @Test
@@ -195,6 +207,16 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAnAccountOutsideTheWorkspace() {
+        UUID observation = observation(SEALED, null);
+        UUID review = reviewOf(observation);
+        seal(review, SEALED, CLOSED);
+        var stranger = accounts.save(AccountFixtures.withStatus("Stranger", Account.Status.ACTIVE));
+
+        assertNotReadable(Objects.requireNonNull(stranger.getId()), review, observation);
+    }
+
+    @Test
     void shouldRefuseStaffWhoseAccountIsNotActive() {
         UUID observation = observation(SEALED, null);
         UUID review = reviewOf(observation);
@@ -211,7 +233,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         seal(review, SEALED, CLOSED);
         long member = account();
         join(member, JOINED);
-        assertReadable(member, review, observation);
+        assertReadable(member, review, observation, TeamReader.MEMBER);
 
         var blocked = accounts.findById(member).orElseThrow();
         AccountFixtures.moveTo(blocked, Account.Status.BLOCKED);
@@ -226,7 +248,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         UUID review = reviewOf(observation);
         seal(review, SEALED, CLOSED);
         long admin = account(WorkspaceRole.ADMIN);
-        assertReadable(admin, review, observation);
+        assertReadable(admin, review, observation, TeamReader.STAFF);
 
         memberships.leave(id(), admin);
 
@@ -243,7 +265,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         assertNotReadable(b, review, observation);
 
         join(b, LATER_JOIN);
-        assertReadable(b, review, observation);
+        assertReadable(b, review, observation, TeamReader.MEMBER);
     }
 
     @Test
@@ -315,7 +337,11 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         assertThat(guard.addressedInOwnExport(id(), all, a)).containsExactly(aboutA);
     }
 
-    private void assertReadable(long reader, UUID review, UUID observation) {
+    private void assertReadable(long reader, UUID review, UUID observation, TeamReader expected) {
+        assertThat(guard.teamReader(id(), team, reader)).as("the team reader").contains(expected);
+        assertThat(guard.reviewReader(id(), review, reader))
+                .as("the review reader")
+                .contains(expected);
         assertThat(guard.mayReadTeam(id(), team, reader)).as("the team").isTrue();
         assertThat(guard.readableTeams(id(), reader)).as("the readable teams").contains(team);
         assertThat(guard.mayReadReview(id(), review, reader)).as("the review").isTrue();
@@ -325,6 +351,10 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertNotReadable(long reader, UUID review, UUID observation) {
+        assertThat(guard.teamReader(id(), team, reader)).as("the team reader").isEmpty();
+        assertThat(guard.reviewReader(id(), review, reader))
+                .as("the review reader")
+                .isEmpty();
         assertThat(guard.mayReadTeam(id(), team, reader)).as("the team").isFalse();
         assertThat(guard.readableTeams(id(), reader)).as("the readable teams").doesNotContain(team);
         assertThat(guard.mayReadReview(id(), review, reader)).as("the review").isFalse();
