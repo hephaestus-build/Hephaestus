@@ -2,6 +2,13 @@ package de.tum.cit.aet.hephaestus.agent.sandbox.claim;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -1139,5 +1146,164 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     private String state(AgentSandboxes.LiveSandbox sandbox) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT state FROM agent_sandbox WHERE id = ?", String.class, sandbox.id()));
+    }
+
+    /**
+     * #5277: a sandbox that received a repository's content serves no later run. The claim that finds the mark takes the
+     * sandbox back before it claims a run, so the run stays queued for a new sandbox.
+     */
+    @Test
+    void shouldTakeBackASandboxThatCarriesASourceBeforeItLeasesTheNextRun() {
+        String subject = "conversation:" + UUID.randomUUID();
+        queueRun(subject);
+        var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
+        sandboxes.authenticate(token(sandbox));
+        Boolean held = transactions.execute(status -> sandboxes.hold(sandbox, true));
+        assertThat(held).isTrue();
+
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isEmpty();
+
+        assertThat(runState(subject)).isEqualTo("QUEUED");
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
+        assertThat(claims.created).doesNotContainKey(claimName(sandbox));
+        assertThat(meters.counter(AgentMetrics.AGENT_SANDBOX_REVOKED, "reason", "carries_source")
+                        .count())
+                .isEqualTo(1.0);
+    }
+
+    /**
+     * The take-back requests the subject's next sandbox at once, so the next turn finds one booted. It is new in every
+     * way: another sandbox, with its own claim and Pod, and no mark.
+     */
+    @Test
+    void shouldRequestANewUnmarkedSandboxForTheSubjectWhenItTakesBackOneThatCarriedASource() {
+        String subject = "conversation:" + UUID.randomUUID();
+        var sandbox = carrying(subject);
+
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isEmpty();
+
+        var replacement = repository.findLive(workspace, subject).orElseThrow();
+        assertThat(replacement.getId()).isNotEqualTo(sandbox.id());
+        assertThat(claims.created).containsKey(AgentSandboxes.claimName(replacement.getId()));
+        assertThat(jdbc.queryForObject(
+                        "SELECT carries_source FROM agent_sandbox WHERE id = ?", Boolean.class, replacement.getId()))
+                .isFalse();
+    }
+
+    /** At the cap, the take-back requests no new sandbox: the next turn's dispatch waits for room as any run does. */
+    @Test
+    void shouldRequestNoNewSandboxWhenTheConversationCapIsReached() {
+        String subject = "conversation:" + UUID.randomUUID();
+        var sandbox = carrying(subject);
+        AgentRuns capped = spy(runs);
+        var limits = runs.capacity();
+        doReturn(new AgentCapacityProperties(
+                        limits.leaseTtl(),
+                        limits.turnLeaseTtl(),
+                        sandboxes.live(AgentSandboxKind.CONVERSATION) - 1,
+                        limits.leaseRenewal(),
+                        limits.reviewRetries(),
+                        limits.bandAging(),
+                        limits.permitAging(),
+                        limits.sandboxStart(),
+                        limits.sandboxIdle(),
+                        limits.conversationSandboxIdle(),
+                        limits.modelOutageWindow()))
+                .when(capped)
+                .capacity();
+
+        assertThat(owner(repository, capped).lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isEmpty();
+
+        assertThat(repository.findLive(workspace, subject)).isEmpty();
+    }
+
+    /**
+     * A replacement that the API refuses changes nothing for the guard: the sandbox that carried the source is taken
+     * back all the same, and the run waits for the dispatch.
+     */
+    @Test
+    void shouldStillTakeBackTheSandboxWhenItsReplacementFails() {
+        String subject = "conversation:" + UUID.randomUUID();
+        var sandbox = carrying(subject);
+        claims.failCreates = true;
+        try {
+            assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                    .isEmpty();
+        } finally {
+            claims.failCreates = false;
+        }
+
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
+        assertThat(runState(subject)).isEqualTo("QUEUED");
+        assertThat(repository.findLive(workspace, subject)).isEmpty();
+    }
+
+    /** A live conversation sandbox with a queued run, marked as one that received a repository's content. */
+    private AgentSandboxes.LiveSandbox carrying(String subject) {
+        queueRun(subject);
+        var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
+        sandboxes.authenticate(token(sandbox));
+        Boolean held = transactions.execute(status -> sandboxes.hold(sandbox, true));
+        assertThat(held).isTrue();
+        return sandbox;
+    }
+
+    private AgentSandboxes owner(AgentSandboxRepository rows, AgentRuns owned) {
+        return new AgentSandboxes(
+                rows,
+                workspaceLocks,
+                owned,
+                claims,
+                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(key)),
+                transactions,
+                "http://hephaestus-sandbox-gateway.hephaestus.svc:8081",
+                host -> "10.43.0.12",
+                meters);
+    }
+
+    /** A hold that does not carry a source leaves the sandbox warm: it leases its subject's next run. */
+    @Test
+    void shouldLeaseTheNextRunToASandboxThatCarriesNoSource() {
+        String subject = "conversation:" + UUID.randomUUID();
+        queueRun(subject);
+        var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
+        sandboxes.authenticate(token(sandbox));
+        Boolean held = transactions.execute(status -> sandboxes.hold(sandbox, false));
+        assertThat(held).isTrue();
+
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isPresent();
+        assertThat(sandboxes.isLive(sandbox)).isTrue();
+    }
+
+    /**
+     * No fallback: when the revocation of a marked sandbox fails, the claim rolls back with it. The sandbox leases
+     * nothing, the run stays queued, and the mark stays, so the next claim takes the sandbox back.
+     */
+    @Test
+    void shouldLeaseNothingToAMarkedSandboxWhenItsRevocationFails() {
+        String subject = "conversation:" + UUID.randomUUID();
+        queueRun(subject);
+        var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
+        sandboxes.authenticate(token(sandbox));
+        transactions.executeWithoutResult(status -> sandboxes.hold(sandbox, true));
+        AgentSandboxRepository failing = mock(AgentSandboxRepository.class, delegatesTo(repository));
+        doThrow(new IllegalStateException("revocation failed")).when(failing).releaseSandbox(any(), anyLong());
+        var owner = owner(failing, runs);
+
+        assertThatThrownBy(() -> owner.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .hasMessageContaining("revocation failed");
+
+        assertThat(runState(subject)).isEqualTo("QUEUED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT carries_source FROM agent_sandbox WHERE id = ?", Boolean.class, sandbox.id()))
+                .isTrue();
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
+                .isEmpty();
+        assertThat(runState(subject)).isEqualTo("QUEUED");
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
     }
 }

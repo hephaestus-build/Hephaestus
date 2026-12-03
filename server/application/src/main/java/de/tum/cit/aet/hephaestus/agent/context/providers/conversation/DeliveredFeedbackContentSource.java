@@ -91,7 +91,8 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     /** One delivered piece in detail, read now for the developer; {@code NOT_FOUND} when it is not theirs to read. */
     @Override
     @Transactional(readOnly = true)
-    public Optional<JsonNode> read(long workspaceId, long accountId, String path) {
+    public Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         return feedbackIdOf(path).map(id -> {
             var root =
                     objectMapper.createObjectNode().put("readAt", Instant.now().toString());

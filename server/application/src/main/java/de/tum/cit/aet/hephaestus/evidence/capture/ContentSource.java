@@ -18,7 +18,12 @@ public interface ContentSource {
         return path.startsWith(OUTPUT_PREFIX);
     }
 
-    default Optional<JsonNode> read(long workspaceId, long accountId, String path) {
+    /**
+     * The document at {@code path}, read on demand. It tells {@code sources} each source whose words the document holds,
+     * so the turn binds them before the document leaves the server.
+     */
+    default Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         return Optional.empty();
     }
 

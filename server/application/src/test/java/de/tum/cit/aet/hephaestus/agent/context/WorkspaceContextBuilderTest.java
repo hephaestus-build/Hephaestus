@@ -90,9 +90,9 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var reader = mock(ContentSource.class);
         var path = "inputs/context/merge_readiness/17.json";
         var detail = JsonMapper.builder().build().createObjectNode().put("title", "ok" + ch(0x202E) + "done");
-        when(reader.read(1, 2, path)).thenReturn(Optional.of(detail));
+        when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
 
-        assertThat(builder(reader).read(1, 2, path))
+        assertThat(builder(reader).read(1, 2, path, ConversationContextRequest.Sources.NONE))
                 .get()
                 .extracting(node -> node.path("title").asString())
                 .isEqualTo("ok⟦U+202E⟧done");
@@ -137,10 +137,12 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var reader = mock(ContentSource.class);
         var path = "inputs/context/merge_readiness/17.json";
         var detail = JsonMapper.builder().build().createObjectNode().put("status", "FOUND");
-        when(reader.read(1, 2, path)).thenReturn(Optional.of(detail));
+        when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
         var contexts = builder(reader, mock(ContentSource.class));
-        assertThat(contexts.read(1, 2, path)).contains(detail);
-        assertThat(contexts.read(1, 2, "inputs/context/unknown.json")).isEmpty();
+        assertThat(contexts.read(1, 2, path, ConversationContextRequest.Sources.NONE))
+                .contains(detail);
+        assertThat(contexts.read(1, 2, "inputs/context/unknown.json", ConversationContextRequest.Sources.NONE))
+                .isEmpty();
     }
 
     @Test
@@ -149,9 +151,10 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var second = mock(ContentSource.class);
         var path = "inputs/context/merge_readiness/17.json";
         var detail = JsonMapper.builder().build().createObjectNode().put("status", "FOUND");
-        when(first.read(1, 2, path)).thenReturn(Optional.of(detail));
-        when(second.read(1, 2, path)).thenReturn(Optional.of(detail));
-        assertThatThrownBy(() -> builder(first, second).read(1, 2, path)).isInstanceOf(IllegalStateException.class);
+        when(first.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
+        when(second.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
+        assertThatThrownBy(() -> builder(first, second).read(1, 2, path, ConversationContextRequest.Sources.NONE))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

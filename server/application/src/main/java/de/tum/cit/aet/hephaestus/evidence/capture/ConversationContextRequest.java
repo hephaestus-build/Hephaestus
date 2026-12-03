@@ -25,12 +25,18 @@ public record ConversationContextRequest(
         Sources NONE = new Sources() {
             @Override
             public void outlineDocument(long documentId, String file) {}
+
+            @Override
+            public void repository(long repositoryId, String file) {}
         };
 
         /**
          * A mirrored Outline document ({@code outline_document.id}) whose words the document at {@code file} holds.
          */
         void outlineDocument(long documentId, String file);
+
+        /** A mirrored repository ({@code repository.id}) whose words the document at {@code file} holds. */
+        void repository(long repositoryId, String file);
     }
 
     public ConversationContextRequest(

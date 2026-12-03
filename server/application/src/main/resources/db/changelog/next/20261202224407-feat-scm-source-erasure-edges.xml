@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796251447840-1" author="hephaestus">
+        <addColumn tableName="agent_sandbox">
+            <column defaultValueBoolean="false" name="carries_source" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796251447840-2" author="hephaestus">
+        <addColumn tableName="basis_source_edge">
+            <column name="source_revision" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796251447840-3" author="hephaestus">
+        <comment>A basis can also read a mirrored repository.</comment>
+        <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY'))</sql>
+        <rollback>
+            <sql>DELETE FROM public.basis_source_edge WHERE source_kind = 'REPOSITORY'</sql>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+            <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT'))</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796251447840-4" author="hephaestus">
+        <comment>A source can also reach the attempt through a fetch or a load.</comment>
+        <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE', 'FETCH', 'LOAD'))</sql>
+        <rollback>
+            <sql>DELETE FROM public.basis_source_edge WHERE via IN ('FETCH', 'LOAD')</sql>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+            <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE'))</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796251447840-5" author="hephaestus">
+        <comment>An answer stored before this release gets a row for each repository that it loaded or fetched and that its workspace still holds. The rows are derived, so a rollback deletes every repository row.</comment>
+        <sql splitStatements="true"><![CDATA[
+-- A load of repos/<host>/<path>[@ref] names the repository of that path on that host, which the workspace holds.
+WITH calls AS (
+    -- The calls of each stored answer. A call whose result failed read nothing.
+    SELECT e.workspace_id, e.basis_id, e.turn_id, k.block ->> 'name' AS tool, btrim(k.block -> 'arguments' ->> 'path') AS path
+    FROM conversation_entry e
+    JOIN conversation_turn t ON t.id = e.turn_id AND t.workspace_id = e.workspace_id
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
+             THEN e.payload -> 'message' -> 'content' ELSE '[]'::jsonb END) AS k(block)
+    WHERE e.kind = 'ANSWER' AND e.basis_id IS NOT NULL
+      AND k.block ->> 'type' = 'toolCall' AND k.block ->> 'name' IN ('load_context', 'read')
+      AND NOT EXISTS (
+          SELECT 1 FROM conversation_entry r
+          WHERE r.workspace_id = e.workspace_id AND r.turn_id = e.turn_id AND r.kind = 'TOOL_RESULT'
+            AND r.payload -> 'message' ->> 'toolCallId' = k.block ->> 'id'
+            AND r.payload -> 'message' ->> 'isError' = 'true')
+)
+INSERT INTO basis_source_edge (workspace_id, basis_id, turn_id, source_kind, source_id, via, file)
+SELECT DISTINCT c.workspace_id, c.basis_id, c.turn_id, 'REPOSITORY', r.id, 'LOAD', ''
+FROM calls c
+CROSS JOIN LATERAL regexp_match(split_part(c.path, '@', 1), '^repos/([^/]+)/(.+?)/*$') AS m
+JOIN item i ON i.workspace_id = c.workspace_id AND i.kind = 'scm.repository' AND i.parent_id IS NULL
+           AND i.removed_at IS NULL
+JOIN repository r ON r.id = i.source_id AND r.name_with_owner = m[2]
+JOIN identity_provider p ON p.id = r.provider_id
+                        AND lower(substring(p.server_url from '^[A-Za-z][A-Za-z0-9+.-]*://([^/:]+)')) = lower(m[1])
+WHERE c.tool = 'load_context'
+ON CONFLICT DO NOTHING;
+
+-- A fetched issue holds its own words and those of its parent, sub-issues, blockers, blocked issues and closing pull
+-- requests. A fetched merge readiness holds the words of its pull request. Each names its repository, which the workspace holds.
+WITH calls AS (
+    -- The calls of each stored answer. A call whose result failed read nothing.
+    SELECT e.workspace_id, e.basis_id, e.turn_id, k.block ->> 'name' AS tool, btrim(k.block -> 'arguments' ->> 'path') AS path
+    FROM conversation_entry e
+    JOIN conversation_turn t ON t.id = e.turn_id AND t.workspace_id = e.workspace_id
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
+             THEN e.payload -> 'message' -> 'content' ELSE '[]'::jsonb END) AS k(block)
+    WHERE e.kind = 'ANSWER' AND e.basis_id IS NOT NULL
+      AND k.block ->> 'type' = 'toolCall' AND k.block ->> 'name' IN ('load_context', 'read')
+      AND NOT EXISTS (
+          SELECT 1 FROM conversation_entry r
+          WHERE r.workspace_id = e.workspace_id AND r.turn_id = e.turn_id AND r.kind = 'TOOL_RESULT'
+            AND r.payload -> 'message' ->> 'toolCallId' = k.block ->> 'id'
+            AND r.payload -> 'message' ->> 'isError' = 'true')
+)
+INSERT INTO basis_source_edge (workspace_id, basis_id, turn_id, source_kind, source_id, via, file)
+SELECT DISTINCT c.workspace_id, c.basis_id, c.turn_id, 'REPOSITORY', w.repository_id, 'FETCH', ''
+FROM calls c
+CROSS JOIN LATERAL regexp_match(
+    c.path, '(?:^|/)inputs/context/(issue|merge_readiness)/([1-9][0-9]{0,17})\.json$') AS m
+CROSS JOIN LATERAL (
+    SELECT x.repository_id FROM issue x WHERE x.id = CAST(m[2] AS bigint)
+    UNION SELECT p.repository_id FROM issue x JOIN issue p ON p.id = x.parent_issue_id
+          WHERE m[1] = 'issue' AND x.id = CAST(m[2] AS bigint)
+    UNION SELECT s.repository_id FROM issue s WHERE m[1] = 'issue' AND s.parent_issue_id = CAST(m[2] AS bigint)
+    UNION SELECT b.repository_id FROM issue_blocking ib JOIN issue b ON b.id = ib.blocking_issue_id
+          WHERE m[1] = 'issue' AND ib.blocked_issue_id = CAST(m[2] AS bigint)
+    UNION SELECT b.repository_id FROM issue_blocking ib JOIN issue b ON b.id = ib.blocked_issue_id
+          WHERE m[1] = 'issue' AND ib.blocking_issue_id = CAST(m[2] AS bigint)
+    UNION SELECT q.repository_id FROM pull_request_closing_issue pc JOIN issue q ON q.id = pc.pull_request_id
+          WHERE m[1] = 'issue' AND pc.issue_id = CAST(m[2] AS bigint)) AS w
+WHERE c.tool = 'read' AND w.repository_id IS NOT NULL
+  AND EXISTS (
+      SELECT 1 FROM item i
+      WHERE i.workspace_id = c.workspace_id AND i.kind = 'scm.repository' AND i.parent_id IS NULL
+        AND i.source_id = w.repository_id AND i.removed_at IS NULL)
+ON CONFLICT DO NOTHING;
+]]></sql>
+        <rollback>
+            <sql>DELETE FROM public.basis_source_edge WHERE source_kind = 'REPOSITORY'</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

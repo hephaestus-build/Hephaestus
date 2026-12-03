@@ -815,3 +815,14 @@ The driver does not refuse a lower scope: the local k3d clusters on Docker Deskt
 
 `tool-environment.spec.ts` and the sandbox security replay run a tool that reads every process environment that it can, and neither finds the token.
 The replay also signals the runner, and its inspector stays closed.
+
+## Update — 2026-12-03: a sandbox that received a repository serves no later run
+
+The rule "a follow-up turn in a warm sandbox starts at once" has one exception.
+A conversation sandbox that received a repository's content through a fetch or a `load_context` serves no later run.
+
+- **Trigger:** the handoff that releases the content marks the sandbox (`agent_sandbox.carries_source`) in the same transaction, before the bytes leave. The next claim revokes a marked sandbox (`CARRIES_SOURCE`). The next run then gets a new sandbox.
+- **Reason:** the tool user is the driver's user. A process that a tool call started can keep the content after the attempt ends, and a file can too. A later attempt could then read the content with no record of the source. So an erasure of the source could not find what that attempt wrote ([#5277](https://github.com/hephaestus-build/Hephaestus/issues/5277)). A cleanup of files cannot end a process.
+- **Pre-warm:** the driver pulls right after its run ends, so the take-back comes at the end of that turn. The same pull then requests a new sandbox for the subject. It takes the slot that the old one freed, and only below the cap. So the next turn usually finds a booted sandbox.
+- **Cost:** a reply that comes before the new sandbox boots waits for the boot. The spike above measured that boot (see Cold start). Its p95 was 1.00 s on runc and 2.83 s on gVisor. Turns that fetch or load nothing keep their warm sandbox.
+- **Rejected:** copying the sources of earlier attempts onto each later attempt's basis. That needs the same mark and a list of sources. It also still trusts a sandbox that can keep content alive.
