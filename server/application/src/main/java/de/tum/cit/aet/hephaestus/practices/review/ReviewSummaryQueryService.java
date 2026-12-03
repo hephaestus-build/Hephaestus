@@ -182,8 +182,9 @@ public class ReviewSummaryQueryService {
             var event = eventId == null ? null : reads.refs.events().get(eventId);
             var practices = practices(review, rows, reads);
             var view = reads.member;
-            // Member routes read the version state again after the counts. The sweep may have deleted the
-            // rows.
+            // On the member routes, the first check reads the versions and their titles.
+            // The page references read the versions again after the counts: a version that ended in between, and whose
+            // rows the job deleted, must not read as shown with zero counts.
             var later = Objects.requireNonNull(reads.refs.states().get(review.getId()));
             var state = view == null || later == ReviewContentState.UNAVAILABLE
                     ? later
@@ -194,8 +195,7 @@ public class ReviewSummaryQueryService {
             var feedback = state == ReviewContentState.UNAVAILABLE
                     ? Map.<FeedbackState, Integer>of()
                     : reads.feedback.getOrDefault(review.getId(), Map.of());
-            // A team member learns only of the feedback states that a developer may learn of: staff read
-            // the rest on
+            // A team member learns only of the feedback states that a developer may learn of: staff read the rest on
             // their own routes.
             if (view != null) feedback = visibleToDeveloper(feedback);
             summaries.put(

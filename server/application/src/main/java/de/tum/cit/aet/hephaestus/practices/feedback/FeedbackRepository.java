@@ -78,7 +78,11 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
     List<UUID> findShownIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Feedback by id on the shared routes. */
+    /**
+     * Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it.
+     * Feedback of a team review of another team reads as unknown. Feedback of an ended submitted version reads as
+     * gone (410) through {@code TeamContent.require}.
+     */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
     Optional<Feedback> findReadable(

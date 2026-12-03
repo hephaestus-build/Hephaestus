@@ -41,6 +41,11 @@ public class FeedbackListReadQuery {
     private final FeedbackVisibilityService visibility;
     private final ObjectMapper mapper;
 
+    /**
+     * The {@code :readableTeams} parameter uses {@code TeamReaders.parameter} to name the teams whose feedback the
+     * reader may read. The {@code :endedReviews} parameter excludes feedback that rests on a review of an ended
+     * submitted version. Both come from {@code content}.
+     */
     public Page<ReviewFeedbackDTO> list(
             long workspaceId, FeedbackQueryFilter filter, Pageable pageable, TeamContent content) {
         var page = queries.page(

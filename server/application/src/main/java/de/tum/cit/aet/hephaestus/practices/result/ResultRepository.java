@@ -87,7 +87,9 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     Optional<Result> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /**
-     * A result by id on the shared routes (ADR 0167 decision 3).
+     * A result by id, as a reader of {@code readableTeams} reads it (ADR 0167 decision 3): a result of a team review
+     * of another team reads as unknown. {@code readableTeams} is {@code TeamReaders.parameter}. A result of an ended
+     * submitted version reads as gone (410) through {@code TeamContent.require}.
      */
     @Query(value = """
         SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT_READABLE, nativeQuery = true)

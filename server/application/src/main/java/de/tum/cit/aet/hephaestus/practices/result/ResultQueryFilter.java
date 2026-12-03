@@ -62,7 +62,10 @@ public record ResultQueryFilter(
                 TeamContent.NONE);
     }
 
-    /** This filter, also reading the available team results of the reader (ADR 0167 decision 3). */
+    /**
+     * This filter, also reading the results of the team reviews of the teams in {@code content} (ADR 0167 decision 3).
+     * It excludes reviews whose submitted version ended.
+     */
     public ResultQueryFilter readableBy(TeamContent content) {
         return new ResultQueryFilter(
                 reviewId,

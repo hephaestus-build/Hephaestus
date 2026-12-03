@@ -33,6 +33,10 @@ class ReviewReferences {
     private final SubmittedVersions submittedVersions;
     private final TeamContentReader teamContent;
 
+    /**
+     * The teams that the reader may read: one question to the content audience guard.
+     * Also identifies the reviews whose submitted version ended.
+     */
     TeamContent teamContent(long ws) {
         return teamContent.read(ws);
     }
