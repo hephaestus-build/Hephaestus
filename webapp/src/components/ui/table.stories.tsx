@@ -61,7 +61,7 @@ export const FitsWithoutATabStop = meta.story({
 	},
 });
 
-export const UnnamedOverflowIsATabStopWithoutARegion = meta.story({
+export const UnnamedOverflowIsAPlainTabStop = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: {
 		className: "min-w-lg",
@@ -124,7 +124,7 @@ export const FocusStaysWhenOverflowEnds = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: { className: "min-w-lg" },
 	play: async ({ canvas, userEvent }) => {
-		const scroller = await canvas.findByRole("region", { name: "Review counts" });
+		const scroller = await canvas.findByRole("group", { name: "Review counts" });
 		await userEvent.tab();
 		await userEvent.tab();
 		await expect(scroller).toHaveFocus();
@@ -146,7 +146,7 @@ export const OverflowAddsANamedTabStop = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: { className: "min-w-lg" },
 	play: async ({ canvas, userEvent }) => {
-		const scroller = await canvas.findByRole("region", { name: "Review counts" });
+		const scroller = await canvas.findByRole("group", { name: "Review counts" });
 		await expect(scroller).toHaveAttribute("data-overflowing");
 		await expectNoPageOverflow();
 

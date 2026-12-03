@@ -1,12 +1,14 @@
-import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
+import { type ComponentProps, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "cn";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 // Chrome's rule on every browser: an overflowing wrapper is a Tab stop only when nothing inside it
 // takes focus, since arrow keys on a focused control already scroll it. It stays one while it holds
-// focus, so a resize never drops the reader's place. It is a region only when the table has a name:
-// a table referenced by `aria-labelledby` without a caption is named by all of its text.
+// focus, so a resize never drops the reader's place. It is measured before paint, so the stop exists
+// from the first frame. A named table makes it a named group, not a region: a landmark would repeat
+// the section around the table. An unnamed table names nothing, since a table referenced by
+// `aria-labelledby` without a caption is named by all of its text.
 const FOCUSABLE =
 	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
@@ -33,31 +35,32 @@ function Table({
 	const [interactive, setInteractive] = useState(false);
 	const [focused, setFocused] = useState(false);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const container = containerRef.current;
 		const table = container?.firstElementChild;
-		if (
-			container == null ||
-			!(table instanceof HTMLTableElement) ||
-			typeof ResizeObserver === "undefined"
-		) {
+		if (container == null || !(table instanceof HTMLTableElement)) {
 			return;
 		}
-		const observer = new ResizeObserver(() => {
+		const measure = () => {
 			setCaptioned(table.caption != null);
 			setInteractive(table.querySelector(FOCUSABLE) != null);
 			setOverflowing(
 				container.scrollWidth > container.clientWidth ||
 					container.scrollHeight > container.clientHeight,
 			);
-		});
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") {
+			return;
+		}
+		const observer = new ResizeObserver(measure);
 		observer.observe(container);
 		observer.observe(table);
 		return () => observer.disconnect();
 	}, []);
 
 	const stop = (overflowing && !interactive) || focused;
-	const region = stop && (hasText(label) || hasText(labelledBy) || captioned);
+	const named = stop && (hasText(label) || hasText(labelledBy) || captioned);
 
 	return (
 		<div
@@ -69,9 +72,9 @@ function Table({
 				bordered && "rounded-md border",
 				containerClassName,
 			)}
-			role={region ? "region" : undefined}
-			aria-label={region ? label : undefined}
-			aria-labelledby={region ? regionLabelledBy : undefined}
+			role={named ? "group" : undefined}
+			aria-label={named ? label : undefined}
+			aria-labelledby={named ? regionLabelledBy : undefined}
 			tabIndex={stop ? 0 : undefined}
 			onFocus={(event) => setFocused(event.target === event.currentTarget)}
 			onBlur={(event) => {

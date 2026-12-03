@@ -61,8 +61,8 @@ export function FoldedPractices({
 		<>
 			{/* A line between the rows above and the fold. Closed, the toggle is the table's last row and
 			    the frame draws the edge under it. */}
-			<tbody data-fold="no-standing-yet" className={cn("border-t", !open && "[&_tr]:border-0")}>
-				<TableRow variant="static">
+			<tbody data-fold="no-standing-yet" className="border-t">
+				<TableRow variant="static" divider={open ? "after" : "none"}>
 					<TableCell colSpan={columns} className="p-0 whitespace-normal">
 						{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The button inside is the keyboard path and the name; the line only widens a pointer's target to the whole row. */}
 						<div
