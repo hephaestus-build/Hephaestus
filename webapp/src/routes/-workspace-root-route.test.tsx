@@ -7,7 +7,6 @@ import { beforeAll, assert, describe, expect, it, vi } from "vitest";
 import {
 	getPublicActivityPersonQueryKey,
 	getPublicActivityPersonWorkInfiniteQueryKey,
-	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	PublicActivity,
@@ -797,30 +796,33 @@ function visit() {
 const NOTICE = { name: "Acme has a public activity page" };
 
 describe("a signed-in person who is not a member", () => {
-	it("retries public activity without reading the workspace list again", async () => {
+	it("keeps Retry focused while public activity reloads and updates the page metadata", async () => {
 		visit();
-		let workspaceReads = 0;
-		const workspaces = [workspaceListItem("other")];
-		server.use(
-			http.get("*/workspaces", () => {
-				workspaceReads += 1;
-				return HttpResponse.json(workspaces);
-			}),
-		);
+		const user = userEvent.setup();
 		const read = holdReadRetry("*/public/workspaces/acme/activity", () =>
-			HttpResponse.json(publicActivity()),
+			HttpResponse.json(publicActivity({ allowSearchEngines: true })),
 		);
-		const { queryClient } = renderRouteAtWithRouter("/w/acme");
+		const { router } = renderRouteAtWithRouter("/w/acme");
 		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
-		queryClient.setQueryData(listWorkspacesQueryKey(), workspaces, { updatedAt: 1 });
-		const before = workspaceReads;
+		const routeLoads = vi.fn();
+		const unsubscribe = router.subscribe("onBeforeLoad", routeLoads);
 		try {
-			await expectPendingRetry(retry, read.readCount);
+			expect(document.title).toBe("Public activity · Hephaestus");
+			expect(document.querySelector('meta[name="robots"][content="noindex"]')).not.toBeNull();
+			await expectPendingRetry(retry, read.readCount, user, () => {
+				act(() => {
+					retry.click();
+					retry.click();
+				});
+			});
+			expect(routeLoads).toHaveBeenCalledOnce();
 		} finally {
+			unsubscribe();
 			read.finish();
 		}
 		await screen.findByRole("heading", { name: "Acme activity" });
-		expect(workspaceReads).toBe(before);
+		expect(document.title).toBe("Acme activity · Hephaestus");
+		expect(document.querySelector('meta[name="robots"][content="noindex"]')).toBeNull();
 	});
 
 	it("sees the page without the notice, which only a member can answer", async () => {
