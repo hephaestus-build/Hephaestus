@@ -56,12 +56,13 @@ class PersonDataDelivery {
     public void deliver(UUID id, long actingAccountId) {
         PersonDataRequest r = requests.lock(id).orElseThrow(PersonDataDelivery::notFound);
         if (!open(r)) throw conflict("This preview is no longer available. Preview the person again.");
-        Long accountId = personData.scope(r).accountId();
+        var frozenScope = personData.scope(r);
+        Long accountId = frozenScope.accountId();
         if (accountId == null)
             throw conflict("This preview names no account, so Hephaestus has no one to deliver the records to."
                     + " Preview the account.");
         if (!active(accountId)) throw conflict("This account cannot sign in, so it cannot download the records.");
-        if (currentScope(r, accountId).isEmpty())
+        if (currentScope(frozenScope, accountId).isEmpty())
             throw conflict("The preview names an identity that the account does not hold. Preview the account alone.");
         boolean first = r.deliver(Instant.now());
         if (!audit.event(AuthEvent.EventType.PERSON_DATA_EXPORTED, AuthEvent.Result.SUCCESS)
@@ -91,7 +92,7 @@ class PersonDataDelivery {
         // Every listed request names this account, so one resolution of its scope serves them all.
         var current = scopes.resolve(accountId, List.of());
         return open.stream()
-                .filter(r -> holds(r, accountId, current))
+                .filter(r -> holds(personData.scope(r), accountId, current))
                 .map(r -> new Delivery(r.getId(), Objects.requireNonNull(r.getDeliveredAt()), r.getExpiresAt()))
                 .toList();
     }
@@ -105,9 +106,9 @@ class PersonDataDelivery {
         long accountId = owners.fromPrincipal(act);
         PersonDataRequest r = requests.findById(id).orElse(null);
         if (r == null || !delivered(r) || !active(accountId)) return Optional.empty();
-        var current = currentScope(r, accountId).orElse(null);
-        if (current == null) return Optional.empty();
         var frozenScope = personData.scope(r);
+        var current = currentScope(frozenScope, accountId).orElse(null);
+        if (current == null) return Optional.empty();
         var frozen = personData.selections(r);
         var bundle = mapper.createObjectNode();
         bundle.put("schemaVersion", "1.0");
@@ -131,15 +132,14 @@ class PersonDataDelivery {
      * The account's current scope, when it still holds every identity of the preview. Resolving it binds the account as
      * the owner of the rows that the stores read (ADR 0127).
      */
-    private Optional<PersonScope> currentScope(PersonDataRequest r, long accountId) {
-        if (!Objects.equals(personData.scope(r).accountId(), accountId)) return Optional.empty();
+    private Optional<PersonScope> currentScope(PersonScope frozenScope, long accountId) {
+        if (!Objects.equals(frozenScope.accountId(), accountId)) return Optional.empty();
         var current = scopes.resolve(accountId, List.of());
-        return holds(r, accountId, current) ? Optional.of(current) : Optional.empty();
+        return holds(frozenScope, accountId, current) ? Optional.of(current) : Optional.empty();
     }
 
-    /** Whether {@code current}, the account's scope now, still holds every identity of the request's preview. */
-    private boolean holds(PersonDataRequest r, long accountId, PersonScope current) {
-        var frozenScope = personData.scope(r);
+    /** Whether {@code current}, the account's scope now, still holds every identity of {@code frozenScope}. */
+    private static boolean holds(PersonScope frozenScope, long accountId, PersonScope current) {
         return Objects.equals(frozenScope.accountId(), accountId)
                 && Set.copyOf(current.identities()).containsAll(frozenScope.identities());
     }
