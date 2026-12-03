@@ -106,6 +106,22 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(d.expiresAt()).isEqualTo(expiry);
             assertThat(d.deliveredAt()).isEqualTo(delivered);
         });
+        // The audit trail names the request, never the person. Each call records one event, and the repeat says so.
+        assertThat(auditDetails("PERSON_DATA_PREVIEWED", request)).containsExactly("{\"request\":\"" + request + "\"}");
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
+                .containsExactly(
+                        "{\"request\":\"" + request + "\",\"first\":true}",
+                        "{\"request\":\"" + request + "\",\"first\":false}");
+    }
+
+    private List<@Nullable String> auditDetails(String type, UUID request) {
+        return jdbc.queryForList(
+                "SELECT details FROM auth_event WHERE event_type=? AND acting_account_id=? AND details LIKE ?"
+                        + " ORDER BY occurred_at, id",
+                String.class,
+                type,
+                admin,
+                "{\"request\":\"" + request + "\"%");
     }
 
     @Test
@@ -190,8 +206,10 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(deliveries(linked)).extracting(PersonDataDeliveryDTO::id).containsExactly(request);
 
         jdbc.update("DELETE FROM identity WHERE account_id=?", linked);
+        UUID kept = preview(linked, List.of());
+        deliver(kept).isOk().expectBody(Void.class);
 
-        assertThat(deliveries(linked)).isEmpty();
+        assertThat(deliveries(linked)).extracting(PersonDataDeliveryDTO::id).containsExactly(kept);
         downloadStatus(linked, request).isNotFound().expectBody(Void.class);
     }
 
@@ -224,9 +242,19 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewPerson();
         deliver(request).isOk().expectBody(Void.class);
 
-        personData.requestErasure(request, admin, true, false);
+        client.post()
+                .uri("/admin/person-data/{id}/erase", request)
+                .headers(h -> h.setBearerAuth(admin(admin)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("externalCopiesRemoved", true))
+                .exchange()
+                .expectStatus()
+                .isOk();
 
+        assertThat(deliveries(person)).isEmpty();
         downloadStatus(person, request).isNotFound().expectBody(Void.class);
+        assertThat(auditDetails("PERSON_DATA_ERASURE_REQUESTED", request))
+                .containsExactly("{\"request\":\"" + request + "\"}");
     }
 
     @Test
@@ -236,6 +264,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", person);
 
         deliver(request).isEqualTo(409).expectBody(Void.class);
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request)).isEmpty();
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", person);
         deliver(request).isOk().expectBody(Void.class);
     }
