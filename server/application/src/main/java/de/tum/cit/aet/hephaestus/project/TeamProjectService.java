@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.project;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
@@ -16,20 +14,15 @@ import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDisclosure;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinLinkDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinPreviewDTO;
-import de.tum.cit.aet.hephaestus.project.dto.TeamProjectMemberDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -48,8 +41,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 public class TeamProjectService {
 
-    private static final String UNNAMED = "Unnamed account";
-
     /** What joining means, in the order the page states it. */
     private static final List<TeamProjectDisclosure> DISCLOSURES = List.of(TeamProjectDisclosure.values());
 
@@ -60,7 +51,7 @@ public class TeamProjectService {
     private final ProjectTeamJoinLinkRepository links;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
-    private final AccountReferenceService accounts;
+    private final TeamProjectRoster roster;
     private final ConfigAuditPort audit;
     private final PrivacyJournal journal;
     private final PersonDataWriteFence personData;
@@ -69,7 +60,7 @@ public class TeamProjectService {
     public OffsetPageDTO<TeamProjectDTO> list(long workspaceId, int page, int size) {
         requireTeamMentoring(workspaceId);
         var standing = teams.findStanding(workspaceId, PageRequest.of(page, size));
-        var described = describe(workspaceId, standing.getContent());
+        var described = roster.describe(workspaceId, standing.getContent());
         return new OffsetPageDTO<>(described, page, size, standing.getTotalElements(), standing.getTotalPages());
     }
 
@@ -87,7 +78,7 @@ public class TeamProjectService {
             audit.record(ConfigAuditEntry.created(
                     ConfigAuditEntityType.TEAM_PROJECT, team.id(), workspaceId, new TeamProjectAuditSnapshot(name, 0)));
         }
-        return describe(workspaceId, List.of(new ProjectTeamRepository.Standing(team.id(), team.name())))
+        return roster.describe(workspaceId, List.of(new ProjectTeamRepository.Standing(team.id(), team.name())))
                 .getFirst();
     }
 
@@ -294,52 +285,5 @@ public class TeamProjectService {
 
     private static EntityNotFoundException teamProjectsUnavailable() {
         return new EntityNotFoundException("Team projects are not available in this workspace.");
-    }
-
-    private List<TeamProjectDTO> describe(long workspaceId, List<ProjectTeamRepository.Standing> standing) {
-        if (standing.isEmpty()) return List.of();
-        var rows = members.findOfTeams(
-                workspaceId,
-                standing.stream().map(ProjectTeamRepository.Standing::id).toList());
-        var references = accounts.references(
-                workspaceId,
-                rows.stream()
-                        .map(ProjectTeamMemberRepository.TeamAccount::accountId)
-                        .distinct()
-                        .toList());
-        var byTeam = rows.stream()
-                .collect(Collectors.groupingBy(
-                        ProjectTeamMemberRepository.TeamAccount::teamId,
-                        Collectors.mapping(
-                                row -> member(row.accountId(), references.get(row.accountId())), Collectors.toList())));
-        var order = Comparator.comparing(TeamProjectMemberDTO::displayName, String.CASE_INSENSITIVE_ORDER)
-                .thenComparingLong(TeamProjectMemberDTO::accountId);
-        return standing.stream()
-                .map(team -> new TeamProjectDTO(
-                        team.id(),
-                        team.name(),
-                        byTeam.getOrDefault(team.id(), List.of()).stream()
-                                .sorted(order)
-                                .toList()))
-                .toList();
-    }
-
-    private static TeamProjectMemberDTO member(long accountId, @Nullable AccountRefDTO account) {
-        if (account == null) return new TeamProjectMemberDTO(accountId, UNNAMED, null, null);
-        String name = text(account.displayName());
-        String login = null;
-        for (var identity : account.identities()) {
-            if (name == null) name = text(identity.displayName());
-            if (login == null) login = text(identity.login());
-        }
-        return new TeamProjectMemberDTO(
-                accountId,
-                Objects.requireNonNullElse(name, Objects.requireNonNullElse(login, UNNAMED)),
-                login,
-                account.avatarUrl());
-    }
-
-    private static @Nullable String text(@Nullable String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }
