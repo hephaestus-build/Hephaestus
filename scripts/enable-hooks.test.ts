@@ -14,7 +14,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { namesRepositoryHooks } from "./enable-hooks.ts";
+import { DISPATCHER_MARK, namesRepositoryHooks } from "./enable-hooks.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
@@ -58,6 +58,36 @@ function clone(): { repository: string; git: (...args: string[]) => string } {
 	return { repository, git };
 }
 
+/** The shared `core.hooksPath`, or "" when it is unset. */
+function hooksPath(repository: string): string {
+	return spawnSync("git", ["config", "--local", "--get", "core.hooksPath"], {
+		cwd: repository,
+		encoding: "utf8",
+		env: hookFreeEnv(),
+	}).stdout.trim();
+}
+
+/** The clone's common hooks directory, where the install writes its dispatchers. */
+function commonHooks(repository: string): string {
+	return path.join(
+		execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+			cwd: repository,
+			encoding: "utf8",
+			env: hookFreeEnv(),
+		}).trim(),
+		"hooks",
+	);
+}
+
+function assertDispatchers(repository: string) {
+	for (const hook of ["commit-msg", "pre-push"]) {
+		assert.match(
+			readFileSync(path.join(commonHooks(repository), hook), "utf8"),
+			new RegExp(DISPATCHER_MARK, "u"),
+		);
+	}
+}
+
 function install(directory: string, env: NodeJS.ProcessEnv = hookFreeEnv()) {
 	const result = spawnSync("node", [SCRIPT], {
 		cwd: directory,
@@ -73,33 +103,43 @@ function install(directory: string, env: NodeJS.ProcessEnv = hookFreeEnv()) {
  * A push to a local bare repository under a GitHub URL: the pre-push hook runs its checks only for GitHub, and
  * insteadOf sends the push to the local repository.
  */
-const pushAsGitHub = (remote: string, refspec: string) => [
+const pushAsGitHub = (remote: string, refspec: string, ...options: string[]) => [
 	"-c",
 	`url.${remote.replaceAll("\\", "/")}.insteadOf=https://github.com/hephaestus-build/hook-probe`,
 	"push",
+	...options,
 	"https://github.com/hephaestus-build/hook-probe",
 	refspec,
 ];
 
-void test("an install points every worktree at the tracked hooks and is idempotent", () => {
-	const { repository, git } = clone();
+void test("an install writes a dispatcher for each tracked hook, sets no hooks path, and is idempotent", () => {
+	const { repository } = clone();
 	install(repository);
-	assert.equal(git("config", "core.hooksPath"), ".vite-hooks");
+	assertDispatchers(repository);
+	assert.equal(hooksPath(repository), "");
+	const first = readFileSync(path.join(commonHooks(repository), "pre-push"), "utf8");
 	install(repository);
-	assert.equal(git("config", "core.hooksPath"), ".vite-hooks");
+	assert.equal(readFileSync(path.join(commonHooks(repository), "pre-push"), "utf8"), first);
+	assert.equal(hooksPath(repository), "");
+	// The launcher is not a hook.
+	assert.ok(!existsSync(path.join(commonHooks(repository), "run")));
 });
 
-void test("an install replaces a dispatcher path, relative or another checkout's", () => {
-	for (const dispatcher of [
-		".vite-hooks/_",
-		"/elsewhere/main-checkout/.vite-hooks/_",
-		// One worktree's tracked hooks: they would run that worktree's `vp` in every other one.
-		"/elsewhere/t3-d5d75adf/.vite-hooks",
+void test("an install removes a hooks path that names this repository's hooks, relative or in one checkout", () => {
+	for (const configured of [
+		// What every install set until the dispatchers.
+		() => ".vite-hooks",
+		() => ".vite-hooks/_",
+		() => "/elsewhere/main-checkout/.vite-hooks/_",
+		// What Claude Code's agent worktrees write over the relative value: this clone's checkout, by an absolute path.
+		(repository: string) => path.join(repository, ".vite-hooks"),
+		() => "/elsewhere/t3-d5d75adf/.vite-hooks",
 	]) {
 		const { repository, git } = clone();
-		git("config", "core.hooksPath", dispatcher);
+		git("config", "core.hooksPath", configured(repository));
 		install(repository);
-		assert.equal(git("config", "core.hooksPath"), ".vite-hooks");
+		assert.equal(hooksPath(repository), "", configured(repository));
+		assertDispatchers(repository);
 	}
 });
 
@@ -108,6 +148,20 @@ void test("an install leaves a contributor's custom hooks directory intact", () 
 	git("config", "core.hooksPath", ".custom-hooks");
 	install(repository);
 	assert.equal(git("config", "core.hooksPath"), ".custom-hooks");
+});
+
+void test("an install keeps a contributor's own hook file and says so", () => {
+	const { repository } = clone();
+	const own = path.join(commonHooks(repository), "pre-push");
+	mkdirSync(path.dirname(own), { recursive: true });
+	writeFileSync(own, "#!/bin/sh\necho mine\n", { mode: 0o755 });
+	const result = install(repository);
+	assert.equal(readFileSync(own, "utf8"), "#!/bin/sh\necho mine\n");
+	assert.match(result.stderr, /kept your own .*pre-push/u);
+	assert.match(
+		readFileSync(path.join(commonHooks(repository), "commit-msg"), "utf8"),
+		new RegExp(DISPATCHER_MARK, "u"),
+	);
 });
 
 void test("an install keeps a contributor's global hooks directory", () => {
@@ -230,6 +284,59 @@ void test("a push runs the checks only when it sends a commit the remote does no
 	assert.equal(checks(), 3, "a new commit on the ref is checked");
 });
 
+void test("through the dispatcher, a push skips the checks with --no-verify and for a remote that is not GitHub", () => {
+	const { repository, git } = clone();
+	git("add", "--all");
+	git("config", "user.name", "Hooks Test");
+	git("config", "user.email", "test@example.invalid");
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
+	install(repository);
+	const bin = path.join(repository, "node_modules", ".bin");
+	mkdirSync(bin, { recursive: true });
+	const calls = path.join(repository, "calls");
+	writeFileSync(calls, "");
+	writeFileSync(path.join(bin, "vp"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+	const remote = mkdtempSync(path.join(tmpdir(), "enable-hooks-remote-"));
+	temporaries.push(remote);
+	execFileSync("git", ["init", "--quiet", "--bare", remote], { env: hookFreeEnv() });
+	const push = (args: string[]) =>
+		spawnSync("git", args, { cwd: repository, encoding: "utf8", env: hookFreeEnv() });
+
+	const local = push(["push", remote, "HEAD:refs/heads/local"]);
+	assert.equal(local.status, 0, local.stderr);
+	assert.match(local.stderr, /is not a GitHub remote, so the push checks do not run/u);
+
+	const skipped = push(pushAsGitHub(remote, "HEAD:refs/heads/skipped", "--no-verify"));
+	assert.equal(skipped.status, 0, skipped.stderr);
+	assert.equal(readFileSync(calls, "utf8"), "", "neither push ran the checks");
+
+	const checked = push(pushAsGitHub(remote, "HEAD:refs/heads/checked"));
+	assert.equal(checked.status, 0, checked.stderr);
+	assert.equal(readFileSync(calls, "utf8").trim(), "run check:push");
+});
+
+void test("a worktree whose branch has no tracked hook runs none", () => {
+	const { repository, git } = clone();
+	git("add", "--all");
+	git("config", "user.name", "Hooks Test");
+	git("config", "user.email", "test@example.invalid");
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
+	install(repository);
+	// A branch from before the tracked hooks.
+	git("rm", "--quiet", "-r", ".vite-hooks");
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "no hooks");
+	const remote = mkdtempSync(path.join(tmpdir(), "enable-hooks-remote-"));
+	temporaries.push(remote);
+	execFileSync("git", ["init", "--quiet", "--bare", remote], { env: hookFreeEnv() });
+	const pushed = spawnSync("git", pushAsGitHub(remote, "HEAD:refs/heads/old"), {
+		cwd: repository,
+		encoding: "utf8",
+		env: hookFreeEnv(),
+	});
+	assert.equal(pushed.status, 0, pushed.stderr);
+	assert.doesNotMatch(pushed.stderr, /pre-push|has no install/u);
+});
+
 void test("each worktree runs its own hooks, whichever worktree last ran an install", () => {
 	const { git } = clone();
 	git("add", "--all");
@@ -281,7 +388,13 @@ void test("each worktree runs its own hooks, whichever worktree last ran an inst
 		assert.equal(pushed.status, 0, pushed.stderr);
 	}
 	assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["first", "second", "fresh"]);
-	assert.equal(git("config", "core.hooksPath"), ".vite-hooks");
+	assert.equal(hooksPath(first), "");
+
+	// A tool rewrites the shared value to one checkout's hooks after the install: the dispatchers no longer run, and
+	// every worktree would push with the first one's `vp`. The next install in any worktree removes it.
+	git("config", "core.hooksPath", path.join(first, ".vite-hooks"));
+	install(fresh);
+	assert.equal(hooksPath(first), "");
 });
 
 void test("an install warns when this worktree's own hooks path has no hooks", () => {
@@ -292,7 +405,8 @@ void test("an install warns when this worktree's own hooks path has no hooks", (
 	// An override that names a dispatcher is this repository's own, so the install drops it.
 	git("config", "--worktree", "core.hooksPath", path.join(repository, ".vite-hooks", "_"));
 	assert.doesNotMatch(install(repository).stderr, /Git runs no repository hook/u);
-	assert.equal(git("config", "core.hooksPath"), ".vite-hooks");
+	assert.equal(hooksPath(repository), "");
+	assertDispatchers(repository);
 });
 
 void test("check:affected warns in a clone whose hooks path is unset or missing", () => {
@@ -307,10 +421,10 @@ void test("check:affected warns in a clone whose hooks path is unset or missing"
 			],
 			{ cwd: repository, encoding: "utf8", env: hookFreeEnv() },
 		);
-	assert.match(warning(), /core\.hooksPath is not set\.\nRun `pnpm install/u);
+	assert.match(warning(), /has no hook dispatcher\.\nRun `pnpm install/u);
 	git("config", "core.hooksPath", ".vite-hooks/_");
 	assert.match(warning(), /resolves to .*\.vite-hooks[\\/]_, which does not exist/u);
-	git("config", "core.hooksPath", ".vite-hooks");
+	install(repository);
 	assert.equal(warning(), "");
 });
 
@@ -373,7 +487,7 @@ void test("an install with commit signing configured says nothing about it", () 
 });
 
 void test("an install on a runner stays silent even with no commit signing configured", () => {
-	const { repository, git } = clone();
+	const { repository } = clone();
 	const result = spawnSync("node", [SCRIPT], {
 		cwd: repository,
 		encoding: "utf8",
@@ -381,6 +495,7 @@ void test("an install on a runner stays silent even with no commit signing confi
 		env: hookFreeEnv({ CI: "true" }),
 	});
 	assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-	assert.equal(git("config", "core.hooksPath"), ".vite-hooks");
+	assert.equal(hooksPath(repository), "");
+	assertDispatchers(repository);
 	assert.doesNotMatch(result.stderr, /commit\.gpgsign/u);
 });

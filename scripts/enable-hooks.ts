@@ -1,18 +1,44 @@
 /**
- * Points Git at the tracked hooks during install, and warns when this worktree's hooks would not run.
+ * Installs a dispatcher for each tracked hook during install, and warns when this worktree's hooks would not run.
  *
- * `core.hooksPath` is shared by every worktree of a clone, and Git resolves a relative path in the
- * worktree that runs the hook. The tracked `.vite-hooks` exists in every checkout, so each worktree
- * runs its own hooks from its first checkout. The generated `.vite-hooks/_` dispatcher existed only
- * after an install in that worktree, and Git runs no hook, silently, when the directory is missing.
+ * Git runs the hooks in the common `hooks` directory of a clone for every worktree when `core.hooksPath` is unset, and
+ * it starts each hook in the root of the worktree it runs in. The dispatcher runs that worktree's tracked
+ * `.vite-hooks/<hook>`, so each worktree runs its own hooks from its first checkout. `core.hooksPath` is not used: it is
+ * shared by every worktree, and a tool that rewrites a relative value to an absolute one, as Claude Code's agent
+ * worktrees do, sends every worktree to one checkout's hooks (ADR 0040).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	realpathSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 export const HOOKS_DIR = ".vite-hooks";
+
+/** The line that marks a hook file as this repository's dispatcher: an install replaces only its own files. */
+export const DISPATCHER_MARK = "# Hephaestus hook dispatcher, written by scripts/enable-hooks.ts.";
+
+/** The dispatcher for one hook: it runs the tracked hook of the worktree that Git starts it in. */
+export function dispatcher(hook: string): string {
+	return [
+		"#!/bin/sh",
+		DISPATCHER_MARK,
+		"# Git starts a hook in the root of the worktree it runs in. A branch without this hook runs none.",
+		`hook="$PWD/${HOOKS_DIR}/${hook}"`,
+		'[ -f "$hook" ] || exit 0',
+		'exec sh "$hook" "$@"',
+		"",
+	].join("\n");
+}
 
 const SIGNING_WARNING = `
 warning: commits pushed to a branch in this repository must be signed, and this checkout is not
@@ -77,47 +103,90 @@ function worktrees(): string[] {
 		.filter((tree) => existsSync(tree));
 }
 
-/** The hooks directory that Git uses in `worktree`, or undefined when it uses `.git/hooks`. */
-export function effectiveHooksPath(configured: string, worktree: string): string | undefined {
+/** The hooks of this worktree's branch: each tracked file in the hooks directory but the shared launcher. */
+function trackedHooks(worktree: string): string[] {
+	const directory = path.join(worktree, HOOKS_DIR);
+	if (!existsSync(directory)) {
+		return [];
+	}
+	return readdirSync(directory).filter(
+		(name) =>
+			/^[a-z]+(?:-[a-z]+)*$/u.test(name) &&
+			name !== "run" &&
+			statSync(path.join(directory, name)).isFile(),
+	);
+}
+
+/** The hooks directory that Git uses in this worktree: a configured one, or the clone's common one. */
+export function effectiveHooksPath(
+	configured: string,
+	worktree: string,
+	commonHooks: string,
+): string {
 	if (configured === "") {
-		return undefined;
+		return commonHooks;
 	}
 	return path.isAbsolute(configured) ? configured : path.join(worktree, configured);
 }
 
+/** The clone's common hooks directory, which every worktree uses when `core.hooksPath` is unset. */
+function commonHooksDirectory(): string {
+	const common = git("rev-parse", "--path-format=absolute", "--git-common-dir");
+	return common === "" ? "" : path.join(common, "hooks");
+}
+
+function isDispatcher(file: string): boolean {
+	return existsSync(file) && readFileSync(file, "utf8").includes(DISPATCHER_MARK);
+}
+
 /**
- * A warning when Git would run no repository hook in this worktree, because the hooks directory it
- * uses does not exist. A per-worktree or global setting can outrank the shared one, so this judges
- * the path Git resolves here.
+ * A warning when Git would run no repository hook in this worktree. A contributor's own hooks directory is theirs; the
+ * warning names only one that does not exist. Without one, Git runs the dispatchers that an install writes.
  */
 export function missingHooksWarning(): string | undefined {
 	const worktree = git("rev-parse", "--show-toplevel");
-	const hooks = effectiveHooksPath(
-		git("config", "--type=path", "--get", "core.hooksPath"),
-		worktree,
-	);
-	if (worktree === "" || (hooks !== undefined && existsSync(hooks))) {
+	const commonHooks = commonHooksDirectory();
+	if (worktree === "" || commonHooks === "") {
 		return undefined;
 	}
-	if (hooks === undefined) {
-		return `\nwarning: Git runs no repository hook in this worktree: core.hooksPath is not set.\nRun \`pnpm install --frozen-lockfile\`, which sets it to ${HOOKS_DIR}.\n\n`;
+	const configured = git("config", "--type=path", "--get", "core.hooksPath");
+	const hooks = effectiveHooksPath(configured, worktree, commonHooks);
+	if (configured !== "") {
+		return existsSync(hooks)
+			? undefined
+			: `\nwarning: Git runs no repository hook in this worktree: core.hooksPath resolves to ${hooks}, which does not exist.\nRemove the override with \`git config --unset core.hooksPath\` (or \`--worktree\`), and run \`pnpm install --frozen-lockfile\`.\n\n`;
 	}
-	return `\nwarning: Git runs no repository hook in this worktree: core.hooksPath resolves to ${hooks}, which does not exist.\nRemove the override with \`git config --worktree --unset core.hooksPath\`, or point it at ${path.join(worktree, HOOKS_DIR)}.\n\n`;
+	if (trackedHooks(worktree).every((hook) => isDispatcher(path.join(commonHooks, hook)))) {
+		return undefined;
+	}
+	return `\nwarning: Git runs no repository hook in this worktree: ${commonHooks} has no hook dispatcher.\nRun \`pnpm install --frozen-lockfile\`, which writes them.\n\n`;
 }
 
 // An image build or a source tarball has no work tree, and no hooks to enable.
 if (import.meta.main && git("rev-parse", "--is-inside-work-tree") === "true") {
 	const trees = worktrees();
-	const shared = git("config", "--local", "--get", "core.hooksPath");
-	const effective = git("config", "--type=path", "--get", "core.hooksPath");
-	// A contributor's own hooks directory, local or global, stays; a path to this repository's hooks
-	// in one checkout becomes the relative one, which each worktree resolves to its own.
-	if (
-		shared !== HOOKS_DIR &&
-		(namesRepositoryHooks(shared, trees) ||
-			(shared === "" && (effective === "" || namesRepositoryHooks(effective, trees))))
-	) {
-		git("config", "--local", "core.hooksPath", HOOKS_DIR);
+	// This repository's hooks named by the shared setting, relative or in one checkout, give way to the dispatchers.
+	// A contributor's own hooks directory, local or global, stays, and Git then runs it instead.
+	if (namesRepositoryHooks(git("config", "--local", "--get", "core.hooksPath"), trees)) {
+		git("config", "--local", "--unset-all", "core.hooksPath");
+	}
+	const commonHooks = commonHooksDirectory();
+	const kept: string[] = [];
+	for (const hook of trackedHooks(git("rev-parse", "--show-toplevel"))) {
+		const file = path.join(commonHooks, hook);
+		// A hook file of the contributor's own stays: Git runs it instead of this repository's hook.
+		if (existsSync(file) && !isDispatcher(file)) {
+			kept.push(file);
+			continue;
+		}
+		mkdirSync(commonHooks, { recursive: true });
+		writeFileSync(file, dispatcher(hook));
+		chmodSync(file, 0o755);
+	}
+	if (kept.length > 0) {
+		process.stderr.write(
+			`\nwarning: kept your own ${kept.join(", ")}, so Git runs it instead of this repository's hook.\nCall the tracked hook from it, \`sh ./${HOOKS_DIR}/<hook> "$@"\`, or remove it and run \`pnpm install --frozen-lockfile\` again.\n\n`,
+		);
 	}
 	// A per-worktree override outranks the shared path; drop every one that names this repository's
 	// hooks, so no worktree depends on which checkout last ran an install.

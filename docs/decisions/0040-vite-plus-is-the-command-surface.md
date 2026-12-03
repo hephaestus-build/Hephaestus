@@ -105,3 +105,18 @@ Each hook starts through the tracked `.vite-hooks/run`, which puts the worktree'
 Without an install, the hook refuses and says to install.
 A worktree on a branch from before this update runs its old hook directly, which needs `vp` on `PATH` until the branch is rebased.
 `vp staged` stays rejected.
+
+## Update — 2026-12-03: dispatchers in the common hooks directory
+
+Supersedes the `core.hooksPath` setting of the 2026-11-04 update; the tracked `.vite-hooks`, its launcher `run` and the rejection of `vp staged` are unchanged.
+`core.hooksPath` is shared by every worktree of a clone, and any tool can rewrite it.
+Claude Code changes the relative `.vite-hooks` to an absolute path to the main checkout when it creates an agent worktree.
+A throwaway repository reproduced this: one worktree-isolated agent changed the value, and with no `core.hooksPath` set the same run changed nothing.
+The absolute path ran the stale hooks and the `vp` of the main checkout in every worktree.
+
+`prepare` now writes one dispatcher for each tracked hook into the common hooks directory of the clone and sets no `core.hooksPath`.
+Git runs that directory for every worktree when no hooks path is set, and it starts a hook in the root of its worktree.
+The dispatcher runs the tracked hook of that worktree, so each worktree still runs its own hooks and its own `vp`.
+`prepare` removes a `core.hooksPath` that names this repository's hooks, relative or absolute, and each worktree's override that names them.
+It keeps a contributor's own hooks directory and a contributor's own file in the common hooks directory.
+The quality gate asserts the dispatchers and an unset `core.hooksPath` instead of the old value.

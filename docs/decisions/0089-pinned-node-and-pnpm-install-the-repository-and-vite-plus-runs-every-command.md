@@ -95,3 +95,4 @@ Each rule names its gate. `gate:toolchain` runs in `vp run check` and in the CI 
 - [ADR 0040](0040-vite-plus-is-the-command-surface.md#considered-options): `pnpm run` as the front door, and Vite+ provisioning Node.js and pnpm in CI.
 - [ADR 0040](0040-vite-plus-is-the-command-surface.md#decision): `vp staged` for the pre-push gate.
 - [ADR 0040](0040-vite-plus-is-the-command-surface.md#update--2026-11-04-hooks-run-from-the-tracked-directory): the generated `.vite-hooks/_` dispatcher.
+- [ADR 0040](0040-vite-plus-is-the-command-surface.md#update--2026-12-03-dispatchers-in-the-common-hooks-directory): `core.hooksPath` set to the tracked `.vite-hooks`, replaced by dispatchers in the common hooks directory.

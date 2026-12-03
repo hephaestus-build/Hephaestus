@@ -107,25 +107,32 @@ rename are evaluated. Git documents the underlying change statuses in
 
 ## Pre-push hook
 
-Git runs the hooks in the tracked `.vite-hooks/` directory.
-Every worktree of a clone shares `core.hooksPath`, and Git resolves a relative path against the worktree that runs the hook
-([`core.hooksPath`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-corehooksPath)).
-`vp install` sets the path to `.vite-hooks`, which exists in every checkout.
+Git runs the hooks in the tracked `.vite-hooks/` directory of each worktree.
+`vp install` writes one dispatcher for each hook into the common hooks directory of the clone: the `hooks` directory in the Git directory that all worktrees share.
+When `core.hooksPath` is not set, Git runs the hooks in that directory for every worktree.
+Git starts each hook in the root of the worktree that runs it
+([`githooks`](https://git-scm.com/docs/githooks#_description)).
+The dispatcher runs the tracked hook of that worktree.
+
 Thus, a new worktree runs its own hooks from its first checkout, before any install.
+A worktree on a branch without a tracked hook runs no hook.
 
-The install replaces a path to this repository's hooks in one worktree of the clone or in a removed checkout.
-It also replaces a path to the dispatcher that Vite+ generates in each worktree.
-An absolute path runs one worktree's hooks and `vp` in every other worktree.
-Git runs no hook, without a warning, in a worktree where the dispatcher is missing.
+The install does not set `core.hooksPath`.
+A tool can change a relative `core.hooksPath` to an absolute path to one checkout.
+Claude Code does this when it creates an agent worktree.
+An absolute path runs the hooks and the `vp` of one checkout in every worktree.
 
-The install also removes each worktree's own `core.hooksPath` override that names these hooks, in every worktree of the clone.
-Thus, no worktree depends on which checkout last ran an install.
+The install removes a `core.hooksPath` that names the hooks of this repository.
+That is the relative `.vite-hooks`, the dispatcher that Vite+ generates, or a path to them in one checkout.
+It also removes each worktree's own override that names these hooks, in every worktree of the clone.
 The install keeps a contributor's own hooks directory, also one named `.vite-hooks` in another project.
+It also keeps a contributor's own file in the common hooks directory, and warns that Git runs that file instead.
 Do not set `core.hooksPath` by hand.
 
 Each hook starts through `.vite-hooks/run`, which runs the `vp` that the install of that worktree put in its `node_modules`.
 In a worktree without an install, the hook refuses the commit or push and says to install, instead of skipping.
-The install and `vp run check:affected` warn when the hooks path that Git uses in a worktree does not exist.
+The install and `vp run check:affected` warn when Git runs no hook of this repository in a worktree.
+That happens when a configured hooks path does not exist, or when the dispatchers are missing.
 
 To skip the hooks once, set `VP_GIT_HOOKS=0`.
 `git config vp.hooks.disabled true` turns them off in a clone, and the install keeps that setting.
