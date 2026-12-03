@@ -348,6 +348,7 @@ export const MouseDismissLetsOtherMessagesExpire = meta.story({
 		}
 
 		await expect(region.contains(document.activeElement)).toBe(false);
+		await expect(show).toHaveFocus();
 		messages.getByText("Budget saved");
 		await waitFor(async () => expect(messages.queryByText("Budget saved")).toBeNull(), {
 			timeout: 3000,

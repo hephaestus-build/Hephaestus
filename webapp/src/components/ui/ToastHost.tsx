@@ -80,22 +80,15 @@ function ToastHost() {
 							// Skip the exit motion so Escape can hand focus straight to the next toast.
 							event.currentTarget.dataset.instant = "dismiss";
 						}}
-						onClickCapture={(event) => {
+						onMouseDownCapture={(event) => {
 							const { target } = event;
+							// A pointer press leaves focus where the person was. Focused, the button would let
+							// UI SDK move focus to the next toast after dismissal, which pauses its timer.
 							if (
-								event.detail === 0 ||
-								!(target instanceof Element) ||
-								!target.closest('[data-slot="toast-action"], [data-slot="toast-close"]')
+								target instanceof Element &&
+								target.closest('[data-slot="toast-action"], [data-slot="toast-close"]')
 							) {
-								return;
-							}
-							const { activeElement } = event.currentTarget.ownerDocument;
-							if (
-								activeElement instanceof HTMLElement &&
-								event.currentTarget.contains(activeElement)
-							) {
-								// UI SDK would move focus to another toast and pause its timer.
-								activeElement.blur();
+								event.preventDefault();
 							}
 						}}
 					>
