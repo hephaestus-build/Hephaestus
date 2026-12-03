@@ -549,7 +549,18 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 if (pinned.isNotEmpty()) {
                     val parks =
                         pinned.joinToString("\n\n") { park ->
-                            "${park.duration.toMillis()} ms on ${park.thread?.javaName?.ifBlank { null } ?: "an unnamed virtual thread"}:\n" +
+                            // JDK 25 records why the park pinned and what blocked; the stack alone
+                            // often cannot say.
+                            val reason =
+                                listOf("pinnedReason", "blockingOperation")
+                                    .filter { park.hasField(it) }
+                                    .mapNotNull { field ->
+                                        park.getString(field)?.let { "$field: $it" }
+                                    }
+                                    .joinToString("; ")
+                            "${park.duration.toMillis()} ms on ${park.thread?.javaName?.ifBlank { null } ?: "an unnamed virtual thread"}" +
+                                (if (reason.isEmpty()) "" else " ($reason)") +
+                                ":\n" +
                                 park.stackTrace?.frames.orEmpty().joinToString("\n") {
                                     "    at ${it.method.type.name}.${it.method.name}:${it.lineNumber}"
                                 }
