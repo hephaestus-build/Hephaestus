@@ -700,6 +700,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // A personal app conversation is scoped to the stamped account.
+                                        "PersonalConversationChange",
                                         // ConversationLedgerEvents carry workspaceId directly (Hephaestus ledger
                                         // notifications)
                                         "LedgerChanged",

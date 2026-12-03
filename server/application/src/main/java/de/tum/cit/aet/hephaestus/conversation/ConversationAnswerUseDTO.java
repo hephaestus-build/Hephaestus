@@ -49,7 +49,7 @@ public record ConversationAnswerUseDTO(
         List<ConversationAnchorUseDTO> anchors) {
 
     /** A turn that stored no record of what it did. Its sources are recorded apart from its tool calls. */
-    static ConversationAnswerUseDTO unrecorded(
+    public static ConversationAnswerUseDTO unrecorded(
             boolean cited, boolean askedFromPage, List<ConversationAnswerRefDTO> refs) {
         return new ConversationAnswerUseDTO(false, List.of(), List.of(), cited, askedFromPage, refs, List.of());
     }

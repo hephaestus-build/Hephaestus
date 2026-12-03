@@ -1115,7 +1115,7 @@ export type Contributor = {
 };
 
 /**
- * The developer's Hephaestus conversation in a workspace at one moment
+ * The developer's Hephaestus conversation at one moment
  */
 export type Conversation = {
 	/**
@@ -1131,7 +1131,7 @@ export type Conversation = {
 	 */
 	lastAnswerAt?: Date;
 	/**
-	 * How far the developer read the conversation on any device; absent before the first read. Hephaestus has an unread answer when lastAnswerAt is later.
+	 * How far the developer read the workspace conversation on any device; absent on the personal mount and before the first read. Hephaestus has an unread answer when lastAnswerAt is later.
 	 */
 	lastReadAt?: Date;
 	/**
@@ -1247,6 +1247,10 @@ export type ConversationEntry = {
 	 * The results, problems and prepared feedback Hephaestus showed in this message, in order
 	 */
 	links: Array<ConversationLink>;
+	/**
+	 * Only on the developer's question: the page it was asked from, as sent. Try again sends it with a new requestId. Absent on Hephaestus's messages and when no page was sent
+	 */
+	pageContext?: string;
 	/**
 	 * Set when the message is in a thread: the top-level message the thread replies to
 	 */
@@ -14881,6 +14885,311 @@ export type UpdateResearchConsentResponses = {
 export type UpdateResearchConsentResponse =
 	UpdateResearchConsentResponses[keyof UpdateResearchConsentResponses];
 
+export type GetPersonalConversationData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/conversation";
+};
+
+export type GetPersonalConversationErrors = {
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy)
+	 */
+	503: Conversation;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPersonalConversationError =
+	GetPersonalConversationErrors[keyof GetPersonalConversationErrors];
+
+export type GetPersonalConversationResponses = {
+	/**
+	 * The personal conversation
+	 */
+	200: Conversation;
+};
+
+export type GetPersonalConversationResponse =
+	GetPersonalConversationResponses[keyof GetPersonalConversationResponses];
+
+export type ListPersonalConversationEntriesData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/user/conversation/entries";
+};
+
+export type ListPersonalConversationEntriesErrors = {
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy)
+	 */
+	503: CursorPageDtoConversationEntry;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPersonalConversationEntriesError =
+	ListPersonalConversationEntriesErrors[keyof ListPersonalConversationEntriesErrors];
+
+export type ListPersonalConversationEntriesResponses = {
+	/**
+	 * One page of messages
+	 */
+	200: CursorPageDtoConversationEntry;
+};
+
+export type ListPersonalConversationEntriesResponse =
+	ListPersonalConversationEntriesResponses[keyof ListPersonalConversationEntriesResponses];
+
+export type DeletePersonalConversationEntryData = {
+	body?: never;
+	path: {
+		entryId: string;
+	};
+	query?: never;
+	url: "/user/conversation/entries/{entryId}";
+};
+
+export type DeletePersonalConversationEntryErrors = {
+	/**
+	 * No question of the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeletePersonalConversationEntryError =
+	DeletePersonalConversationEntryErrors[keyof DeletePersonalConversationEntryErrors];
+
+export type DeletePersonalConversationEntryResponses = {
+	/**
+	 * The message is deleted
+	 */
+	204: void;
+};
+
+export type DeletePersonalConversationEntryResponse =
+	DeletePersonalConversationEntryResponses[keyof DeletePersonalConversationEntryResponses];
+
+export type ClearPersonalConversationVoteData = {
+	body?: never;
+	path: {
+		entryId: string;
+	};
+	query?: never;
+	url: "/user/conversation/entries/{entryId}/vote";
+};
+
+export type ClearPersonalConversationVoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearPersonalConversationVoteError =
+	ClearPersonalConversationVoteErrors[keyof ClearPersonalConversationVoteErrors];
+
+export type ClearPersonalConversationVoteResponses = {
+	/**
+	 * OK
+	 */
+	200: ConversationEntry;
+};
+
+export type ClearPersonalConversationVoteResponse =
+	ClearPersonalConversationVoteResponses[keyof ClearPersonalConversationVoteResponses];
+
+export type SetPersonalConversationVoteData = {
+	body: ConversationVoteRequest;
+	path: {
+		entryId: string;
+	};
+	query?: never;
+	url: "/user/conversation/entries/{entryId}/vote";
+};
+
+export type SetPersonalConversationVoteErrors = {
+	/**
+	 * No answer of Hephaestus to the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPersonalConversationVoteError =
+	SetPersonalConversationVoteErrors[keyof SetPersonalConversationVoteErrors];
+
+export type SetPersonalConversationVoteResponses = {
+	/**
+	 * The answer with its vote
+	 */
+	200: ConversationEntry;
+};
+
+export type SetPersonalConversationVoteResponse =
+	SetPersonalConversationVoteResponses[keyof SetPersonalConversationVoteResponses];
+
+export type SubmitPersonalConversationTurnData = {
+	body: ConversationTurnRequest;
+	path?: never;
+	query?: never;
+	url: "/user/conversation/turns";
+};
+
+export type SubmitPersonalConversationTurnErrors = {
+	/**
+	 * Hephaestus declines the person (conversation-refused), or the question is rejected (conversation-rejected): an anchor, too many follow-ups, a reused requestId or a parent that cannot have a thread
+	 */
+	409: ProblemDetail;
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy); retry after Retry-After
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SubmitPersonalConversationTurnError =
+	SubmitPersonalConversationTurnErrors[keyof SubmitPersonalConversationTurnErrors];
+
+export type SubmitPersonalConversationTurnResponses = {
+	/**
+	 * The stored question and its request
+	 */
+	202: ConversationSubmission;
+};
+
+export type SubmitPersonalConversationTurnResponse =
+	SubmitPersonalConversationTurnResponses[keyof SubmitPersonalConversationTurnResponses];
+
+export type GetPersonalConversationTurnData = {
+	body?: never;
+	path: {
+		turnId: string;
+	};
+	query?: never;
+	url: "/user/conversation/turns/{turnId}";
+};
+
+export type GetPersonalConversationTurnErrors = {
+	/**
+	 * No request of the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy)
+	 */
+	503: ConversationTurn;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPersonalConversationTurnError =
+	GetPersonalConversationTurnErrors[keyof GetPersonalConversationTurnErrors];
+
+export type GetPersonalConversationTurnResponses = {
+	/**
+	 * The request and its status
+	 */
+	200: ConversationTurn;
+};
+
+export type GetPersonalConversationTurnResponse =
+	GetPersonalConversationTurnResponses[keyof GetPersonalConversationTurnResponses];
+
+export type UpdatePersonalConversationTurnStatusData = {
+	body: ConversationTurnStatusRequest;
+	path: {
+		turnId: string;
+	};
+	query?: never;
+	url: "/user/conversation/turns/{turnId}/status";
+};
+
+export type UpdatePersonalConversationTurnStatusErrors = {
+	/**
+	 * The requested status is invalid
+	 */
+	400: ConversationTurn;
+	/**
+	 * No request of the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy)
+	 */
+	503: ConversationTurn;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdatePersonalConversationTurnStatusError =
+	UpdatePersonalConversationTurnStatusErrors[keyof UpdatePersonalConversationTurnStatusErrors];
+
+export type UpdatePersonalConversationTurnStatusResponses = {
+	/**
+	 * The request and its status
+	 */
+	200: ConversationTurn;
+};
+
+export type UpdatePersonalConversationTurnStatusResponse =
+	UpdatePersonalConversationTurnStatusResponses[keyof UpdatePersonalConversationTurnStatusResponses];
+
 export type RequestDataExportData = {
 	body?: never;
 	path?: never;
@@ -18465,6 +18774,46 @@ export type SubmitConversationTurnResponses = {
 
 export type SubmitConversationTurnResponse =
 	SubmitConversationTurnResponses[keyof SubmitConversationTurnResponses];
+
+export type GetConversationTurnData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		turnId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}";
+};
+
+export type GetConversationTurnErrors = {
+	/**
+	 * No turn of the developer has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConversationTurnError = GetConversationTurnErrors[keyof GetConversationTurnErrors];
+
+export type GetConversationTurnResponses = {
+	/**
+	 * The turn and its status
+	 */
+	200: ConversationTurn;
+};
+
+export type GetConversationTurnResponse =
+	GetConversationTurnResponses[keyof GetConversationTurnResponses];
 
 export type UpdateConversationTurnStatusData = {
 	body: ConversationTurnStatusRequest;

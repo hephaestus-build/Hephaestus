@@ -200,6 +200,10 @@ Hephaestus does not reply to this member. The `label` gives the reason code and 
 
 The conversation refused a write that conflicts with its state. It also refuses a question whose attached team evidence is not available now to the asker or to the question's model. The `label` gives the reason code and fallback text.
 
+### conversation-busy
+
+A writer holds a lock that the conversation needs. The server answers HTTP 503 with `Retry-After: 2` and makes no change. To retry an ask, use the same `requestId`.
+
 ### changed-since-shown
 
 The person saw an earlier version. `what` names the part that changed.

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -33,6 +34,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -78,6 +80,7 @@ public class MentorIntake implements MentorIngress, AppQuestions {
     private final MentorPlaceRepository places;
     private final PersonalModelAdmission personalModel;
     private final MentorEffects effects;
+    private final ApplicationEventPublisher events;
 
     /**
      * Every route stays legacy, so intake stays dark. No route cuts over before the transport fence and the live ports
@@ -388,7 +391,32 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         var _ = questions.insertQuestion(new MentorAppQuestionRepository.NewQuestion(
                 message, account, place, event, request, parent, seq, question.text(), question.pageContext()));
         queueAttempt(account, request);
+        if (mount == null) {
+            events.publishEvent(
+                    new PersonalConversationChange(account, request, PersonalConversationChange.Kind.ASKED));
+        }
         return new Ask.Asked(request, message, place, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean stopPersonal(long verifiedAccountId, UUID requestId) {
+        long account = verifiedAccountId;
+        var _ = rows.boundPersonalStopLocks();
+        if (!fence.holdForAccountWrite(account)) return false;
+        owners.ofJob(account);
+        if (rows.lockOwner(account).isEmpty()) return false;
+        // The owner serializes Stop with deletes and commits; the source comes before the request.
+        var request = rows.lockPersonalAppSource(account, requestId)
+                .flatMap(source -> rows.lockRequest(source, account))
+                .map(Request::of);
+        if (request.isEmpty()) return false;
+        if (!request.get().state().settled()) {
+            var _ = rows.stop(requestId, account, DeliveryFence.STOPPED.name());
+            events.publishEvent(
+                    new PersonalConversationChange(account, requestId, PersonalConversationChange.Kind.TURN));
+        }
+        return true;
     }
 
     @Override

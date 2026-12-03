@@ -43,6 +43,7 @@ de.tum.cit.aet.hephaestus.agent.context.JobEvidenceMaintenanceConfiguration
 de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptInputRepository.deleteEnded()
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSampler
 de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationLiveHub.heartbeat()
+de.tum.cit.aet.hephaestus.agent.conversation.web.PersonalConversationController
 de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestSchedule
 de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures.fail(de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService$AdmissionIdentity, de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException)
 de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository.deleteUnusable(java.time.Instant, int)
@@ -519,6 +520,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorCallSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorPersonalConversationRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository

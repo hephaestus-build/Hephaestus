@@ -105,6 +105,8 @@ public final class ConversationReplicaStreams {
         return new ConversationLiveHub(
                 mock(ConversationLedgerNotifications.class),
                 timeline,
+                beans.getBean(PersonalConversationViews.class),
+                beans.getBean(PersonalConversationAccess.class),
                 beans.getBean(ConversationScopeFence.class),
                 beans.getBean(MentorAuthorization.class),
                 beans.getBean(OwnerScope.class),

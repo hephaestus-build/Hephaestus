@@ -9,10 +9,10 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The developer's Hephaestus conversation in a workspace at one moment: what runs now and how far each part reached. The
+ * The developer's Hephaestus conversation at one moment: what runs now and how far each part reached. The
  * live stream sends it on every connect, so a client can tell which of its cached pages moved.
  */
-@Schema(description = "The developer's Hephaestus conversation in a workspace at one moment")
+@Schema(description = "The developer's Hephaestus conversation at one moment")
 public record ConversationDTO(
         @Schema(
                 description =
@@ -44,10 +44,12 @@ public record ConversationDTO(
         Instant lastAnswerAt,
 
         @Schema(
-                description = "How far the developer read the conversation on any device; absent before the first"
-                        + " read. Hephaestus has an unread answer when lastAnswerAt is later.")
+                description =
+                        "How far the developer read the workspace conversation on any device; absent on the personal"
+                                + " mount and before the first"
+                                + " read. Hephaestus has an unread answer when lastAnswerAt is later.")
         @Nullable
         Instant lastReadAt) {
 
-    static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
+    public static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
 }

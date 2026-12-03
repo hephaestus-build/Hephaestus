@@ -5517,6 +5517,382 @@ paths:
       summary: Grant or withdraw research consent
       tags:
       - Consent
+  /user/conversation:
+    get:
+      description: "An account that never asked gets the empty conversation, with\
+        \ no id. This conversation has no read marker in 1.0, so lastReadAt is absent."
+      operationId: getPersonalConversation
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+          description: The personal conversation
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+          description: Hephaestus is busy with this conversation (conversation-busy)
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              required: true
+              schema:
+                type: integer
+              style: simple
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Your own conversation: what runs now, its threads and how far it reached"
+      tags:
+      - Conversation
+  /user/conversation/entries:
+    get:
+      operationId: listPersonalConversationEntries
+      parameters:
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOConversationEntry"
+          description: One page of messages
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOConversationEntry"
+          description: Hephaestus is busy with this conversation (conversation-busy)
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              required: true
+              schema:
+                type: integer
+              style: simple
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "A page of top-level messages, oldest first; pass nextCursor as cursor\
+        \ for older ones"
+      tags:
+      - Conversation
+  /user/conversation/entries/{entryId}:
+    delete:
+      description: "Erases its text, and every later entry that Hephaestus derived\
+        \ from it. A question Hephaestus has not answered yet is not answered."
+      operationId: deletePersonalConversationEntry
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The message is deleted
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The current conversation tree epoch after the deletion
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No question of the person has this id
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete a question you wrote in your own conversation
+      tags:
+      - Conversation
+  /user/conversation/entries/{entryId}/vote:
+    delete:
+      operationId: clearPersonalConversationVote
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the vote on one of Hephaestus's answers in your own conversation
+      tags:
+      - Conversation
+    put:
+      operationId: setPersonalConversationVote
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationVoteRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationEntry"
+          description: The answer with its vote
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No answer of Hephaestus to the person has this id
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Rate one of Hephaestus's answers in your own conversation as helpful
+        or not helpful
+      tags:
+      - Conversation
+  /user/conversation/turns:
+    post:
+      description: Stores the question before anything is shown and opens one request.
+        Repeating a requestId returns the first submission. Anchors are not accepted
+        here in 1.0.
+      operationId: submitPersonalConversationTurn
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationTurnRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSubmission"
+          description: The stored question and its request
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus declines the person (conversation-refused), or\
+            \ the question is rejected (conversation-rejected): an anchor, too many\
+            \ follow-ups, a reused requestId or a parent that cannot have a thread"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus is busy with this conversation (conversation-busy);
+            retry after Retry-After
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Hephaestus in your own conversation
+      tags:
+      - Conversation
+  /user/conversation/turns/{turnId}:
+    get:
+      operationId: getPersonalConversationTurn
+      parameters:
+      - in: path
+        name: turnId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: The request and its status
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No request of the person has this id
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: Hephaestus is busy with this conversation (conversation-busy)
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              required: true
+              schema:
+                type: integer
+              style: simple
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "One request of your own conversation, with its status"
+      tags:
+      - Conversation
+  /user/conversation/turns/{turnId}/status:
+    patch:
+      description: A queued request never runs and keeps its question. A running one
+        keeps what Hephaestus already wrote. Stopping an ended request changes nothing.
+      operationId: updatePersonalConversationTurnStatus
+      parameters:
+      - in: path
+        name: turnId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationTurnStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: The request and its status
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: The requested status is invalid
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No request of the person has this id
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: Hephaestus is busy with this conversation (conversation-busy)
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              required: true
+              schema:
+                type: integer
+              style: simple
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop a request of your own conversation
+      tags:
+      - Conversation
   /user/exports:
     post:
       operationId: requestDataExport
@@ -9822,6 +10198,53 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Ask Hephaestus
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/conversation/turns/{turnId}:
+    get:
+      operationId: getConversationTurn
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: turnId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: The turn and its status
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No turn of the developer has this id
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "One turn of the developer's conversation, with its status"
       tags:
       - Conversation
   /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status:
@@ -21095,7 +21518,7 @@ components:
       - name
     Conversation:
       type: object
-      description: The developer's Hephaestus conversation in a workspace at one moment
+      description: The developer's Hephaestus conversation at one moment
       properties:
         activeTurns:
           type: array
@@ -21117,9 +21540,9 @@ components:
         lastReadAt:
           type: string
           format: date-time
-          description: How far the developer read the conversation on any device;
-            absent before the first read. Hephaestus has an unread answer when lastAnswerAt
-            is later.
+          description: How far the developer read the workspace conversation on any
+            device; absent on the personal mount and before the first read. Hephaestus
+            has an unread answer when lastAnswerAt is later.
         latestSeq:
           type: integer
           format: int64
@@ -21291,6 +21714,11 @@ components:
             \ in this message, in order"
           items:
             $ref: "#/components/schemas/ConversationLink"
+        pageContext:
+          type: string
+          description: "Only on the developer's question: the page it was asked from,\
+            \ as sent. Try again sends it with a new requestId. Absent on Hephaestus's\
+            \ messages and when no page was sent"
         parentEntryId:
           type: string
           format: uuid
@@ -28259,6 +28687,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-turn-stopped
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected
+      - https://docs.hephaestus.build/contributor/api-error-handling#conversation-busy
       - https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown
       - https://docs.hephaestus.build/contributor/api-error-handling#turned-off
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model

@@ -229,6 +229,7 @@ export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemova
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen.js";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
+export { clearPersonalConversationVoteMutation } from "./react-query/clearPersonalConversationVote.gen.js";
 export { clearTeamWorkRetentionMutation } from "./react-query/clearTeamWorkRetention.gen.js";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen.js";
 export {
@@ -268,6 +269,7 @@ export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRel
 export { deleteConversationEntryMutation } from "./react-query/deleteConversationEntry.gen.js";
 export { deleteCurrentUserMutation } from "./react-query/deleteCurrentUser.gen.js";
 export { deleteOutlineCollectionMutation } from "./react-query/deleteOutlineCollection.gen.js";
+export { deletePersonalConversationEntryMutation } from "./react-query/deletePersonalConversationEntry.gen.js";
 export { deletePracticeMutation } from "./react-query/deletePractice.gen.js";
 export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.gen.js";
 export { deletePracticeGroupMutation } from "./react-query/deletePracticeGroup.gen.js";
@@ -360,6 +362,10 @@ export {
 	getConversationThreadOptions,
 	getConversationThreadQueryKey,
 } from "./react-query/getConversationThread.gen.js";
+export {
+	getConversationTurnOptions,
+	getConversationTurnQueryKey,
+} from "./react-query/getConversationTurn.gen.js";
 export { getCurrentUserOptions, getCurrentUserQueryKey } from "./react-query/getCurrentUser.gen.js";
 export {
 	getDataExportStatusOptions,
@@ -477,6 +483,14 @@ export {
 	getPasskeyStatusQueryKey,
 } from "./react-query/getPasskeyStatus.gen.js";
 export { getPasskeyVerificationOptionsMutation } from "./react-query/getPasskeyVerificationOptions.gen.js";
+export {
+	getPersonalConversationOptions,
+	getPersonalConversationQueryKey,
+} from "./react-query/getPersonalConversation.gen.js";
+export {
+	getPersonalConversationTurnOptions,
+	getPersonalConversationTurnQueryKey,
+} from "./react-query/getPersonalConversationTurn.gen.js";
 export {
 	getPersonalGoalOptions,
 	getPersonalGoalQueryKey,
@@ -787,6 +801,12 @@ export {
 	listOwnSupportSharesQueryKey,
 } from "./react-query/listOwnSupportShares.gen.js";
 export {
+	listPersonalConversationEntriesInfiniteOptions,
+	listPersonalConversationEntriesInfiniteQueryKey,
+	listPersonalConversationEntriesOptions,
+	listPersonalConversationEntriesQueryKey,
+} from "./react-query/listPersonalConversationEntries.gen.js";
+export {
 	listPersonDataDeliveriesOptions,
 	listPersonDataDeliveriesQueryKey,
 } from "./react-query/listPersonDataDeliveries.gen.js";
@@ -1002,6 +1022,7 @@ export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracti
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";
 export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
 export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
+export { setPersonalConversationVoteMutation } from "./react-query/setPersonalConversationVote.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeRepositoryMutation } from "./react-query/setPracticeRepository.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
@@ -1010,6 +1031,7 @@ export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen
 export { startScanMutation } from "./react-query/startScan.gen.js";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen.js";
 export { submitInstanceProductFeedbackMutation } from "./react-query/submitInstanceProductFeedback.gen.js";
+export { submitPersonalConversationTurnMutation } from "./react-query/submitPersonalConversationTurn.gen.js";
 export { submitWorkspaceProductFeedbackMutation } from "./react-query/submitWorkspaceProductFeedback.gen.js";
 export { syncPracticeRepositoryMutation } from "./react-query/syncPracticeRepository.gen.js";
 export { triggerSyncJobMutation } from "./react-query/triggerSyncJob.gen.js";
@@ -1031,6 +1053,7 @@ export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemb
 export { updateNotificationPreferencesMutation } from "./react-query/updateNotificationPreferences.gen.js";
 export { updateOutlineCollectionStateMutation } from "./react-query/updateOutlineCollectionState.gen.js";
 export { updatePasskeyProtectionMutation } from "./react-query/updatePasskeyProtection.gen.js";
+export { updatePersonalConversationTurnStatusMutation } from "./react-query/updatePersonalConversationTurnStatus.gen.js";
 export { updatePracticeMutation } from "./react-query/updatePractice.gen.js";
 export { updatePracticeGroupMutation } from "./react-query/updatePracticeGroup.gen.js";
 export { updatePracticeReviewSettingsMutation } from "./react-query/updatePracticeReviewSettings.gen.js";

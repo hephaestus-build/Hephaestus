@@ -48,6 +48,26 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
     @Query(value = "SELECT account_id FROM mentor_owner WHERE account_id = :account FOR UPDATE", nativeQuery = true)
     Optional<Long> lockOwner(@Param("account") long account);
 
+    /** Bounds waits for a personal Stop without taking the account guard before the native identity locks. */
+    @Query(value = "SELECT set_config('lock_timeout', '100ms', true)", nativeQuery = true)
+    String boundPersonalStopLocks();
+
+    /** The source of a request in the account's own app place, under the account's owner lock. */
+    @Query(value = """
+            SELECT s.id
+            FROM mentor_source s
+            JOIN mentor_request r ON r.account_id = s.account_id AND r.source_id = s.id
+                AND r.owner_kind = 'PERSONAL' AND r.kind = 'MESSAGE' AND r.scope_authority = 'PERSONAL'
+                AND r.audience_transport = 'APP'
+            JOIN mentor_message m ON m.account_id = r.account_id AND m.request_id = r.id AND m.kind = 'QUESTION'
+            JOIN mentor_place p ON p.account_id = m.account_id AND p.id = m.place_id AND p.kind = 'APP'
+                AND p.workspace_id IS NULL AND s.container_id = p.id::text AND r.audience_container_id = p.id::text
+            WHERE s.account_id = :account AND s.owner_kind = 'PERSONAL' AND s.transport = 'APP'
+                AND s.workspace_id IS NULL AND s.state = 'LIVE' AND r.id = :request
+            FOR UPDATE OF s
+            """, nativeQuery = true)
+    Optional<UUID> lockPersonalAppSource(@Param("account") long account, @Param("request") UUID request);
+
     @Modifying
     @Query(value = """
             INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id, producer,

@@ -263,7 +263,7 @@ public class ConversationTimeline {
         return new CursorPageDTO<>(views.shown(conversation, page.reversed()), nextCursor);
     }
 
-    private static long seqBefore(@Nullable String cursor) {
+    public static long seqBefore(@Nullable String cursor) {
         if (cursor == null) {
             return Long.MAX_VALUE;
         }

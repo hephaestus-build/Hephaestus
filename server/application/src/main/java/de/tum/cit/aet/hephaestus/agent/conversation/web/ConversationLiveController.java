@@ -34,9 +34,13 @@ public class ConversationLiveController {
 
     @GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamConversationEvents(WorkspaceContext workspace, HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-cache");
-        response.setHeader("X-Accel-Buffering", "no");
+        prepareStream(response);
         long accountId = PersonAct.fromPrincipal().requireSelf();
         return hub.subscribe(workspace.id(), accountId, new ConversationEventEmitter(response));
+    }
+
+    static void prepareStream(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("X-Accel-Buffering", "no");
     }
 }

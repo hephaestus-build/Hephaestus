@@ -185,7 +185,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAppQuestionRepository.class),
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
-                effects);
+                effects,
+                event -> {});
         attempts = wiring(effects);
     }
 
@@ -199,7 +200,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 mock(PersonalTurnCommitments.class),
                 writer,
                 answers);
-        return new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+        return new MentorAttempts(
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), event -> {});
     }
 
     @Test

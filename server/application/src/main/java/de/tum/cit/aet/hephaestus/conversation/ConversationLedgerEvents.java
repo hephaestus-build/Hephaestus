@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,10 +42,11 @@ public final class ConversationLedgerEvents {
         @JsonSubTypes.Type(value = ContextChanged.class, name = "context"),
         @JsonSubTypes.Type(value = ProgressChanged.class, name = "progress"),
         @JsonSubTypes.Type(value = ScopeChanged.class, name = "scope"),
+        @JsonSubTypes.Type(value = PersonalChanged.class, name = "personal"),
     })
-    public sealed interface LedgerChanged {
-        long workspaceId();
-    }
+    public sealed interface LedgerChanged {}
+
+    public record PersonalChanged(PersonalConversationChange change) implements LedgerChanged {}
 
     /**
      * Data of the workspace that a Hephaestus turn may have staged changed: a person was erased, chose not to have AI read

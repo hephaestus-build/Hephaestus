@@ -36,7 +36,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /** Attempts of the class that a claim may take, oldest first. It locks nothing; each claim checks again. */
     @Query(value = """
-            SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version
+            SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version,
+                COALESCE(r.audience_transport = 'APP' AND r.scope_authority = 'PERSONAL', false) AS "personalApp"
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.work_class = :workClass AND a.deadline > clock_timestamp()
@@ -270,6 +271,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      */
     @Query(value = """
             SELECT r.id AS request, r.version AS version,
+                COALESCE(r.audience_transport = 'APP' AND r.scope_authority = 'PERSONAL', false) AS "personalApp",
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
                     ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
@@ -492,6 +494,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     }
 
     interface Due {
+        boolean getPersonalApp();
+
         UUID getAttempt();
 
         UUID getRequest();
@@ -500,6 +504,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     }
 
     interface Overdue {
+        boolean getPersonalApp();
+
         UUID getRequest();
 
         int getVersion();
