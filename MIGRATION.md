@@ -52,7 +52,110 @@ Entries exist only for releases that need operator action. Everything else is in
 
 ### Next release
 
-### v1.0.0-rc.27
+### v1.0.0-rc.29
+
+#### 🔴 Stop every role before compositions keep their trace apart from their inputs
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The migration moves two lists out of each composition's retained inputs into their own columns. They are the tool trace and the captures that the inputs hold. A server of the previous release still reads and writes both inside the inputs. It would not see the captures that a new server records at the seal. An erasure of those captures then could not stop its composition. It would also not see the trace that a new server writes.
+
+The migration rewrites each basis that holds a trace or a list of captures. Before the window, check the free disk space of the database. The migration can need about twice the stored size of these bases, plus the write-ahead log of the update. `diagnosis.review_composition_basis_sizes()` gives the stored size of each basis.
+
+#### 🔴 Stop every role before the review workspace protocol changes
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role and remove the old sandbox claims before starting the new release.
+
+The new server sends compressed review workspace archives. Its review agents require the new protocol. The stopped upgrade clears the old agents so that each server and agent use the same protocol.
+
+#### 🔴 Erase again each Outline person that an erasure before 1.0.0-rc.20 left rows of
+
+- **When:** after the upgrade
+- **Action:** If this instance completed an instance-only Outline erasure on 1.0.0-rc.19 or earlier, follow [An erasure from before 1.0.0-rc.20 left Outline rows](https://docs.hephaestus.build/admin/person-data-requests#an-erasure-from-before-100-rc20-left-outline-rows).
+
+Before 1.0.0-rc.17, such an erasure missed copies of the person that name a team, with their review items, results and feedback. Before 1.0.0-rc.20, it also missed the person's Outline documents in other teams. Hephaestus refuses to show those rows, but they stay stored. The developer's own data export can still hold feedback that quotes such a result. A new erasure of the same identity selects and erases them.
+
+#### 🔴 Stop every role before exports leave out answers that an erasure will remove
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The migration expires the ready data exports that can hold answers which an erasure in progress will remove. A server of the previous release does not leave those answers out. If it runs beside the new release, it can publish such an export again after the migration expired it. The person could then download that export until it expires.
+
+#### 🔴 Stop every role before person-data requests list the mentor's attempt records
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The release adds two person-data stores: the records that each of the mentor's attempts read, and the links between them. A person-data request records every store that it lists and erases. A server of the previous release does not know the two new stores, so it fails a request that a new server started, even while the stores are empty. No server of the previous release may run beside the new one.
+
+#### 🔴 Stop every role before person-data requests list the mentor's places and messages
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The release adds two person-data stores: the places where a person talks to the mentor, and the messages that have no other home. A person-data request records every store that it lists and erases. A server of the previous release does not know the two new stores, so it fails a request that a new server started, even while the stores are empty. No server of the previous release may run beside the new one.
+
+#### 🔴 Stop every role before Outline erasures stop only their readers
+
+- **When:** in the window
+- **Action:** Scale every server role to zero, then start the new release.
+
+An Outline document that is deleted, or whose collection is removed, now stops only the answers that read it. A newer server refuses to hand out a document that was deleted while it was read. An older server does not check this. If both run at once, an answer on the older server could read the deleted document while the newer server leaves it running.
+
+#### 🔴 Stop every role before the product feedback browser column is dropped
+
+- **When:** before the window, in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades) procedure.
+
+The migration drops the browser string column from product feedback. The previous release reads this column when it loads a report. Keep every role stopped until the migration finishes, then start all roles on the new release.
+
+#### 🔴 Stop every role before each practice of a review stores its level
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The migration stores whether each practice of a review reviews the reviewed work itself or each of its files. It fills the value for every existing review from its kind: a scan reviews files, and any other review the work itself. No review reads differently after the upgrade. A server of the previous release records reviews without the value, which the new schema refuses, so no server of the previous release may run beside the new one.
+
+#### 🔴 Deploy the matching agent image for runtime contract 20
+
+- **When:** in the window
+- **Action:** Deploy the server and agent images of this release together. Rebuild a custom agent image from this release.
+
+The server's review runner and the agent image's programs now pass the sandbox credential on standard input. A runner and an image of different releases cannot start a review together.
+
+#### 🔴 Drop ICMP echo requests from sandbox pods on each sandbox node
+
+- **When:** after the upgrade
+- **Action:** Add `podCidrs` and `serviceCidrs` to the host firewall configuration, install the sandbox ICMP unit, and run `--apply`. On another cluster, add an equivalent node rule.
+
+On a k3s host with the [host firewall policy](https://docs.hephaestus.build/admin/k3s#drop-icmp-echo-from-the-pod-network):
+
+1. Add the Pod and Service networks of the cluster to `/etc/hephaestus/host-firewall.json`.
+   The k3s defaults are `"podCidrs": ["10.42.0.0/16"]` and `"serviceCidrs": ["10.43.0.0/16"]`.
+   While both keys are missing, the policy check reports the drift reason `sandbox_icmp`, and `--apply` refuses to start.
+   With only one of the two keys, the script refuses the configuration, and the status report shows `check_error`.
+2. From a trusted checkout of the release, install and enable `deploy/host-firewall/hephaestus-sandbox-icmp.service`.
+   If the [firewall status timer](https://docs.hephaestus.build/admin/monitoring#check-the-host-firewall) runs, also install the new `scripts/host-firewall.ts` in `/usr/local/libexec/`.
+3. Run `--apply`, as in [Apply a declared policy with recovery](https://docs.hephaestus.build/admin/k3s#apply-a-declared-policy-with-recovery).
+   If UFW already matches the policy, `--apply` only loads the sandbox ICMP table and records the confirmed policy. `--confirm` is not necessary.
+   If the policy also changes UFW, confirm the change from a new VPN SSH session.
+   If you do not confirm it in time, recovery rebuilds the policy that you confirmed before the upgrade, without the sandbox ICMP table.
+
+On another cluster, add a rule on each sandbox node that drops ICMP echo requests from the Pod network to destinations outside the Pod and Service networks.
+See [Sandbox prerequisites](https://docs.hephaestus.build/admin/sandboxes#sandbox-prerequisites).
+
+#### 🔴 Upgrade to 1.0.0-rc.26 first from an older release
+
+- **When:** before the window
+- **Action:** If the installed release is older than 1.0.0-rc.26, upgrade to 1.0.0-rc.26 first, as the [upgrade path](https://docs.hephaestus.build/admin/compatibility-policy#upgrade-path) describes.
+
+The migration refuses a database from a release before 1.0.0-rc.26 before it writes anything.
+It logs `database.migration.below_upgrade_floor` and names the release to install. The installed release can keep running.
+
+### v1.0.0-rc.28
 
 #### 🔴 Stop every role before the Slack pin store is dropped
 
