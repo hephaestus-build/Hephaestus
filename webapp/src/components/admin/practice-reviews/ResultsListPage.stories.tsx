@@ -271,9 +271,9 @@ export const PickADateRange = meta.story({
 		await canvas.findByRole("button", {
 			name: new RegExp(`^Recorded: ${startDay} \\S+ – ${endDay} \\S+`, "u"),
 		});
-		await waitFor(async () => {
-			await expect(canvas.queryByText("16 observations.")).toBeNull();
-		});
+		// The rows are all recent, so a range last month filters every one of them out. A list that ignored the
+		// dates would say "16 observations match your filters."
+		await canvas.findByText("0 observations match your filters.");
 	},
 });
 
