@@ -81,9 +81,19 @@ Its chain hooks `prerouting` at `raw` priority, so it applies before the k3s and
 It drops ICMP and ICMPv6 echo requests from the `podCidrs` networks to all addresses outside the `podCidrs` and `serviceCidrs` networks.
 It drops ICMPv6 echo requests only if `podCidrs` holds an IPv6 network.
 
-`--apply` saves the table in `/etc/hephaestus/host-firewall-sandbox-icmp.nft` and loads it.
-At boot, `hephaestus-sandbox-icmp.service` loads the saved table before k3s starts.
-The policy check reports the drift reason `sandbox_icmp` if the live table, the saved table, or the boot unit differs from the policy.
+`--apply` saves the table in `/etc/hephaestus/host-firewall-sandbox-icmp.nft`.
+Then it restarts `hephaestus-sandbox-icmp.service`, which loads the saved table.
+At boot, systemd starts the unit before k3s. If the unit fails, k3s still starts.
+
+The policy check reports the drift reason `sandbox_icmp` in these cases:
+
+- The live table or the saved table differs from the policy.
+- The unit is not enabled, or it is not active with the result `success`. A failed load at boot, or a missing saved file at boot, causes this.
+- The unit runs another command than `/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft`, or has a drop-in.
+
+The table cannot block SSH or web traffic.
+If only the table differs from the policy, `--apply` loads and checks it and records the confirmed policy.
+It does not reset UFW or start the recovery timer, and `--confirm` is not necessary.
 On a host without k3s, the script removes the table and its file.
 
 ### Check the policy with UFW
@@ -119,7 +129,11 @@ The check reports a mismatch if the configured interface differs.
 On a k3s host, set `podCidrs` and `serviceCidrs` to the Pod and Service networks of the cluster.
 The k3s defaults are `10.42.0.0/16` and `10.43.0.0/16`. For a dual-stack cluster, add its IPv6 networks.
 Omit both keys on a host without k3s.
-The script refuses a configuration with a malformed network, a host address, or a missing key.
+
+Give each network as its network address, no wider than an IPv4 `/8` or an IPv6 `/32`.
+Give the same IP families in both keys.
+The script refuses a configuration that breaks these rules or has only one of the two keys.
+On a k3s host, `--check` reports the drift reason `sandbox_icmp` while both keys are missing, and `--apply` refuses to start.
 
 ```json
 {
@@ -236,6 +250,7 @@ Review any custom UFW rules before you continue.
 The script records the last confirmed policy in `/etc/hephaestus/host-firewall-confirmed.json`.
 Run `--apply` once with a policy that already matches the host to record a starting policy.
 If the timer expires, it rebuilds and checks the last confirmed policy, with its sandbox ICMP table.
+A policy that an earlier release confirmed has no `podCidrs` and `serviceCidrs`, so recovery removes the table.
 If recovery fails or this is the first change, the emergency firewall drops incoming and routed traffic.
 It permits SSH from the available declared VPN networks.
 

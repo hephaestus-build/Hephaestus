@@ -193,32 +193,66 @@ function declaration(config: unknown) {
 	}
 	const ssh = sources(config.sshVpnCidrs, "sshVpnCidrs", true);
 	const monitoring = sources(config.monitoringAddresses, "monitoringAddresses", false);
-	if (!config.k3s) {
-		if ("podCidrs" in config || "serviceCidrs" in config) {
-			throw new Error("Declare podCidrs and serviceCidrs only on a k3s host.");
-		}
-		return { ssh, monitoring, http3: config.http3, cluster: null };
+	const declared = { ssh, monitoring, k3s: config.k3s, http3: config.http3 };
+	const pods = "podCidrs" in config;
+	const services = "serviceCidrs" in config;
+	if (!config.k3s && (pods || services)) {
+		throw new Error("Declare podCidrs and serviceCidrs only on a k3s host.");
 	}
-	const cluster = {
-		pods: sources("podCidrs" in config ? config.podCidrs : undefined, "podCidrs", true),
-		services: sources(
-			"serviceCidrs" in config ? config.serviceCidrs : undefined,
-			"serviceCidrs",
-			true,
-		),
+	// A policy that the previous release confirmed or left pending declares neither key. It stays a
+	// valid recovery target with no sandbox ICMP table; --check and --apply refuse it as the current policy.
+	if (!pods && !services) {
+		return { ...declared, cluster: null, undeclared: config.k3s };
+	}
+	if (!pods || !services) {
+		throw new Error("Declare both podCidrs and serviceCidrs on a k3s host.");
+	}
+	return {
+		...declared,
+		cluster: clusterNetworks(config.podCidrs, config.serviceCidrs),
+		undeclared: false,
 	};
-	return { ssh, monitoring, http3: config.http3, cluster };
+}
+
+function familiesOf(networks: Rule[]) {
+	return families
+		.filter((family) => networks.some((network) => network.family === family))
+		.join(",");
+}
+
+/** The Pod and Service networks: of the same IP families, and no wider than a /8 or an IPv6 /32. */
+function clusterNetworks(podCidrs: unknown, serviceCidrs: unknown) {
+	const pods = sources(podCidrs, "podCidrs", true);
+	const services = sources(serviceCidrs, "serviceCidrs", true);
+	for (const { family, source = "" } of [...pods, ...services]) {
+		if (Number(source.split("/")[1]) < (family === 4 ? 8 : 32)) {
+			throw new Error(
+				"Use Pod and Service networks no wider than an IPv4 /8 or an IPv6 /32 in podCidrs and serviceCidrs.",
+			);
+		}
+	}
+	if (familiesOf(pods) !== familiesOf(services)) {
+		throw new Error("Use the same IP families in podCidrs and serviceCidrs.");
+	}
+	return { pods, services };
+}
+
+/** The operator's policy of a k3s host must declare its Pod and Service networks. */
+export function declarationDrift(config: unknown): Problem[] {
+	return declaration(config).undeclared
+		? [sandboxIcmpProblem("Declare podCidrs and serviceCidrs in the policy of this k3s host.")]
+		: [];
 }
 
 export function rulesFor(config: unknown): Rule[] {
-	const { ssh, monitoring, http3, cluster } = declaration(config);
+	const { ssh, monitoring, k3s, http3 } = declaration(config);
 	return [
 		...ssh.map((source) => ({ ...source, port: 22, protocol: "tcp" as const })),
 		...monitoring.map((source) => ({ ...source, port: 9100, protocol: "tcp" as const })),
 		{ port: 80, protocol: "tcp" },
 		{ port: 443, protocol: "tcp" },
 		...(http3 ? [{ port: 443, protocol: "udp" as const }] : []),
-		...(cluster === null ? [] : [{ device: "cni0" }, { device: "flannel.1" }]),
+		...(k3s ? [{ device: "cni0" }, { device: "flannel.1" }] : []),
 	];
 }
 
@@ -231,7 +265,7 @@ const clearSandboxIcmp = `add table inet ${sandboxIcmpName}\ndelete table inet $
 
 /**
  * The table that drops ICMP echo requests from the Pod networks to every address outside the Pod and
- * Service networks, or null on a host without k3s. NetworkPolicy cannot select ICMP, and gVisor ignores
+ * Service networks, or null for a policy without them. NetworkPolicy cannot select ICMP, and gVisor ignores
  * net.ipv4.ping_group_range. The base chain hooks prerouting at raw priority, so it runs before the
  * iptables chains of k3s and kube-router and before Service address translation.
  * The text is in the form that `nft list table` prints, so that the check can compare the two.
@@ -266,12 +300,22 @@ export function sandboxIcmpScript(table: string) {
 	return `${clearSandboxIcmp}${table}`;
 }
 
+type UnitProperty =
+	| "ActiveState"
+	| "DropInPaths"
+	| "ExecStart"
+	| "LoadState"
+	| "Result"
+	| "SubState"
+	| "UnitFileState";
+
 interface SandboxIcmpHost {
 	/** The live table as `nft list table` prints it, or null when it is absent. */
 	live: () => string | null;
 	/** The saved table file, or null when it is absent. */
 	saved: () => string | null;
-	unit: () => string;
+	/** A property of the boot unit, as `systemctl show --value` prints it. */
+	unit: (property: UnitProperty) => string;
 }
 
 const sandboxIcmpHost: SandboxIcmpHost = {
@@ -285,8 +329,35 @@ const sandboxIcmpHost: SandboxIcmpHost = {
 		return run(nft, ["list", "table", "inet", sandboxIcmpName]);
 	},
 	saved: () => (existsSync(sandboxIcmpFile) ? readFileSync(sandboxIcmpFile, "utf8") : null),
-	unit: () => unitState(sandboxIcmpUnit, "UnitFileState"),
+	unit: (property) => unitState(sandboxIcmpUnit, property),
 };
+
+/**
+ * The boot unit is enabled, its last start loaded the table, and it runs the release's command alone.
+ * The unit stays active after its start (RemainAfterExit), so its state shows the result since boot.
+ */
+function sandboxIcmpUnitDrift(unit: SandboxIcmpHost["unit"]): Problem[] {
+	const problems: Problem[] = [];
+	if (unit("UnitFileState") !== "enabled") {
+		problems.push(sandboxIcmpProblem(`${sandboxIcmpUnit} is not enabled.`));
+	}
+	if (unit("ActiveState") !== "active" || unit("Result") !== "success") {
+		problems.push(sandboxIcmpProblem(`${sandboxIcmpUnit} did not load the sandbox ICMP table.`));
+	}
+	const command = unit("ExecStart");
+	if (
+		!command.startsWith(`{ path=${nft} ; argv[]=${nft} --file ${sandboxIcmpFile} ; `) ||
+		command.split("argv[]=").length !== 2 ||
+		unit("DropInPaths") !== ""
+	) {
+		problems.push(
+			sandboxIcmpProblem(
+				`${sandboxIcmpUnit} differs from the unit of the release or has a drop-in.`,
+			),
+		);
+	}
+	return problems;
+}
 
 function ruleLines(table: string) {
 	return table
@@ -307,7 +378,7 @@ export function sandboxIcmpDrift(config: unknown, host = sandboxIcmpHost): Probl
 		if (table === null) {
 			return live === null && host.saved() === null
 				? []
-				: [sandboxIcmpProblem("Remove the sandbox ICMP table from this host without k3s.")];
+				: [sandboxIcmpProblem("The policy has no sandbox ICMP table, but this host has one.")];
 		}
 		const problems: Problem[] = [];
 		if (live === null || ruleLines(live) !== ruleLines(table)) {
@@ -318,12 +389,7 @@ export function sandboxIcmpDrift(config: unknown, host = sandboxIcmpHost): Probl
 				sandboxIcmpProblem(`The saved sandbox ICMP table in ${sandboxIcmpFile} differs.`),
 			);
 		}
-		if (host.unit() !== "enabled") {
-			problems.push(
-				sandboxIcmpProblem(`${sandboxIcmpUnit} does not load the sandbox ICMP table at boot.`),
-			);
-		}
-		return problems;
+		return [...problems, ...sandboxIcmpUnitDrift(host.unit)];
 	} catch (error) {
 		return [
 			sandboxIcmpProblem(
@@ -461,10 +527,7 @@ function run(command: string, args: string[], input?: string): string {
 	}
 }
 
-function unitState(
-	unit: string,
-	property: "ActiveState" | "LoadState" | "SubState" | "UnitFileState",
-) {
+function unitState(unit: string, property: UnitProperty) {
 	return run(systemctl, ["show", "--value", `--property=${property}`, unit]);
 }
 
@@ -1100,7 +1163,10 @@ function clearBootGuard(runtime: RecoveryRuntime) {
 	}
 }
 
-/** Saves the policy's sandbox ICMP table for the boot unit and loads it, or removes both without k3s. */
+/**
+ * Saves the policy's sandbox ICMP table and has the boot unit load it, so that the check sees the
+ * loader that boot runs. A policy without the table removes the table and its file.
+ */
 function loadSandboxIcmp(runtime: RecoveryRuntime, policy: unknown) {
 	const table = sandboxIcmpTable(policy);
 	if (table === null) {
@@ -1110,7 +1176,7 @@ function loadSandboxIcmp(runtime: RecoveryRuntime, policy: unknown) {
 		return;
 	}
 	replaceFile(runtime.sandboxIcmp, sandboxIcmpScript(table));
-	runtime.execute(nft, ["--file", runtime.sandboxIcmp]);
+	runtime.execute(systemctl, ["restart", sandboxIcmpUnit]);
 }
 
 function finishRecovery(runtime: RecoveryRuntime) {
@@ -1462,6 +1528,21 @@ function applyWithBootGuard(rules: Rule[], runtime: ChangeRuntime, options: Rebu
 	}
 }
 
+/**
+ * The sandbox ICMP table drops only echo requests from the Pod networks, so it cannot cut SSH or web
+ * traffic. A change to the table alone needs no UFW reset and no recovery timer.
+ */
+function applySandboxIcmp(rules: Rule[], runtime: ChangeRuntime, change: Change) {
+	requireBootUnits(runtime, change.policy);
+	loadSandboxIcmp(runtime, change.policy);
+	verifyPolicy(rules, runtime, change.policy);
+	saveConfirmed(runtime, change);
+	finishRecovery(runtime);
+	console.log(
+		"Loaded the sandbox ICMP table. UFW matches the host policy. Recorded the confirmed policy.",
+	);
+}
+
 /** The boot units that load the emergency guard and, on a k3s host, the sandbox ICMP table. */
 function requireBootUnits(runtime: ChangeRuntime, policy: unknown) {
 	const units =
@@ -1473,7 +1554,12 @@ function requireBootUnits(runtime: ChangeRuntime, policy: unknown) {
 	}
 }
 
-export function apply(policy: unknown, rules: Rule[], runtime = hostRecovery) {
+/** What apply needs before it reads the firewall: a complete policy and the host prerequisites. */
+function requireApplicable(policy: unknown, rules: Rule[], runtime: ChangeRuntime) {
+	const undeclared = declarationDrift(policy);
+	if (undeclared.length > 0) {
+		throw new Error(undeclared.map(({ message }) => message).join("\n"));
+	}
 	const snapshot = runtime.snapshotDrift();
 	if (snapshot !== null) {
 		throw new Error(snapshot);
@@ -1483,6 +1569,10 @@ export function apply(policy: unknown, rules: Rule[], runtime = hostRecovery) {
 	if (reversePath.length > 0) {
 		throw new Error(reversePath.map(({ message }) => message).join("\n"));
 	}
+}
+
+export function apply(policy: unknown, rules: Rule[], runtime = hostRecovery) {
+	requireApplicable(policy, rules, runtime);
 	for (const family of families) {
 		const live = runtime.execute(packetFilter[family], ["-w", "5", "-S"]).split("\n");
 		const blocked = blockedByBuiltInRules(live, family, rules);
@@ -1497,13 +1587,21 @@ export function apply(policy: unknown, rules: Rule[], runtime = hostRecovery) {
 	}
 	const waiting = runtime.unitState(`${rollback}.timer`, "SubState") === "waiting";
 	const previous = waiting ? readChange(runtime.pending) : undefined;
+	let problems: Problem[] = [];
 	const recoveryAction = applyAction(
 		waiting,
 		previous?.changedAt !== undefined,
 		runtime.unitState(`${rollback}.service`, "ActiveState"),
-		() => runtime.drift(rules, false, policy).length === 0,
+		() => {
+			problems = runtime.drift(rules, false, policy);
+			return problems.length === 0;
+		},
 	);
 	const change = { id: previous?.id ?? randomUUID(), policy };
+	if (recoveryAction === "arm" && problems.every(({ reason }) => reason === "sandbox_icmp")) {
+		applySandboxIcmp(rules, runtime, change);
+		return;
+	}
 	if (recoveryAction === "unchanged") {
 		saveConfirmed(runtime, change);
 		finishRecovery(runtime);
@@ -1618,7 +1716,7 @@ function reportPolicyStatus(config: string, metrics: string) {
 	let problems: Problem[];
 	try {
 		const policy = readConfig(config);
-		problems = drift(rulesFor(policy), false, policy);
+		problems = [...declarationDrift(policy), ...drift(rulesFor(policy), false, policy)];
 	} catch (error) {
 		problems = [
 			{
@@ -1682,7 +1780,7 @@ function main() {
 	const policy = readConfig(config);
 	const rules = rulesFor(policy);
 	if (values.check === true) {
-		const problems = drift(rules, false, policy);
+		const problems = [...declarationDrift(policy), ...drift(rules, false, policy)];
 		if (problems.length > 0) {
 			throw new Error(problems.map(({ message }) => message).join("\n"));
 		}

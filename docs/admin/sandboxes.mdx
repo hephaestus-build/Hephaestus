@@ -128,8 +128,12 @@ The sandbox nodes need these items:
    On the one-host platform, the [host firewall](./k3s#drop-icmp-echo-from-the-pod-network) installs this rule.
    On another cluster, add an equivalent rule on each sandbox node.
 
-The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4, 6 and 8 on your cluster.
-It checks item 6 only for a template whose runtime is not gVisor.
+The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4 and 6 on your cluster.
+For item 8, the gate checks only that a sandbox cannot open an ICMP echo socket, or gets no reply to one IPv4 echo request.
+No reply does not prove that the node drops the request, because a network after the node can also drop it.
+Check the node rule on each sandbox node.
+
+The gate checks item 6 only for a template whose runtime is not gVisor.
 Under gVisor, the threads of a sandbox are tasks of the gVisor kernel and do not count against the node's limit.
 Its processes count, and gVisor stops the whole sandbox at the limit.
 Thus, the gate cannot see the limit from inside a gVisor sandbox.
@@ -246,7 +250,8 @@ From inside one of them, it checks:
 - It does not reach the Kubernetes API, by the address of its Service or by any address behind that Service.
 - It does not reach the cluster DNS server, the node's kubelet, or the other sandbox.
 - It does not reach the cloud metadata address, the internet, or a public DNS server.
-- An ICMP echo request to the internet gets no reply. The sandbox cannot open an ICMP echo socket, or the node drops the request.
+- It cannot open an ICMP echo socket. Or, one ICMP echo request to an IPv4 internet address gets no reply in 3 seconds.
+  No reply does not prove that the sandbox node dropped the request. The gate sends no ICMPv6 echo request.
 - Its container stops reaching the Kubernetes API within 10 seconds of its start. A network plugin can start a Pod a moment before the Pod's policies hold.
 
 ### Before you start

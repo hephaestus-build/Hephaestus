@@ -8,6 +8,7 @@ ConditionPathExists=/etc/hephaestus/host-firewall-sandbox-icmp.nft
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
 ExecStart=/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft
 
 [Install]
