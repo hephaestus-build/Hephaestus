@@ -68,6 +68,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -569,8 +570,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.add(workspace, locator);
         String resolution = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person());
+        // As the live gate writes it: the account and the identities of the request's scope.
         String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[]}}""".formatted(stopped.person());
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
+                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}]}}"""
+                .formatted(stopped.person(), stopped.subject());
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
         // resumes it.
         if (facts == ReplyFacts.NONE || facts == ReplyFacts.SETTLED) resumable.add(stopped.request());
@@ -759,6 +763,75 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waitingForAdministrator(events))
                 .as("each waiting request counts once, also when two facts name it")
                 .isEqualTo(2);
+    }
+
+    /**
+     * #5979: a settled fact covers only the scope that it recorded. Account A's first erasure settled its replies. A
+     * second erasure of A added an identity that A does not link, and its reply gate never passed. Recovery completes A
+     * with the settled fact, but the added identity's reply has no evidence, so its request waits for an administrator.
+     */
+    @Test
+    void shouldNotSettleTheReplyOfALaterErasureWithAnEarlierErasuresSettledFact() throws Exception {
+        long workspace =
+                Objects.requireNonNull(workspace("recovery-settled-scope").getId());
+        String accountReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000600?question=" + UUID.randomUUID();
+        String addedReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000700?question=" + UUID.randomUUID();
+        var replies = new FrozenReplies();
+        var service = advisedService(
+                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
+                List.of(),
+                (kind, refs) -> {});
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = account("Person erased again with an added identity");
+        long provider = githubProvider();
+        String added = Long.toString(9_000_000 + person % 1_000_000);
+        replies.addFor(workspace, accountReply, scope -> Objects.equals(scope.accountId(), person));
+        replies.addFor(
+                workspace,
+                addedReply,
+                scope -> scope.identities().stream().anyMatch(identity -> identity.subject().equals(added)));
+        Instant now = Instant.now();
+        String first = """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false},
+                 "recordedAt":"%s"}""".formatted(person, now.minusSeconds(180));
+        String settled = """
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[]},"recordedAt":"%s"}"""
+                .formatted(person, now.minusSeconds(120));
+        String again = """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
+                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                 "externalCopiesRemoved":false},"recordedAt":"%s"}""".formatted(person, added, now.minusSeconds(60));
+
+        var events = recover(factsManifest(administratorId, first, settled, again), service);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                        String.class,
+                        Long.toString(person)))
+                .as("the account's erasure completes with its settled fact")
+                .containsExactly("COMPLETE");
+        UUID holder = jdbc.queryForObject("""
+                SELECT active_request_id FROM identity_restriction
+                WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
+                """, UUID.class, provider, added);
+        assertThat(holder).as("the added identity stays held by its waiting request").isNotNull();
+        var waiting = jdbc.queryForMap(
+                "SELECT state, failure_code FROM person_data_request WHERE id = ?", holder);
+        assertThat(waiting.get("state")).isEqualTo("FAILED");
+        assertThat(waiting.get("failure_code")).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
+        var reply = jdbc.queryForMap(
+                "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ? AND locator = ?",
+                holder,
+                addedReply);
+        assertThat(reply.get("outcome")).as("no delete ran").isNull();
+        assertThat(reply.get("resolved_at")).as("nothing settled the added identity's reply").isNull();
+        assertThat(replies.erased())
+                .extracting(row -> row.columns().get("locator"))
+                .containsExactly(accountReply);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
     }
 
     /**
@@ -1704,12 +1777,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
     private static final class FrozenReplies implements PersonDataContributor {
-        private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
+        private final List<ScopedReply> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
 
+        private record ScopedReply(PersonDataSelection.RowKey row, Predicate<PersonScope> selects) {}
+
         void add(long workspaceId, String locator) {
-            rows.add(new PersonDataSelection.RowKey(
-                    Map.of("workspace_id", Long.toString(workspaceId), "locator", locator)));
+            addFor(workspaceId, locator, person -> true);
+        }
+
+        /** A reply that only a scope that the predicate accepts selects. */
+        void addFor(long workspaceId, String locator, Predicate<PersonScope> selects) {
+            rows.add(new ScopedReply(
+                    new PersonDataSelection.RowKey(
+                            Map.of("workspace_id", Long.toString(workspaceId), "locator", locator)),
+                    selects));
         }
 
         List<PersonDataSelection.RowKey> erased() {
@@ -1723,7 +1805,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public PersonDataSelection select(PersonScope person) {
-            return new PersonDataSelection(rows);
+            return new PersonDataSelection(rows.stream()
+                    .filter(reply -> reply.selects().test(person))
+                    .map(ScopedReply::row)
+                    .toList());
         }
 
         @Override

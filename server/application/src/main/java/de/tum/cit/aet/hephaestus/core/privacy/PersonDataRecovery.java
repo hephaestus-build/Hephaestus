@@ -168,7 +168,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             reason = FailureReason.IDENTITY_INVALID;
             var skippedIdentities = new AtomicInteger();
             var settled = settledReplies(replays);
-            List<Subject> subjects = subjects(replays, skippedIdentities, settled);
+            List<Subject> subjects = subjects(replays, skippedIdentities);
             reason = FailureReason.MANIFEST_INVALID;
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
@@ -232,8 +232,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             @Nullable Long accountId,
             List<PersonIdentity> identities,
             boolean externalCopiesRemoved,
-            boolean externalCopiesUnconfirmed,
-            boolean repliesSettled) {
+            boolean externalCopiesUnconfirmed) {
 
         /** An account erasure needs no administrator unless a fact resolved its external copies, as on main. */
         boolean needsAdministrator() {
@@ -242,40 +241,46 @@ final class PersonDataRecovery implements SmartLifecycle {
     }
 
     /**
-     * The people whose erasure passed its Slack reply gate in the restored timeline (#5979): by account, or by the
-     * identities that this restore knows. A settled fact is only this flag: it adds no person and no administrator.
+     * The scopes whose erasure passed its Slack reply gate in the restored timeline (#5979), one for each settled fact:
+     * the account, if any, and the identities that this restore knows. A settled fact adds no person and no
+     * administrator.
      *
-     * <p>The match is by person, not by request: a request that recovery admits anew has another ID than the one that
-     * recorded the fact. It cannot settle another request's replies, because an account, and each identity through its
-     * restriction's single owner, has at most one unfinished erasure, and a later one is not in the restored database.
+     * <p>A fact covers a recovered request only when the request's scope lies within the scope that the fact recorded:
+     * the same account, and a subset of its identities. Scopes of different facts never merge, so one erasure's fact
+     * cannot settle the reply of a later erasure that added an identity. A request that recovery admits anew has
+     * another ID than the one that recorded the fact, so the scope is the key.
+     *
+     * <p>This holds while the replies that recovery freezes for the scope are among those that the original erasure
+     * froze. Hephaestus removes a reply from its rows without deleting it in Slack only through a connection erasure or
+     * a workspace purge, and both replay as facts.
      */
-    private record SettledReplies(Set<Long> accounts, Set<Set<PersonIdentity>> people) {
-        boolean covers(@Nullable Long accountId, List<PersonIdentity> identities) {
-            return accountId != null ? accounts.contains(accountId) : people.contains(Set.copyOf(identities));
+    private record SettledReplies(List<SettledScope> scopes) {
+        boolean covers(PersonScope request) {
+            @Nullable Long accountId = request.accountId();
+            return scopes.stream()
+                    .anyMatch(settled -> (accountId == null || accountId.equals(settled.accountId()))
+                            && settled.identities().containsAll(request.identities()));
         }
     }
 
+    private record SettledScope(@Nullable Long accountId, Set<PersonIdentity> identities) {}
+
     private SettledReplies settledReplies(List<Replay> replays) {
-        Set<Long> accounts = new HashSet<>();
-        Set<Set<PersonIdentity>> people = new HashSet<>();
+        List<SettledScope> scopes = new ArrayList<>();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_REPLIES_SETTLED)) {
             Long accountId = (Long) fact.refs().get("accountId");
-            if (accountId != null) {
-                accounts.add(accountId);
-                continue;
-            }
             // The same skip as for the person's own facts, so both name the same identities.
-            List<PersonIdentity> identities = new ArrayList<>();
+            Set<PersonIdentity> identities = new HashSet<>();
             for (var identity : RecoveryOrder.identities(fact)) {
                 @Nullable PersonIdentity resolved = resolve(identity);
                 if (resolved != null) identities.add(resolved);
             }
-            if (!identities.isEmpty()) people.add(Set.copyOf(identities));
+            if (accountId != null || !identities.isEmpty()) scopes.add(new SettledScope(accountId, Set.copyOf(identities)));
         }
-        return new SettledReplies(Set.copyOf(accounts), Set.copyOf(people));
+        return new SettledReplies(List.copyOf(scopes));
     }
 
-    private List<Subject> subjects(List<Replay> replays, AtomicInteger skippedIdentities, SettledReplies settled) {
+    private List<Subject> subjects(List<Replay> replays, AtomicInteger skippedIdentities) {
         Map<Long, Subject> accounts = new LinkedHashMap<>();
         List<Subject> subjects = new ArrayList<>();
         for (var fact : replays) {
@@ -294,13 +299,12 @@ final class PersonDataRecovery implements SmartLifecycle {
             Long accountId = (Long) fact.refs().get("accountId");
             if (accountId == null) {
                 if (!identities.isEmpty())
-                    subjects.add(new Subject(null, identities, removed, unconfirmed, settled.covers(null, identities)));
+                    subjects.add(new Subject(null, identities, removed, unconfirmed));
                 continue;
             }
-            boolean repliesSettled = settled.covers(accountId, List.of());
             accounts.merge(
                     accountId,
-                    new Subject(accountId, identities, removed, unconfirmed, repliesSettled),
+                    new Subject(accountId, identities, removed, unconfirmed),
                     (earlier, later) -> {
                         List<PersonIdentity> union = new ArrayList<>(earlier.identities());
                         for (var identity : later.identities()) if (!union.contains(identity)) union.add(identity);
@@ -310,8 +314,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                                 union,
                                 anyRemoved,
                                 !anyRemoved
-                                        && (earlier.externalCopiesUnconfirmed() || later.externalCopiesUnconfirmed()),
-                                repliesSettled);
+                                        && (earlier.externalCopiesUnconfirmed() || later.externalCopiesUnconfirmed()));
                     });
         }
         // Progress comes only from requests, found by the person: never from an account's status, its identity rows or
@@ -331,8 +334,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                         accountId,
                         List.of(),
                         account.externalCopiesRemoved(),
-                        account.externalCopiesUnconfirmed(),
-                        account.repliesSettled()));
+                        account.externalCopiesUnconfirmed()));
             }
             unlinked.removeIf(identity -> erasures.identityDone(identity, accountId));
             // An identity that another restored account links names a different person: the administrator path would
@@ -342,13 +344,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                 if (owner != null && owner != accountId) throw new IllegalArgumentException();
             }
             if (!unlinked.isEmpty())
-                // The account's request also froze the replies of these identities, so its settled fact covers them.
                 people.add(new Subject(
-                        null,
-                        unlinked,
-                        account.externalCopiesRemoved(),
-                        account.externalCopiesUnconfirmed(),
-                        account.repliesSettled()));
+                        null, unlinked, account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));
         }
         people.addAll(subjects);
         return people;
@@ -384,25 +381,18 @@ final class PersonDataRecovery implements SmartLifecycle {
         for (UUID id : erasures.unfinished(restorePoint)) {
             erasures.resume(id);
             // Its admission predates the recovery point, so only its settled fact can replay.
-            var scope = mapper.readValue(
-                    Objects.requireNonNull(service.get(id).request().getScopeJson()), PersonScope.class);
-            outcome = outcome.plus(finish(
-                    id,
-                    false,
-                    new PersonDataReplyDeletions.Evidence(
-                            false, settled.covers(scope.accountId(), scope.identities()))));
+            outcome = outcome.plus(finish(id, false, false, settled));
         }
         for (var subject : subjects) {
             Long accountId = subject.accountId();
-            var evidence = new PersonDataReplyDeletions.Evidence(
-                    subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed(), subject.repliesSettled());
+            boolean resolution = subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed();
             if (accountId == null) {
                 outcome = outcome.plus(reapplyErasure(
                         Objects.requireNonNull(administrator),
                         subject.identities(),
                         subject.externalCopiesRemoved(),
                         subject.externalCopiesUnconfirmed(),
-                        evidence));
+                        settled));
                 continue;
             }
             // Null when the erasure finished, also in an earlier start of this recovery, or the restore lacks the
@@ -422,7 +412,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                             subject.externalCopiesRemoved(),
                             subject.externalCopiesUnconfirmed());
             }
-            outcome = outcome.plus(finish(id, true, evidence));
+            outcome = outcome.plus(finish(id, true, resolution, settled));
         }
         return outcome;
     }
@@ -430,11 +420,13 @@ final class PersonDataRecovery implements SmartLifecycle {
     /**
      * @param named whether a replayed fact names the person: then an erasure that does not finish stops startup, as on
      *     main
-     * @param evidence what the replayed facts say about the person's frozen Slack replies. Without enough of it, a reply
-     *     that is not gone waits for an administrator, and startup goes on.
+     * @param resolution whether a replayed fact resolved the person's copies, which covers a reply whose delete failed
+     * @param settled the replayed settled facts, which cover a reply with no outcome only within the scope that each one
+     *     recorded. Without enough evidence, a reply that is not gone waits for an administrator, and startup goes on.
      */
-    private Erasures finish(UUID id, boolean named, PersonDataReplyDeletions.Evidence evidence) {
-        service.runRecovery(id, evidence);
+    private Erasures finish(UUID id, boolean named, boolean resolution, SettledReplies settled) {
+        boolean covered = settled.covers(scope(id));
+        service.runRecovery(id, new PersonDataReplyDeletions.Evidence(resolution, covered));
         var request = service.get(id).request();
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
@@ -455,7 +447,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             List<PersonIdentity> identities,
             boolean externalCopiesRemoved,
             boolean externalCopiesUnconfirmed,
-            PersonDataReplyDeletions.Evidence evidence) {
+            SettledReplies settled) {
+        boolean resolution = externalCopiesRemoved || externalCopiesUnconfirmed;
         PersonScope person = resolver.resolve(null, identities);
         List<UUID> interrupted =
                 requests.findInterruptedForPerson(null, mapper.writeValueAsString(person.identities()));
@@ -464,9 +457,9 @@ final class PersonDataRecovery implements SmartLifecycle {
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
             service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
-            var finished = finish(id, true, evidence);
+            var finished = finish(id, true, resolution, settled);
             if (!finished.waitingForAdministrator().isEmpty())
-                held.addAll(service.scope(service.get(id).request()).identities());
+                held.addAll(scope(id).identities());
             outcome = outcome.plus(finished);
         }
         List<PersonIdentity> rest =
@@ -474,7 +467,11 @@ final class PersonDataRecovery implements SmartLifecycle {
         if (rest.isEmpty()) return outcome;
         UUID id = service.preview(administratorId, null, rest).request().getId();
         service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
-        return outcome.plus(finish(id, true, evidence));
+        return outcome.plus(finish(id, true, resolution, settled));
+    }
+
+    private PersonScope scope(UUID request) {
+        return mapper.readValue(Objects.requireNonNull(service.get(request).request().getScopeJson()), PersonScope.class);
     }
 
     /** An identity of a provider that the restored inventory lacks is skipped: the restore has no data under it. */
