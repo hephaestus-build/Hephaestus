@@ -42,7 +42,7 @@ import reactor.core.publisher.Mono;
  */
 class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
 
-    private static final String SERVER_URL = "https://gitlab.lrz.de";
+    private static final String SERVER_URL = "https://gitlab.fixture.invalid";
     private static final long SERVICE_ACCOUNT = 90_393L;
     private static final long STUDENT = 18_024L;
     private static final long TOKEN_BOT = 88_212L;
@@ -84,7 +84,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         assertThat(type(TOKEN_BOT)).isEqualTo(User.Type.BOT);
 
         Map<Long, GitLabUserLookup> reported = canonicalUsers(List.of(
-                node(SERVICE_ACCOUNT, "heph_introcourse_tutor_e2e", true),
+                node(SERVICE_ACCOUNT, "heph_course_fixture_tutor_e2e", true),
                 node(STUDENT, "ab12cde", false),
                 node(TOKEN_BOT, "group_319719_bot_8abdb42c", false)));
         reported.values().forEach(this::store);
@@ -98,8 +98,8 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     @CsvSource({
         "group_319719_bot_8abdb42c, false",
         "group_319719_bot_8abdb42c, true",
-        "heph_introcourse_tutor_e2e, false",
-        "heph_introcourse_tutor_e2e, true"
+        "heph_course_fixture_tutor_e2e, false",
+        "heph_course_fixture_tutor_e2e, true"
     })
     void shouldKeepTheTypeGitLabStatedThroughWritesThatDoNotSayItUntilGitLabStatesAnother(String login, boolean bot) {
         User.Type stated = bot ? User.Type.BOT : User.Type.USER;

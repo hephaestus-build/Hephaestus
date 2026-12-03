@@ -11,9 +11,9 @@ class GitLabTeamProcessorTest {
 
     @Test
     void rootSlug_usesLastSegment() {
-        assertThat(GitLabTeamProcessor.rootSlug("ase/ipraktikum/IOS26/Introcourse"))
-                .isEqualTo("Introcourse");
-        assertThat(GitLabTeamProcessor.rootSlug("introcourse")).isEqualTo("introcourse");
+        assertThat(GitLabTeamProcessor.rootSlug("training.fixture.invalid/program/RUN01/Workshop.fixture.invalid"))
+                .isEqualTo("Workshop.fixture.invalid");
+        assertThat(GitLabTeamProcessor.rootSlug("workshop.fixture.invalid")).isEqualTo("workshop.fixture.invalid");
     }
 
     @Test
@@ -25,9 +25,10 @@ class GitLabTeamProcessorTest {
 
     @Test
     void computeRelativePath_stripsRootPrefix() {
-        assertThat(GitLabTeamProcessor.computeRelativePath("ase/introcourse/alpha", "ase/introcourse"))
+        String root = "training.fixture.invalid/workshop";
+        assertThat(GitLabTeamProcessor.computeRelativePath(root + "/alpha", root))
                 .isEqualTo("alpha");
-        assertThat(GitLabTeamProcessor.computeRelativePath("ase/introcourse/group1/alpha", "ase/introcourse"))
+        assertThat(GitLabTeamProcessor.computeRelativePath(root + "/group1/alpha", root))
                 .isEqualTo("group1/alpha");
     }
 }

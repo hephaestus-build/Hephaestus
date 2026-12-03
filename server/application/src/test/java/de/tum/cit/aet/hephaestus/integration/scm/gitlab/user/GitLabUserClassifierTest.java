@@ -20,7 +20,7 @@ class GitLabUserClassifierTest {
 
     @Test
     void shouldTakeGitLabsBotFlagOverTheUsernameForANewUser() {
-        assertThat(GitLabUserClassifier.insertionType("heph_introcourse_tutor_e2e", true))
+        assertThat(GitLabUserClassifier.insertionType("heph_course_fixture_tutor_e2e", true))
                 .isEqualTo("BOT");
         assertThat(GitLabUserClassifier.insertionType("group_185885_bot_39ba88423f879e8c9ec140214eda9548", false))
                 .isEqualTo("USER");
@@ -41,7 +41,7 @@ class GitLabUserClassifierTest {
     @ValueSource(
             strings = {
                 "ab12cde",
-                "heph_introcourse_tutor_e2e",
+                "heph_course_fixture_tutor_e2e",
                 "00000000014B3DCE",
                 "group_185885",
                 "bot_project_42",

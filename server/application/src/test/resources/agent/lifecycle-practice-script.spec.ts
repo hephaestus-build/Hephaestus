@@ -1439,7 +1439,7 @@ void test("the merge practices read the threads and decisions as rows against th
 				{ state: "APPROVED", author: "jennifer", submittedAt: "2026-04-13T15:00:00Z" },
 				{
 					state: "APPROVED",
-					author: "heph_introcourse_tutor_e2e",
+					author: "heph_course_fixture_tutor_e2e",
 					bot: true,
 					submittedAt: "2026-04-13T15:02:00Z",
 				},
@@ -1507,7 +1507,7 @@ void test("the merge practices read the threads and decisions as rows against th
 			["jennifer", "CHANGES_REQUESTED", true, false],
 			["ada", "APPROVED", true, true],
 			["jennifer", "APPROVED", true, false],
-			["heph_introcourse_tutor_e2e", "APPROVED", true, false],
+			["heph_course_fixture_tutor_e2e", "APPROVED", true, false],
 			["tom", "APPROVED", false, false],
 		],
 	);
@@ -1521,7 +1521,7 @@ void test("the merge practices read the threads and decisions as rows against th
 		[
 			["jennifer", "APPROVED"],
 			["ada", "APPROVED"],
-			["heph_introcourse_tutor_e2e", "APPROVED"],
+			["heph_course_fixture_tutor_e2e", "APPROVED"],
 			["tom", "APPROVED"],
 		],
 	);
@@ -1544,7 +1544,7 @@ void test("the merge practices read the threads and decisions as rows against th
 
 void test("an approval by an account marked bot is kept as a row but counted as no person's approval", async () => {
 	const merged = { ...metadata, is_merged: true };
-	const tutorBot = { author: "heph_introcourse_tutor_e2e", bot: true };
+	const tutorBot = { author: "heph_course_fixture_tutor_e2e", bot: true };
 	const cases = [
 		{
 			name: "bot only",
