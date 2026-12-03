@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.FirstAgreementAnswers;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
-public class AccountDirectoryService implements AccountDirectory, CommittedConsentQuery, FirstAgreementAnswers {
+public class AccountDirectoryService
+        implements AccountDirectory, CommittedConsentQuery, FirstAgreementAnswers, PersonalAiScope {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 
@@ -107,6 +109,29 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
         account.setAiPersonalScopeAt(null);
         accounts.save(account);
         events.publishEvent(new AiChoiceChangedEvent(accountId));
+    }
+
+    @Override
+    @Transactional
+    public void confirmAiPersonalScope(long accountId) {
+        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
+        if (account.getStatus() != Account.Status.ACTIVE)
+            throw new IllegalStateException("Only an active account can confirm its personal AI scope");
+        if (account.getAiChoice() == null
+                || account.getAiChoice() == AiChoice.NO_AI
+                || account.getAiPersonalScopeAt() != null) return;
+        account.setAiPersonalScopeAt(clock.instant());
+        accounts.save(account);
+    }
+
+    /** A withdrawal only narrows what Hephaestus may do, so it holds for an account in any state. */
+    @Override
+    @Transactional
+    public void withdrawAiPersonalScope(long accountId) {
+        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
+        if (account.getAiPersonalScopeAt() == null) return;
+        account.setAiPersonalScopeAt(null);
+        accounts.save(account);
     }
 
     @Override
