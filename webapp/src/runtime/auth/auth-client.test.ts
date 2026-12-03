@@ -161,6 +161,16 @@ describe("authClient.login — returnTo forwarding (safeReturnTo guard)", () => 
 		expect(takeReturnFragment("/elsewhere")).toBeUndefined();
 	});
 
+	it("keeps the fragment in the tab when an account links another sign-in", () => {
+		const assigned = captureNavigation();
+		authClient.linkAccount("staging", "/join/acme#secret-token");
+		const [target] = assigned;
+		assert(hasText(target));
+		expect(target).not.toContain("secret-token");
+		expect(new URL(target).searchParams.get("returnTo")).toBe("/join/acme");
+		expect(takeReturnFragment("/join/acme")).toBe("secret-token");
+	});
+
 	it("gives the held fragment back once, for the path it was held for", () => {
 		captureNavigation();
 		authClient.login("staging", "/join/acme#secret-token");

@@ -5,7 +5,7 @@ import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser, startGateReads } from "@/runtime/auth/guard";
-import { takeReturnFragment } from "@/runtime/auth/return-fragment";
+import { holdReturnFragment, takeReturnFragment } from "@/runtime/auth/return-fragment";
 import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
 
 import { BrowserPageTools } from "./_authenticated/-BrowserPageTools";
@@ -14,14 +14,20 @@ export const Route = createFileRoute("/_authenticated")({
 	beforeLoad: async ({ context, location, matches, preload }) => {
 		const user = await resolveCurrentUser(context.queryClient);
 		if (!user) {
+			// The sign-in page and the server see the path only; a fragment can hold a secret. A preload
+			// leaves for nowhere, so it holds nothing.
 			throw redirect({
 				to: "/login",
-				search: { returnTo: location.href },
+				search: {
+					returnTo: preload
+						? `${location.pathname}${location.searchStr}`
+						: holdReturnFragment(location.href),
+				},
 			});
 		}
-		// Sign-in returned the browser to the path; the fragment waited in this tab.
-		const fragment =
-			!preload && location.hash === "" ? takeReturnFragment(location.href) : undefined;
+		// Sign-in returned the browser to the path; the fragment waited in this tab. Any other arrival,
+		// including one with a fragment of its own, drops a held fragment unused.
+		const fragment = preload ? undefined : takeReturnFragment(location.href);
 		if (fragment !== undefined) {
 			throw redirect({ href: `${location.href}#${fragment}`, replace: true });
 		}
