@@ -2,6 +2,12 @@ import { type ComponentProps, useState } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import {
+	expectNoPageOverflow,
+	expectReachableControls,
+	expectReachableInlineLinks,
+} from "@/stories/reflow";
+
 import type { ProfileReview } from "@/api/types.gen";
 import {
 	detailReview,
@@ -116,5 +122,19 @@ export const ArrivalTargetMoves = meta.story({
 			"aria-expanded",
 			"false",
 		);
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableControls([
+			canvas.getByRole("button", { name: /The refactor and the fix/u }),
+			canvas.getByRole("button", { name: /The question leaves out/u }),
+		]);
+		await expectReachableInlineLinks(canvas.getAllByRole("link", { name: /\S/u }));
 	},
 });
