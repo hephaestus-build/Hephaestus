@@ -456,9 +456,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /**
-     * A review attempt has no provider question: it holds the request live at its version and the attempt on its frozen
-     * route, then rechecks the owner's authority over the review. The account's write fence comes first, as in every
-     * path that writes the account's rows.
+     * A review attempt has no provider question: it holds the request live at its version and the attempt, then
+     * rechecks the owner's authority over the review. The account's write fence comes first, as in every path that
+     * writes the account's rows. The authority check can wait for the membership row, so the lease time and the route
+     * are read only after it.
      */
     private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {
         long account = credential.accountId();
@@ -468,13 +469,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         .isEmpty()
                 || attempts.shareHeldLease(
                                 account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
-                        .isEmpty()
-                || !attempts.routeLive(credential)) return false;
+                        .isEmpty()) return false;
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, answers.getRequest())
                 .orElseThrow();
         var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, credential.attemptId())
                 .orElseThrow();
-        return rules.authorityRefusal(request, attempt).isEmpty();
+        return rules.authorityRefusal(request, attempt).isEmpty() && attempts.routeLive(credential);
     }
 
     /**

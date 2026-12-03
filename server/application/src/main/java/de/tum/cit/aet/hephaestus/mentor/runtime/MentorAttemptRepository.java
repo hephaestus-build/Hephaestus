@@ -17,6 +17,11 @@ import org.springframework.data.repository.query.Param;
  * The lease SQL of the mentor's attempts, on the database clock. Each statement names the account and locks one row
  * kind: the request before the attempt, in separate statements, as the dispatch grant and the commit take them. Claim
  * locks are {@code SKIP LOCKED}, so a claim never waits.
+ *
+ * <p>Deadlines: a claim and a renew cap a lease at its attempt's work deadline, and intake caps the work deadline at
+ * the request's deadline. So a lease that still runs on the database clock also has both deadlines ahead of it. The
+ * reads after the attempt lock ({@link #leaseLive}, {@link #observedOnRoute} and {@link #routeLive}) rely on this:
+ * the lease time also covers the request deadline that a caller checked before a later lock wait.
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID> {
@@ -177,7 +182,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      * route does not hold. The observation must name the request's reader epoch, and its readers must include the
      * asker. An observation stamped after the database clock is not fresh: an app clock that runs ahead would otherwise
      * keep it fresh past its window. Read after {@link #shareHeldLease}, which holds the attempt; the caller already
-     * holds the request. It locks nothing.
+     * holds the request. It locks nothing. Deadlines: see the type.
      */
     @Query(value = """
             SELECT COALESCE(a.observed_epoch = a.lease_epoch
@@ -217,7 +222,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /**
      * Whether the held attempt's lease and work deadline still run on the database clock, and its request is live at the
-     * attempt's version. A Stop or a settle ends the request. Read after {@link #shareHeldLease}; it locks nothing.
+     * attempt's version. A Stop or a settle ends the request. Read after {@link #shareHeldLease}; it locks nothing. The
+     * caller does not hold the request, so it reads the request's state and version too. Deadlines: see the type.
      */
     @Query(value = """
             SELECT EXISTS (
@@ -460,7 +466,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /**
      * Whether the held attempt's lease and work deadline still run on the database clock on the credential's frozen
-     * route. Read after {@link #shareHeldLease}; it locks nothing.
+     * route. Read after {@link #shareHeldLease} and the caller's last lock; it locks nothing. Deadlines: see the type.
      */
     @Query(value = """
             SELECT EXISTS (

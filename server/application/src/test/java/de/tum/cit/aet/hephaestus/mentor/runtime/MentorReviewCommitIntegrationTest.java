@@ -237,14 +237,23 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(lease, route))).isFalse();
     }
 
-    @Test
-    void shouldRefuseReviewDispatchWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+    /** The fence waits last for the author's membership row, after it holds the attempt. */
+    @ParameterizedTest
+    @ValueSource(strings = {"attempt", "membership"})
+    void shouldRefuseReviewDispatchWhenTheLeaseLapsesDuringTheWaitForARow(String held) throws Exception {
         AttemptLease lease = leased();
         assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route));
         AttemptCredential credential = credential(lease, route);
         assertThat(current(credential)).isTrue();
 
-        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "review dispatch", () -> current(credential));
+        Runnable hold = held.equals("attempt")
+                ? () -> owner.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", lease.attemptId())
+                : () -> owner.queryForList(
+                        "SELECT account_id FROM membership WHERE account_id = ? AND workspace_id = ? FOR UPDATE",
+                        seeds.account(),
+                        seeds.workspace());
+        MentorAttemptLeaseWait.assertRefused(
+                owner, lease.attemptId(), "review dispatch", hold, () -> current(credential));
     }
 
     /**

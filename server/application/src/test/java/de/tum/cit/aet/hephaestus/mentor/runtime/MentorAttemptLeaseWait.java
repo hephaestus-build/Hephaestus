@@ -18,8 +18,26 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class MentorAttemptLeaseWait {
     private MentorAttemptLeaseWait() {}
 
-    /** The other transaction commits without a row change after the waiter sees the lease run out. */
+    /** The other transaction holds the attempt row. */
     static void assertRefused(JdbcTemplate owner, UUID attempt, String action, Supplier<Boolean> check)
+            throws Exception {
+        assertRefused(
+                owner,
+                attempt,
+                action,
+                () -> owner.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", attempt),
+                check);
+    }
+
+    /**
+     * The other transaction takes the row that {@code hold} locks, and commits without a row change after the waiter
+     * sees the lease run out.
+     *
+     * <p>The lease runs for 4 seconds: the setup must block the waiter in that time, and the test then waits for the
+     * lapse. The statements under test read the database's {@code clock_timestamp()}, which a test cannot move, so a
+     * wider window adds its full length to every run of each test that uses it.
+     */
+    static void assertRefused(JdbcTemplate owner, UUID attempt, String action, Runnable hold, Supplier<Boolean> check)
             throws Exception {
         Timestamp leasedUntil = owner.queryForObject("""
                 UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '4 seconds'
@@ -29,10 +47,10 @@ final class MentorAttemptLeaseWait {
                 new TransactionTemplate(
                         new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource()))),
                 owner,
-                () -> owner.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", attempt));
+                hold);
         var waiting = CompletableFuture.supplyAsync(check);
         holder.commitAfter(waiting, () -> {
-            assertThat(waiting).as("the %s waits for the attempt", action).isNotDone();
+            assertThat(waiting).as("the %s waits for the held row", action).isNotDone();
             assertThat(owner.queryForObject(
                             "SELECT leased_until > clock_timestamp() FROM mentor_attempt WHERE id = ?",
                             Boolean.class,
