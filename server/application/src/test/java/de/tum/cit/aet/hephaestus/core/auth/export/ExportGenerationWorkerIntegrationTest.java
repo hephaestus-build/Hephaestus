@@ -140,6 +140,72 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         assertThat(readExport(exportId, accountId).getStatus()).isEqualTo(AccountExport.Status.READY);
     }
 
+    /**
+     * A failed assembly rolls back, which releases the generation lock, and another delivery takes it and assembles.
+     * The failure transaction then finds the lock held: it records nothing and leaves its publication outstanding, so
+     * the other delivery's valid bundle publishes the export.
+     */
+    @Test
+    void shouldRecordNoFailureWhileASuccessorGeneratesTheExport() throws Exception {
+        long accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("Export successor")).getId());
+        long exportId = seedExport(accountId);
+        var registry = new SimpleMeterRegistry();
+        var failing = mock(ExportBundleAssembler.class);
+        when(failing.assemble(accountId)).thenThrow(new IllegalStateException("assembly broke"));
+        var rolledBack = new CompletableFuture<Void>();
+        var successorAssembling = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var failingScope = new OwnerScope(jdbc) {
+            private int calls;
+
+            @Override
+            public void ofJob(long account) {
+                // The second binding opens the failure transaction, after the failed assembly rolled back.
+                if (++calls == 2) {
+                    rolledBack.complete(null);
+                    successorAssembling.join();
+                }
+                super.ofJob(account);
+            }
+        };
+        var succeeding = mock(ExportBundleAssembler.class);
+        when(succeeding.assemble(accountId)).thenAnswer(invocation -> {
+            successorAssembling.complete(null);
+            release.get(30, TimeUnit.SECONDS);
+            return bundle(accountId);
+        });
+
+        try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+            // Executor close waits for both jobs, so every wait releases them on its way out.
+            try {
+                var first = jobs.submit(
+                        () -> worker(failing, registry, failingScope).generate(exportId, accountId));
+                rolledBack.get(30, TimeUnit.SECONDS);
+                var second = jobs.submit(
+                        () -> worker(succeeding, registry, ownerScope).generate(exportId, accountId));
+                assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
+                        .rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage("Export generation is already in progress.");
+                release.complete(null);
+                second.get(30, TimeUnit.SECONDS);
+            } finally {
+                successorAssembling.complete(null);
+                release.complete(null);
+            }
+        }
+
+        AccountExport export = readExport(exportId, accountId);
+        assertThat(export.getStatus()).isEqualTo(AccountExport.Status.READY);
+        assertThat(export.getFailureReason()).isNull();
+        assertThat(registry.get("privacy.job.completed")
+                        .tags("job", "export_generation", "outcome", "failure")
+                        .counter()
+                        .count())
+                .isZero();
+    }
+
     @Test
     void shouldLeaveThePublicationOutstandingWhenTheLifecycleLockTimesOut() throws Exception {
         long accountId = Objects.requireNonNull(
@@ -249,6 +315,11 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
     }
 
     private ExportGenerationWorker worker(ExportBundleAssembler assembler, SimpleMeterRegistry registry) {
+        return worker(assembler, registry, ownerScope);
+    }
+
+    private ExportGenerationWorker worker(
+            ExportBundleAssembler assembler, SimpleMeterRegistry registry, OwnerScope scope) {
         return new ExportGenerationWorker(
                 repository,
                 accountRepository,
@@ -261,7 +332,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 new AccountExportWriter(repository, accountRepository, clock),
                 new PrivacyJobMetrics(registry),
                 transactionManager,
-                ownerScope);
+                scope);
     }
 
     private void setAccountStatus(long accountId, Account.Status status) {

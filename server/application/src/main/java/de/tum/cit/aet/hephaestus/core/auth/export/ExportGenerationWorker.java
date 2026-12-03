@@ -28,7 +28,8 @@ import tools.jackson.databind.ObjectMapper;
  * Generates the export that {@link AccountExportRequested} owes. The event publication registry
  * delivers it at least once: a generation that a stopped process left open runs again, and a delivery
  * for a terminal export does nothing. A transient database failure leaves the publication open. A generation
- * that fails for another reason records FAILED and completes its publication.
+ * that fails for another reason records FAILED and completes its publication. If another delivery holds the
+ * generation lock by then, that delivery decides the export, and the failed one leaves its publication open.
  *
  * <p>An erasure can remove what the export holds: an answer in the account's conversations that used another person's
  * data, feedback to the account that was derived from it, or the account's own words in a team discussion. So the worker
@@ -165,14 +166,18 @@ public class ExportGenerationWorker {
 
     private void recordFailure(Long exportId, Long accountId, String reason, RuntimeException failure) {
         log.error("auth.export: generation failed for export {} account {}", exportId, accountId, failure);
-        metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
+        boolean recorded;
         try {
-            // Repository errors can mark a transaction rollback-only; recovery needs a fresh transaction.
-            transaction.executeWithoutResult(status -> {
+            // Repository errors can mark a transaction rollback-only; recovery needs a fresh transaction. The rollback
+            // released the generation lock, so another delivery may hold it and be assembling a valid bundle.
+            recorded = Boolean.TRUE.equals(transaction.execute(status -> {
                 ownerScope.ofJob(accountId);
+                if (!accountExportRepository.tryLockGeneration(exportId)) return false;
                 writer.finish(exportId, accountId, null, reason);
-            });
+                return true;
+            }));
         } catch (RuntimeException recoveryFailure) {
+            metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
             log.error(
                     "auth.export: could not record failure for export {} account {}",
                     exportId,
@@ -182,5 +187,11 @@ public class ExportGenerationWorker {
             // not.
             throw recoveryFailure;
         }
+        if (!recorded) {
+            // The other delivery decides the export, so this attempt counts as no failure. A redelivery of this one
+            // finds its result.
+            throw new IllegalStateException("Export generation is already in progress.");
+        }
+        metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
     }
 }
