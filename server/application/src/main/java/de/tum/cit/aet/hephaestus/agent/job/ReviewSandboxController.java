@@ -53,14 +53,17 @@ public class ReviewSandboxController {
         this.authority = authority;
     }
 
-    /** @param resultByteBudget the most that the result may hold, as {@link SandboxOutputArchive} reads it */
+    /**
+     * @param workspaceByteBudget the maximum size of the download and of the decoded tar
+     * @param resultByteBudget the most that the result may hold, as {@link SandboxOutputArchive} reads it
+     */
     public record Capabilities(int protocolVersion, long workspaceByteBudget, long resultByteBudget) {}
 
     @GetMapping
     @ReadsContext
     public Capabilities capabilities(SandboxRun run) {
         current(run);
-        return new Capabilities(3, reviews.session(run).inputBytes(), SandboxOutputArchive.MAX_OUTPUT_BYTES);
+        return new Capabilities(4, reviews.session(run).byteBudget(), SandboxOutputArchive.MAX_OUTPUT_BYTES);
     }
 
     @GetMapping("/workspace")
@@ -71,7 +74,7 @@ public class ReviewSandboxController {
         // Preparing the archive can wait: it is served only while the run's authority still holds.
         authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
         try (var input = session.download()) {
-            response.setContentType("application/x-tar");
+            response.setContentType("application/gzip");
             response.setContentLengthLong(session.inputBytes());
             input.transferTo(response.getOutputStream());
         }

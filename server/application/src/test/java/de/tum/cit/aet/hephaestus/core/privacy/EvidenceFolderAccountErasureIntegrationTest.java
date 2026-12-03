@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account.AppRole;
@@ -1096,8 +1097,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 .resolve(Long.toString(job.getWorkspaceId()))
                 .resolve(job.getId().toString());
         Path sandboxCopy = Files.writeString(root.resolve("sandbox-copy"), "personal evidence in the sandbox");
-        Path archive = Files.writeString(root.resolve("input.tar"), "personal evidence archive");
-        gateway.register(job.getId(), archive);
+        Path archive = Files.writeString(root.resolve("input.tar.gz"), "personal evidence archive");
+        gateway.register(job.getId(), new InputArchive(archive, Files.size(archive)));
         jdbc.update(
                 "UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=? AND workspace_id=?",
                 job.getId(),
@@ -1179,7 +1180,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         }
         Files.createDirectory(archive);
         Path obstruction = Files.writeString(archive.resolve("retained"), "personal evidence");
-        var session = gateway.register(job.getId(), archive);
+        var session = gateway.register(job.getId(), new InputArchive(archive, 0));
         assertThat(owner.catalog().removeErasedFolders()).isEqualTo(new ErasedFolders(folderAlreadyRemoved ? 0 : 1, 1));
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM person_evidence_copy WHERE job_id=? AND workspace_id=?",

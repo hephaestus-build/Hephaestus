@@ -96,6 +96,7 @@ void test("a workspace that no attempt can prepare is reported as the attempt's 
 void test("retries a truncated workspace from byte zero", async () => {
 	const directory = await mkdtemp(path.join(tmpdir(), "gateway-download-test-"));
 	const workspace = Buffer.from("complete workspace archive");
+	const compressed = gzipSync(workspace);
 	let requests = 0;
 	const server = createServer((request, response) => {
 		// Another local process can probe a newly opened port. It carries no credential.
@@ -110,20 +111,20 @@ void test("retries a truncated workspace from byte zero", async () => {
 		if (request.url === "/runtime") {
 			response.setHeader("Content-Type", "application/json");
 			response.end(
-				JSON.stringify({ protocolVersion: 3, workspaceByteBudget: workspace.length + 1024 }),
+				JSON.stringify({ protocolVersion: 4, workspaceByteBudget: compressed.length + 1024 }),
 			);
 			return;
 		}
 		assert.equal(request.url, "/runtime/workspace");
 		requests += 1;
 		if (requests === 1) {
-			response.writeHead(200, { "Content-Length": workspace.length });
-			response.write(workspace.subarray(0, 4));
+			response.writeHead(200, { "Content-Length": compressed.length });
+			response.write(compressed.subarray(0, 4));
 			setImmediate(() => {
 				response.destroy();
 			});
 		} else {
-			response.end(workspace);
+			response.end(compressed);
 		}
 	});
 	try {
@@ -152,6 +153,7 @@ void test("retries a truncated workspace from byte zero", async () => {
 void test("waits out a limit of the gateway on discovery and on the download", async () => {
 	const directory = await mkdtemp(path.join(tmpdir(), "gateway-download-test-"));
 	const workspace = Buffer.from("workspace");
+	const compressed = gzipSync(workspace);
 	let discoveries = 0;
 	let downloads = 0;
 	const server = createServer((request, response) => {
@@ -161,7 +163,7 @@ void test("waits out a limit of the gateway on discovery and on the download", a
 				response.writeHead(429, { "retry-after": "0" }).end();
 				return;
 			}
-			response.end(JSON.stringify({ protocolVersion: 3, workspaceByteBudget: 1024 }));
+			response.end(JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 1024 }));
 			return;
 		}
 		if (request.url !== "/runtime/workspace") {
@@ -173,7 +175,7 @@ void test("waits out a limit of the gateway on discovery and on the download", a
 			response.writeHead(429, { "retry-after": "0" }).end();
 			return;
 		}
-		response.writeHead(200, { "content-length": String(workspace.length) }).end(workspace);
+		response.writeHead(200, { "content-length": String(compressed.length) }).end(compressed);
 	});
 	try {
 		server.listen(0, "127.0.0.1");
@@ -202,15 +204,16 @@ void test("waits out a limit of the gateway on discovery and on the download", a
 void test("a workspace cut by a server restart downloads from its replacement within the work signal", async () => {
 	const directory = await mkdtemp(path.join(tmpdir(), "gateway-download-test-"));
 	const workspace = Buffer.from("workspace after a restart");
-	const capabilities = JSON.stringify({ protocolVersion: 3, workspaceByteBudget: 1024 });
+	const compressed = gzipSync(workspace);
+	const capabilities = JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 1024 });
 	const first = createServer((request, response) => {
 		if (request.url === "/runtime") {
 			response.end(capabilities);
 			return;
 		}
 		// The server dies mid-transfer, and nothing listens on its port until its replacement starts.
-		response.writeHead(200, { "content-length": String(workspace.length) });
-		response.write(workspace.subarray(0, 4));
+		response.writeHead(200, { "content-length": String(compressed.length) });
+		response.write(compressed.subarray(0, 4));
 		setImmediate(() => {
 			response.destroy();
 			first.close();
@@ -235,7 +238,7 @@ void test("a workspace cut by a server restart downloads from its replacement wi
 		// Longer than every retry of an answered failure: only the wait on a refused connection bridges it.
 		await sleep(2500);
 		const restarted = createServer((_request, response) => {
-			response.writeHead(200, { "content-length": String(workspace.length) }).end(workspace);
+			response.writeHead(200, { "content-length": String(compressed.length) }).end(compressed);
 		});
 		replacement = restarted;
 		restarted.listen(port, "127.0.0.1");
@@ -258,7 +261,7 @@ void test("rejects an archive above the advertised budget without retry", async 
 	let requests = 0;
 	const server = createServer((request, response) => {
 		if (request.url === "/runtime") {
-			response.end(JSON.stringify({ protocolVersion: 3, workspaceByteBudget: 2 }));
+			response.end(JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 2 }));
 			return;
 		}
 		// Another local process can probe a newly opened port. Only the workspace requests count.
@@ -302,7 +305,7 @@ void test("rejects a compressed workspace whose decoded bytes exceed the budget,
 	let requests = 0;
 	const server = createServer((request, response) => {
 		if (request.url === "/runtime") {
-			response.end(JSON.stringify({ protocolVersion: 3, workspaceByteBudget: 1024 }));
+			response.end(JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 1024 }));
 			return;
 		}
 		// Another local process can probe a newly opened port. Only the workspace requests count.
@@ -311,7 +314,10 @@ void test("rejects a compressed workspace whose decoded bytes exceed the budget,
 			return;
 		}
 		requests += 1;
-		response.writeHead(200, { "Content-Encoding": "gzip", "Content-Length": compressed.length });
+		response.writeHead(200, {
+			"Content-Type": "application/gzip",
+			"Content-Length": compressed.length,
+		});
 		response.end(compressed);
 	});
 	try {
@@ -344,7 +350,7 @@ void test("rejects a workspace without an exact transfer length without retry", 
 	let requests = 0;
 	const server = createServer((request, response) => {
 		if (request.url === "/runtime") {
-			response.end(JSON.stringify({ protocolVersion: 3, workspaceByteBudget: 1024 }));
+			response.end(JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 1024 }));
 			return;
 		}
 		// Another local process can probe a newly opened port. Only the workspace requests count.
@@ -378,6 +384,34 @@ void test("rejects a workspace without an exact transfer length without retry", 
 		await closed;
 		await rm(directory, { recursive: true, force: true });
 	}
+});
+
+void test("rejects a complete transfer with a corrupt gzip checksum without retry", async (t) => {
+	const directory = await mkdtemp(path.join(tmpdir(), "gateway-download-test-"));
+	t.after(async () => rm(directory, { recursive: true, force: true }));
+	const compressed = gzipSync(Buffer.from("workspace"));
+	compressed.writeUInt32LE(0, compressed.length - 8);
+	let downloads = 0;
+	t.mock.method(globalThis, "fetch", async (url: string) => {
+		if (!url.endsWith("/workspace")) {
+			return Response.json({ protocolVersion: 4, workspaceByteBudget: 1024 });
+		}
+		downloads += 1;
+		return new Response(new Uint8Array(compressed), {
+			headers: { "content-type": "application/gzip", "content-length": String(compressed.length) },
+		});
+	});
+
+	await assert.rejects(
+		downloadWorkspace(
+			"http://gateway.invalid/runtime",
+			HEADERS,
+			path.join(directory, "workspace.tar"),
+			AbortSignal.timeout(30_000),
+		),
+		{ name: "WorkspaceUnpreparedError", message: "Workspace gzip stream is corrupt" },
+	);
+	assert.equal(downloads, 1);
 });
 
 const gnuTar = spawnSync("tar", ["--version"], { encoding: "utf8" }).stdout.includes("GNU tar");
@@ -421,21 +455,41 @@ function requirePrecondition(missing: string | false): void {
 const noGnuTar = gnuTar ? false : "the sandbox image extracts with GNU tar, which this host lacks";
 
 void test(
-	"extracts into a sandbox user's own workspace whose directories exist already, as on Docker's tmpfs",
+	"downloads and extracts a compressed workspace into the sandbox user's existing directories",
 	{ skip: skipUnless(noGnuTar) },
-	async () => {
+	async (t) => {
 		requirePrecondition(noGnuTar);
 		const workspace = await mkdtemp(path.join(tmpdir(), "gateway-extract-workspace-"));
 		try {
 			await mkdir(path.join(workspace, "work"));
 			await mkdir(path.join(workspace, ".pi"));
-			const archive = await archiveOf(".", {
+			const fixture = await archiveOf(".", {
 				"work/repository/README.md": "readme",
 				// A directory of the repository that shares a mount point's name still extracts.
 				"work/repository/work/nested.md": "nested",
 				".pi/settings.json": "{}",
 				"context/notes.md": "notes",
 			});
+			t.after(async () => rm(path.dirname(fixture), { recursive: true, force: true }));
+			const raw = await readFile(fixture);
+			const compressed = gzipSync(raw);
+			t.mock.method(globalThis, "fetch", async (url: string) =>
+				url.endsWith("/workspace")
+					? new Response(new Uint8Array(compressed), {
+							headers: {
+								"content-type": "application/gzip",
+								"content-length": String(compressed.length),
+							},
+						})
+					: Response.json({ protocolVersion: 4, workspaceByteBudget: raw.length }),
+			);
+			const archive = path.join(path.dirname(fixture), "workspace.tar");
+			await downloadWorkspace(
+				"http://gateway.invalid/runtime",
+				HEADERS,
+				archive,
+				AbortSignal.timeout(30_000),
+			);
 			await extract(archive, workspace);
 			assert.equal(
 				await readFile(path.join(workspace, "work/repository/README.md"), "utf8"),

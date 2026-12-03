@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,22 +39,22 @@ class SandboxWorkspaceManagerTest {
     /** The archive shares the attempt's receipt and folder lease. */
     @Test
     void shouldStageTheArchiveInItsReceiptOwnedFolder() throws Exception {
-        Path archive = manager.createInputTar(
+        var archive = manager.createInputArchive(
                 temporary.resolve("receipt-archives"), Map.of("inputs/a.txt", new byte[] {1}), Map.of());
 
-        assertThat(archive).isRegularFile().hasParent(temporary.resolve("receipt-archives"));
+        assertThat(archive.path()).isRegularFile().hasParent(temporary.resolve("receipt-archives"));
     }
 
     @Test
     void shouldPreserveMemoryAndDiskInputsInOneArchive() throws Exception {
         var source = Files.writeString(temporary.resolve("App.java"), "class App {}");
-        Path archive = manager.createInputTar(
+        var archive = manager.createInputArchive(
                 temporary.resolve("receipt-archives"),
                 Map.of("inputs/diff.patch", "diff".getBytes(UTF_8)),
                 Map.of("inputs/repository/App.java", source));
         try {
             var captured = new HashMap<String, byte[]>();
-            try (var tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+            try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
                 TarArchiveEntry entry;
                 while ((entry = tar.getNextEntry()) != null) {
                     if (!entry.isDirectory()) captured.put(entry.getName(), tar.readAllBytes());
@@ -63,13 +64,13 @@ class SandboxWorkspaceManagerTest {
             assertThat(captured.get("inputs/diff.patch")).isEqualTo("diff".getBytes(UTF_8));
             assertThat(captured.get("inputs/repository/App.java")).isEqualTo(Files.readAllBytes(source));
         } finally {
-            Files.delete(archive);
+            Files.delete(archive.path());
         }
     }
 
     @Test
     void shouldKeepWritableRegionsWritableAndEvidenceReadOnly() throws Exception {
-        Path archive = manager.createInputTar(
+        var archive = manager.createInputArchive(
                 temporary.resolve("receipt-archives"),
                 Map.of(
                         "inputs/diff.patch",
@@ -81,7 +82,7 @@ class SandboxWorkspaceManagerTest {
                         "work/analysis/.gitkeep",
                         new byte[0]),
                 Map.of());
-        try (var tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+        try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
             var modes = new HashMap<String, Integer>();
             TarArchiveEntry entry;
             while ((entry = tar.getNextEntry()) != null) modes.put(entry.getName(), entry.getMode());
@@ -95,17 +96,17 @@ class SandboxWorkspaceManagerTest {
                     .containsEntry("work/analysis/", 0755)
                     .containsEntry("work/analysis/.gitkeep", 0644);
         } finally {
-            Files.delete(archive);
+            Files.delete(archive.path());
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"../../etc/passwd", "/etc/shadow", ""})
     void shouldRejectUnsafeArchivePaths(String path) {
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"), Map.of(path, new byte[0]), Map.of()))
                 .isInstanceOf(SandboxException.class);
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"), Map.of(), Map.of(path, temporary.resolve("file"))))
                 .isInstanceOf(SandboxException.class);
     }
@@ -114,8 +115,8 @@ class SandboxWorkspaceManagerTest {
     void shouldRejectSymbolicLinkDiskInputs() throws Exception {
         var source = Files.writeString(temporary.resolve("source"), "private");
         var link = Files.createSymbolicLink(temporary.resolve("link"), source);
-        assertThatThrownBy(() ->
-                        manager.createInputTar(temporary.resolve("receipt-archives"), Map.of(), Map.of("input", link)))
+        assertThatThrownBy(() -> manager.createInputArchive(
+                        temporary.resolve("receipt-archives"), Map.of(), Map.of("input", link)))
                 .isInstanceOf(SandboxException.class);
     }
 
@@ -127,25 +128,45 @@ class SandboxWorkspaceManagerTest {
         try (var output = Files.newOutputStream(source)) {
             for (int index = 0; index < 64; index++) output.write(chunk);
         }
-        Path archive =
-                manager.createInputTar(temporary.resolve("receipt-archives"), Map.of(), Map.of("large.bin", source));
-        try (var tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+        var archive = manager.createInputArchive(
+                temporary.resolve("receipt-archives"), Map.of(), Map.of("large.bin", source));
+        try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
             assertThat(tar.getNextEntry().getSize()).isEqualTo(64L * 1024 * 1024);
             assertThat(tar.transferTo(OutputStream.nullOutputStream())).isEqualTo(Files.size(source));
             assertThat(tar.getNextEntry()).isNull();
         } finally {
-            Files.delete(archive);
+            Files.delete(archive.path());
+        }
+    }
+
+    @Test
+    void shouldStoreACompressibleRepositoryAtLessThanAQuarterOfItsTarSize() throws Exception {
+        var source = Files.createDirectory(temporary.resolve("repository"));
+        String content = "class Source {}\n".repeat(32 * 1024);
+        for (int index = 0; index < 16; index++) {
+            var directory = Files.createDirectory(source.resolve("package" + index));
+            Files.writeString(directory.resolve("Source.java"), content);
+        }
+        var archive = manager.createInputArchive(
+                temporary.resolve("receipt-archives"),
+                Map.of(),
+                Map.of(),
+                List.of(new EvidenceDirectory("repos/reviewed/", source)));
+        try (var raw = new GZIPInputStream(Files.newInputStream(archive.path()))) {
+            long tarBytes = raw.transferTo(OutputStream.nullOutputStream());
+            assertThat(tarBytes).isEqualTo(archive.tarBytes()).isGreaterThan(8L * 1024 * 1024);
+            assertThat(Files.size(archive.path())).isLessThan(tarBytes / 4);
         }
     }
 
     @Test
     void shouldProduceACompleteEmptyArchive() throws Exception {
-        Path archive = manager.createInputTar(temporary.resolve("receipt-archives"), Map.of(), Map.of());
-        try (var tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+        var archive = manager.createInputArchive(temporary.resolve("receipt-archives"), Map.of(), Map.of());
+        try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
             assertThat(tar.getNextEntry()).isNull();
-            assertThat(Files.size(archive)).isGreaterThanOrEqualTo(1024);
+            assertThat(archive.tarBytes()).isGreaterThanOrEqualTo(1024);
         } finally {
-            Files.delete(archive);
+            Files.delete(archive.path());
         }
     }
 
@@ -156,12 +177,12 @@ class SandboxWorkspaceManagerTest {
         var head = Files.writeString(git.resolve("HEAD"), "captured-head");
         Files.writeString(source.resolve("App.java"), "source");
         var directory = new EvidenceDirectory("inputs/repository/", source);
-        Path archive = manager.createInputTar(
+        var archive = manager.createInputArchive(
                 temporary.resolve("receipt-archives"),
                 Map.of(),
                 Map.of("inputs/repository/.git/HEAD", head),
                 List.of(directory));
-        try (var tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+        try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
             var names = new ArrayList<String>();
             TarArchiveEntry entry;
             while ((entry = tar.getNextEntry()) != null) names.add(entry.getName());
@@ -169,7 +190,7 @@ class SandboxWorkspaceManagerTest {
                     .doesNotHaveDuplicates()
                     .contains("inputs/repository/.git/HEAD", "inputs/repository/App.java");
         } finally {
-            Files.delete(archive);
+            Files.delete(archive.path());
         }
     }
 
@@ -179,22 +200,22 @@ class SandboxWorkspaceManagerTest {
         var other = Files.writeString(temporary.resolve("other"), "different");
         Files.writeString(source.resolve("file"), "captured");
         var directory = new EvidenceDirectory("repo/", source);
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"),
                         Map.of("repo/file", new byte[0]),
                         Map.of(),
                         List.of(directory)))
                 .isInstanceOf(SandboxException.class);
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"),
                         Map.of(),
                         Map.of("repo/file", other),
                         List.of(directory)))
                 .isInstanceOf(SandboxException.class);
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"), Map.of(), Map.of(), List.of(directory, directory)))
                 .isInstanceOf(SandboxException.class);
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"),
                         Map.of("repo", new byte[0]),
                         Map.of(),
@@ -207,7 +228,7 @@ class SandboxWorkspaceManagerTest {
         var source = Files.createDirectory(temporary.resolve("repository"));
         Files.createSymbolicLink(source.resolve("escape"), temporary);
         var directory = new EvidenceDirectory("repo/", source);
-        assertThatThrownBy(() -> manager.createInputTar(
+        assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"), Map.of(), Map.of(), List.of(directory)))
                 .isInstanceOf(SandboxException.class);
     }

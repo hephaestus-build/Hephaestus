@@ -36,6 +36,7 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { constants as zlibConstants, createGzip } from "node:zlib";
 
 import { asRecord, asString, asStringArray, isRecord, parseJson } from "./lib/json.ts";
 import { exitStatus, output, run, succeeds } from "./lib/process.ts";
@@ -155,7 +156,7 @@ async function readableFiles(): Promise<string[]> {
 const practices = asStringArray(spec.practices, "spec.practices").length;
 
 const work = await workDirectory(options.work);
-const archive = path.join(work, "workspace.tar");
+const archive = path.join(work, "workspace.tar.gz");
 
 async function workDirectory(dir: string | undefined): Promise<string> {
 	if (dir === undefined) {
@@ -192,7 +193,14 @@ async function packWorkspace(): Promise<number> {
 		...entries,
 	]);
 	tar.stderr.pipe(process.stderr);
-	await Promise.all([once(tar, "exit"), pipeline(tar.stdout, createWriteStream(archive))]);
+	await Promise.all([
+		once(tar, "exit"),
+		pipeline(
+			tar.stdout,
+			createGzip({ level: zlibConstants.Z_BEST_SPEED }),
+			createWriteStream(archive),
+		),
+	]);
 	if (tar.exitCode !== 0) {
 		throw new Error(`tar exited with ${exitStatus(tar.exitCode, tar.signalCode)}`);
 	}
@@ -393,11 +401,11 @@ async function serveRuntime(
 ) {
 	if (request.method === "GET" && route === "") {
 		response.writeHead(200, { "content-type": "application/json" });
-		response.end(JSON.stringify({ protocolVersion: 3, workspaceByteBudget: 512 * 1024 * 1024 }));
+		response.end(JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 512 * 1024 * 1024 }));
 	} else if (request.method === "GET" && route === "/workspace") {
 		const { size } = await stat(archive);
 		response.writeHead(200, {
-			"content-type": "application/x-tar",
+			"content-type": "application/gzip",
 			"content-length": String(size),
 		});
 		createReadStream(archive).pipe(response);

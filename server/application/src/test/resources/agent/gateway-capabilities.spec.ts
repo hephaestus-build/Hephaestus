@@ -27,7 +27,7 @@ void test("capability discovery honours a busy wait and keeps the same claim", a
 		calls += 1;
 		return calls === 1
 			? new Response(null, { status: 503, headers: { "retry-after": "2" } })
-			: Response.json({ protocolVersion: 3, workspaceByteBudget: 1024 });
+			: Response.json({ protocolVersion: 4, workspaceByteBudget: 1024 });
 	});
 	const result = discoverCapabilities(
 		"http://gateway.invalid/runtime",
@@ -81,6 +81,16 @@ void test("a lost capability claim is refused without replay", async (t) => {
 		/409/u,
 	);
 	assert.equal(calls, 1);
+});
+
+void test("capability discovery refuses the uncompressed workspace protocol", async (t) => {
+	t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ protocolVersion: 3, workspaceByteBudget: 1024 }),
+	);
+	await assert.rejects(
+		discoverCapabilities("http://gateway.invalid/runtime", HEADERS, new AbortController().signal),
+		/Invalid gateway capabilities/u,
+	);
 });
 
 void test("Retry-After accepts seconds and an HTTP date", (t) => {

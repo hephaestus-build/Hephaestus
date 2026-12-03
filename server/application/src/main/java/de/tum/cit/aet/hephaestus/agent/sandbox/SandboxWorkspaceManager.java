@@ -13,6 +13,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,8 +21,11 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.zip.Deflater;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
+import org.apache.commons.compress.compressors.gzip.GzipParameters;
 import org.apache.commons.io.IOUtils;
 import org.jspecify.annotations.Nullable;
 
@@ -29,37 +33,43 @@ import org.jspecify.annotations.Nullable;
 public class SandboxWorkspaceManager {
     private static final int COPY_BUFFER_SIZE = 64 * 1024;
 
+    public record InputArchive(Path path, long tarBytes) {}
+
     private static long copyFilePrefix(Path source, OutputStream out, long limit) throws IOException {
         try (InputStream in = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
             return IOUtils.copyLarge(in, out, 0, limit);
         }
     }
 
-    public Path createInputTar(Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk)
+    public InputArchive createInputArchive(Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk)
             throws IOException {
-        return createInputTar(spool, files, filesOnDisk, List.of());
+        return createInputArchive(spool, files, filesOnDisk, List.of());
     }
 
-    public Path createInputTar(
+    public InputArchive createInputArchive(
             Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk, List<EvidenceDirectory> directories)
             throws IOException {
         validateDirectories(directories);
         Files.createDirectories(spool);
-        Path path = Files.createTempFile(spool, "workspace-", ".tar");
+        Path path = Files.createTempFile(spool, "workspace-", ".tar.gz");
         try {
-            writeInputTar(path, files, filesOnDisk, directories);
-            return path;
+            return new InputArchive(path, writeInputTar(path, files, filesOnDisk, directories));
         } catch (IOException | RuntimeException exception) {
             Files.deleteIfExists(path);
             throw exception;
         }
     }
 
-    private void writeInputTar(
-            Path tarFile, Map<String, byte[]> files, Map<String, Path> filesOnDisk, List<EvidenceDirectory> directories)
+    private long writeInputTar(
+            Path archive, Map<String, byte[]> files, Map<String, Path> filesOnDisk, List<EvidenceDirectory> directories)
             throws IOException {
-        try (OutputStream fileOut = new BufferedOutputStream(Files.newOutputStream(tarFile), COPY_BUFFER_SIZE);
-                TarArchiveOutputStream tar = new TarArchiveOutputStream(fileOut)) {
+        var gzipParameters = new GzipParameters();
+        gzipParameters.setModificationInstant(Instant.EPOCH);
+        gzipParameters.setOS(GzipParameters.OS.UNKNOWN);
+        gzipParameters.setCompressionLevel(Deflater.BEST_SPEED);
+        try (OutputStream fileOut = new BufferedOutputStream(Files.newOutputStream(archive), COPY_BUFFER_SIZE);
+                var gzip = new GzipCompressorOutputStream(fileOut, gzipParameters);
+                var tar = new TarArchiveOutputStream(gzip)) {
             tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
             tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX);
 
@@ -135,6 +145,7 @@ public class SandboxWorkspaceManager {
             }
 
             tar.finish();
+            return tar.getBytesWritten();
         }
     }
 

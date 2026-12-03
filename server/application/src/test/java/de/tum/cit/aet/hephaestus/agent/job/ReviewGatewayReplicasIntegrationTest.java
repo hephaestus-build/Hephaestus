@@ -94,6 +94,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
@@ -260,17 +261,18 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                             .toEpochMilli());
             assertThat(jobs.findById(job.getId()).orElseThrow().getExecutionStartedAt())
                     .isEqualTo(started);
-            assertThat(archive(call(second, "/runtime/workspace", null, fence.epoch())
-                            .body()))
+            var workspace = call(second, "/runtime/workspace", null, fence.epoch());
+            assertThat(workspace.statusCode()).isEqualTo(200);
+            assertThat(workspace.headers().firstValue("Content-Type")).hasValue("application/gzip");
+            assertThat(workspace.headers().firstValueAsLong("Content-Length")).hasValue(workspace.body().length);
+            assertThat(archive(workspace.body()))
                     .containsEntry("context/input.txt", CAPTURED)
                     .containsEntry("program.js", PROGRAM);
             second.custody().releaseJob(job.getId());
             assertThat(call(second, "/context", null, fence.epoch()).statusCode())
                     .isEqualTo(200);
-            assertThat(archive(call(second, "/runtime/workspace", null, fence.epoch())
-                            .body()))
-                    .containsEntry("context/input.txt", CAPTURED)
-                    .containsEntry("program.js", PROGRAM);
+            assertThat(call(second, "/runtime/workspace", null, fence.epoch()).body())
+                    .isEqualTo(workspace.body());
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM review_attempt_input WHERE workspace_id=? AND job_id=?",
                             Integer.class,
@@ -688,7 +690,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
 
     private static Map<String, byte[]> archive(byte[] bytes) throws Exception {
         var files = new LinkedHashMap<String, byte[]>();
-        try (var input = new TarArchiveInputStream(new ByteArrayInputStream(bytes))) {
+        try (var input = new TarArchiveInputStream(new GZIPInputStream(new ByteArrayInputStream(bytes)))) {
             TarArchiveEntry entry;
             while ((entry = input.getNextEntry()) != null)
                 if (entry.isFile()) files.put(entry.getName(), input.readAllBytes());

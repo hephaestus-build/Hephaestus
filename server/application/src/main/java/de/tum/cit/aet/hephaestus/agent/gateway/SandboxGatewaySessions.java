@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.gateway;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxOutputArchive;
+import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,8 +64,8 @@ public class SandboxGatewaySessions {
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
 
     /** Keeps this replica's frozen input archive until its custody is released. */
-    public Session register(UUID id, Path inputTar) throws IOException {
-        var session = new Session(id, inputTar);
+    public Session register(UUID id, InputArchive archive) throws IOException {
+        var session = new Session(id, archive);
         if (sessions.putIfAbsent(id, session) != null)
             throw new IllegalStateException("Gateway session already exists for this job");
         return session;
@@ -171,30 +172,36 @@ public class SandboxGatewaySessions {
     /** A local input archive only; results are admitted without a replica session. */
     public final class Session implements AutoCloseable {
         private final UUID id;
-        private final Path inputTar;
+        private final Path archivePath;
         private final long inputBytes;
+        private final long byteBudget;
         private boolean closed;
 
-        private Session(UUID id, Path inputTar) throws IOException {
+        private Session(UUID id, InputArchive archive) throws IOException {
             this.id = id;
-            this.inputTar = inputTar;
-            this.inputBytes = Files.size(inputTar);
-            requireBudget(inputBytes);
+            this.archivePath = archive.path();
+            this.inputBytes = Files.size(archivePath);
+            this.byteBudget = Math.max(inputBytes, archive.tarBytes());
+            requireBudget(byteBudget);
         }
 
         public long inputBytes() {
             return inputBytes;
         }
 
+        public long byteBudget() {
+            return byteBudget;
+        }
+
         public synchronized InputStream download() throws IOException {
             if (closed) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-            return Files.newInputStream(inputTar);
+            return Files.newInputStream(archivePath);
         }
 
         @Override
         public synchronized void close() throws IOException {
             closed = true;
-            Files.deleteIfExists(inputTar);
+            Files.deleteIfExists(archivePath);
             sessions.remove(id, this);
         }
     }
