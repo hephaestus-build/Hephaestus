@@ -203,8 +203,8 @@ de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreview.GitHubPullReq
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreview.GitHubPullRequestReviewSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x3
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x7
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest x48
-de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment x40
-de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread x29
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment x37
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread x27
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x13
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x4
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest x37
