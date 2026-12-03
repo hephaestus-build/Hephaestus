@@ -346,9 +346,9 @@ function AdminMembersContainer() {
 					}
 				}}
 				teamsError={teamsQuery.error}
-				teamsRetrying={teamsQuery.isFetching}
+				teamsRetrying={readInFlight(teamsQuery)}
 				onRetryTeams={() => {
-					void teamsQuery.refetch();
+					void teamsQuery.refetch({ cancelRefetch: false });
 				}}
 				onToggleHidden={handleToggleHidden}
 				onRoleChange={handleRoleChange}

@@ -235,7 +235,7 @@ function AdminTeamsContainer() {
 			retryPending={teamsRetryPending}
 			refreshFailure={
 				refreshFailed
-					? { error: teamsQuery.error, pending: teamsQuery.isFetching, onRetry: retry }
+					? { error: teamsQuery.error, pending: teamsRetryPending, onRetry: retry }
 					: undefined
 			}
 			search={search.q ?? ""}
