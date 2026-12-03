@@ -71,7 +71,10 @@ export function infiniteListState<TPage, TReady extends object>(
 	}
 	const more: MorePages = {
 		hasMore: query.hasNextPage,
-		isLoadingMore: query.isFetchingNextPage,
+		// A next-page retry that waits for the tab to come back is paused, not fetching, and it has not
+		// settled: its Retry stays pending.
+		isLoadingMore:
+			query.isFetchingNextPage || (query.isFetchNextPageError && query.fetchStatus === "paused"),
 		isRefreshing: query.isFetching && !query.isFetchingNextPage,
 		// A press while the list is already fetching — a poll's refetch, or the last press — does
 		// nothing, rather than cancel that read.

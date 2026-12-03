@@ -64,6 +64,23 @@ describe("pagedListState", () => {
 		});
 	});
 
+	it("keeps loading more while a next page retry waits for the tab to come back", () => {
+		const error = new TypeError("Failed to fetch");
+		const state = pagedListState(
+			query({
+				isError: true,
+				isFetchNextPageError: true,
+				isFetching: false,
+				isFetchingNextPage: false,
+				fetchStatus: "paused",
+				error,
+			}),
+			(row) => row.id,
+		);
+
+		expect(state).toMatchObject({ status: "ready", isLoadingMore: true, loadMoreError: error });
+	});
+
 	it("fails the list when its first page fails", () => {
 		const state = pagedListState(
 			query({ isError: true, error: new TypeError("Failed to fetch"), data: undefined }),
