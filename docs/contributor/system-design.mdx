@@ -354,6 +354,7 @@ The server accepts Apollon 4.0 through 4.2 class diagrams with packages as `team
 It reads the [Apollon model format](https://ls1intum.github.io/Apollon/library/api/model-contract) from the submitted bytes through `SnapshotIndexer`.
 It stores those bytes with the ordered elements for packages, classes, attributes, methods and relationships.
 A relationship's text states what Apollon draws at each end.
+
 An empty assessment map and optional editor metadata, such as node measurements, add no text to the elements.
 The server refuses the whole submission if the document has unknown fields, assessment content, credentials, or unsupported diagram or element types.
 A top-level diagram ID counts as a credential, because in Apollon Standalone it reads the live diagram.
