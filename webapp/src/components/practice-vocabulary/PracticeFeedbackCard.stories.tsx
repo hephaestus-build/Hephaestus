@@ -11,7 +11,11 @@ import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
 import { text, work } from "./feedback-text";
-import { PracticeFeedbackCard, PracticeFeedbackCardSkeleton } from "./PracticeFeedbackCard";
+import {
+	PracticeFeedbackCard,
+	PracticeFeedbackCardSkeleton,
+	type PracticeFeedbackCardEntry,
+} from "./PracticeFeedbackCard";
 
 const card = NEW_FEEDBACK_CARD;
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
@@ -977,33 +981,54 @@ export const WithoutGroup = meta.story({
 	},
 });
 
+const workWithoutAnAddress = {
+	...card,
+	state: "open",
+	body: "In #backend-review the outage that held the release was first mentioned the next morning.",
+	reviewedWork: [
+		{
+			ref: conversation("#backend-review"),
+			date: inStoryYear("08-12T00:00"),
+			outcome: "NOT_MET",
+			observationId: "backend-review-observation",
+		},
+	],
+	cleanWork: [
+		{
+			ref: conversation("#releases"),
+			date: inStoryYear("09-10T00:00"),
+			observationId: "releases-observation",
+		},
+	],
+} satisfies PracticeFeedbackCardEntry;
+
 /**
  * Work the provider exposes no page for — a Slack channel — is named in the body and on the
  * timeline alike as a word: no link, and none of the link's hover either.
  */
 export const WorkWithoutAnAddress = meta.story({
-	args: {
-		card: {
-			...card,
-			state: "open",
-			body: "In #backend-review the outage that held the release was first mentioned the next morning.",
-			reviewedWork: [
-				{
-					ref: conversation("#backend-review"),
-					date: inStoryYear("08-12T00:00"),
-					outcome: "NOT_MET",
-				},
-			],
-			cleanWork: [{ ref: conversation("#releases"), date: inStoryYear("09-10T00:00") }],
-		},
-	},
+	args: { card: workWithoutAnAddress },
 	play: async ({ canvas }) => {
+		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(
-			within(canvas.getByRole("list", { name: "Where it happened" })).getAllByRole("listitem"),
-		).toHaveLength(2);
+		await expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
+		await expect(timeline.parentElement).toHaveAttribute("tabindex", "0");
 		// The body names it in its own words, since only a number carries an address to link to.
-		await expect(canvas.getByText(/^In #backend-review the outage/u)).toBeVisible();
+		await expect(await canvas.findByText(/^In #backend-review the outage/u)).toBeVisible();
+	},
+});
+
+export const TabsToObservationButtons = meta.story({
+	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenObservation: fn() },
+	play: async ({ canvas }) => {
+		const timeline = canvas.getByRole("list", { name: "Where it happened" });
+		const firstObservation = within(timeline).getByRole("button", {
+			name: "Open the observation on #backend-review, 12 August",
+		});
+		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
+		await userEvent.tab();
+		await expect(firstObservation).toHaveFocus();
+		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
 	},
 });
 
