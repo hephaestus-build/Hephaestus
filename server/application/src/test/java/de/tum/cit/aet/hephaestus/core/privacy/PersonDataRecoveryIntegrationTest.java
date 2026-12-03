@@ -1320,11 +1320,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldSetTheLastCourseEndAgainAndEndTheVersionsNoLaterThanEveryRecordedKeepUntil() throws Exception {
         Workspace courseWorkspace = workspace("recovery-course-end");
         long course = Objects.requireNonNull(courseWorkspace.getId());
-        long other =
-                Objects.requireNonNull(workspace("recovery-course-end-other").getId());
+        Workspace otherWorkspace = workspace("recovery-course-end-other");
+        long other = Objects.requireNonNull(otherWorkspace.getId());
         long student = account("Student");
         var memberships = beans.getBean(MembershipService.class);
         memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
         UUID version = teamVersion(course, student);
         UUID elsewhere = teamVersion(other, student);
         Instant otherEnd = expiresAt(elsewhere);

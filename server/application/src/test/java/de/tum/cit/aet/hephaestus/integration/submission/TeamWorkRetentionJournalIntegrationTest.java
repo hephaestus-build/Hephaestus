@@ -77,6 +77,8 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
         put(courseEndsOn);
         delete();
         delete();
+        // The same date again, and a clear of nothing: neither changes the setting, so neither writes an audit row.
+        AuditedRequestCheck.acceptUnchanged(TeamWorkRetentionController.class, "set");
         AuditedRequestCheck.acceptUnchanged(TeamWorkRetentionController.class, "clear");
 
         List<JsonNode> facts = facts();
