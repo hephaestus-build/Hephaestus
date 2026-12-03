@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -41,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -246,7 +248,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         // The app audience: no connection, and the account's history in the workspace as the container.
         Audience audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);
         ScopeStamp stamp = switch (whileBusy(
-                () -> authorization.captureApp(accountId, audience, workspaceId), Capture.Busy.class::isInstance)) {
+                onBusy -> authorization.captureApp(accountId, audience, workspaceId, onBusy),
+                Capture.Busy.class::isInstance)) {
             case Capture.Stamped(ScopeStamp stamped) -> stamped;
             case Capture.Refused() -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             case Capture.Busy() -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again.");
@@ -547,10 +550,10 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             return Delivery.SENT;
         }
         return whileBusy(
-                () -> {
+                onBusy -> {
                     Long epoch = event.scopeEpoch();
                     if (epoch == null) {
-                        Recheck recheck = authorization.recheck(stream.stamp, stream.audience);
+                        Recheck recheck = authorization.recheck(stream.stamp, stream.audience, onBusy);
                         if (recheck == Recheck.CURRENT) handOff.run();
                         return Delivery.after(recheck, Delivery.SENT);
                     }
@@ -560,7 +563,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                             new Scope(stream.workspaceId, stream.accountId, epoch),
                             () -> {
                                 if (stream.closed.get()) return false;
-                                recheck.set(authorization.recheck(stream.stamp, stream.audience));
+                                recheck.set(authorization.recheck(stream.stamp, stream.audience, onBusy));
                                 return recheck.get() == Recheck.CURRENT;
                             },
                             handOff);
@@ -572,21 +575,25 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     /**
      * Runs {@code attempt} in a new transaction, and again while it answers busy, with a growing pause, for up to
      * {@link #BUSY_LIMIT}. A busy answer rolls its transaction back, so the pause holds no lock. Each try rechecks the
-     * authority, so a revocation that held the row ends as a refusal.
+     * authority, so a revocation that held the row ends as a refusal. Every try but the last passes {@link OnBusy#RETRY}:
+     * only the last try's busy answer fails the frame, and only it counts as busy. An interrupt, at shutdown, ends the
+     * tries: during the pause between tries it counts no busy answer, and during the last try's own reads it counts one.
      *
      * @return the first answer that is not busy, or the busy answer at the limit or on an interrupt
      */
-    private <T> T whileBusy(Supplier<T> attempt, Predicate<T> busy) {
+    private <T> T whileBusy(Function<OnBusy, T> attempt, Predicate<T> busy) {
         long deadline = System.nanoTime() + BUSY_LIMIT.toNanos();
         long pause = BUSY_PAUSE_MS;
         while (true) {
+            // The last try is the one after which the next pause would end past the limit.
+            boolean last = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pause) - deadline > 0;
+            OnBusy onBusy = last ? OnBusy.FAIL_WORK : OnBusy.RETRY;
             T answer = Objects.requireNonNull(admissions.execute(status -> {
-                T tried = attempt.get();
+                T tried = attempt.apply(onBusy);
                 if (busy.test(tried)) status.setRollbackOnly();
                 return tried;
             }));
-            if (!busy.test(answer) || System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pause) - deadline > 0)
-                return answer;
+            if (!busy.test(answer) || last) return answer;
             try {
                 Thread.sleep(pause);
             } catch (InterruptedException interrupted) {

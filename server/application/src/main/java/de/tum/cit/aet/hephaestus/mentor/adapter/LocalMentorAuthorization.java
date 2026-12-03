@@ -38,7 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
  * workspace row holds it, also an unrelated edit such as a profile change, so a skipped guard is read again after a
  * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
  * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
- * counts a held guard that a later read found free ({@code recovered}) and one that stayed held ({@code busy}).
+ * counts a held guard that a later read found free ({@code recovered}), and one that stayed held: {@code busy} when
+ * that fails the caller's work, {@code retried} when the caller tries again within its own short limit
+ * ({@link OnBusy#RETRY}).
  *
  * <p>No audience has a local reader policy or a personal grant yet: a stamp with another reader or consent epoch is
  * refused, because neither record exists. A Slack actor's exact link is checked at capture; a later unlink raises the
@@ -64,6 +66,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
 
     private static final String RECOVERED = "recovered";
     private static final String BUSY = "busy";
+    private static final String RETRIED = "retried";
 
     private final AccountGenerations accounts;
     private final AuthorityGenerations workspaces;
@@ -85,19 +88,22 @@ class LocalMentorAuthorization implements MentorAuthorization {
         for (Guard guard : Guard.values()) {
             counter(meters, guard, RECOVERED);
             counter(meters, guard, BUSY);
+            counter(meters, guard, RETRIED);
         }
     }
 
     @Override
-    public Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId) {
+    public Capture captureApp(
+            long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId, OnBusy onBusy) {
         if (!isApp(audience)) return new Capture.Refused();
-        Hold<Long> account = hold(Guard.ACCOUNT, () -> accounts.holdActive(verifiedAccountId));
+        Hold<Long> account = hold(Guard.ACCOUNT, onBusy, () -> accounts.holdActive(verifiedAccountId));
         if (!(account instanceof Hold.Held<Long>(Long accountGeneration))) return refused(account);
         if (workWorkspaceId == null) {
             return stamped(verifiedAccountId, accountGeneration, new AuthorityScope.Personal());
         }
         long workspaceId = workWorkspaceId;
-        Hold<Long> workspace = hold(Guard.WORKSPACE, () -> workspaces.holdMember(workspaceId, verifiedAccountId));
+        Hold<Long> workspace =
+                hold(Guard.WORKSPACE, onBusy, () -> workspaces.holdMember(workspaceId, verifiedAccountId));
         if (!(workspace instanceof Hold.Held<Long>(Long workspaceGeneration))) return refused(workspace);
         return stamped(
                 verifiedAccountId, accountGeneration, new AuthorityScope.Workspace(workspaceId, workspaceGeneration));
@@ -117,12 +123,17 @@ class LocalMentorAuthorization implements MentorAuthorization {
         long asker = linked;
         long providerId = provider.get();
         Hold<Long> account = hold(
-                Guard.ACCOUNT, () -> accounts.holdLinked(asker, providerId, actor.nativeActorId(), binding.teamId()));
+                Guard.ACCOUNT,
+                OnBusy.FAIL_WORK,
+                () -> accounts.holdLinked(asker, providerId, actor.nativeActorId(), binding.teamId()));
         if (!(account instanceof Hold.Held<Long>(Long accountGeneration))) return refused(account);
-        Hold<Long> workspace = hold(Guard.WORKSPACE, () -> workspaces.holdMember(binding.workspaceId(), asker));
+        Hold<Long> workspace =
+                hold(Guard.WORKSPACE, OnBusy.FAIL_WORK, () -> workspaces.holdMember(binding.workspaceId(), asker));
         if (!(workspace instanceof Hold.Held<Long>)) return refused(workspace);
-        Hold<BindingGenerations.ActiveBinding> guard =
-                hold(Guard.BINDING, () -> bindings.holdActive(binding.workspaceId(), binding.connectionId()));
+        Hold<BindingGenerations.ActiveBinding> guard = hold(
+                Guard.BINDING,
+                OnBusy.FAIL_WORK,
+                () -> bindings.holdActive(binding.workspaceId(), binding.connectionId()));
         if (!(guard instanceof Hold.Held<BindingGenerations.ActiveBinding>(var held))) return refused(guard);
         if (!held.teamId().equals(binding.teamId())) return new Capture.Refused();
         return stamped(
@@ -133,43 +144,46 @@ class LocalMentorAuthorization implements MentorAuthorization {
     }
 
     @Override
-    public Recheck recheck(ScopeStamp stamp, Audience audience) {
+    public Recheck recheck(ScopeStamp stamp, Audience audience, OnBusy onBusy) {
         if (stamp.readerEpoch() != ScopeStamp.NO_READER_POLICY || stamp.consentEpoch() != ScopeStamp.NO_GRANT) {
             return Recheck.STALE;
         }
         return switch (stamp.authority()) {
-            case AuthorityScope.Personal() -> isApp(audience) ? currentAccount(stamp) : Recheck.STALE;
+            case AuthorityScope.Personal() -> isApp(audience) ? currentAccount(stamp, onBusy) : Recheck.STALE;
             case AuthorityScope.Workspace(long workspace, long generation) ->
                 isApp(audience)
                         ? then(
-                                currentAccount(stamp),
+                                currentAccount(stamp, onBusy),
                                 () -> matches(
                                         hold(
                                                 Guard.WORKSPACE,
+                                                onBusy,
                                                 () -> workspaces.holdMember(workspace, stamp.accountId())),
                                         generation))
                         : Recheck.STALE;
             case AuthorityScope.Slack slack ->
                 isSlack(audience, slack.bindingId())
                         ? then(
-                                currentAccount(stamp),
+                                currentAccount(stamp, onBusy),
                                 () -> then(
                                         present(hold(
                                                 Guard.WORKSPACE,
+                                                onBusy,
                                                 () -> workspaces.holdMember(slack.workspaceId(), stamp.accountId()))),
-                                        () -> currentBinding(slack)))
+                                        () -> currentBinding(slack, onBusy)))
                         : Recheck.STALE;
         };
     }
 
     /** The account guard comes first, as in every capture, so two rechecks never wait on each other. */
-    private Recheck currentAccount(ScopeStamp stamp) {
-        return matches(hold(Guard.ACCOUNT, () -> accounts.holdActive(stamp.accountId())), stamp.accountGeneration());
+    private Recheck currentAccount(ScopeStamp stamp, OnBusy onBusy) {
+        return matches(
+                hold(Guard.ACCOUNT, onBusy, () -> accounts.holdActive(stamp.accountId())), stamp.accountGeneration());
     }
 
-    private Recheck currentBinding(AuthorityScope.Slack slack) {
+    private Recheck currentBinding(AuthorityScope.Slack slack, OnBusy onBusy) {
         Hold<BindingGenerations.ActiveBinding> guard =
-                hold(Guard.BINDING, () -> bindings.holdActive(slack.workspaceId(), slack.bindingId()));
+                hold(Guard.BINDING, onBusy, () -> bindings.holdActive(slack.workspaceId(), slack.bindingId()));
         return switch (guard) {
             case Hold.Held<BindingGenerations.ActiveBinding>(var held) ->
                 held.generation() == slack.bindingGeneration() ? Recheck.CURRENT : Recheck.STALE;
@@ -180,16 +194,21 @@ class LocalMentorAuthorization implements MentorAuthorization {
 
     /**
      * Reads one guard until a writer no longer holds it, at most {@link #READS} times. The skipped read raised no error,
-     * so the caller's transaction is still usable for the next read.
+     * so the caller's transaction is still usable for the next read. A guard that stays held counts as busy only
+     * when it fails the caller's work; a caller that retries within its own short limit counts it as retried.
      */
-    private <T> Hold<T> hold(Guard guard, Supplier<Hold<T>> read) {
+    private <T> Hold<T> hold(Guard guard, OnBusy onBusy, Supplier<Hold<T>> read) {
         for (int reads = 1; ; reads++) {
             Hold<T> hold = read.get();
             if (!(hold instanceof Hold.Busy<T>)) {
                 if (reads > 1) counter(meters, guard, RECOVERED).increment();
                 return hold;
             }
-            if (reads == READS || !pause(guard, reads)) {
+            if (reads == READS || !pause(guard, onBusy, reads)) {
+                if (onBusy == OnBusy.RETRY) {
+                    counter(meters, guard, RETRIED).increment();
+                    return hold;
+                }
                 counter(meters, guard, BUSY).increment();
                 log.atWarn()
                         .addKeyValue("event.name", "mentor.authority.busy")
@@ -203,8 +222,9 @@ class LocalMentorAuthorization implements MentorAuthorization {
     }
 
     /** Whether the pause ran to its end; an interrupted pause keeps the interrupt and stops the reads. */
-    private static boolean pause(Guard guard, int reads) {
-        log.atWarn()
+    private static boolean pause(Guard guard, OnBusy onBusy, int reads) {
+        // A caller that tries again within its own short limit expects held rows; its re-reads are no warning.
+        (onBusy == OnBusy.RETRY ? log.atDebug() : log.atWarn())
                 .addKeyValue("event.name", "mentor.authority.retry")
                 .addKeyValue("mentor.authority.guard", guard.label())
                 .addKeyValue("mentor.authority.reads", reads)

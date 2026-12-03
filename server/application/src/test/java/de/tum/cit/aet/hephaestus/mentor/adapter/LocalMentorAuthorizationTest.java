@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -59,6 +60,21 @@ class LocalMentorAuthorizationTest {
         verify(accounts, times(LocalMentorAuthorization.READS)).holdActive(ACCOUNT);
         assertThat(count("account", "busy")).isEqualTo(1);
         assertThat(count("account", "recovered")).isZero();
+    }
+
+    /** A caller that retries within its own limit failed no work: its busy answer counts as retried, not busy. */
+    @Test
+    void shouldCountRetriedNotBusyWhenTheCallerTriesAgainWithinItsLimit() {
+        when(accounts.holdActive(ACCOUNT)).thenReturn(new Hold.Busy<>());
+
+        assertThat(authorization.recheck(PERSONAL, APP, OnBusy.RETRY)).isEqualTo(Recheck.BUSY);
+        assertThat(authorization.captureApp(ACCOUNT, APP, WORKSPACE, OnBusy.RETRY))
+                .isEqualTo(new Capture.Busy());
+        assertThat(count("account", "retried")).isEqualTo(2);
+        assertThat(count("account", "busy")).isZero();
+
+        assertThat(authorization.recheck(PERSONAL, APP, OnBusy.FAIL_WORK)).isEqualTo(Recheck.BUSY);
+        assertThat(count("account", "busy")).isEqualTo(1);
     }
 
     /** A busy guard ends the capture before the next guard: the guards keep their order. */
