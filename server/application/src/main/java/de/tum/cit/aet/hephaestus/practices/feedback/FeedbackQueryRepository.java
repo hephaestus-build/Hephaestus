@@ -146,6 +146,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("filter") String filter,
             @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews,
             Pageable pageable);
 
     @Query(value = FILTERED + """
@@ -158,7 +159,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("filter") String filter,
             @Param("byLocation") boolean byLocation,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     interface CountRow {
         String getReason();
@@ -253,7 +255,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     List<LocationRow> locations(
             @Param("workspaceId") long workspaceId,
             @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     @Query("SELECT r.origin FROM Review r WHERE r.workspaceId=:workspaceId AND r.id IN :reviewIds")
     List<ReviewOrigin> reviewOrigins(

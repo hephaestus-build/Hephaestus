@@ -22,6 +22,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,7 +67,9 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entities;
 
+    private Scenario scm;
     private long ws;
+    private UUID team;
     private Result older;
     private Result operational;
     private Result ofTeam;
@@ -78,10 +81,10 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        Scenario scm = data.scenario();
+        scm = data.scenario();
         ws = scm.workspace().getId();
         var rows = new TeamReviewRows(jdbc);
-        UUID team = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
+        team = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
         var at = Instant.now().minusSeconds(3600);
         older = data.result(scm, ResultOutcome.NOT_MET, at);
         operational = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(1));
@@ -183,6 +186,33 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
                         "SELECT r.id FROM result r WHERE r.workspace_id = ? AND r.id = ? AND " + TeamAudience.RESULT,
                         "SELECT f.id FROM feedback f WHERE f.workspace_id = ? AND f.id = ? AND "
                                 + TeamAudience.FEEDBACK)))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldFindOnlyTheSubmittedReviewsOfTheReadableTeamsThatHoldResults() {
+        var rows = new TeamReviewRows(jdbc);
+        rows.audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        var at = Instant.now().minusSeconds(60);
+        var otherTeam = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
+        var ofOtherTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        rows.audience(ofOtherTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, otherTeam);
+        var notSubmitted = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(1));
+        rows.readBy(notSubmitted.getReviewId(), team);
+        var swept = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(2));
+        rows.audience(swept.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        // As the sweep does: the review's members go first, because they restrict the result's delete.
+        jdbc.sql("DELETE FROM review_item WHERE result_id = :id")
+                .param("id", swept.getId())
+                .update();
+        jdbc.sql("DELETE FROM result WHERE id = :id").param("id", swept.getId()).update();
+
+        var candidates = reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of(team)));
+
+        assertThat(candidates)
+                .extracting(ReviewRepository.SubmittedReviewRow::getId)
+                .containsExactly(ofTeam.getReviewId());
+        assertThat(reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of())))
                 .isEmpty();
     }
 

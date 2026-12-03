@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -40,19 +41,26 @@ public class FeedbackListReadQuery {
     private final FeedbackVisibilityService visibility;
     private final ObjectMapper mapper;
 
-    /** {@code readableTeams} is {@code TeamReaders.parameter}: the teams whose feedback the reader may read. */
+    /**
+     * The {@code :readableTeams} parameter uses {@code TeamReaders.parameter} to name the teams whose feedback the
+     * reader may read. The {@code :endedReviews} parameter excludes feedback that rests on a review of an ended
+     * submitted version. Both come from {@code content}.
+     */
     public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, String readableTeams) {
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, TeamContent content) {
         var page = queries.page(
                 workspaceId,
                 mapper.writeValueAsString(filter),
-                readableTeams,
+                content.teamsParameter(),
+                content.endedReviewsParameter(),
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
         var ids = page.getContent().stream().map(Feedback::getId).toList();
-        var locations = queries.locations(workspaceId, ids, readableTeams).stream()
-                .collect(Collectors.toMap(
-                        FeedbackQueryRepository.LocationRow::getId, FeedbackQueryRepository.LocationRow::getLocation));
+        var locations =
+                queries.locations(workspaceId, ids, content.teamsParameter(), content.endedReviewsParameter()).stream()
+                        .collect(Collectors.toMap(
+                                FeedbackQueryRepository.LocationRow::getId,
+                                FeedbackQueryRepository.LocationRow::getLocation));
         var facts = facts(workspaceId, page.getContent());
         return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
     }

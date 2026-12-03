@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,17 +43,25 @@ public class ReviewContentStates {
      * guard once for every team the reader may read.
      */
     public Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page) {
+        return forReader(workspaceId, page, null);
+    }
+
+    Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page, @Nullable TeamContent content) {
+        // Every review of the page is read again here, also one that the request's team content already checked: the
+        // counts were read in between, and a version that ended then, and whose rows the job deleted, must not read as
+        // shown with zero counts.
         var unavailable = unavailable(workspaceId, page);
-        Set<UUID> teams = page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
-                ? readers.readableTeams(workspaceId)
-                : Set.of();
+        Set<UUID> teams =
+                content == null && page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
+                        ? readers.readableTeams(workspaceId)
+                        : Set.of();
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
         for (var review : page)
             states.put(
                     review.getId(),
-                    unavailable.contains(review.getId())
+                    unavailable.contains(review.getId()) || (content != null && content.ended(review))
                             ? ReviewContentState.UNAVAILABLE
-                            : TeamReaders.readable(review, teams)
+                            : (content == null ? TeamReaders.readable(review, teams) : content.admits(review))
                                     ? ReviewContentState.SHOWN
                                     : ReviewContentState.HIDDEN);
         return states;
@@ -70,7 +79,7 @@ public class ReviewContentStates {
      */
     public Map<UUID, ReviewContentState> onMemberRoutes(
             long workspaceId, Collection<Review> page, Map<UUID, SubmittedVersions.Ref> versions) {
-        var unavailable = unavailable(workspaceId, page, versions);
+        var unavailable = unavailable(workspaceId, submitted(page), versions);
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
         for (var review : page)
             states.put(
@@ -85,7 +94,15 @@ public class ReviewContentStates {
      * review whose item or version cannot be named is unavailable too: the read never shows content on a doubt.
      */
     public Set<UUID> unavailable(long workspaceId, Collection<Review> page) {
-        return unavailable(workspaceId, page, reviewedVersions(workspaceId, page));
+        return unavailableOf(workspaceId, submitted(page));
+    }
+
+    /**
+     * As {@link #unavailable(long, Collection)}, for reviews of submitted versions that a read loaded as their three
+     * columns only: a read that checks many reviews hydrates none of them.
+     */
+    public Set<UUID> unavailableOf(long workspaceId, Collection<SubmittedReview> reviews) {
+        return unavailable(workspaceId, reviews, refs(workspaceId, reviews));
     }
 
     /**
@@ -93,27 +110,30 @@ public class ReviewContentStates {
      * review of anything else, or whose item or version cannot be named, is absent.
      */
     public Map<UUID, SubmittedVersions.Ref> reviewedVersions(long workspaceId, Collection<Review> page) {
-        var submitted = submitted(page);
+        return refs(workspaceId, submitted(page));
+    }
+
+    private Map<UUID, SubmittedVersions.Ref> refs(long workspaceId, Collection<SubmittedReview> submitted) {
         if (submitted.isEmpty()) return Map.of();
         var itemRows = items.findAll(
                 workspaceId,
-                submitted.stream().map(Review::getItemId).distinct().toList());
+                submitted.stream().map(SubmittedReview::itemId).distinct().toList());
         Map<UUID, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : submitted) {
-            var item = itemRows.get(review.getItemId());
+            var item = itemRows.get(review.itemId());
             var ref = item == null || !item.kind().isTeamWork()
                     ? null
-                    : SubmittedVersions.Ref.of(item.sourceId(), review.getItemVersion());
-            if (ref != null) refs.put(review.getId(), ref);
+                    : SubmittedVersions.Ref.of(item.sourceId(), review.itemVersion());
+            if (ref != null) refs.put(review.id(), ref);
         }
         return refs;
     }
 
-    private Set<UUID> unavailable(long workspaceId, Collection<Review> page, Map<UUID, SubmittedVersions.Ref> refs) {
-        var submitted = submitted(page);
+    private Set<UUID> unavailable(
+            long workspaceId, Collection<SubmittedReview> submitted, Map<UUID, SubmittedVersions.Ref> refs) {
         if (submitted.isEmpty()) return Set.of();
         Set<UUID> unavailable = new HashSet<>();
-        for (var review : submitted) if (!refs.containsKey(review.getId())) unavailable.add(review.getId());
+        for (var review : submitted) if (!refs.containsKey(review.id())) unavailable.add(review.id());
         if (refs.isEmpty()) return unavailable;
         var states = versions.states(workspaceId, List.copyOf(Set.copyOf(refs.values())));
         refs.forEach((review, ref) -> {
@@ -122,11 +142,16 @@ public class ReviewContentStates {
         return unavailable;
     }
 
-    private static List<Review> submitted(Collection<Review> page) {
+    private static List<SubmittedReview> submitted(Collection<Review> page) {
         return page.stream()
                 .filter(review -> review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION)
+                .map(review -> new SubmittedReview(review.getId(), review.getItemId(), review.getItemVersion()))
                 .toList();
     }
+
+    /** A review of a submitted version, as the version check reads it: its id, its item and the version it read. */
+    public record SubmittedReview(
+            UUID id, long itemId, @Nullable String itemVersion) {}
 
     /** The reviewed work as a read that does not show the review's content names it: its id and kind only. */
     public static ItemRefDTO withheld(ItemRefDTO item) {

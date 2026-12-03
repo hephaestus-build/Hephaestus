@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
@@ -16,11 +18,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -29,6 +33,7 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
@@ -72,6 +77,15 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private ProblemRepository problems;
+
+    @Autowired
+    private SqlRequestTrace requests;
 
     private Scenario scm;
     private TeamReviewRows rows;
@@ -232,23 +246,23 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
             String teams = reader.getKey();
             int expected = reader.getValue();
-            assertThat(overview.outcomes(ws, from, to, teams))
+            assertThat(overview.outcomes(ws, from, to, teams, "{}"))
                     .as(teams)
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
-            assertThat(overview.feedback(ws, from, to, teams))
+            assertThat(overview.feedback(ws, from, to, teams, "{}"))
                     .as(teams)
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
             // The empty grouping set always gives one total row, also when it counts no mark.
-            assertThat(overview.incorrect(ws, from, to, teams))
+            assertThat(overview.incorrect(ws, from, to, teams, "{}"))
                     .as(teams)
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected - 1));
-            assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams))
+            assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams, "{}"))
                     .as(teams)
                     .singleElement()
                     .satisfies(bucket -> {
@@ -281,9 +295,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var from = at.minusSeconds(3600);
         var to = Instant.now().plusSeconds(60);
 
-        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team))))
+        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team)), "{}"))
                 .isEqualTo(2);
-        assertThat(timing.withheldAfterMerge(ws, from, to, "{}")).isOne();
+        assertThat(timing.withheldAfterMerge(ws, from, to, "{}", "{}")).isOne();
     }
 
     /**
@@ -358,6 +372,316 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         for (var review : new Result[] {unknown, unparsed, notTeamWork})
             assertUnavailable(row(page, review.getReviewId()));
+    }
+
+    @Test
+    void shouldOmitWithdrawnResultsAndProblemsAndAnswerGoneById() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var result = submitted(work, version);
+        end(version);
+
+        assertOutputGone(result);
+        assertThat(ids(body("/practices/reviews?size=100&practiceSlug="
+                        + scm.practice().getSlug())))
+                .contains(shown.getReviewId().toString())
+                .doesNotContain(result.getReviewId().toString());
+    }
+
+    @Test
+    void shouldOmitPastExpiryResultsAndProblemsBeforeTheVersionStateChanges() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var result = submitted(work, version);
+        jdbc.sql("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = :id")
+                .param("id", version)
+                .update();
+
+        assertOutputGone(result);
+    }
+
+    @Test
+    void shouldOmitResultsAndProblemsOfAnUnnameableVersion() {
+        assertOutputGone(submitted(teamWork(), "version-1"));
+    }
+
+    @Test
+    void shouldPageOverOnlyTheResultsAndFeedbackThatStaffCanRead() {
+        var work = teamWork();
+        var available = submitted(work, version(work, 1).toString(), at.plusSeconds(120));
+        var version = version(work, 2);
+        var ended = submitted(work, version.toString(), at.plusSeconds(180));
+        var filter = "?from=" + at.minusSeconds(1) + "&to=" + at.plusSeconds(240);
+        var resultList = "/practices/reviews/results" + filter;
+        var feedbackList = "/practices/reviews/feedback";
+        var availableFeedback = withheld(available);
+        var shownFeedback = withheld(shown);
+        var endedFeedback = withheld(ended);
+
+        assertThat(ids(body(resultList + "&size=1")))
+                .containsExactly(ended.getId().toString());
+        assertThat(ids(body(feedbackList + filter + "&size=1"))).containsExactly(endedFeedback.toString());
+        end(version);
+
+        var first = body(resultList + "&size=1");
+        var second = body(resultList + "&size=1&page=1");
+        assertThat(ids(first)).containsExactly(available.getId().toString());
+        assertThat(ids(second)).containsExactly(ofTeam.getId().toString());
+        var third = body(resultList + "&size=1&page=2");
+        assertThat(ids(third)).containsExactly(shown.getId().toString());
+        for (var page : List.of(first, second, third))
+            assertThat(page.get("totalElements").asLong()).isEqualTo(3);
+
+        var firstFeedback = body(feedbackList + filter + "&size=1");
+        var secondFeedback = body(feedbackList + filter + "&size=1&page=1");
+        assertThat(ids(firstFeedback)).containsExactly(availableFeedback.toString());
+        assertThat(ids(secondFeedback)).containsExactly(shownFeedback.toString());
+        assertThat(firstFeedback.get("totalElements").asInt()).isEqualTo(2);
+        assertThat(secondFeedback.get("totalElements").asInt()).isEqualTo(2);
+        var locations = body(feedbackList + "/locations" + filter);
+        assertThat(StreamSupport.stream(locations.spliterator(), false)
+                        .mapToInt(row -> row.get("count").asInt())
+                        .sum())
+                .isEqualTo(firstFeedback.get("totalElements").asInt());
+    }
+
+    @Test
+    void shouldWithholdFeedbackThatRestsOnAnEndedVersion() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var ended = submitted(work, version);
+        // Keep the feedback's own review available, so only its basis can make it unavailable.
+        var available = submitted(work, version(work, 2).toString());
+        var feedback = rows.feedback(available.getReviewId(), ended, "ON_WORK", "WITHHELD", "ITEM_MERGED", false);
+        var directFeedback = withheld(ended);
+        var control = withheld(shown);
+        var path = "/practices/reviews/feedback";
+        var filter = "?reviewId=" + available.getReviewId();
+        assertThat(ids(body(path + filter))).containsExactly(feedback.toString());
+
+        end(version);
+
+        assertThat(ids(body(path + "?size=100")))
+                .contains(control.toString())
+                .doesNotContain(feedback.toString(), directFeedback.toString());
+        assertThat(body(path + filter).get("totalElements").asLong()).isZero();
+        assertThat(body(path + "/locations" + filter)).isEmpty();
+        assertThat(body(path + "/reasons" + filter)).isEmpty();
+        assertGone(path + "/" + feedback);
+        assertGone(path + "/" + directFeedback);
+        assertGone(path + "/" + feedback + "/decisions");
+        assertGone("/practices/reviews/lineage?kind=FEEDBACK&feedbackId=" + feedback);
+        assertThat(body("/practices/reviews/" + available.getReviewId())
+                        .get("feedback")
+                        .get("withheld")
+                        .asInt())
+                .isZero();
+    }
+
+    @Test
+    void shouldOmitEndedContentFromOverviewTimingAndSummaryCounts() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var ended = submitted(work, version);
+        withheldAfterMerge(ended);
+        withheldAfterMerge(shown);
+        data.mark(ended, ResultMarkKind.INCORRECT, developer);
+        var filter = "?from=" + at.minusSeconds(1) + "&to=" + at.plusSeconds(1);
+        var overviewPath = "/practices/reviews/overview" + filter;
+        var timingPath = "/practices/reviews/timing" + filter;
+        var before = body(overviewPath);
+        var timingBefore = body(timingPath);
+        var summaryPath = "/practices/reviews/" + ended.getReviewId();
+        assertThat(body(summaryPath).get("feedback").get("withheld").asInt()).isOne();
+
+        end(version);
+
+        var after = body(overviewPath);
+        assertThat(after.get("results").get("notMet").asInt())
+                .isEqualTo(before.get("results").get("notMet").asInt() - 1);
+        assertThat(after.get("feedback").get("withheld").asInt())
+                .isEqualTo(before.get("feedback").get("withheld").asInt() - 1);
+        assertThat(after.get("resultsMarkedIncorrect").asInt())
+                .isEqualTo(before.get("resultsMarkedIncorrect").asInt() - 1);
+        assertThat(body(timingPath).get("feedbackWithheldAsMerged").asLong())
+                .isEqualTo(timingBefore.get("feedbackWithheldAsMerged").asLong() - 1);
+        var review = body(summaryPath);
+        assertUnavailable(review);
+        assertThat(review.get("feedback").get("withheld").asInt()).isZero();
+        assertThat(body("/practices/reviews/" + shown.getReviewId())
+                        .get("feedback")
+                        .get("withheld")
+                        .asInt())
+                .isOne();
+    }
+
+    @Test
+    void shouldKeepAnEndedVersionUnknownToAReaderOutsideItsAudience() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var ended = submitted(work, version);
+        var feedback = withheld(ended);
+        end(version);
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", work.team())
+                .update();
+
+        for (var path : outputDetails(ended))
+            get(path).expectStatus().isNotFound().expectBody(Void.class);
+        get("/practices/reviews/feedback/" + feedback)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(ids(body("/practices/reviews/results?size=100")))
+                .contains(shown.getId().toString())
+                .doesNotContain(ended.getId().toString());
+    }
+
+    @Test
+    void shouldExcludeAnEndedTeamResultFromPracticeProfileStandings() {
+        markSubmitted(ofTeam.getReviewId(), team);
+
+        assertThat(results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false, false))
+                .extracting(result -> result.id())
+                .contains(shown.getId())
+                .doesNotContain(ofTeam.getId());
+    }
+
+    @Test
+    void shouldExcludeAnEndedTeamReviewFromPlacesOnWork() {
+        markSubmitted(ofTeam.getReviewId(), team);
+
+        assertThat(results.placesOnWork(ws, developer, List.of(shown.getReviewId(), ofTeam.getReviewId())))
+                .containsOnlyKeys(shown.getReviewId());
+    }
+
+    @Test
+    void shouldCheckSubmittedVersionsOncePerStaffRequestAtTwoAndTwentyReviews() {
+        var work = teamWork();
+        var pinned = version(work, 1);
+        var selected = submitted(work, pinned.toString(), at.plusSeconds(120));
+        end(pinned);
+        submitted(work, version(work, 2).toString(), at.plusSeconds(121));
+        var feedback = withheld(shown);
+        var paths = List.of(
+                "/practices/reviews/results?size=32",
+                "/practices/reviews/feedback/locations",
+                "/practices/reviews/feedback/" + feedback,
+                "/practices/reviews?size=32&practiceSlug=" + scm.practice().getSlug());
+        var small = paths.stream().map(this::checkedReadCost).toList();
+
+        for (int i = 3; i <= 20; i++) {
+            var version = version(work, i);
+            submitted(work, version.toString(), at.plusSeconds(120 + i));
+            end(version);
+        }
+
+        assertThat(paths.stream().map(this::checkedReadCost).toList()).containsExactlyElementsOf(small);
+        assertGone("/practices/reviews/results/" + selected.getId());
+    }
+
+    @Test
+    void shouldSkipSubmittedVersionReadsWhenNoTeamIsReadable() {
+        var work = teamWork();
+        var version = version(work, 1);
+        submitted(work, version);
+        end(version);
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", work.team())
+                .update();
+        removeTeam();
+
+        var request = requests.measure(
+                http,
+                client -> get(client, "/practices/reviews/results?size=32")
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.content[0].id")
+                        .isEqualTo(shown.getId().toString()));
+        assertThat(request.sql()).noneMatch(ReviewContentStateIntegrationTest::candidateQuery);
+        assertThat(request.sql()).noneMatch(ReviewContentStateIntegrationTest::submittedVersionQuery);
+    }
+
+    @Test
+    void shouldSkipTheVersionPortWhenReadableTeamsHaveNoSubmittedReviews() {
+        var request = requests.measure(
+                http,
+                client -> get(client, "/practices/reviews/results?size=32")
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.content[?(@.id=='" + ofTeam.getId() + "')]")
+                        .exists());
+        assertThat(request.sql())
+                .filteredOn(ReviewContentStateIntegrationTest::candidateQuery)
+                .hasSize(1);
+        assertThat(request.sql()).noneMatch(ReviewContentStateIntegrationTest::submittedVersionQuery);
+    }
+
+    private long checkedReadCost(String path) {
+        var request = requests.measure(
+                http, client -> get(client, path).expectStatus().isOk().expectBody(Void.class));
+        assertThat(request.sql())
+                .as(path)
+                .filteredOn(ReviewContentStateIntegrationTest::candidateQuery)
+                .hasSize(1);
+        // A review page reads its versions again after its counts (ReviewContentStates.forReader), so it asks twice.
+        int versionReads = path.startsWith("/practices/reviews?") ? 2 : 1;
+        assertThat(request.sql())
+                .as(path)
+                .filteredOn(ReviewContentStateIntegrationTest::submittedVersionQuery)
+                .hasSize(versionReads);
+        // The claim is that the count does not grow with the team reviews; the caller compares 2 with 20.
+        assertThat(request.statements()).as(path).isPositive();
+        return request.statements();
+    }
+
+    private static boolean candidateQuery(String sql) {
+        return sql.toLowerCase(Locale.ROOT).contains("q.version_kind = 'submitted_version'");
+    }
+
+    private static boolean submittedVersionQuery(String sql) {
+        return sql.toLowerCase(Locale.ROOT).contains("from team_item_version");
+    }
+
+    private UUID withheld(Result result) {
+        return rows.feedback(result.getReviewId(), result, "ON_WORK", "WITHHELD", "ITEM_MERGED", false);
+    }
+
+    private void assertOutputGone(Result result) {
+        for (var path : outputDetails(result)) assertGone(path);
+        assertGone("/practices/reviews/lineage?kind=RESULT&resultId=" + result.getId());
+        assertGone("/practices/reviews/lineage?kind=REVIEW&reviewId=" + result.getReviewId());
+        assertGone("/practices/reviews/" + result.getReviewId() + "/feedback-checks");
+        for (String path : List.of("/practices/reviews/results?", "/practices/reviews/problems?openOnly=false&")) {
+            assertThat(body(path + "reviewId=" + result.getReviewId())
+                            .get("totalElements")
+                            .asLong())
+                    .isZero();
+            assertThat(body(path + "reviewId=" + shown.getReviewId())
+                            .get("totalElements")
+                            .asLong())
+                    .isOne();
+        }
+    }
+
+    private List<String> outputDetails(Result result) {
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, result.getId())
+                .getFirst();
+        return List.of(
+                "/practices/reviews/results/" + result.getId(),
+                "/practices/reviews/results/" + result.getId() + "/marks",
+                "/practices/reviews/problems/" + problem.getId());
+    }
+
+    private void assertGone(String path) {
+        get(path)
+                .expectStatus()
+                .isEqualTo(HttpStatus.GONE)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Evidence no longer available");
     }
 
     /** The admin routes answer a member who is neither staff nor in the team as before: they are for admins only. */
@@ -462,7 +786,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /** A closed team review of {@code version}; one open result per practice and item, so each earlier one ended. */
     private Result submitted(TeamWork work, String version) {
-        var result = data.result(work.scenario(), ResultOutcome.NOT_MET, at, at, version);
+        return submitted(work, version, at);
+    }
+
+    private Result submitted(TeamWork work, String version, Instant recordedAt) {
+        var result = data.result(work.scenario(), ResultOutcome.NOT_MET, recordedAt, recordedAt, version);
         markSubmitted(result.getReviewId(), work.team());
         jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
                 .param("id", result.getId())
@@ -544,7 +872,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec get(String path) {
-        return http.get()
+        return get(http, path);
+    }
+
+    private WebTestClient.ResponseSpec get(WebTestClient client, String path) {
+        return client.get()
                 .uri(root() + path)
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
                 .exchange();

@@ -11,14 +11,16 @@ import org.springframework.data.jpa.domain.Specification;
 /**
  * The one spelling of "not the content of a {@code TEAM} review", for every route, job and export that exists today
  * (ADR 0167 decision 3). The readers that the content audience guard admits, the team's members and its workspace's
- * staff, read a team's content: the admin readers bind the guard's answer to {@link #RESULT_READABLE} and
- * {@link #FEEDBACK_READABLE} through {@link TeamReaders}. Every other reader leaves a team's content out with the
- * fragments below.
+ * staff, read a team's content: the shared readers bind {@link #RESULT_READABLE} and {@link #FEEDBACK_READABLE} through
+ * {@link TeamContentReader}. Those fragments also drop a team review in {@code :endedReviews}, whose submitted version
+ * ended: nothing derived from a version outlives it (ADR 0165), and the version's state belongs to another module, so
+ * the read asks for it once and binds the answer. Every other reader leaves a team's content out with the fragments
+ * below.
  *
  * <p>Each fragment drops only {@code TEAM}: a review of every other audience is shown as before. The fragments are
- * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name
- * the row it guards, so {@link #RESULT} reads result alias {@code r} and {@link #FEEDBACK} reads feedback alias
- * {@code f}; a statement with another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
+ * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name the row it guards, so
+ * {@link #RESULT} reads result alias {@code r} and {@link #FEEDBACK} reads feedback alias {@code f}; a statement with
+ * another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
  * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.
  *
  * <p>Where two reviews meet (reuse, the previous result, history, the baseline), the rule is the team boundary instead,
@@ -50,29 +52,34 @@ public final class TeamAudience {
             + " WHERE team_audience_basis.feedback_id = f.id AND team_audience_basis.workspace_id = f.workspace_id"
             + " AND team_audience_source.audience = 'TEAM'))";
 
-    /** In a readable fragment: the team review's team is not one of {@code :readableTeams}. */
+    private static final String ENDED = "team_audience_review.id = ANY(CAST(:endedReviews AS uuid[]))";
     private static final String NOT_READABLE =
-            " AND NOT (team_audience_review.audience_team_id = ANY(CAST(:readableTeams AS uuid[])))";
+            " AND (NOT (team_audience_review.audience_team_id = ANY(CAST(:readableTeams AS uuid[])))" + " OR " + ENDED
+                    + ")";
 
-    /**
-     * As {@link #RESULT}, but the result of a team review whose team is one of {@code :readableTeams} passes. A read
-     * binds the parameter with {@link TeamReaders#parameter}; an empty set reads as {@link #RESULT}.
-     */
+    /** Native SQL for a shared result read, on alias {@code r}. */
     public static final String RESULT_READABLE = "NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = r.review_id AND team_audience_review.workspace_id = r.workspace_id"
             + " AND team_audience_review.audience = 'TEAM'" + NOT_READABLE + ")";
 
-    /** As {@link #FEEDBACK}, but feedback that rests only on reviews of teams in {@code :readableTeams} passes. */
-    public static final String FEEDBACK_READABLE = "(NOT EXISTS (SELECT 1 FROM review team_audience_review"
+    private static final String FEEDBACK_REVIEW = "NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = f.review_id AND team_audience_review.workspace_id = f.workspace_id"
-            + " AND team_audience_review.audience = 'TEAM'" + NOT_READABLE + ")"
-            + " AND NOT EXISTS (SELECT 1 FROM feedback_basis team_audience_basis"
+            + " AND team_audience_review.audience = 'TEAM'";
+    private static final String FEEDBACK_BASIS_REVIEW = "NOT EXISTS (SELECT 1 FROM feedback_basis team_audience_basis"
             + " JOIN result team_audience_result ON team_audience_result.id = team_audience_basis.result_id"
             + " AND team_audience_result.workspace_id = team_audience_basis.workspace_id"
             + " JOIN review team_audience_review ON team_audience_review.id = team_audience_result.review_id"
             + " AND team_audience_review.workspace_id = team_audience_result.workspace_id"
             + " WHERE team_audience_basis.feedback_id = f.id AND team_audience_basis.workspace_id = f.workspace_id"
-            + " AND team_audience_review.audience = 'TEAM'" + NOT_READABLE + "))";
+            + " AND team_audience_review.audience = 'TEAM'";
+
+    /** Native SQL for a shared feedback read, on alias {@code f}. */
+    public static final String FEEDBACK_READABLE =
+            "(" + FEEDBACK_REVIEW + NOT_READABLE + ") AND " + FEEDBACK_BASIS_REVIEW + NOT_READABLE + "))";
+
+    /** Native SQL on alias {@code f}, for availability on a read that already decides the audience. */
+    public static final String FEEDBACK_AVAILABLE = "(CAST(:endedReviews AS uuid[]) = '{}' OR (" + FEEDBACK_REVIEW
+            + " AND " + ENDED + ") AND " + FEEDBACK_BASIS_REVIEW + " AND " + ENDED + ")))";
 
     private static final String TEAM = "de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience.TEAM";
 

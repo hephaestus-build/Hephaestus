@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,15 +31,18 @@ class ReviewReferences {
     private final ItemTraceRepository events;
     private final ReviewContentStates contentStates;
     private final SubmittedVersions submittedVersions;
-    private final TeamReaders teamReaders;
+    private final TeamContentReader teamContent;
 
-    /** The teams that the reader may read: one question to the content audience guard. */
-    Set<UUID> readableTeams(long ws) {
-        return teamReaders.readableTeams(ws);
+    /**
+     * The teams that the reader may read: one question to the content audience guard.
+     * Also identifies the reviews whose submitted version ended.
+     */
+    TeamContent teamContent(long ws) {
+        return teamContent.read(ws);
     }
 
     /** Each kind in one query for the whole page. */
-    PageRefs read(long ws, List<Review> page) {
+    PageRefs read(long ws, List<Review> page, @Nullable TeamContent content) {
         var items = references.items(
                 ws, page.stream().map(Review::getItemId).distinct().toList());
         var eventIds = page.stream()
@@ -50,7 +54,7 @@ class ReviewReferences {
                 ? Map.of()
                 : events.events(ws, eventIds).stream()
                         .collect(Collectors.toMap(ItemTraceRepository.EventRow::getId, ReviewReferences::eventOf));
-        return new PageRefs(items, eventById, contentStates.forReader(ws, page));
+        return new PageRefs(items, eventById, contentStates.forReader(ws, page, content));
     }
 
     /** Whether the reader reads {@code review}'s content (ADR 0167 decision 3). */

@@ -78,11 +78,18 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
     List<UUID> findShownIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it. */
+    /**
+     * Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it.
+     * Feedback of a team review of another team reads as unknown. Feedback of an ended submitted version reads as
+     * gone (410) through {@code TeamContent.require}.
+     */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
     Optional<Feedback> findReadable(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("readableTeams") String readableTeams);
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     /** Which of {@code ids} a reader of {@code readableTeams} reads. */
     @Query(value = """
@@ -90,7 +97,8 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<UUID> findReadableIds(
             @Param("workspaceId") long workspaceId,
             @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
