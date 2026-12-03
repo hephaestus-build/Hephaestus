@@ -280,10 +280,11 @@ export const Conflicted = meta.story({
 	render: (args) => <ChangedElsewhere {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Outline" }));
+		const region = canvas.getByRole("status");
+		await expect(region).toBeEmptyDOMElement();
 		await userEvent.click(canvas.getByRole("button", { name: "Change settings elsewhere" }));
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"Someone changed these settings while you were editing",
-		);
+		await expect(canvas.getByRole("status")).toBe(region);
+		await expect(region).toHaveTextContent("Someone changed these settings while you were editing");
 		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
 		await expectGenuinelyDisabled(save);
 		// Out of the tab order, so the reason has to reach a reader through the description.
@@ -291,7 +292,8 @@ export const Conflicted = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Load current settings" }));
 		await expect(canvas.getByRole("checkbox", { name: "Outline" })).toBeChecked();
 		await expect(canvas.getByRole("checkbox", { name: "Slack" })).not.toBeChecked();
-		await expect(canvas.queryByRole("alert")).toBeNull();
+		await expect(canvas.getByRole("status")).toBe(region);
+		await expect(region).toBeEmptyDOMElement();
 		const ask = canvas.getByRole("switch", { name: SWITCH });
 		await expect(ask).toBeChecked();
 		// The button just pressed left with its alert; focus went to the form, not the body.

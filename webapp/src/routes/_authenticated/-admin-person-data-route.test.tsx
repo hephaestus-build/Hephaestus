@@ -196,11 +196,16 @@ describe("instance person data delivery", () => {
 		);
 		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
 
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Deliver to the person" }, ROUTE_RENDER_WAIT),
+		const deliver = await screen.findByRole(
+			"button",
+			{ name: "Deliver to the person" },
+			ROUTE_RENDER_WAIT,
 		);
+		const regions = screen.getAllByRole("status");
+		fireEvent.click(deliver);
 
-		await expect(screen.findByText(/does not hold/u)).resolves.not.toBeNull();
+		const refusal = await screen.findByText(/does not hold/u);
+		expect(regions).toContain(refusal.closest('[role="status"]'));
 		expect(screen.getByRole("cell", { name: "slack_message" }).textContent).toBe("slack_message");
 	});
 });

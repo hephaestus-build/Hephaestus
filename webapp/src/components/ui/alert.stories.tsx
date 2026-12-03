@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
-const meta = {
+const meta = preview.meta({
 	component: Alert,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -19,40 +19,37 @@ const meta = {
 			</>
 		),
 	},
-} satisfies Meta<typeof Alert>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Part of the page: no role, so a screen reader reads it in order and is not interrupted. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const Warning: Story = {
+export const Warning = meta.story({
 	args: { variant: "warning" },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
-};
+});
 
-export const Success: Story = {
+export const Success = meta.story({
 	args: { variant: "success" },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
-};
+});
 
 /** A destructive alert interrupts. */
-export const Destructive: Story = {
+export const Destructive = meta.story({
 	args: { variant: "destructive" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("Reviews are paused");
 	},
-};
+});
 
 function RegionWithToggle({ priority }: { priority?: "polite" | "assertive" }) {
 	const [shown, setShown] = useState(false);
@@ -76,7 +73,7 @@ function RegionWithToggle({ priority }: { priority?: "polite" | "assertive" }) {
  * The region is in the page before its message, so a screen reader announces the text that arrives
  * in it. Empty, it takes no space. The alert inside has no role of its own.
  */
-export const InARegion: Story = {
+export const InARegion = meta.story({
 	render: () => <RegionWithToggle />,
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		const region = canvas.getByRole("status");
@@ -96,10 +93,10 @@ export const InARegion: Story = {
 		await expect(canvas.getByRole("status")).toBe(region);
 		await expect(region).toBeEmptyDOMElement();
 	},
-};
+});
 
 /** An assertive region interrupts the screen reader when its message arrives. */
-export const AssertiveRegion: Story = {
+export const AssertiveRegion = meta.story({
 	render: () => <RegionWithToggle priority="assertive" />,
 	play: async ({ canvas, userEvent }) => {
 		const region = canvas.getByRole("alert");
@@ -108,4 +105,4 @@ export const AssertiveRegion: Story = {
 		await expect(canvas.getAllByRole("alert")).toEqual([region]);
 		await expect(region).toHaveTextContent("This removes your current workspace");
 	},
-};
+});

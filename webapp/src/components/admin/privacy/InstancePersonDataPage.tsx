@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -273,13 +273,15 @@ export function InstancePersonDataPage({
 					<span className="sr-only">Loading preview</span>
 				</div>
 			)}
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not complete the request"
-					onRetry={state.onRetry}
-				/>
-			)}
+			<AlertRegion>
+				{state.status === "error" && (
+					<QueryErrorAlert
+						error={state.error}
+						title="We could not complete the request"
+						onRetry={state.onRetry}
+					/>
+				)}
+			</AlertRegion>
 			{state.status === "ready" && (
 				<RequestCard key={state.request.id} state={state} providers={providers} />
 			)}
@@ -343,9 +345,11 @@ function RequestCard({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-6">
-				{state.actionError !== undefined && (
-					<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
-				)}
+				<AlertRegion>
+					{state.actionError !== undefined && (
+						<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
+					)}
+				</AlertRegion>
 				{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
 					<Alert>
 						<CheckCircle2Icon aria-hidden />

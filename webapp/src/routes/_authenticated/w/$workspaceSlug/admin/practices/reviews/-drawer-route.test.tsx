@@ -1263,7 +1263,14 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		renderRouteAtWithRouter(OLD_SHEET);
 		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
-		await askFrom(sheet, "Request another review");
+		const request = await within(sheet).findByRole(
+			"button",
+			{ name: "Request another review" },
+			ROUTE_RENDER_WAIT,
+		);
+		const region = within(sheet).getByRole("status");
+		expect(region.textContent).toBe("");
+		await userEvent.click(request);
 		await within(sheet).findByRole("note", undefined, ROUTE_RENDER_WAIT);
 
 		// While the next ask waits for its answer, the last one's acceptance is not its answer.
@@ -1271,16 +1278,15 @@ describe("the way to a review an accepted ask created", () => {
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(within(sheet).queryByRole("note")).toBeNull();
 		refusing.resolve();
-		const refusal = await within(sheet).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
-		within(refusal).getByText("No review was started");
-		within(refusal).getByText("A review was requested recently, so another request waits.");
+		await within(region).findByText("No review was started", undefined, ROUTE_RENDER_WAIT);
+		within(region).getByText("A review was requested recently, so another request waits.");
 		expect(within(sheet).queryByRole("note")).toBeNull();
 
 		await askFrom(sheet, "Request another review");
 		await waitFor(() => expect(bodies).toHaveLength(3), ROUTE_RENDER_WAIT);
 		await screen.findByText("We could not request the review", undefined, ROUTE_RENDER_WAIT);
 		expect(within(sheet).queryByRole("note")).toBeNull();
-		expect(within(sheet).queryByText("No review was started")).toBeNull();
+		expect(region.textContent).toBe("");
 	});
 
 	it("keeps the latest accepted request when an earlier row request is refused later", async () => {

@@ -116,7 +116,9 @@ export const NameUnavailable = meta.story({
 	args: { state: ready({ preview: { ...preview, availability: "SLUG_CONFLICT" } }) },
 	play: async () => {
 		// Words, colour and icon all come from one registry entry, so the alert and the chip agree.
-		await expectSettledVisible(await screen.findByRole("alert"));
+		await expectSettledVisible(
+			await screen.findByText("Another workspace practice already uses this identifier."),
+		);
 		await expect(screen.getAllByText("Name in use")).toHaveLength(2);
 		await expect(screen.queryByRole("button", { name: "Add practice" })).not.toBeInTheDocument();
 	},
@@ -132,9 +134,9 @@ export const Adding = meta.story({
 export const PreviewWentStale = meta.story({
 	args: { state: ready({ action: "stale" }) },
 	play: async () => {
-		await expectSettledVisible(
-			await screen.findByText("The catalog changed while you were reading"),
-		);
+		const changed = await screen.findByText("The catalog changed while you were reading");
+		await expectSettledVisible(changed);
+		await expect(changed.closest('[role="status"]')).toBeVisible();
 	},
 });
 

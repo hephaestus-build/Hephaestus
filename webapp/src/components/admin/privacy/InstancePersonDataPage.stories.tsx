@@ -92,7 +92,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("different accounts");
+		await expect(canvas.getByRole("status")).toHaveTextContent("different accounts");
 	},
 });
 
@@ -234,7 +234,8 @@ export const ActionRejected = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("The preview scope changed.");
+		const rejection = canvas.getByText(/The preview scope changed/u);
+		await expect(rejection.closest('[role="status"]')).toBeVisible();
 		await expect(canvas.getByRole("cell", { name: "practice_result" })).toBeVisible();
 	},
 });
@@ -379,7 +380,8 @@ export const DeliveryRefused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("does not hold");
+		const refusal = canvas.getByText(/does not hold/u);
+		await expect(refusal.closest('[role="status"]')).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Deliver to the person" })).toBeEnabled();
 	},
 });
