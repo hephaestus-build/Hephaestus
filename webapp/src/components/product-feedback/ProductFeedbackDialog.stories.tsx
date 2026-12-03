@@ -1,11 +1,20 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { useEffect, useRef, useState } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { expectSettledVisible } from "@/stories/overlay";
+import { FEEDBACK_SHORTCUT, isShortcut } from "@/lib/keyboard-shortcuts";
+import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
+
+import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import { ProductFeedbackDialog } from "./ProductFeedbackDialog";
+import { ProductFeedbackButton } from "./ProductFeedbackButton";
+import {
+	type ProductFeedbackComposerView,
+	ProductFeedbackDialog,
+	type ProductFeedbackDialogProps,
+} from "./ProductFeedbackDialog";
 
 const meta = preview.meta({
 	component: ProductFeedbackDialog,
@@ -181,5 +190,199 @@ export const Narrow = meta.story({
 	play: async () => {
 		await screen.findByRole("checkbox", { name: "Post as a public GitHub issue" });
 		await expectNoPageOverflow();
+	},
+});
+
+/**
+ * The panel as the header wires it: the header button or its shortcut opens it, and the header
+ * button gets focus back on Close. A link on the page stands for the screen the report is about. An
+ * accepted send closes the panel, as the composer does.
+ */
+function OnAPage(args: ProductFeedbackDialogProps) {
+	const openerRef = useRef<HTMLButtonElement>(null);
+	const [view, setView] = useState<ProductFeedbackComposerView>("closed");
+	const [focusRequest, setFocusRequest] = useState(0);
+	const [isSubmitting, setSubmitting] = useState(false);
+	const changeView = (next: ProductFeedbackComposerView) => {
+		args.onViewChange(next);
+		setView(next);
+	};
+	const openPanel = () => {
+		changeView("open");
+		setFocusRequest((request) => request + 1);
+	};
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (isShortcut(event, FEEDBACK_SHORTCUT)) {
+				event.preventDefault();
+				openPanel();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	});
+	return (
+		<>
+			<div className="flex items-center gap-4">
+				<ProductFeedbackButton ref={openerRef} onSendFeedback={openPanel} />
+				<a href="#practice-profile">Practice profile</a>
+			</div>
+			<ProductFeedbackDialog
+				{...args}
+				view={view}
+				onViewChange={changeView}
+				returnFocus={openerRef}
+				focusRequest={focusRequest}
+				isSubmitting={isSubmitting}
+				onSubmit={async (request) => {
+					setSubmitting(true);
+					const accepted = await args.onSubmit(request);
+					setSubmitting(false);
+					if (accepted) {
+						changeView("closed");
+					}
+					return accepted;
+				}}
+			/>
+		</>
+	);
+}
+
+const onAPage = {
+	args: { view: "closed", onSubmit: fn(async () => standInRequest().then(() => true)) },
+	render: (args: ProductFeedbackDialogProps) => <OnAPage {...args} />,
+} as const;
+
+const opener = () => screen.getByRole("button", { name: "Send feedback about Hephaestus" });
+const openTooltip = () => document.querySelector("[data-slot='tooltip-content'][data-open]");
+
+async function openByKeyboard(): Promise<HTMLElement> {
+	await userEvent.tab();
+	await expect(opener()).toHaveFocus();
+	await userEvent.keyboard("{Enter}");
+	const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+	await waitFor(async () =>
+		expect(within(dialog).getByRole("textbox", { name: "Your feedback" })).toHaveFocus(),
+	);
+	return dialog;
+}
+
+/**
+ * Escape closes the innermost layer first. The tooltip that keyboard focus opens on Close goes on
+ * the first press, and the panel stays. The second press closes the empty panel and returns focus to
+ * the header button.
+ */
+export const EscapeClosesInnermostFirst = meta.story({
+	...onAPage,
+	play: async ({ args }) => {
+		const dialog = await openByKeyboard();
+		await userEvent.tab({ shift: true });
+		await expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+		await waitFor(async () => expect(openTooltip()).toHaveTextContent("Close"));
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(openTooltip()).toBeNull());
+		await expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+		await expect(args.onViewChange).not.toHaveBeenCalledWith("closed");
+
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed();
+		await expect(args.onViewChange).toHaveBeenLastCalledWith("closed");
+		await waitFor(async () => expect(opener()).toHaveFocus());
+	},
+});
+
+/**
+ * The panel is not modal, so focus is not held in it. It sits in the Tab order right after the
+ * header button that opened it: Tab from Send reaches the rest of the page, and Shift+Tab from
+ * Minimize reaches the header button. The panel stays open, and the header button or its shortcut
+ * brings focus back to the text.
+ */
+export const TabReachesThePage = meta.story({
+	...onAPage,
+	play: async ({ args }) => {
+		const dialog = await openByKeyboard();
+		const message = within(dialog).getByRole("textbox", { name: "Your feedback" });
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
+		await userEvent.tab();
+		await expect(screen.getByRole("link", { name: "Practice profile" })).toHaveFocus();
+		await expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeVisible();
+
+		await userEvent.tab({ shift: true });
+		await expect(opener()).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(message).toHaveFocus());
+
+		await userEvent.tab({ shift: true });
+		await userEvent.tab({ shift: true });
+		await expect(within(dialog).getByRole("button", { name: "Minimize" })).toHaveFocus();
+		await userEvent.tab({ shift: true });
+		await expect(opener()).toHaveFocus();
+		await expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeVisible();
+		await expect(args.onViewChange).not.toHaveBeenCalledWith("closed");
+	},
+});
+
+/**
+ * The shortcut opens the panel from anywhere on the page. Close sends focus to the header button, the
+ * one place that always opens the panel again, and not back to where the shortcut was pressed.
+ */
+export const CloseReturnsToTheHeaderButton = meta.story({
+	...onAPage,
+	play: async () => {
+		const page = screen.getByRole("link", { name: "Practice profile" });
+		page.focus();
+		await userEvent.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
+		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+		await waitFor(async () =>
+			expect(within(dialog).getByRole("textbox", { name: "Your feedback" })).toHaveFocus(),
+		);
+
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed();
+		await waitFor(async () => expect(opener()).toHaveFocus());
+	},
+});
+
+/**
+ * Escape sets a draft aside: focus goes to the corner button, and Enter there brings the draft back
+ * with focus in its text.
+ */
+export const MinimizeKeepsFocusOnTheDraft = meta.story({
+	...onAPage,
+	play: async () => {
+		await openByKeyboard();
+		await userEvent.keyboard("The legend overlaps.");
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed();
+		const draft = screen.getByRole("button", { name: "Feedback draft" });
+		await waitFor(async () => expect(draft).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+		const message = within(dialog).getByRole("textbox", { name: "Your feedback" });
+		await waitFor(async () => expect(message).toHaveFocus());
+		await expect(message).toHaveValue("The legend overlaps.");
+	},
+});
+
+/**
+ * Send stays focused while the report is on its way, so a screen reader does not lose its place.
+ * The accepted report closes the panel, and focus returns to the header button.
+ */
+export const SendKeepsFocus = meta.story({
+	...onAPage,
+	play: async ({ args }) => {
+		const dialog = await openByKeyboard();
+		await userEvent.keyboard("The legend overlaps.");
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expectPendingKeepsFocus(dialog, "Sending…");
+
+		await expectDismissed();
+		await expect(args.onSubmit).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(opener()).toHaveFocus());
 	},
 });
