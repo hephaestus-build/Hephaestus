@@ -311,6 +311,7 @@ type UnitProperty =
 	| "DropInPaths"
 	| "ExecStart"
 	| "FragmentPath"
+	| "NeedDaemonReload"
 	| "LoadState"
 	| "Result"
 	| "SubState"
@@ -366,15 +367,16 @@ function fileText(file: string) {
 }
 
 /**
- * The boot unit is the release's: its unit file holds the release's text, and systemd runs one ExecStart
- * that loads the saved file, with no drop-in. The command check also catches a file changed without a
- * daemon reload.
+ * The boot unit is the release's: its unit file holds the release's text, systemd has loaded that file
+ * (no daemon reload pending, so the unit that runs is the file on disk), and it runs one ExecStart that
+ * loads the saved file, with no drop-in.
  */
 function sandboxIcmpUnitDefinitionDrift(unit: SandboxIcmpHost["unit"]): Problem[] {
 	const command = unit("ExecStart");
 	return command.startsWith(`{ path=${nft} ; argv[]=${nft} --file ${sandboxIcmpFile} ; `) &&
 		command.split("argv[]=").length === 2 &&
 		unit("DropInPaths") === "" &&
+		unit("NeedDaemonReload") === "no" &&
 		fileText(unit("FragmentPath")) === sandboxIcmpUnitText
 		? []
 		: [

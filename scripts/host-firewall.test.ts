@@ -1202,6 +1202,7 @@ const loadedUnit: Record<string, string> = {
 	ExecStart: loadedCommand,
 	DropInPaths: "",
 	FragmentPath: releaseUnit,
+	NeedDaemonReload: "no",
 };
 
 void test("the script carries the release's boot unit byte for byte", () => {
@@ -1222,6 +1223,13 @@ void test("a boot unit whose file differs from the release's is drift, though it
 	const table = sandboxIcmpTable(k3sPolicy) ?? "";
 	const host = { live: () => table, saved: () => sandboxIcmpScript(table), unit: unitOf() };
 	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
+	// The file on disk is the release's, but systemd still runs the unit it loaded before.
+	assert.deepEqual(
+		sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ NeedDaemonReload: "yes" }) }).map(
+			({ reason }) => reason,
+		),
+		["sandbox_icmp"],
+	);
 	for (const fragment of [edited, path.join(directory, "missing.service"), ""]) {
 		assert.deepEqual(
 			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ FragmentPath: fragment }) }).map(
