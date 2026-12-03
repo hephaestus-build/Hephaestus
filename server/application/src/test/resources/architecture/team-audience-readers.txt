@@ -138,6 +138,7 @@ ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNul
 ReviewItemRepository#findByWorkspaceIdAndJobIdIn ALL_ROWS NEVER_SERVED assignment retention reads the pairs of jobs it ends
 ReviewItemRepository#findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc ALL_ROWS NEVER_SERVED source authorization finds the pairs that produced results; it returns no content
 ReviewItemRepository#findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc ALL_ROWS NEVER_SERVED source authorization finds the pairs that retained a result; it returns no content
+ReviewItemRepository#findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn ONE_REVIEW the agent reads the frozen pairs of one workspace-scoped review job for its policy checks and execution
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndItemIdIn ONE_REVIEW the scan report and export read one review's pairs; their routes answer 404 for a TEAM review the reader may not read
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc ALL_ROWS NEVER_SERVED staging and the assignment store read the pairs of the job they write
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED staging, admission, source authorization and the scan comparison at close read one pair of the review they write

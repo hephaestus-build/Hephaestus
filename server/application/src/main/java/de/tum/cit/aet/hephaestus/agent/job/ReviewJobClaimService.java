@@ -211,15 +211,10 @@ public class ReviewJobClaimService {
     private ClaimAttempt claimLocked(ReviewJob job, AgentRunFence fence) {
         int maxRetries = runs.capacity().reviewRetries();
 
-        if (memberAiPolicy.isProcessingSuppressed(job)) {
-            job.cancel(
-                    ReviewJobCancellationReason.PERSON_DATA_ERASED,
-                    "A personal-data erasure request blocks this job.",
-                    Instant.now());
-            jobRepository.save(job);
-            jobTelemetry.claimRefused("person_data_erased");
-            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
-        }
+        if (memberAiPolicy.isJobSuppressed(job)) return cancelErased(job);
+        // The claim holds the review and job. Reuse its frozen assignments, but read every policy live.
+        var assigned = assignments.load(job);
+        if (memberAiPolicy.hasSuppressedAssignment(job, assigned)) return cancelErased(job);
 
         // A seal that chose another producer than LEGACY handed its review off and composes nothing. A lost lease that
         // queued it again ends it here, before any model, budget or composition check.
@@ -266,7 +261,7 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
-        if (!memberAiPolicy.permitsReview(job)) {
+        if (!memberAiPolicy.permitsReview(job, assigned)) {
             if (composing) return claimToWithhold(job, fence, CompositionStop.NO_AI);
             job.cancel(
                     ReviewJobCancellationReason.MEMBER_AI_DECLINED,
@@ -319,22 +314,22 @@ public class ReviewJobClaimService {
             return claimToWithhold(job, fence, CompositionStop.RETRIES_EXHAUSTED);
 
         LlmBudgetBlockReason blockReason =
-                llmBudgetService.decide(job.getWorkspaceId()).forFunding(claimedFundingSource(job));
+                llmBudgetService.decide(job.getWorkspaceId()).forFunding(claimedFundingSource(job, assigned));
         if (blockReason != LlmBudgetBlockReason.NONE) {
-            if (composing || assignments.readyToSeal(job)) return claimToWithhold(job, fence, CompositionStop.BUDGET);
+            if (composing || assignments.readyToSeal(job, assigned))
+                return claimToWithhold(job, fence, CompositionStop.BUDGET);
             return holdOrCancelOverBudget(job, blockReason);
         }
 
         // Live-revalidate the catalog binding immediately before RUNNING. Submit-time behaviour
         // stays frozen; only availability/grants and the price are refreshed, and a changed binding
         // is refused rather than silently switching the queued job to another model.
-        WorkspaceModelAssignment binding = memberAiPolicy.binding(job).orElse(null);
+        WorkspaceModelAssignment binding = memberAiPolicy.binding(job, assigned).orElse(null);
         if (binding == null) {
             return composing || retained
                     ? claimToWithhold(job, fence, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         }
-        var assigned = assignments.load(job);
         ConfigSnapshot snapshot = admitModels(job, binding, assigned);
         if (snapshot == null)
             return composing || retained
@@ -478,9 +473,19 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    private @Nullable UsageFundingSource claimedFundingSource(ReviewJob job) {
+    private TerminalClaim cancelErased(ReviewJob job) {
+        job.cancel(
+                ReviewJobCancellationReason.PERSON_DATA_ERASED,
+                "A personal-data erasure request blocks this job.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused("person_data_erased");
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    private @Nullable UsageFundingSource claimedFundingSource(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return memberAiPolicy
-                .binding(job)
+                .binding(job, assigned)
                 .map(WorkspaceModelAssignment::getFundingSource)
                 .orElse(null);
     }

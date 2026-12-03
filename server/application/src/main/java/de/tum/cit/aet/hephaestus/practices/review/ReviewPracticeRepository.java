@@ -17,6 +17,9 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
     Optional<ReviewPractice> findByWorkspaceIdAndReviewIdAndPracticeId(
             long workspaceId, UUID reviewId, long practiceId);
 
+    List<ReviewPractice> findByWorkspaceIdAndReviewIdAndPracticeIdIn(
+            long workspaceId, UUID reviewId, Collection<Long> practiceIds);
+
     List<ReviewPractice> findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(long workspaceId, UUID reviewId);
 
     List<ReviewPractice> findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(

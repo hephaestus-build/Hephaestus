@@ -220,8 +220,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         // The claim offers the next run of every workspace, so no run of another test may wait.
         databaseTestUtils.cleanDatabase();
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("tier-" + UUID.randomUUID()));
-        doReturn(true).when(policy).permitsReview(any());
-        when(policy.binding(any())).thenAnswer(invocation -> {
+        doReturn(true).when(policy).permitsReview(any(), any());
+        when(policy.binding(any(), any())).thenAnswer(invocation -> {
             ReviewJob selected = invocation.getArgument(0);
             var snapshot = ConfigSnapshot.fromJson(selected.getConfigSnapshot(), mapper);
             return bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
@@ -260,7 +260,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldCancelATeamJobThatNoTeamAiRulePermitsBeforeEveryOtherRefusal() {
         var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "team.item", false);
         defaultTeamRule();
-        doReturn(false).when(policy).permitsReview(any());
+        doReturn(false).when(policy).permitsReview(any(), any());
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 2, job.getRunId());
 
         assertThat(claimLeased(job, teamClaims(true))).isEmpty();
@@ -269,7 +269,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
         assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
-        verify(policy, never()).binding(any());
+        verify(policy, never()).binding(any(), any());
     }
 
     /** #5527 rows 8 and 15: a permitted team job is claimed as any other; a refused one never runs again by itself. */
@@ -323,7 +323,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseATeamAudienceJobForTheTeamRuleBeforeItsDevelopersChoice() {
         var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "scm.pull_request", true);
         defaultTeamRule();
-        doReturn(false).when(policy).permitsReview(any());
+        doReturn(false).when(policy).permitsReview(any(), any());
 
         assertThat(claimLeased(job, teamClaims(false))).isEmpty();
 
@@ -1111,7 +1111,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 agentRuns,
                 reviewRuns);
 
-        var statistics = context.getBean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
+        var statistics = context.getBean(EntityManagerFactory.class)
+                .unwrap(SessionFactory.class)
+                .getStatistics();
         boolean enabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
         try {
@@ -1695,7 +1697,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var versions = context.getBean(PracticeVersionService.class);
         var kind = new ItemKind("scm.pull_request");
         var definition = DefinitionTestFixtures.definition(kind, "Pool fixture", "Pool fixture", null);
-        var method = mapper.writeValueAsString(RuntimeReviewTestData.assignment(1L, null).practice().method());
+        var method = mapper.writeValueAsString(
+                RuntimeReviewTestData.assignment(1L, null).practice().method());
         long item = job.getInput().itemId();
         var frozen = LongStream.rangeClosed(1, 32)
                 .mapToObj(index -> {

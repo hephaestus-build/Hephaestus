@@ -295,6 +295,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     Optional<ReviewItem> findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
             long workspaceId, UUID reviewId, long practiceId, long itemId);
 
+    List<ReviewItem> findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(
+            long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds);
+
     List<ReviewItem> findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(
             long workspaceId, UUID reviewId, long practiceId, UUID jobId);
 
