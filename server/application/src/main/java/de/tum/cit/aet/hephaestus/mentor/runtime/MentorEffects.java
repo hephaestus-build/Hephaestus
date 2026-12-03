@@ -288,8 +288,9 @@ class MentorEffects {
     }
 
     /**
-     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent in the
-     * order they were written. A receipt has its own lane: its delay must not hold an answer back.
+     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent one at
+     * a time, in the order of their action ids, which follows the write order only while the replicas' clocks agree. A
+     * receipt has its own lane: its delay must not hold an answer back.
      */
     private static String lane(long account, long binding) {
         return "mentor-effect:" + binding + ":" + account;
