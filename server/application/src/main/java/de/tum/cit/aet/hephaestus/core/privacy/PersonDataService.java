@@ -422,7 +422,7 @@ public class PersonDataService {
                                         && !completed.containsKey(store.store())
                                         && !frozenReplies.rows().isEmpty())
                                     ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                            .run(() -> replies.settled(scope(r)));
+                                            .run(() -> replies.settled(id, scope(r)));
                             }
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                     .call(() ->

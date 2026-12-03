@@ -58,6 +58,7 @@ import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -570,10 +571,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.add(workspace, locator);
         String resolution = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person());
-        // As the live gate writes it: the account and the identities of the request's scope.
+        // As the live gate writes it: the account, the identities of the request's scope and the reply's digest.
         String settled = """
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}]}}""".formatted(stopped.person(), stopped.subject());
+                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],"replyDigests":["%s"]}}"""
+                .formatted(stopped.person(), stopped.subject(), PersonDataReplyDeletions.digest(workspace, locator));
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
         // resumes it.
         if (facts == ReplyFacts.NONE || facts == ReplyFacts.SETTLED) resumable.add(stopped.request());
@@ -679,7 +681,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String person = """
                 {"kind":"PERSON_ERASED","refs":{"identities":%s,"externalCopiesRemoved":true}}""".formatted(identities);
         String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"identities":%s}}""".formatted(identities);
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"identities":%s,"replyDigests":["%s"]}}"""
+                .formatted(identities, PersonDataReplyDeletions.digest(workspace, locator));
 
         var events = recover(
                 settledFact ? factsManifest(administratorId, person, settled) : factsManifest(administratorId, person),
@@ -765,9 +768,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * #5979: a settled fact covers only the scope that it recorded. Account A's first erasure settled its replies. A
-     * second erasure of A added an identity that A does not link, and its reply gate never passed. Recovery completes A
-     * with the settled fact, but the added identity's reply has no evidence, so its request waits for an administrator.
+     * #5979: a settled fact covers only the replies that it names. Account A's first erasure settled its reply. A second
+     * erasure of A added an identity that A does not link, and its reply gate never passed. Recovery completes A with the
+     * settled fact, but no fact names the added identity's reply, so its request waits for an administrator.
      */
     @Test
     void shouldNotSettleTheReplyOfALaterErasureWithAnEarlierErasuresSettledFact() throws Exception {
@@ -798,7 +801,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false},
                  "recordedAt":"%s"}""".formatted(person, now.minusSeconds(180));
         String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[]},"recordedAt":"%s"}""".formatted(person, now.minusSeconds(120));
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]},
+                 "recordedAt":"%s"}""".formatted(
+                        person, PersonDataReplyDeletions.digest(workspace, accountReply), now.minusSeconds(120));
         String again = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
@@ -836,6 +841,59 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(replies.erased())
                 .extracting(row -> row.columns().get("locator"))
                 .containsExactly(accountReply);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+    }
+
+    /**
+     * #5979: the restore holds two replies, X and Y. Before the original erasure ran, retention removed X's rows, so that
+     * erasure froze and settled only Y, and its fact names only Y. X can still be in Slack: recovery resolves Y and the
+     * request waits for an administrator for X.
+     */
+    @Test
+    void shouldWaitForAReplyThatTheOriginalErasureNeverFroze() throws Exception {
+        long workspace =
+                Objects.requireNonNull(workspace("recovery-retained-replies").getId());
+        String retained = "slack:T0RECOVERY/C0RETAINED/1700000000.000800?question=" + UUID.randomUUID();
+        String settledReply = "slack:T0RECOVERY/C0RETAINED/1700000000.000900?question=" + UUID.randomUUID();
+        var replies = new FrozenReplies();
+        var service = advisedService(
+                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
+                List.of(),
+                (kind, refs) -> {});
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = account("Person whose earlier reply retention removed");
+        replies.add(workspace, retained);
+        replies.add(workspace, settledReply);
+        String erased = """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}"""
+                .formatted(person);
+        String settled = """
+                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]}}"""
+                .formatted(person, PersonDataReplyDeletions.digest(workspace, settledReply));
+
+        var events = recover(factsManifest(administratorId, erased, settled), service);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                UUID.class,
+                Long.toString(person));
+        var waiting = service.get(Objects.requireNonNull(request)).request();
+        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(waiting.getFailureCode()).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
+        Map<String, Map<String, Object>> rows = new HashMap<>();
+        jdbc.queryForList(
+                        "SELECT locator, outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ?",
+                        request)
+                .forEach(row -> rows.put((String) row.get("locator"), row));
+        assertThat(rows.get(retained))
+                .as("no fact names the retained reply")
+                .containsEntry("outcome", null)
+                .containsEntry("resolved_at", null);
+        assertThat(rows.get(settledReply)).as("the fact names this reply").doesNotContainEntry("resolved_at", null);
+        assertThat(replies.erased()).isEmpty();
         assertThat(waitingForAdministrator(events)).isEqualTo(1);
     }
 

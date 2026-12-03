@@ -241,44 +241,16 @@ final class PersonDataRecovery implements SmartLifecycle {
     }
 
     /**
-     * The scopes whose erasure passed its Slack reply gate in the restored timeline (#5979), one for each settled fact:
-     * the account, if any, and the identities that this restore knows. A settled fact adds no person and no
-     * administrator.
-     *
-     * <p>A fact covers a recovered request only when the request's scope lies within the scope that the fact recorded:
-     * the same account, and a subset of its identities. Scopes of different facts never merge, so one erasure's fact
-     * cannot settle the reply of a later erasure that added an identity. A request that recovery admits anew has
-     * another ID than the one that recorded the fact, so the scope is the key.
-     *
-     * <p>This holds while the replies that recovery freezes for the scope are among those that the original erasure
-     * froze. Hephaestus removes a reply from its rows without deleting it in Slack only through a connection erasure or
-     * a workspace purge, and both replay as facts.
+     * The replies that a settled fact names, by digest (#5979): each one is gone, or an administrator resolved it, in the
+     * restored timeline. A settled fact adds no person and no administrator. It covers exactly the replies it names, so
+     * a reply that the restore holds and the original erasure never froze waits for an administrator.
      */
-    private record SettledReplies(List<SettledScope> scopes) {
-        boolean covers(PersonScope request) {
-            @Nullable Long accountId = request.accountId();
-            return scopes.stream()
-                    .anyMatch(settled -> (accountId == null || accountId.equals(settled.accountId()))
-                            && settled.identities().containsAll(request.identities()));
-        }
-    }
-
-    private record SettledScope(@Nullable Long accountId, Set<PersonIdentity> identities) {}
-
-    private SettledReplies settledReplies(List<Replay> replays) {
-        List<SettledScope> scopes = new ArrayList<>();
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_REPLIES_SETTLED)) {
-            Long accountId = (Long) fact.refs().get("accountId");
-            // The same skip as for the person's own facts, so both name the same identities.
-            Set<PersonIdentity> identities = new HashSet<>();
-            for (var identity : RecoveryOrder.identities(fact)) {
-                @Nullable PersonIdentity resolved = resolve(identity);
-                if (resolved != null) identities.add(resolved);
-            }
-            if (accountId != null || !identities.isEmpty())
-                scopes.add(new SettledScope(accountId, Set.copyOf(identities)));
-        }
-        return new SettledReplies(List.copyOf(scopes));
+    private static Set<String> settledReplies(List<Replay> replays) {
+        Set<String> digests = new HashSet<>();
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_REPLIES_SETTLED))
+            for (var digest : (List<?>) Objects.requireNonNull(fact.refs().get("replyDigests")))
+                digests.add((String) digest);
+        return Set.copyOf(digests);
     }
 
     private List<Subject> subjects(List<Replay> replays, AtomicInteger skippedIdentities) {
@@ -367,7 +339,7 @@ final class PersonDataRecovery implements SmartLifecycle {
      * no fact names and that still does not finish is counted and keeps its hold too.
      */
     private Erasures reapplyPeople(
-            List<Subject> subjects, @Nullable Long administrator, Instant restorePoint, SettledReplies settled) {
+            List<Subject> subjects, @Nullable Long administrator, Instant restorePoint, Set<String> settled) {
         var outcome = Erasures.NONE;
         // No fact names these. One that still does not finish keeps its hold, as on main, and an administrator resolves
         // it on the person data requests page: stopping every start on it would leave no way out.
@@ -414,12 +386,11 @@ final class PersonDataRecovery implements SmartLifecycle {
      * @param named whether a replayed fact names the person: then an erasure that does not finish stops startup, as on
      *     main
      * @param resolution whether a replayed fact resolved the person's copies, which covers a reply whose delete failed
-     * @param settled the replayed settled facts, which cover a reply with no outcome only within the scope that each one
-     *     recorded. Without enough evidence, a reply that is not gone waits for an administrator, and startup goes on.
+     * @param settled the digests of the replies that replayed settled facts name, which cover only those replies. Without
+     *     evidence, a reply that is not gone waits for an administrator, and startup goes on.
      */
-    private Erasures finish(UUID id, boolean named, boolean resolution, SettledReplies settled) {
-        boolean covered = settled.covers(scope(id));
-        service.runRecovery(id, new PersonDataReplyDeletions.Evidence(resolution, covered));
+    private Erasures finish(UUID id, boolean named, boolean resolution, Set<String> settled) {
+        service.runRecovery(id, new PersonDataReplyDeletions.Evidence(resolution, settled));
         var request = service.get(id).request();
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
@@ -440,7 +411,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             List<PersonIdentity> identities,
             boolean externalCopiesRemoved,
             boolean externalCopiesUnconfirmed,
-            SettledReplies settled) {
+            Set<String> settled) {
         boolean resolution = externalCopiesRemoved || externalCopiesUnconfirmed;
         PersonScope person = resolver.resolve(null, identities);
         List<UUID> interrupted =

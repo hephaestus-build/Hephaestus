@@ -7,7 +7,7 @@ public enum PrivacyJournalKind {
     ACCOUNT_ERASED("accountId"),
     PERSON_ERASED("identities", "externalCopiesRemoved"),
     /** A person's erasure passed its Slack reply gate: each frozen reply was deleted or an administrator resolved it. */
-    SLACK_REPLIES_SETTLED("identities"),
+    SLACK_REPLIES_SETTLED("identities", "replyDigests"),
     WORKSPACE_PURGED("workspaceId"),
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),

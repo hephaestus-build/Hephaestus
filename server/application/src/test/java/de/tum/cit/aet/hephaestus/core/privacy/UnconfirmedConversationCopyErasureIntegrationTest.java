@@ -363,13 +363,15 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(unredactedAnswers(asked.turn())).isZero();
         assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
         assertThat(replyRecords(request)).isZero();
-        // #5979: the pass that settled the reply recorded it once, for a later recovery; the waiting pass did not.
+        // #5979: the pass that settled the reply recorded it once, for a later recovery; the waiting pass did not. The
+        // fact names the reply by digest only.
         assertThat(jdbc.queryForList(
-                        "SELECT refs->>'accountId' FROM privacy_journal WHERE kind='SLACK_REPLIES_SETTLED'"
-                                + " AND erasure_request_id=?",
+                        "SELECT refs->>'accountId' || ' ' || (refs->'replyDigests')::text FROM privacy_journal"
+                                + " WHERE kind='SLACK_REPLIES_SETTLED' AND erasure_request_id=?",
                         String.class,
                         request))
-                .containsExactly(Long.toString(developer));
+                .containsExactly(developer + " [\""
+                        + PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)) + "\"]");
     }
 
     /**
@@ -787,15 +789,42 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
      */
     @Test
     void shouldFinishARecoveryRunWhoseReplyTheOriginalTimelineSettled() {
-        delivered(main);
+        Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
         assertThat(personData.get(request).request().getWaitingFor()).isNotNull();
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, true));
+        personData.runRecovery(
+                request,
+                new PersonDataReplyDeletions.Evidence(
+                        true,
+                        Set.of(PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)))));
 
         assertComplete(request);
+    }
+
+    /**
+     * #5979: a settled fact names a reply by the digest of its workspace and locator. The same locator in another
+     * workspace is another reply, so a fact that names it settles nothing here, and the request waits.
+     */
+    @Test
+    void shouldNotSettleAReplyWithTheDigestOfTheSameLocatorInAnotherWorkspace() {
+        Asked asked = delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        personData.runRecovery(
+                request,
+                new PersonDataReplyDeletions.Evidence(
+                        true,
+                        Set.of(PersonDataReplyDeletions.digest(workspace.getId() + 1, postedReply(CHANNEL, asked)))));
+
+        var stopped = personData.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(resolvedReplies(request)).containsExactly(Map.entry(postedReply(CHANNEL, asked), false));
     }
 
     /**
@@ -814,7 +843,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 "UPDATE person_data_reply_deletion SET first_attempt_at = now() - interval '2 days' WHERE request_id=?",
                 request);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, false));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, Set.of()));
 
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -846,7 +875,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, false));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
 
         var stopped = personData.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -873,7 +902,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String failedLane = laneOf(request, postedReply(CHANNEL, failed));
         answerLane(failedLane);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(resolution, false));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(resolution, Set.of()));
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(resolvedReplies(request))
@@ -890,7 +919,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.run(request);
         answerDeletes(request);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, false));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
 
         assertComplete(request);
     }

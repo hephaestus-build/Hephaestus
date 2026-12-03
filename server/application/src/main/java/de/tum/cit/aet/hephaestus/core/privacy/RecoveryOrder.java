@@ -47,7 +47,7 @@ final class RecoveryOrder {
             TEAM_MEMBER_REMOVED,
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
-            // A flag on the person that the people step reads; it has no step of its own.
+            // Names the replies that the people step may settle, by digest; it has no step of its own.
             SLACK_REPLIES_SETTLED,
             PERSON_ERASED,
             ACCOUNT_ERASED,

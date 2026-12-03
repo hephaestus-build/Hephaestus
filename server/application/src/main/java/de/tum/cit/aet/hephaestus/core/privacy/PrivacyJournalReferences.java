@@ -96,7 +96,7 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "rowKeys" ->
+            case "rowKeys", "replyDigests" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "identities" ->
                 elements(value).stream()
@@ -204,6 +204,13 @@ final class PrivacyJournalReferences {
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();
+            // A settled fact names at least one reply, by digest only.
+            case "replyDigests" ->
+                value instanceof List<?> digests
+                        && !digests.isEmpty()
+                        && digests.stream()
+                                .allMatch(digest -> digest instanceof String text
+                                        && SHA256.matcher(text).matches());
             case "rowKeys" ->
                 value instanceof List<?> keys
                         && !keys.isEmpty()
