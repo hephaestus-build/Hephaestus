@@ -446,6 +446,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestRe
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.clearDeletedReplies(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.countGroupedByRepositoryIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteByNativeIdAndProviderId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteReconciled(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.clearDeletedRoots(long, java.util.List)
