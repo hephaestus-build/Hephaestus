@@ -1086,8 +1086,8 @@ final class PersonErasureAllStoresFixture {
 
     /**
      * The person's own mentor question with its request, attempt and event, the person's ordering row, and a question
-     * that the person asked a project team with its request and attempt. Row-level security hides these rows from an
-     * unbound application role, so the table owner writes and reads them.
+     * that the person asked a project team with its request and attempt. Each attempt has a basis with one edge.
+     * Row-level security hides these rows from an unbound application role, so the table owner writes and reads them.
      */
     private void seedMentor(Subject person) {
         long account = person.account();
@@ -1211,6 +1211,19 @@ final class PersonErasureAllStoresFixture {
                     owner_kind, team_id, workspace_id FROM mentor_request WHERE id = ?
                 """, attempt, request);
         seeded.add(new SeededRow("mentor_attempt", Map.of("id", attempt)));
+        // What the attempt read: a basis with one edge, owned as the attempt is.
+        owner.update("""
+                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, recorded_at)
+                SELECT id, account_id, owner_kind, team_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
+                """, attempt);
+        seeded.add(new SeededRow("mentor_attempt_basis", Map.of("attempt_id", attempt)));
+        owner.update("""
+                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id,
+                    kind, ref_id, ref_revision, bounded)
+                SELECT attempt_id, 0, account_id, owner_kind, team_id, workspace_id, 'MESSAGE', ?, '1', false
+                FROM mentor_attempt_basis WHERE attempt_id = ?
+                """, CANARY, attempt);
+        seeded.add(new SeededRow("mentor_attempt_basis_edge", Map.of("attempt_id", attempt, "ordinal", 0)));
     }
 
     /**
