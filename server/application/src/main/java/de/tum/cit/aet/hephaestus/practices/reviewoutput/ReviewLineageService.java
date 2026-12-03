@@ -74,6 +74,8 @@ public class ReviewLineageService {
         var reviewIds = new LinkedHashSet<UUID>();
         var resultIds = new LinkedHashSet<UUID>();
         var feedbackIds = new LinkedHashSet<UUID>();
+        // A team review's lineage reads for a reader of its team (ADR 0167 decision 3), and as unknown for anyone else.
+        // An item graph omits reviews whose submitted version ended. A direct read of their content answers 410.
         var content = teamContent.read(ws);
         var teams = content.teamsParameter();
         var ended = content.endedReviewsParameter();

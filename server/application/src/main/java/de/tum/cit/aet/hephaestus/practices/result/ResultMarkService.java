@@ -33,8 +33,9 @@ public class ResultMarkService {
     private final PracticeTrustMeters trust;
 
     /**
-     * The marks of a result the reader may read (ADR 0167 decision 3). Writes refuse team results because a mark
-     * changes the team's trust signals.
+     * The marks of a result that a reader of the teams in {@code content} may read (ADR 0167 decision 3). Only a read
+     * takes the teams: a mark changes the team's trust signals, so a write keeps refusing a team review's result.
+     * The marks of a result of an ended submitted version read as gone (410).
      */
     @Transactional(readOnly = true)
     public List<ResultMark> list(long workspaceId, UUID resultId, TeamContent content) {

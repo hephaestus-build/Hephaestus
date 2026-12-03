@@ -622,8 +622,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         }));
     }
 
-    // --- Routes
-    // -------------------------------------------------------------------------------------------------
+    // --- Routes -------------------------------------------------------------------------------------------------
 
     /** Every GET route of the API, by its path below the API prefix. */
     private List<Route> routes() {

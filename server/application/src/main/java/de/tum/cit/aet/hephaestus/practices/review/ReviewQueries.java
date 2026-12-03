@@ -9,7 +9,8 @@ import org.springframework.data.domain.Pageable;
 public interface ReviewQueries {
     /**
      * @param setupId the review setup whose reviews to list, or null for reviews of any setup or of none
-     * @param content the team results a filter by practice or group may match (ADR 0167 decision 3)
+     * @param content the teams whose results a filter by practice or group may match (ADR 0167 decision 3),
+     *     and the reviews whose submitted version ended, which the filter excludes
      */
     Page<Review> search(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page);

@@ -46,6 +46,7 @@ public class FeedbackReadService {
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
     private final ObjectMapper mapper;
+    /** The teams whose feedback the reader may read, as the readable fragments take them (ADR 0167 decision 3). */
     private final TeamContentReader teamContent;
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
@@ -152,7 +153,8 @@ public class FeedbackReadService {
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         content.require(review);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());
-        // The check of a piece of this review also depends on the review of each of its results.
+        // A piece of this review that rests on the result of a team that the reader may not read
+        // or of a review whose submitted version ended is not shown either.
         var shown = rows.isEmpty()
                 ? Set.<UUID>of()
                 : Set.copyOf(feedback.findReadableIds(
@@ -184,6 +186,10 @@ public class FeedbackReadService {
         required(workspaceId, id);
     }
 
+    /**
+     * Feedback that the reader may read; another team's feedback reads as unknown.
+     * Feedback that rests on an ended submitted version reads as gone (410).
+     */
     private Feedback readable(long workspaceId, UUID id, TeamContent content) {
         return content.require(
                 ended -> feedback.findReadable(id, workspaceId, content.teamsParameter(), ended), "Feedback", id);
