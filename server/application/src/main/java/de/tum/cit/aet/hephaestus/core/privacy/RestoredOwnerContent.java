@@ -55,19 +55,10 @@ final class RestoredOwnerContent {
         }
     }
 
-    /**
-     * Sets or clears each course end again, in the order the journal recorded them. A workspace that the restore does
-     * not hold, or that is purged, keeps none.
-     */
+    /** Sets or clears each course end again, in the order the journal recorded them. */
     void changeCourseEndsAgain(List<PersonDataRecovery.CourseEndChange> changes) {
-        for (var change : changes) {
-            boolean standing = Boolean.TRUE.equals(jdbc.queryForObject(
-                    "SELECT EXISTS (SELECT 1 FROM workspace WHERE id = ? AND status <> 'PURGED')",
-                    Boolean.class,
-                    change.workspaceId()));
-            if (standing)
-                teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
-        }
+        for (var change : changes)
+            teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
     }
 
     void deleteAgain(List<PersonDataRecovery.MessageDeletion> deletedMessages, Set<UUID> recordIds) {
