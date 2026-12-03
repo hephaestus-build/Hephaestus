@@ -50,19 +50,21 @@ function AlertRegion({
 }
 
 /**
- * A destructive alert interrupts as `role="alert"`. Any other tone is part of the page and has no
- * role. To announce one, render it in an `AlertRegion`.
+ * An urgent alert interrupts as `role="alert"`: by default a destructive one, and any alert that
+ * reports a failed request, whatever its tone. Any other alert is part of the page and has no role.
+ * To announce one, render it in an `AlertRegion`, which then speaks for every alert inside it.
  */
 function Alert({
 	className,
 	variant,
+	urgent,
 	...props
-}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants> & { urgent?: boolean }) {
 	const inRegion = use(InRegion);
 	return (
 		<div
 			data-slot="alert"
-			role={variant === "destructive" && !inRegion ? "alert" : undefined}
+			role={(urgent ?? variant === "destructive") && !inRegion ? "alert" : undefined}
 			className={cn(alertVariants({ variant }), className)}
 			{...props}
 		/>

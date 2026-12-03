@@ -354,7 +354,7 @@ It never puts one on a toast, a menu, a dialog or a loader.
   Take a row count from the caller instead. See `PracticeSkeletons.tsx`.
 - `role="status"` on a container that mounts with its text already inside.
   [ARIA22](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22) needs the role to exist *before* the message.
-  Render the message conditionally inside an `AlertRegion` instead. An `Alert` takes its role from its tone: only `destructive` is `role="alert"`.
+  Render the message conditionally inside an `AlertRegion` instead. An `Alert` is `role="alert"` only when it is urgent: a `destructive` one, or one that reports a failed request whatever its tone (`QueryErrorAlert` passes `urgent`). Inside an `AlertRegion`, the region speaks for it.
 - `role` or `aria-label` on a `<Spinner>` inside a control.
   A live region corrupts the button's own accessible name.
 
