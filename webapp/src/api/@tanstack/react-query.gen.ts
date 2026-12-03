@@ -237,6 +237,7 @@ export {
 	compareTeamReviewQueryKey,
 } from "./react-query/compareTeamReview.gen.js";
 export { completeFirstLoginConsentMutation } from "./react-query/completeFirstLoginConsent.gen.js";
+export { confirmPersonalAiScopeMutation } from "./react-query/confirmPersonalAiScope.gen.js";
 export { confirmProductFeedbackCleanupMutation } from "./react-query/confirmProductFeedbackCleanup.gen.js";
 export {
 	countReviewFeedbackByLocationOptions,
@@ -482,6 +483,10 @@ export {
 	getPasskeyStatusQueryKey,
 } from "./react-query/getPasskeyStatus.gen.js";
 export { getPasskeyVerificationOptionsMutation } from "./react-query/getPasskeyVerificationOptions.gen.js";
+export {
+	getPersonalAiReadinessOptions,
+	getPersonalAiReadinessQueryKey,
+} from "./react-query/getPersonalAiReadiness.gen.js";
 export {
 	getPersonalGoalOptions,
 	getPersonalGoalQueryKey,
@@ -1079,6 +1084,7 @@ export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceL
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";
 export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWorkspaceSupportResources.gen.js";
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen.js";
+export { withdrawPersonalAiScopeMutation } from "./react-query/withdrawPersonalAiScope.gen.js";
 export { withdrawPublicUsageMutation } from "./react-query/withdrawPublicUsage.gen.js";
 export { withdrawTeamReviewSetupMutation } from "./react-query/withdrawTeamReviewSetup.gen.js";
 export { withdrawTeamVersionMutation } from "./react-query/withdrawTeamVersion.gen.js";

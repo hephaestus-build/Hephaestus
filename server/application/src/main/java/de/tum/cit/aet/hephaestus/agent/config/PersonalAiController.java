@@ -101,11 +101,11 @@ public class PersonalAiController {
         return new PersonalAiReadinessDTO(
                 switch (admission.status(accountId)) {
                     case PERSON_UNAVAILABLE -> throw new AccessForbiddenException(UNAVAILABLE);
-                    case CHOOSE_AI -> PersonalAiReadiness.CHOOSE_AI;
-                    case AI_OFF -> PersonalAiReadiness.AI_OFF;
-                    case CONFIRM_SCOPE -> PersonalAiReadiness.CONFIRM_SCOPE;
-                    case NOT_SET_UP -> PersonalAiReadiness.NOT_SET_UP;
-                    case READY -> PersonalAiReadiness.READY;
+                    case CHOOSE_AI -> PersonalAiState.CHOOSE_AI;
+                    case AI_OFF -> PersonalAiState.AI_OFF;
+                    case CONFIRM_SCOPE -> PersonalAiState.CONFIRM_SCOPE;
+                    case NOT_SET_UP -> PersonalAiState.NOT_SET_UP;
+                    case READY -> PersonalAiState.READY;
                 });
     }
 }

@@ -6236,6 +6236,103 @@ paths:
       summary: Download the delivered records as they are now
       tags:
       - Account
+  /user/personal-ai:
+    get:
+      operationId: getPersonalAiReadiness
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAiReadiness"
+          description: Your readiness
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Your account is not active, or a processing restriction stops\
+            \ its data"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get whether you can start a personal AI conversation
+      tags:
+      - Account
+  /user/personal-ai/scope:
+    delete:
+      operationId: withdrawPersonalAiScope
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAiReadiness"
+          description: Your readiness after the withdrawal
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Your account is not active, or a processing restriction stops\
+            \ its data. The withdrawal still holds."
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Withdraw the confirmation that your AI choice covers personal AI conversations
+      tags:
+      - Account
+    put:
+      description: Records nothing while you have no AI choice or chose no AI. A confirmed
+        scope stays as it is. A new AI choice clears it.
+      operationId: confirmPersonalAiScope
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAiReadiness"
+          description: Your readiness after the confirmation
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Your account is not active, or a processing restriction stops\
+            \ its data"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Confirm that your AI choice also covers personal AI conversations
+      tags:
+      - Account
   /user/personal-goal:
     delete:
       operationId: forgetPersonalGoal
@@ -27156,6 +27253,23 @@ components:
       type: string
       enum:
       - SLACK_REPLY_DELETION
+    PersonalAiReadiness:
+      type: object
+      description: "The signed-in person's readiness for personal AI conversations,\
+        \ and nothing about the instance's budget."
+      properties:
+        readiness:
+          $ref: "#/components/schemas/PersonalAiState"
+      required:
+      - readiness
+    PersonalAiState:
+      type: string
+      enum:
+      - CHOOSE_AI
+      - AI_OFF
+      - CONFIRM_SCOPE
+      - NOT_SET_UP
+      - READY
     PersonalGoal:
       type: object
       description: "The goal in the signed-in account's own words, with the revision\
