@@ -26,7 +26,7 @@ const meta = preview.meta({
 		counts: { STRENGTH: 7, MIXED: 3, DEVELOPING: 2, NO_OPPORTUNITY: 1, NOT_OBSERVED: 3 },
 		practiceCount: 16,
 		groupCount: 5,
-		isLoading: false,
+		loading: false,
 	},
 });
 
@@ -170,7 +170,7 @@ export const Empty = meta.story({
  * load; only the chip and the counts wait, and no count is shown as zero in the meantime.
  */
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice profile");
 		await expect(canvas.getByRole("button", { name: "Who can see this page" })).toBeVisible();

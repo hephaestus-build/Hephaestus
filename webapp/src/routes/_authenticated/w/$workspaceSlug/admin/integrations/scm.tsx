@@ -124,7 +124,7 @@ function ScmIntegrationPage() {
 		} else if (history.isError || history.refreshFailure) {
 			runDetails = "Details could not load.";
 		} else if (
-			!history.isLoading &&
+			!history.loading &&
 			!header.triggeringType &&
 			!history.jobs.some((job) => job.id === followedJob.id)
 		) {

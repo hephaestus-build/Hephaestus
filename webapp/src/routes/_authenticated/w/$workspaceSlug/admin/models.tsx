@@ -598,7 +598,7 @@ function WorkspaceProviders({
 					}
 				}}
 				editing={connectionForm?.kind === "edit" ? connectionForm.connection : null}
-				isSubmitting={connectionFormSubmitting}
+				pending={connectionFormSubmitting}
 				onCreate={(body) =>
 					saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }))
 				}
@@ -635,7 +635,7 @@ function WorkspaceProviders({
 							}
 						: undefined
 				}
-				isSubmitting={modelFormSubmitting}
+				pending={modelFormSubmitting}
 				onCreate={(body) => {
 					if (modelForm?.kind !== "create") {
 						return;

@@ -29,7 +29,7 @@ const meta = preview.meta({
 		submitLabel: "Save cap",
 		removeLabel: "Remove cap",
 		currentValueUsd: 25,
-		isPending: false,
+		pending: false,
 		serverError: null,
 		onOpenChange: fn(),
 		onSubmit: fn(),
@@ -43,7 +43,7 @@ export const Uncapped = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 });
 
 export const ServerRejection = meta.story({

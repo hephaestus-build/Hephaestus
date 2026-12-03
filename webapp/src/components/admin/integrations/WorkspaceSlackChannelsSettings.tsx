@@ -58,7 +58,7 @@ export interface WorkspaceSlackChannelsSettingsProps {
 	hasSlackConnection: boolean;
 	channels: SlackMonitoredChannel[];
 	channelCandidates: readonly SlackChannelCandidate[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The channel list could not be read — show why instead of the empty state. */
 	isError?: boolean;
 	/** The thrown error behind `isError`, when the container has it; feeds the alert's detail. */
@@ -136,7 +136,7 @@ export function WorkspaceSlackChannelsSettings({
 	hasSlackConnection,
 	channels,
 	channelCandidates,
-	isLoading,
+	loading,
 	isError = false,
 	error,
 	onRetry,
@@ -191,7 +191,7 @@ export function WorkspaceSlackChannelsSettings({
 
 					<ChannelsContent
 						hasSlackConnection={hasSlackConnection}
-						isLoading={isLoading}
+						loading={loading}
 						isError={isError}
 						error={error}
 						onRetry={onRetry}
@@ -291,7 +291,7 @@ export function WorkspaceSlackChannelsSettings({
 
 function ChannelsContent({
 	hasSlackConnection,
-	isLoading,
+	loading,
 	isError,
 	error,
 	onRetry,
@@ -301,7 +301,7 @@ function ChannelsContent({
 	children,
 }: Pick<
 	WorkspaceSlackChannelsSettingsProps,
-	"hasSlackConnection" | "isLoading" | "error" | "onRetry" | "refreshFailure"
+	"hasSlackConnection" | "loading" | "error" | "onRetry" | "refreshFailure"
 > & {
 	isError: boolean;
 	hasChannels: boolean;
@@ -324,7 +324,7 @@ function ChannelsContent({
 			</Empty>
 		);
 	}
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table aria-label="Slack channels">
 				<ChannelsTableHeader />

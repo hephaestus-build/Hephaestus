@@ -129,7 +129,7 @@ function AdminOverviewPage() {
 
 			<SilentModeStatusCard
 				settings={settingsQuery.data}
-				isLoading={settingsQuery.isLoading}
+				loading={settingsQuery.isLoading}
 				isError={settingsQuery.isError}
 			/>
 
@@ -144,7 +144,7 @@ function AdminOverviewPage() {
 					hint={workspaces.length > 0 ? `${activeWorkspaces} active` : "None created yet"}
 					icon={Building2}
 					to="/admin/workspaces"
-					isLoading={workspacesQuery.isLoading}
+					loading={workspacesQuery.isLoading}
 					isError={workspacesQuery.isError}
 				/>
 				<OverviewStatCard
@@ -157,14 +157,14 @@ function AdminOverviewPage() {
 					}
 					icon={Users}
 					to="/admin/workspaces"
-					isLoading={workspacesQuery.isLoading}
+					loading={workspacesQuery.isLoading}
 					isError={workspacesQuery.isError}
 				/>
 			</div>
 
 			<RecentAuthActivityCard
 				events={eventsQuery.data?.content ?? []}
-				isLoading={eventsQuery.isLoading}
+				loading={eventsQuery.isLoading}
 				error={eventsQuery.isError ? eventsQuery.error : undefined}
 				onRetry={() => {
 					void eventsQuery.refetch();

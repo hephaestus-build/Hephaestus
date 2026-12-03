@@ -106,11 +106,11 @@ export function combinePanelStates(states: readonly LoadState[]): LoadState {
  * header and tabs stand while the body loads — so the route derives them once.
  */
 export function loadProps(state: LoadState): {
-	isLoading: boolean;
+	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
 } {
 	return state.status === "error"
-		? { isLoading: false, error: state.error, onRetry: state.onRetry }
-		: { isLoading: state.status === "loading" };
+		? { loading: false, error: state.error, onRetry: state.onRetry }
+		: { loading: state.status === "loading" };
 }

@@ -208,7 +208,7 @@ export const OpensFromTheStandingCell = meta.story({
 
 /** The first load: a few skeleton rows in the caller's own shape, and the table says it is busy. */
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Practices" })).toHaveAttribute(
 			"aria-busy",

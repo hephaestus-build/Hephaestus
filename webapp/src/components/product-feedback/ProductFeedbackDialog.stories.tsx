@@ -23,7 +23,7 @@ const meta = preview.meta({
 		reportsLink: <a href="/product-feedback">Your reports</a>,
 		pagePath: "/w/$workspaceSlug/practice-profile",
 		sharing: { status: "off" },
-		isSubmitting: false,
+		pending: false,
 		onSubmit: fn(async () => true),
 	},
 	render: (args) => (
@@ -117,7 +117,7 @@ export const NearTheLimit = meta.story({
 });
 
 export const Sending = meta.story({
-	args: { isSubmitting: true },
+	args: { pending: true },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expect(dialog.getByRole("button", { name: "Sending…" })).toHaveAttribute(
@@ -201,7 +201,7 @@ function OnAPage(args: ProductFeedbackDialogProps) {
 	const openerRef = useRef<HTMLButtonElement>(null);
 	const [view, setView] = useState<ProductFeedbackComposerView>("closed");
 	const [focusRequest, setFocusRequest] = useState(0);
-	const [isSubmitting, setSubmitting] = useState(false);
+	const [pending, setPending] = useState(false);
 	const changeView = (next: ProductFeedbackComposerView) => {
 		args.onViewChange(next);
 		setView(next);
@@ -232,11 +232,11 @@ function OnAPage(args: ProductFeedbackDialogProps) {
 				onViewChange={changeView}
 				returnFocus={openerRef}
 				focusRequest={focusRequest}
-				isSubmitting={isSubmitting}
+				pending={pending}
 				onSubmit={async (request) => {
-					setSubmitting(true);
+					setPending(true);
 					const accepted = await args.onSubmit(request);
-					setSubmitting(false);
+					setPending(false);
 					if (accepted) {
 						changeView("closed");
 					}

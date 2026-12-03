@@ -36,7 +36,7 @@ export function useLeaveWorkspace(): LeaveWorkspaceSectionProps {
 			slug: workspace.workspaceSlug,
 			name: workspace.displayName,
 		})),
-		isLoading: workspaces.isPending,
+		loading: workspaces.isPending,
 		loadFailure: workspaces.isError
 			? {
 					retrying: workspaces.isFetching,

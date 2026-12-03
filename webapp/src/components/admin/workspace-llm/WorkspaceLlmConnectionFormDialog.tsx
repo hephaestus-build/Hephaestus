@@ -39,7 +39,7 @@ export interface WorkspaceLlmConnectionFormDialogProps {
 	editing: WorkspaceLlmConnection | null;
 	/** Shown above the fields, such as a failed refresh of the providers the form edits. */
 	notice?: ReactNode;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateWorkspaceLlmConnectionRequest) => void;
 	onUpdate: (id: number, body: UpdateWorkspaceLlmConnectionRequest) => void;
 }
@@ -71,7 +71,7 @@ type WorkspaceLlmConnectionFormDialogContentProps = Omit<
 function WorkspaceLlmConnectionFormDialogContent({
 	editing,
 	notice,
-	isSubmitting,
+	pending,
 	onCreate,
 	onUpdate,
 }: WorkspaceLlmConnectionFormDialogContentProps) {
@@ -152,8 +152,8 @@ function WorkspaceLlmConnectionFormDialogContent({
 				</DialogBody>
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-					<Button pending={isSubmitting} type="submit">
-						{isSubmitting ? "Saving…" : submitLabel}
+					<Button pending={pending} type="submit">
+						{pending ? "Saving…" : submitLabel}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

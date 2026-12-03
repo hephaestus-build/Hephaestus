@@ -15,7 +15,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof ProductFeed
 		reportsLink: <a href="/product-feedback">Your reports</a>,
 		pagePath,
 		sharing: { status: "off" } as const,
-		isSubmitting: false,
+		pending: false,
 		onSubmit: vi.fn(async () => true),
 		...overrides,
 	};
@@ -53,7 +53,7 @@ describe("product feedback dialog", () => {
 					view="open"
 					onViewChange={onViewChange}
 					sharing={{ status: "off" }}
-					isSubmitting={false}
+					pending={false}
 					onSubmit={vi.fn(async () => true)}
 					reportsLink={null}
 				/>

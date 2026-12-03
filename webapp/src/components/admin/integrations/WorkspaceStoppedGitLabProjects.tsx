@@ -34,7 +34,7 @@ import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeadi
 export interface WorkspaceStoppedGitLabProjectsProps {
 	/** The stopped projects whose synced work this workspace keeps, as the current list reads them. */
 	projects: GitLabStoppedProject[];
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	/** Reading the list again failed; the projects last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
@@ -152,14 +152,14 @@ function StoppedProjectRow({
  */
 export function WorkspaceStoppedGitLabProjects({
 	projects,
-	isLoading,
+	loading,
 	error,
 	refreshFailure,
 	onRetry,
 	onRemove,
 }: WorkspaceStoppedGitLabProjectsProps) {
 	let list: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		list = (
 			<ItemGroup aria-busy="true">
 				{Array.from({ length: 2 }, (_, index) => (

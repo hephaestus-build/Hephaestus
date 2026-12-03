@@ -12,7 +12,7 @@ import { TeamTree, type TeamChangesPending } from "./TeamTree";
 
 export interface TeamsTableProps {
 	teams: TeamInfo[];
-	isLoading?: boolean;
+	loading?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
 	retryPending?: boolean;
@@ -84,7 +84,7 @@ function teamsMatchingSearch(
 
 export function WorkspaceTeamsTable({
 	teams,
-	isLoading = false,
+	loading = false,
 	error,
 	onRetry,
 	retryPending,
@@ -160,7 +160,7 @@ export function WorkspaceTeamsTable({
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<PageLayout>
 				{header}

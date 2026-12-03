@@ -118,8 +118,8 @@ export const SortIsNotAFilter = meta.story({
 
 export const WhileTheCatalogueLoads = meta.story({
 	args: {
-		groups: { options: [], isLoading: true, isError: false },
-		practices: { options: [], isLoading: true, isError: false },
+		groups: { options: [], loading: true, isError: false },
+		practices: { options: [], loading: true, isError: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Group" })).toBeDisabled();
@@ -129,8 +129,8 @@ export const WhileTheCatalogueLoads = meta.story({
 
 export const TheCatalogueCouldNotBeLoaded = meta.story({
 	args: {
-		groups: { options: [], isLoading: false, isError: true },
-		practices: { options: [], isLoading: false, isError: true },
+		groups: { options: [], loading: false, isError: true },
+		practices: { options: [], loading: false, isError: true },
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Group" }));

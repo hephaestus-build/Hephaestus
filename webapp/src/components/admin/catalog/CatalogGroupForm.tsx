@@ -40,7 +40,7 @@ interface FormState {
 }
 
 interface CatalogGroupFormBaseProps {
-	isPending: boolean;
+	pending: boolean;
 	conflict?: boolean;
 	onContinueWithDraft?: () => void;
 	isResetPending?: boolean;
@@ -75,7 +75,7 @@ function initialState(group?: CatalogGroup): FormState {
 export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const {
 		mode,
-		isPending,
+		pending,
 		conflict,
 		onContinueWithDraft,
 		isResetPending = false,
@@ -90,7 +90,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const [resetOpen, setResetOpen] = useState(false);
 	const [form, setForm] = useState<FormState>(() => initialState(group));
 	const [refusals, setRefusals] = useState(0);
-	const formDisabled = isPending || isResetPending || isKeepPending;
+	const formDisabled = pending || isResetPending || isKeepPending;
 	// Compare values independent of object key order.
 	const unsavedChanges = useUnsavedChanges({
 		isDirty: !equalDraftValues(form, initialState(group)),
@@ -128,7 +128,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const updateAvailable = mode === "edit" && group.state === "UPDATE_WAITING";
 	const resetLabel = updateAvailable ? "Apply Hephaestus update" : "Restore Hephaestus default";
 	const resetPendingLabel = updateAvailable ? "Applying update…" : "Restoring default…";
-	const submitLabel = SUBMIT_LABELS[mode][isPending ? "pending" : "idle"];
+	const submitLabel = SUBMIT_LABELS[mode][pending ? "pending" : "idle"];
 
 	const submit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -344,7 +344,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 
 				<DrawerFooter>
 					{cancel}
-					<Button pending={isPending} type="submit" disabled={formDisabled || conflict}>
+					<Button pending={pending} type="submit" disabled={formDisabled || conflict}>
 						{submitLabel}
 					</Button>
 				</DrawerFooter>

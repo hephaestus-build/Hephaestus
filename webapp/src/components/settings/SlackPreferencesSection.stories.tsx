@@ -180,7 +180,7 @@ export const Loading = meta.story({
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		isLoading: true,
+		loading: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2, name: "Slack" })).toBeVisible();
@@ -208,7 +208,7 @@ export const PhoneLoading = meta.story({
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		isLoading: true,
+		loading: true,
 	},
 	decorators: [
 		(Story) => (

@@ -90,7 +90,7 @@ function AdminWorkspacesPage() {
 
 			<AdminWorkspacesTable
 				workspaces={workspaces}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				loadFailure={failed ? failure : undefined}
 				refreshFailure={retained ? failure : undefined}
 				hasSearch={term.length > 0}

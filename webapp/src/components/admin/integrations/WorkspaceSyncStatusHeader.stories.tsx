@@ -51,7 +51,7 @@ const meta = preview.meta({
 	args: {
 		label: "GitHub",
 		status: baseStatus,
-		isLoading: false,
+		loading: false,
 		isConnectionActive: true,
 		triggeringType: null,
 		isCancelling: false,
@@ -417,7 +417,7 @@ export const ConnectionInactive = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { status: undefined, isLoading: true, syncRun: { historyHref } },
+	args: { status: undefined, loading: true, syncRun: { historyHref } },
 });
 
 export const Missing = meta.story({

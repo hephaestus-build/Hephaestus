@@ -41,7 +41,7 @@ export interface StandingSummaryBoxProps {
 	 * present in the ring's own order.
 	 */
 	counts: StandingCounts;
-	isLoading?: boolean;
+	loading?: boolean;
 	layout?: StandingSummaryLayout;
 	/** Where the summary leads, after the legend; it stands while the counts load. */
 	children?: ReactNode;
@@ -58,7 +58,7 @@ export interface StandingSummaryBoxProps {
 export function StandingSummaryBox({
 	label,
 	counts,
-	isLoading = false,
+	loading = false,
 	layout = "fit",
 	children,
 	info,
@@ -67,13 +67,13 @@ export function StandingSummaryBox({
 	const { box, text, legend } = LAYOUTS[layout];
 	return (
 		<div className={cn("items-center", SUMMARY_FRAME, box, className)}>
-			{isLoading ? (
+			{loading ? (
 				<Skeleton className="size-15 shrink-0 rounded-full" />
 			) : (
 				<PracticeGroupStandingRing counts={counts} />
 			)}
 			<div className={cn("flex min-w-0 flex-col gap-1.5", text)}>
-				{isLoading ? (
+				{loading ? (
 					<Skeleton className="h-4 w-36" />
 				) : (
 					<span className="text-xs font-semibold text-muted-foreground">
@@ -81,7 +81,7 @@ export function StandingSummaryBox({
 						{info !== undefined && <> {info}</>}
 					</span>
 				)}
-				{isLoading ? (
+				{loading ? (
 					<div className={legend}>
 						<Skeleton className="h-5 w-24" />
 						<Skeleton className="h-5 w-28" />

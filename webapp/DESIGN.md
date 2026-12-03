@@ -157,10 +157,12 @@ The rules below have no other owner.
 
 These are the names that UI SDK and HTML use: a state is an adjective, as in `disabled`.
 A product component uses the names of the primitive that it renders, so a route passes `pending={mutation.isPending}`.
-Today, the first meaning has five names: `pending`, `isPending`, `isSubmitting`, `isSaving` and `saving`.
-A reader of one component cannot predict the name in the next one.
 
-Check: a review question until the rename lands. After the rename, `check-story-states` reads only `loading`.
+Run this search to check component prop declarations.
+
+```sh
+git grep -nE '^[[:space:]]+(isPending|isSubmitting|isSaving|saving|isLoading)[?]?:' -- webapp/src/components
+```
 
 **A wrapper keeps the shape of the part that it wraps.**
 § Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.

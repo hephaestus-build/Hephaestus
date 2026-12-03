@@ -24,7 +24,7 @@ export interface BudgetAmountDialogProps {
 	fieldLabel: string;
 	/** The cap in force today, in USD; `null`/`undefined` means uncapped (no "Remove cap"). */
 	currentValueUsd?: number | null;
-	isPending: boolean;
+	pending: boolean;
 	/** Rendered as this field's error, not a toast: the value that was rejected is still on screen. */
 	serverError?: string | null;
 	submitLabel: string;
@@ -44,7 +44,7 @@ export interface BudgetAmountDialogProps {
  */
 export function BudgetAmountDialog({
 	open,
-	isPending,
+	pending,
 	onOpenChange,
 	...contentProps
 }: BudgetAmountDialogProps) {
@@ -54,7 +54,7 @@ export function BudgetAmountDialog({
 			{open && (
 				<BudgetAmountDialogContent
 					key={contentProps.currentValueUsd ?? "none"}
-					isPending={isPending}
+					pending={pending}
 					{...contentProps}
 				/>
 			)}
@@ -69,7 +69,7 @@ function BudgetAmountDialogContent({
 	description,
 	fieldLabel,
 	currentValueUsd,
-	isPending,
+	pending,
 	serverError,
 	submitLabel,
 	removeLabel,
@@ -147,7 +147,7 @@ function BudgetAmountDialogContent({
 									setShowError(false);
 									setDismissedServerError(serverError ?? null);
 								}}
-								disabled={isPending}
+								disabled={pending}
 								// oxlint-disable-next-line jsx-a11y/no-autofocus -- The budget-cap dialog opens to collect this one amount and holds no other writable control.
 								autoFocus
 							/>
@@ -167,16 +167,16 @@ function BudgetAmountDialogContent({
 							type="button"
 							variant="destructive-outline"
 							className="sm:mr-auto"
-							disabled={isPending}
+							disabled={pending}
 							onClick={() => onSubmit(null)}
 						>
 							{removeLabel}
 						</Button>
 					)}
-					<DialogClose render={<Button type="button" variant="outline" disabled={isPending} />}>
+					<DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
 						Cancel
 					</DialogClose>
-					<Button pending={isPending} type="submit">
+					<Button pending={pending} type="submit">
 						{submitLabel}
 					</Button>
 				</DialogFooter>

@@ -42,7 +42,7 @@ const RELEASE_CONFIRM_WORD = "turn off";
 
 export interface SilentModeCardProps {
 	settings: InstanceSettings;
-	isPending: boolean;
+	pending: boolean;
 	releaseDisabled?: boolean;
 	onEngage: (reason: string | undefined) => void;
 	onRelease: () => void;
@@ -50,7 +50,7 @@ export interface SilentModeCardProps {
 
 export function SilentModeCard({
 	settings,
-	isPending,
+	pending,
 	releaseDisabled = false,
 	onEngage,
 	onRelease,
@@ -126,16 +126,16 @@ export function SilentModeCard({
 			<CardFooter>
 				{engaged ? (
 					<Button
-						pending={isPending}
+						pending={pending}
 						variant="outline"
 						onClick={openRelease}
-						disabled={isPending || releaseDisabled}
+						disabled={pending || releaseDisabled}
 					>
 						<Volume2 aria-hidden />
 						Turn off silent mode…
 					</Button>
 				) : (
-					<Button pending={isPending} variant="destructive-outline" onClick={openEngage}>
+					<Button pending={pending} variant="destructive-outline" onClick={openEngage}>
 						<VolumeX aria-hidden />
 						Turn on silent mode…
 					</Button>
@@ -171,11 +171,11 @@ export function SilentModeCard({
 						</FieldDescription>
 					</Field>
 					<DialogFooter>
-						<DialogClose render={<Button variant="outline" disabled={isPending} />}>
+						<DialogClose render={<Button variant="outline" disabled={pending} />}>
 							Cancel
 						</DialogClose>
 						<Button
-							pending={isPending}
+							pending={pending}
 							variant="destructive"
 							onClick={() => onEngage(reason.trim() === "" ? undefined : reason.trim())}
 						>
@@ -215,7 +215,7 @@ export function SilentModeCard({
 							<Input
 								id="silent-mode-release-confirm"
 								value={confirmWord}
-								disabled={isPending || releaseDisabled}
+								disabled={pending || releaseDisabled}
 								onChange={(event) => {
 									setConfirmWord(event.target.value);
 									setMismatch(false);
@@ -235,10 +235,10 @@ export function SilentModeCard({
 						<AlertDialogFooter>
 							<AlertDialogCancel>Keep silent mode on</AlertDialogCancel>
 							<AlertDialogAction
-								pending={isPending}
+								pending={pending}
 								type="submit"
 								variant="destructive"
-								disabled={isPending || releaseDisabled}
+								disabled={pending || releaseDisabled}
 							>
 								Turn off silent mode
 							</AlertDialogAction>

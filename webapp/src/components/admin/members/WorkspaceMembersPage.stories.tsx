@@ -22,7 +22,7 @@ const meta = preview.meta({
 		members,
 		rowCount: members.length,
 		teams: mockTeams,
-		isLoading: false,
+		loading: false,
 		onToggleHidden: fn(),
 		onRoleChange: fn(),
 		onRemove: fn(),
@@ -51,7 +51,7 @@ export const Loading = meta.story({
 		members: [],
 		rowCount: 0,
 		teams: [],
-		isLoading: true,
+		loading: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Workspace members" })).toHaveAttribute(
@@ -66,7 +66,7 @@ export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
-		isLoading: false,
+		loading: false,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();
@@ -77,7 +77,7 @@ export const TeamsUnavailable = meta.story({
 	args: {
 		members,
 		teams: [],
-		isLoading: false,
+		loading: false,
 		teamsError: { status: 503 },
 		onRetryTeams: fn(),
 	},
@@ -93,7 +93,7 @@ export const TeamsRefused = meta.story({
 	args: {
 		members,
 		teams: [],
-		isLoading: false,
+		loading: false,
 		teamsError: { status: 403 },
 		onRetryTeams: fn(),
 	},

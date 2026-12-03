@@ -51,7 +51,7 @@ export const STATUS_VARIANT = {
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
 	followedJobId?: number;
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
@@ -266,7 +266,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 export function WorkspaceSyncJobsTable({
 	jobs,
 	followedJobId,
-	isLoading = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
@@ -281,7 +281,7 @@ export function WorkspaceSyncJobsTable({
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table aria-label="Sync jobs">
 				<JobsTableHeader />

@@ -81,7 +81,7 @@ function renderTable(
 			month="2026-07"
 			now={new Date("2026-07-10T12:00:00.000Z")}
 			isCurrentMonth
-			isLoading={false}
+			loading={false}
 			error={null}
 			view={DEFAULT_VIEW}
 			onViewChange={vi.fn()}

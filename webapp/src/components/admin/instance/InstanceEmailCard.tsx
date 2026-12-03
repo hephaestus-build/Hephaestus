@@ -27,18 +27,18 @@ import { hasText } from "@/lib/text";
 import { EMAIL_TEST_OUTCOME_DEFS } from "./email-test-outcome-defs";
 
 export interface InstanceEmailCardProps {
-	isPending: boolean;
+	pending: boolean;
 	result?: EmailTestResponse;
 	onSendTest: (to: string | undefined) => void;
 }
 
-export function InstanceEmailCard({ isPending, result, onSendTest }: InstanceEmailCardProps) {
+export function InstanceEmailCard({ pending, result, onSendTest }: InstanceEmailCardProps) {
 	const [to, setTo] = useState("");
 	const recipientId = useId();
 
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (isPending) {
+		if (pending) {
 			return;
 		}
 		const trimmed = to.trim();
@@ -80,7 +80,7 @@ export function InstanceEmailCard({ isPending, result, onSendTest }: InstanceEma
 								onChange={(event) => setTo(event.target.value)}
 								placeholder="Your verified address"
 								autoComplete="off"
-								disabled={isPending}
+								disabled={pending}
 							/>
 						</Field>
 					</FieldGroup>
@@ -115,9 +115,9 @@ export function InstanceEmailCard({ isPending, result, onSendTest }: InstanceEma
 					)}
 				</CardContent>
 				<CardFooter>
-					<Button pending={isPending} type="submit" variant="outline">
+					<Button pending={pending} type="submit" variant="outline">
 						<SendIcon aria-hidden />
-						{isPending ? "Sending…" : "Send test email"}
+						{pending ? "Sending…" : "Send test email"}
 					</Button>
 				</CardFooter>
 			</form>

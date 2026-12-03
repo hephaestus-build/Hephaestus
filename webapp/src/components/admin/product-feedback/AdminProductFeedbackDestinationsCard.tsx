@@ -51,7 +51,7 @@ export type AdminProductFeedbackDestinationsState =
 			status: "ready";
 			destinations: ProductFeedbackDestinations;
 			models: DraftingModel[];
-			saving: boolean;
+			pending: boolean;
 			onSave: (update: UpdateProductFeedbackDestinations) => void;
 	  };
 
@@ -120,7 +120,7 @@ function savedKey(saved: ProductFeedbackDestinations): string {
 function DestinationsForm({
 	destinations: saved,
 	models,
-	saving,
+	pending,
 	onSave,
 }: Extract<AdminProductFeedbackDestinationsState, { status: "ready" }>) {
 	const id = useId();
@@ -151,10 +151,10 @@ function DestinationsForm({
 	return (
 		<form
 			aria-label="Product feedback destinations"
-			aria-busy={saving}
+			aria-busy={pending}
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (publicInvalid || privateInvalid || limitInvalid || saving) {
+				if (publicInvalid || privateInvalid || limitInvalid || pending) {
 					return;
 				}
 				onSave({
@@ -177,7 +177,7 @@ function DestinationsForm({
 						saved={saved.publicRepository}
 						check={saved.publicCheck}
 						invalid={publicInvalid}
-						disabled={saving}
+						disabled={pending}
 						onChange={setPublicRepository}
 					/>
 					<RepositoryField
@@ -188,7 +188,7 @@ function DestinationsForm({
 						saved={saved.privateRepository}
 						check={saved.privateCheck}
 						invalid={privateInvalid}
-						disabled={saving}
+						disabled={pending}
 						onChange={setPrivateRepository}
 					/>
 					<Field orientation="responsive">
@@ -199,7 +199,7 @@ function DestinationsForm({
 								was written, with the details Hephaestus finds removed.
 							</FieldDescription>
 						</FieldContent>
-						<Select items={modelItems} value={model} disabled={saving} onValueChange={setModel}>
+						<Select items={modelItems} value={model} disabled={pending} onValueChange={setModel}>
 							<SelectTrigger id={`${id}-model`} className="w-full @md/field-group:w-56">
 								<SelectValue placeholder="Select a model" />
 							</SelectTrigger>
@@ -229,7 +229,7 @@ function DestinationsForm({
 							max={DAILY_LIMIT_MAX}
 							step={1}
 							value={limit}
-							disabled={saving}
+							disabled={pending}
 							aria-invalid={limitInvalid || undefined}
 							aria-describedby={`${id}-limit-detail`}
 							className="w-full @md/field-group:w-56"
@@ -247,7 +247,7 @@ function DestinationsForm({
 						<Switch
 							id={`${id}-paused`}
 							checked={paused}
-							readOnly={saving}
+							readOnly={pending}
 							onCheckedChange={setPaused}
 						/>
 					</Field>
@@ -255,7 +255,7 @@ function DestinationsForm({
 						<Checkbox
 							id={`${id}-notice`}
 							checked={newNoticeVersion}
-							disabled={saving}
+							disabled={pending}
 							onCheckedChange={setNewNoticeVersion}
 						/>
 						<FieldContent>
@@ -271,11 +271,11 @@ function DestinationsForm({
 			</CardContent>
 			<CardFooter className="justify-end">
 				<Button
-					pending={saving}
+					pending={pending}
 					type="submit"
-					disabled={publicInvalid || privateInvalid || limitInvalid || saving}
+					disabled={publicInvalid || privateInvalid || limitInvalid || pending}
 				>
-					{saving ? "Saving…" : "Save destinations"}
+					{pending ? "Saving…" : "Save destinations"}
 				</Button>
 			</CardFooter>
 		</form>

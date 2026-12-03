@@ -35,7 +35,7 @@ export function CatalogGroupCreateLevel({ nested, path, onDone }: CatalogGroupCr
 			<CatalogGroupForm
 				mode="create"
 				cancel={<LevelCancel />}
-				isPending={createGroup.isPending}
+				pending={createGroup.isPending}
 				onSubmit={(group) => createGroup.mutate({ body: { ...group, position: null } })}
 			/>
 		</CatalogFormLevel>

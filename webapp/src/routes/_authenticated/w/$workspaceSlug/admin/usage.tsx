@@ -101,7 +101,7 @@ function AdminUsageContainer() {
 				currentCapUsd={report?.ownProviderMonthlyBudgetUsd ?? null}
 				fx={report?.fx}
 				isCurrentMonth={isCurrentMonth}
-				isPending={updateOwnProviderCap.isPending}
+				pending={updateOwnProviderCap.isPending}
 				serverError={
 					updateOwnProviderCap.error == null
 						? null

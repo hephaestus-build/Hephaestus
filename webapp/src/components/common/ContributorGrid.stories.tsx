@@ -23,7 +23,7 @@ const meta = preview.meta({
 			options: ["compact", "comfortable"],
 			description: "Grid density and spacing",
 		},
-		isLoading: {
+		loading: {
 			control: "boolean",
 			description: "Loading state",
 		},
@@ -51,7 +51,7 @@ export const Default = meta.story({
 export const Loading = meta.story({
 	args: {
 		contributors: [],
-		isLoading: true,
+		loading: true,
 		loadingSkeletonCount: 6,
 	},
 });

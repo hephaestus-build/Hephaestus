@@ -58,7 +58,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		providers,
-		isLoading: false,
+		loading: false,
 		isError: false,
 		mutatingIds: new Set<string>(),
 		onEdit: fn(),
@@ -160,7 +160,7 @@ export const ErrorState = meta.story({
 
 /** Loading: skeleton rows inside the real table shell, so the layout doesn't jump on arrival. */
 export const Loading = meta.story({
-	args: { providers: [], isLoading: true },
+	args: { providers: [], loading: true },
 });
 
 /** The page's part: the delete runs, and the list is read again without the provider. */
@@ -173,7 +173,7 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
 			</h1>
 			<LoginProvidersTable
 				providers={state.providers}
-				isLoading={false}
+				loading={false}
 				isError={false}
 				mutatingIds={state.deleting}
 				onEdit={fn()}

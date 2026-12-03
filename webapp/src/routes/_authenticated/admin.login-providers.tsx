@@ -173,7 +173,7 @@ function AdminLoginProvidersPage() {
 
 			<LoginProvidersTable
 				providers={providers}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				isError={listQuery.isError}
 				error={listQuery.error}
 				onRetry={() => {
@@ -191,7 +191,7 @@ function AdminLoginProvidersPage() {
 				open={form.open}
 				onOpenChange={(open) => setForm({ ...form, open })}
 				editing={form.editing}
-				isSubmitting={
+				pending={
 					(createMutation.isPending && createMutation.context === form) ||
 					(updateMutation.isPending && updateMutation.context === form)
 				}

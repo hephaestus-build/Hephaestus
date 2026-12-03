@@ -30,7 +30,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn(),
 		onUpdate: fn(),
 	},
@@ -53,7 +53,7 @@ export const Edit = meta.story({
 });
 
 export const Submitting = meta.story({
-	args: { editing: mockConnection, isSubmitting: true },
+	args: { editing: mockConnection, pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(dialog);

@@ -507,7 +507,7 @@ export const AttentionFacetFallsBackWhenCleared = meta.story({
 
 export const LongNames = meta.story({ args: { resources: longNames } });
 
-export const Loading = meta.story({ args: { resources: [], isLoading: true } });
+export const Loading = meta.story({ args: { resources: [], loading: true } });
 
 export const ErrorState = meta.story({
 	args: { resources: [], isError: true, error: new Error("Network error"), onRetry: fn() },

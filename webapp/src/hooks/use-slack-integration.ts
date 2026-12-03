@@ -294,7 +294,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 		channelsSettingsProps: {
 			hasSlackConnection: isConnectionActive,
 			channels: isConnectionActive && !channelsFailed ? (slackChannelsQuery.data ?? []) : [],
-			isLoading: isConnectionActive && slackChannelsQuery.isLoading,
+			loading: isConnectionActive && slackChannelsQuery.isLoading,
 			isError: isConnectionActive && channelsFailed,
 			error: slackChannelsQuery.error,
 			onRetry: () => {

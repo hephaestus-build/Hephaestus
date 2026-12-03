@@ -25,7 +25,7 @@ import { HephaestusVersionPanel } from "./HephaestusVersionPanel";
 
 interface CatalogPracticeFormBaseProps {
 	groups: readonly { slug: string; name: string }[];
-	isPending: boolean;
+	pending: boolean;
 	/** Holds every field while the host replaces the practice from outside the form. */
 	disabled?: boolean;
 	conflict?: boolean;
@@ -63,7 +63,7 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 	const {
 		mode,
 		groups,
-		isPending,
+		pending,
 		disabled = false,
 		conflict,
 		onContinueWithDraft,
@@ -157,7 +157,7 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 					mode="create"
 					beforeFields={banners}
 					groups={groups}
-					isPending={isPending}
+					pending={pending}
 					definitionOptions={definitionOptions}
 					disabled={formDisabled}
 					cancelAction={cancel}
@@ -174,7 +174,7 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 						definition: practice.definition,
 					}}
 					groups={groups}
-					isPending={isPending}
+					pending={pending}
 					definitionOptions={definitionOptions}
 					disabled={formDisabled}
 					isSubmitDisabled={(conflict ?? false) || isResetPending || isKeepPending}

@@ -21,7 +21,7 @@ export interface ChangeRoleDialogProps {
 	/** The user whose role is being changed; `null` keeps the dialog closed. */
 	user: AdminAccountView | null;
 	icon: LucideIcon;
-	isPending: boolean;
+	pending: boolean;
 	/**
 	 * Server refusal (e.g. last-admin 409) shown inline while the dialog is open. The dialog stays
 	 * dismissible while saving; the page reports a refusal that settles after it closed (ADR 0027).
@@ -42,7 +42,7 @@ export interface ChangeRoleDialogProps {
 export function ChangeRoleDialog({
 	user,
 	icon: Icon,
-	isPending,
+	pending,
 	errorMessage,
 	onOpenChange,
 	onConfirm,
@@ -85,7 +85,7 @@ export function ChangeRoleDialog({
 				<AlertDialogFooter>
 					<AlertDialogCancel>Cancel</AlertDialogCancel>
 					<AlertDialogAction
-						pending={isPending}
+						pending={pending}
 						variant={granting ? "destructive" : "default"}
 						onClick={() => {
 							if (user !== null) {

@@ -24,12 +24,12 @@ const workspace = {
 	enabled: true,
 	startsFromActivity: true,
 	startsOnRequest: true,
-	isSaving: false,
+	pending: false,
 	onUpdate: fn(),
 };
 const policy = {
 	settings,
-	isSaving: false,
+	pending: false,
 	onUpdate: fn(),
 	onReset: fn(),
 };

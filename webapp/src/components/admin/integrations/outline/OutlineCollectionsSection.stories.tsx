@@ -20,13 +20,13 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		collections: [],
-		isLoading: false,
+		loading: false,
 		onRegisterCollection: fn(),
 		onUpdateCollectionState: fn(),
 		onRemoveCollection: fn(),
 		addOpen: false,
 		onAddOpenChange: fn(),
-		collectionCandidates: { isLoading: true, onRetry: fn() },
+		collectionCandidates: { loading: true, onRetry: fn() },
 	},
 });
 
@@ -102,7 +102,7 @@ export const Populated = meta.story({
 
 /** Loading — skeleton rows while the collection list resolves. */
 export const Loading = meta.story({
-	args: { isLoading: true, collections: [] },
+	args: { loading: true, collections: [] },
 });
 
 /** The collection-list query failed — the shared error alert with Retry, not the empty state. */

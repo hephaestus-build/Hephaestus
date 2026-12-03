@@ -313,7 +313,7 @@ function WorkspaceSettingsPage() {
 				<SilentModeCard
 					key={settings.etag}
 					settings={settings}
-					isPending={silentModeMutation.isPending}
+					pending={silentModeMutation.isPending}
 					releaseDisabled={settingsQuery.isError}
 					onEngage={(reason) => silentModeMutation.mutate({ body: { engaged: true, reason } })}
 					onRelease={() =>
@@ -366,7 +366,7 @@ function WorkspaceSettingsPage() {
 					onAllowedChange={(allowed) => usagePolicyMutation.mutate({ body: { allowed } })}
 				/>
 				<InstanceEmailCard
-					isPending={testEmailMutation.isPending}
+					pending={testEmailMutation.isPending}
 					result={testEmailMutation.data}
 					onSendTest={(to) => testEmailMutation.mutate({ body: { to } })}
 				/>

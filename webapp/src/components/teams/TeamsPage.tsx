@@ -212,7 +212,7 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 						<CardContent>
 							<ContributorGrid
 								contributors={[]}
-								isLoading
+								loading
 								size="sm"
 								layout="compact"
 								loadingSkeletonCount={4}

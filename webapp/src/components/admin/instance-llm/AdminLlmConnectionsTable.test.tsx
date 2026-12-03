@@ -31,7 +31,7 @@ function renderTable(
 		<AdminLlmConnectionsTable
 			connections={[connection]}
 			modelCounts={modelCounts}
-			isLoading={false}
+			loading={false}
 			isError={false}
 			mutatingIds={new Set<number>()}
 			selectedId={null}
@@ -51,7 +51,7 @@ describe("AdminLlmConnectionsTable", () => {
 			<AdminLlmConnectionsTable
 				connections={[connection]}
 				modelCounts={{ 1: 2 }}
-				isLoading={false}
+				loading={false}
 				isError={false}
 				mutatingIds={new Set<number>()}
 				selectedId={null}
@@ -111,7 +111,7 @@ describe("AdminLlmConnectionsTable", () => {
 				connections={[connection]}
 				modelCounts={{}}
 				modelCountsAvailable={false}
-				isLoading={false}
+				loading={false}
 				isError={false}
 				mutatingIds={new Set<number>()}
 				selectedId={null}

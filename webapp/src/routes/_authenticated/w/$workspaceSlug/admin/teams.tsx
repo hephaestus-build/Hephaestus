@@ -233,7 +233,7 @@ function AdminTeamsContainer() {
 	return (
 		<WorkspaceTeamsTable
 			teams={teamsQuery.data ?? []}
-			isLoading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
+			loading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
 			error={workspaceError ?? (refreshFailed ? undefined : teamsQuery.error)}
 			retryPending={teamsRetryPending}
 			refreshFailure={

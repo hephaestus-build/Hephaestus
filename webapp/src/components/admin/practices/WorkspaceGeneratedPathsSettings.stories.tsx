@@ -24,7 +24,7 @@ const meta = preview.meta({
 				{ itemId: "102", name: "group/nested/project" },
 			],
 		},
-		isSaving: false,
+		pending: false,
 		onSave: fn(async () => undefined),
 	},
 });

@@ -11,8 +11,8 @@ export interface AiChoiceSectionProps {
 	/** The saved answer; `undefined` pre-selects nothing. */
 	choice: MemberAiChoice | undefined;
 	onSave: (choice: MemberAiChoice) => void;
-	isSaving?: boolean;
-	isLoading?: boolean;
+	pending?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
@@ -21,8 +21,8 @@ export interface AiChoiceSectionProps {
 export function AiChoiceSection({
 	choice,
 	onSave,
-	isSaving = false,
-	isLoading = false,
+	pending = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
@@ -46,8 +46,8 @@ export function AiChoiceSection({
 					key={choice ?? "unanswered"}
 					choice={choice}
 					onSave={onSave}
-					isSaving={isSaving}
-					isLoading={isLoading}
+					pending={pending}
+					loading={loading}
 				/>
 			)}
 		</section>
@@ -57,15 +57,15 @@ export function AiChoiceSection({
 function AiChoiceForm({
 	choice,
 	onSave,
-	isSaving,
-	isLoading,
-}: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "isSaving" | "isLoading">>) {
+	pending,
+	loading,
+}: Required<Pick<AiChoiceSectionProps, "choice" | "onSave" | "pending" | "loading">>) {
 	const [draft, setDraft] = useState<MemberAiChoice>();
 	const labelId = useId();
 	const hintId = useId();
 	const selected = draft ?? choice;
 	const changed = selected !== undefined && selected !== choice;
-	const busy = isSaving || isLoading;
+	const busy = pending || loading;
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -87,7 +87,7 @@ function AiChoiceForm({
 						in-house models. Each workspace shows the models it runs for your answer.
 					</FieldDescription>
 				</div>
-				{isLoading ? (
+				{loading ? (
 					<div className="grid gap-3 md:grid-cols-3" aria-busy="true">
 						<span className="sr-only">Loading…</span>
 						<Skeleton className="h-64" />
@@ -101,12 +101,12 @@ function AiChoiceForm({
 
 			<footer className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
 				<Button
-					pending={isSaving}
+					pending={pending}
 					type="submit"
 					disabled={!changed || busy}
 					aria-describedby={hintId}
 				>
-					{isSaving ? "Saving…" : "Save AI choice"}
+					{pending ? "Saving…" : "Save AI choice"}
 				</Button>
 				<p id={hintId} className="text-sm text-muted-foreground">
 					Applies in all your workspaces. You can change your answer at any time.

@@ -152,7 +152,7 @@ function AdminInstanceUsagePage() {
 				now={now}
 				fx={fx}
 				isCurrentMonth={isCurrentMonth}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				error={listQuery.error}
 				onRetry={() => {
 					void listQuery.refetch();
@@ -192,7 +192,7 @@ function AdminInstanceUsagePage() {
 				workspace={editing}
 				fx={fx}
 				isCurrentMonth={isCurrentMonth}
-				isPending={updateBudget.isPending}
+				pending={updateBudget.isPending}
 				serverError={
 					updateBudget.error == null
 						? null

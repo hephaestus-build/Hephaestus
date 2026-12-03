@@ -185,10 +185,10 @@ describe("usePracticePageFeedback", () => {
 		expect(result.current.ratingProps(feedbackId)).toMatchObject({
 			usefulness: "HELPFUL",
 			openBand: "comment",
-			isPending: true,
+			pending: true,
 		});
 		reread.resolve();
-		await waitFor(() => expect(result.current.ratingProps(feedbackId).isPending).toBe(false));
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).pending).toBe(false));
 	});
 
 	it("names the control that wrote while the write is in flight, and clears it when it settles", async () => {
@@ -199,12 +199,12 @@ describe("usePracticePageFeedback", () => {
 		act(() => {
 			result.current.ratingProps(feedbackId).onResolve?.("ADDRESSED");
 		});
-		await waitFor(() => expect(result.current.ratingProps(feedbackId).isPending).toBe(true));
-		expect(result.current.ratingProps(feedbackId).saving).toBe("answer");
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).pending).toBe(true));
+		expect(result.current.ratingProps(feedbackId).pendingControl).toBe("answer");
 
 		reread.resolve();
-		await waitFor(() => expect(result.current.ratingProps(feedbackId).isPending).toBe(false));
-		expect(result.current.ratingProps(feedbackId).saving).toBeUndefined();
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).pending).toBe(false));
+		expect(result.current.ratingProps(feedbackId).pendingControl).toBeUndefined();
 	});
 
 	it("writes the answer over a disagreement and shows it until the cards have been read again", async () => {
@@ -234,10 +234,10 @@ describe("usePracticePageFeedback", () => {
 		expect(result.current.ratingProps(feedbackId)).toMatchObject({
 			usefulness: "UNHELPFUL",
 			resolution: "ADDRESSED",
-			isPending: true,
+			pending: true,
 		});
 		reread.resolve();
-		await waitFor(() => expect(result.current.ratingProps(feedbackId).isPending).toBe(false));
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).pending).toBe(false));
 	});
 
 	it("withdraws the response when the answer standing alone is pressed again", async () => {

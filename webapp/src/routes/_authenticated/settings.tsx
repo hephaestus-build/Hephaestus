@@ -183,7 +183,7 @@ function RouteComponent() {
 		emailPreferencesState = {
 			status: "ready",
 			preferences,
-			isPending: preferencesMutation.isPending,
+			pending: preferencesMutation.isPending,
 			onChange: updatePreferences,
 		};
 	}
@@ -432,7 +432,7 @@ function RouteComponent() {
 			}
 		},
 		unlinkingId: unlinkMutation.isPending ? unlinkMutation.variables.path.id : null,
-		isLoading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
+		loading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
 		isError: linkedIdentitiesQuery.isError || identityProvidersQuery.isError,
 		error: linkedIdentitiesQuery.error ?? identityProvidersQuery.error,
 		onRetry: () => {
@@ -478,7 +478,7 @@ function RouteComponent() {
 			}
 		},
 		updatingWorkspaceSlugs: updatingSlackWorkspaceSlugs,
-		isLoading:
+		loading:
 			linkedIdentitiesQuery.isLoading ||
 			identityProvidersQuery.isLoading ||
 			(slackAvailable && slackPreferencesQuery.isLoading),
@@ -549,7 +549,7 @@ function RouteComponent() {
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
 				weeklyDigestProps={{ state: weeklyDigestState }}
-				isLoading={isLoading}
+				loading={isLoading}
 				settingsError={settingsError}
 				onRetrySettings={() => {
 					void refetchSettings();
@@ -582,8 +582,8 @@ function RouteComponent() {
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
 					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
-					isSaving: aiChoiceMutation.isPending,
-					isLoading: aiChoiceQuery.isLoading,
+					pending: aiChoiceMutation.isPending,
+					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
 					error: aiChoiceQuery.error,
 					onRetry: () => {
@@ -658,7 +658,7 @@ function weeklyDigestStateOf(
 		available: preferences.weeklyDigestAvailable,
 		...(hasText(settings.timeZone) ? { timeZone: settings.timeZone } : {}),
 		zones: TIME_ZONES,
-		isPending: writes.pending.includes(true),
+		pending: writes.pending.includes(true),
 		onToggle: (enabled) => {
 			// The digest arrives by the reader's zone, so turning it on first saves the browser's when
 			// the account has none. A zone the server refuses leaves the digest off.

@@ -41,7 +41,7 @@ import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 interface LoginProvidersTableProps {
 	providers: LoginProviderView[];
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 	/** The thrown query error, surfaced through the shared error alert. */
 	error?: unknown;
@@ -64,7 +64,7 @@ const SKELETON_ROWS = ["a", "b", "c"];
 
 export function LoginProvidersTable({
 	providers,
-	isLoading,
+	loading,
 	isError,
 	error,
 	onRetry,
@@ -101,7 +101,7 @@ export function LoginProvidersTable({
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return <LoadingRows />;
 	}
 

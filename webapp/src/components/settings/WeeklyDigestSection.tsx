@@ -26,7 +26,7 @@ export type WeeklyDigestSectionState =
 			/** The account's IANA time zone; absent means UTC. */
 			timeZone?: string;
 			zones: readonly string[];
-			isPending: boolean;
+			pending: boolean;
 			onToggle: (enabled: boolean) => void;
 			onChangeTimeZone: (timeZone: string) => void;
 	  };
@@ -46,8 +46,8 @@ export function hasWeeklyDigest(state: WeeklyDigestSectionState): boolean {
  */
 export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 	const id = useId();
-	const showSpinner = usePendingSpinner(state.status === "ready" && state.isPending);
-	const busy = state.status === "ready" && (state.isPending || showSpinner);
+	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
+	const busy = state.status === "ready" && (state.pending || showSpinner);
 	return (
 		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
 			<div className="space-y-1">
@@ -110,7 +110,7 @@ export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 							aria-describedby={`${id}-switch-description`}
 							checked={state.enabled}
 							disabled={busy || (!state.available && !state.enabled)}
-							aria-busy={state.isPending}
+							aria-busy={state.pending}
 							data-agent-confirm="Turns the weekly digest on or off for your account."
 							// The switch shows the saved value, so it refuses the change and asks for it instead.
 							onCheckedChange={(checked, details) => {

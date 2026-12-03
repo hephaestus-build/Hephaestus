@@ -106,7 +106,7 @@ const meta = preview.meta({
 		editing: null,
 		workspaceOptions: mockWorkspaces,
 		probedModelIds: ["gpt-5", "gpt-5-mini"],
-		isSubmitting: false,
+		pending: false,
 		onSave: fn<AdminLlmModelFormDialogProps["onSave"]>(),
 	},
 });
@@ -163,7 +163,7 @@ export const EditModel = meta.story({
 
 /** Every step of the save runs under its own button's label, and Cancel still closes the form. */
 export const Submitting = meta.story({
-	args: { editing: mockModel, isSubmitting: true },
+	args: { editing: mockModel, pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(dialog);

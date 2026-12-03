@@ -48,7 +48,7 @@ export interface AdminLlmModelFormDialogProps {
 	editing: LlmModel | null;
 	workspaceOptions: WorkspaceOption[];
 	probedModelIds: string[];
-	isSubmitting: boolean;
+	pending: boolean;
 	capabilities?: LlmModelCapabilitiesProps;
 	onSave: (body: AdminLlmModelSaveBody) => void;
 }
@@ -93,7 +93,7 @@ function AdminLlmModelFormDialogContent({
 	editing,
 	workspaceOptions,
 	probedModelIds,
-	isSubmitting,
+	pending,
 	capabilities,
 	onSave,
 }: AdminLlmModelFormDialogContentProps) {
@@ -201,8 +201,8 @@ function AdminLlmModelFormDialogContent({
 					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 						Cancel
 					</Button>
-					<Button pending={isSubmitting} type="submit">
-						{isSubmitting ? "Saving…" : submitLabel}
+					<Button pending={pending} type="submit">
+						{pending ? "Saving…" : submitLabel}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

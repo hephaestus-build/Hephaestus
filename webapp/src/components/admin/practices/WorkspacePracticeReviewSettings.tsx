@@ -44,12 +44,12 @@ export interface WorkspacePracticeReviewSettingsProps {
 		enabled: boolean;
 		startsFromActivity: boolean;
 		startsOnRequest: boolean;
-		isSaving: boolean;
+		pending: boolean;
 		onUpdate: (settings: PracticeReviewWorkspaceUpdate) => void;
 	};
 	policy: {
 		settings: PracticeReviewSettingsData;
-		isSaving: boolean;
+		pending: boolean;
 		onUpdate: (settings: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 		onReset: (field: PracticeReviewField) => void;
 	};
@@ -77,7 +77,7 @@ export function WorkspacePracticeReviewSettings({
 			<WorkspaceGeneratedPathsSettings
 				settings={policy.settings}
 				repositories={scope.repositories}
-				isSaving={policy.isSaving}
+				pending={policy.pending}
 				onSave={policy.onUpdate}
 			/>
 		</div>
@@ -116,7 +116,7 @@ function ReviewStatusSection({
 				<Switch
 					id="practice-reviews-enabled"
 					checked={workspace.enabled}
-					disabled={workspace.isSaving || (!workspace.enabled && modelUnavailable)}
+					disabled={workspace.pending || (!workspace.enabled && modelUnavailable)}
 					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -225,7 +225,7 @@ function ReviewTimingSection({
 				<Switch
 					id="start-from-activity"
 					checked={workspace.startsFromActivity}
-					disabled={workspace.isSaving}
+					disabled={workspace.pending}
 					data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -246,7 +246,7 @@ function ReviewTimingSection({
 				<Switch
 					id="start-on-request"
 					checked={workspace.startsOnRequest}
-					disabled={workspace.isSaving}
+					disabled={workspace.pending}
 					data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -294,7 +294,7 @@ function CooldownField({
 				value={draft}
 				aria-invalid={invalid || undefined}
 				aria-describedby={invalid ? "policy-cooldown-error" : undefined}
-				disabled={policy.isSaving}
+				disabled={policy.pending}
 				onChange={(event) => setDraft(event.currentTarget.value)}
 				onBlur={() => {
 					if (parsed.success && parsed.data !== value) {
@@ -313,7 +313,7 @@ function CooldownField({
 				label="Time between reviews"
 				overridden={overridden}
 				inheritedValue={`${value} min`}
-				disabled={policy.isSaving}
+				disabled={policy.pending}
 				onReset={() => policy.onReset("COOLDOWN_MINUTES")}
 			/>
 		</Field>

@@ -59,7 +59,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		installations: [pending, declined, adopted, adoptedWorkspaceDeleted, removedPersonalAccount],
-		isLoading: false,
+		loading: false,
 		deciding: new Set<number>(),
 		onAdopt: fn(),
 		onDecline: fn(),
@@ -122,7 +122,7 @@ export const Deciding = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 });
 
 export const Empty = meta.story({

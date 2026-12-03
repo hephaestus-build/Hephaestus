@@ -42,7 +42,7 @@ function AboutContainer() {
 	return (
 		<AboutPage
 			projectManager={PROJECT_MANAGER_DATA}
-			isPending={isPending}
+			loading={isPending}
 			isError={isError}
 			otherContributors={otherContributors}
 		/>

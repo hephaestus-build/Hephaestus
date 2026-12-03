@@ -295,7 +295,7 @@ export function PracticeFeedbackModePage({
 			</AlertDialog>
 			<WorkspaceDecisionCard
 				settings={settings}
-				saving={pending.workspace}
+				pending={pending.workspace}
 				onSetWorkspaceDefault={(feedbackMode) => {
 					if (feedbackMode === "AUTOMATIC") {
 						setAutomaticPromotion({ scope: "workspace" });
@@ -307,7 +307,7 @@ export function PracticeFeedbackModePage({
 			/>
 			<WorkspaceFeedbackSendingSettings
 				settings={settings}
-				saving={pending.workspace}
+				pending={pending.workspace}
 				onSet={onSetSending}
 				onClearDeliverToMerged={onClearDeliverToMerged}
 			/>
@@ -451,12 +451,12 @@ function applyAutomaticPromotion(
 
 function WorkspaceDecisionCard({
 	settings,
-	saving,
+	pending,
 	onSetWorkspaceDefault,
 	onClearWorkspaceDefault,
 }: {
 	settings: PracticeReviewSettings;
-	saving: boolean;
+	pending: boolean;
 	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
 	onClearWorkspaceDefault: () => void;
 }) {
@@ -482,7 +482,7 @@ function WorkspaceDecisionCard({
 						confirm="Changes how feedback reaches developers for every practice in this workspace that follows the workspace."
 						variant="full"
 						value={settings.defaultFeedbackMode}
-						disabled={saving}
+						disabled={pending}
 						onChange={onSetWorkspaceDefault}
 					/>
 					<DecisionNote
@@ -492,7 +492,7 @@ function WorkspaceDecisionCard({
 								: `Not chosen yet, so ${FEEDBACK_MODE_LABELS[settings.defaultFeedbackMode]} applies.`
 						}
 						resetLabel="Use the default feedback mode for the workspace"
-						disabled={saving}
+						disabled={pending}
 						onClear={onClearWorkspaceDefault}
 					/>
 				</Field>

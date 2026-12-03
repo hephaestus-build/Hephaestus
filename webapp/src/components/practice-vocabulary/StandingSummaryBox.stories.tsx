@@ -58,7 +58,7 @@ export const NothingCounted = meta.story({
  * all rather than shown as zero, which would be a claim about the practices.
  */
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("12 practices in 4 groups")).toBeNull();
 		await expect(canvas.queryByRole("list")).toBeNull();

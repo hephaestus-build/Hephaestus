@@ -25,7 +25,7 @@ const meta = preview.meta({
 			ownProviderInUse: false,
 			instancePaused: false,
 		},
-		isPending: false,
+		pending: false,
 		onOpenChange: fn(),
 		onSubmit: fn(),
 	},
@@ -53,7 +53,7 @@ export const Uncapped = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 });
 
 /** The server refused the amount; its reason sits at the field. */

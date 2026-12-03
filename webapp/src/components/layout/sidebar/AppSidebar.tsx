@@ -207,7 +207,7 @@ export function AppSidebar({
 				{isMobile && <SidebarTrigger className="ml-auto" aria-label="Close navigation" />}
 				{context !== "admin" && administrationWorkspaceSlug === undefined && (
 					<WorkspaceSwitcher
-						isLoading={workspacesLoading}
+						loading={workspacesLoading}
 						workspaces={workspaces}
 						activeWorkspace={activeWorkspace}
 						onWorkspaceChange={onWorkspaceChange}

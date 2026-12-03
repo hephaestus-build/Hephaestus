@@ -342,7 +342,7 @@ export const AtTwoHundredPercentZoom = meta.story({
 
 export const Loading = meta.story({
 	args: {
-		isLoading: true,
+		loading: true,
 		members: [],
 		rowCount: 0,
 	},
@@ -368,7 +368,7 @@ export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
-		isLoading: false,
+		loading: false,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();

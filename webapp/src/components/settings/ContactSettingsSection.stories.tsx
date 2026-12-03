@@ -24,7 +24,7 @@ const CHOSEN: ContactSettings = {
 const ready = {
 	status: "ready",
 	settings: DEFAULTS,
-	isSaving: false,
+	pending: false,
 	onChange,
 	onReset,
 } as const;
@@ -85,7 +85,7 @@ export const TurnOnPause = meta.story({
 
 /** Every control waits while a change saves. */
 export const Saving = meta.story({
-	args: { state: { ...ready, settings: CHOSEN, isSaving: true } },
+	args: { state: { ...ready, settings: CHOSEN, pending: true } },
 	play: async ({ canvas }) => {
 		// The switch is not a native control, so it reports the wait with `aria-disabled`.
 		await expect(canvas.getByRole("switch", { name: "Pause Hephaestus" })).toHaveAttribute(

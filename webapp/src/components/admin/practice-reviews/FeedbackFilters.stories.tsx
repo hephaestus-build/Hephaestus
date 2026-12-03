@@ -20,7 +20,7 @@ const UNFILTERED = {
 
 const PRACTICES: FacetSource = {
 	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 
@@ -152,14 +152,14 @@ export const APracticeOnAPhone = meta.story({
 
 /** The practices are still on their way, so the facet is disabled rather than offering nothing. */
 export const WhileThePracticesLoad = meta.story({
-	args: { practices: { options: [], isLoading: true, isError: false } },
+	args: { practices: { options: [], loading: true, isError: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Practice" })).toBeDisabled();
 	},
 });
 
 export const ThePracticesCouldNotBeLoaded = meta.story({
-	args: { practices: { options: [], isLoading: false, isError: true } },
+	args: { practices: { options: [], loading: false, isError: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
 		await screen.findByText("We could not load practices");

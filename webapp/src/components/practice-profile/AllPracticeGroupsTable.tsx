@@ -261,7 +261,7 @@ export function AllPracticeGroupsTable({
 				rowKey={(group) => group.slug}
 				renderRow={(group) => renderGroupRow(group)}
 				empty={onlyFolded ? null : { icon: <ClipboardCheckIcon />, ...NO_PRACTICE_GROUPS }}
-				isLoading={state.status === "loading"}
+				loading={state.status === "loading"}
 				loadingRow={loadingRow}
 				sections={(columns) => (state.status === "loading" ? undefined : fold(columns))}
 			/>

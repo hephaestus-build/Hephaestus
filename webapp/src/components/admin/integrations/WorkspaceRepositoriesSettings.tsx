@@ -139,7 +139,7 @@ interface WorkspaceRepositoriesSettingsProps {
 	repositories: RepositoryItem[];
 	provider?: ScmProvider;
 	providerLabel?: string;
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	/** Reading the repositories again failed; the repositories last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
@@ -156,7 +156,7 @@ export function WorkspaceRepositoriesSettings({
 	repositories,
 	provider,
 	providerLabel = "GitHub or GitLab",
-	isLoading,
+	loading,
 	error,
 	refreshFailure,
 	addRepositoryError,
@@ -184,10 +184,10 @@ export function WorkspaceRepositoriesSettings({
 	const failed = error != null;
 	// Add is offered beside a list that reads, even an empty one. The path typed into it stays while
 	// the list cannot be read, for when it reads again.
-	const canAdd = !isLoading && !failed;
+	const canAdd = !loading && !failed;
 
 	let list: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		list = (
 			<ItemGroup>
 				{Array.from({ length: 3 }, (_, index) => (

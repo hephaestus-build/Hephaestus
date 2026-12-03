@@ -172,12 +172,12 @@ export interface FeedbackRatingProps {
 	 */
 	openBand?: FeedbackBand;
 	/** A response is being written, so every response control waits. */
-	isPending?: boolean;
+	pending?: boolean;
 	/**
 	 * The control to say "Saving…" on, once a write has outlasted the delay that keeps a quick one
 	 * silent. The caller owns it, because two cards for one piece of feedback share one write.
 	 */
-	saving?: ResponseControl;
+	pendingControl?: ResponseControl;
 	/**
 	 * A press on a rating button, the chosen one included: the caller decides that a second press
 	 * withdraws. Without it the card has no rating buttons, as a control nobody can answer is hidden
@@ -330,8 +330,8 @@ export function PracticeFeedbackCard({
 	usefulness,
 	resolution,
 	openBand,
-	isPending = false,
-	saving,
+	pending = false,
+	pendingControl,
 	onRate,
 	onSendComment,
 	onSkipComment,
@@ -579,8 +579,8 @@ export function PracticeFeedbackCard({
 													value={value}
 													tone={toneOf(def.badgeVariant)}
 													pressed={pressed}
-													saving={pressed && saving === "answer"}
-													disabled={isPending}
+													pending={pressed && pendingControl === "answer"}
+													disabled={pending}
 													onClick={() => onResolve(value)}
 												/>
 											);
@@ -616,7 +616,7 @@ export function PracticeFeedbackCard({
 							statusValues(FEEDBACK_USEFULNESS_DEFS).map((value) => {
 								const def = FEEDBACK_USEFULNESS_DEFS[value];
 								const pressed = usefulness === value;
-								const savingHere = pressed && saving === "rating";
+								const savingHere = pressed && pendingControl === "rating";
 								return (
 									<Reaction
 										key={value}
@@ -625,7 +625,7 @@ export function PracticeFeedbackCard({
 										tone={toneOf(def.badgeVariant)}
 										pressed={pressed}
 										pending={savingHere}
-										disabled={isPending}
+										disabled={pending}
 										onClick={() => onRate(value)}
 									>
 										<def.icon aria-hidden />
@@ -634,12 +634,12 @@ export function PracticeFeedbackCard({
 							})}
 						{onDisagree && (
 							<Reaction
-								label={saving === "disagree" ? "Saving…" : DISAGREE.label}
+								label={pendingControl === "disagree" ? "Saving…" : DISAGREE.label}
 								description={DISAGREE.description}
 								tone={toneOf(FEEDBACK_RESOLUTION_DEFS.DISAGREE.badgeVariant)}
 								pressed={resolution === "DISAGREE"}
-								pending={saving === "disagree"}
-								disabled={isPending}
+								pending={pendingControl === "disagree"}
+								disabled={pending}
 								onClick={onDisagree}
 							>
 								<DisagreeIcon aria-hidden />
@@ -659,8 +659,8 @@ export function PracticeFeedbackCard({
 						placeholder="One or two sentences on what is wrong"
 						required
 						audience="Workspace admins read your sentence, not the card, and can correct its observations or withdraw it. The card stays open until then."
-						isPending={isPending}
-						sending={saving === "send"}
+						pending={pending}
+						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}
 						onSkip={onSkipComment}
 					/>
@@ -669,8 +669,8 @@ export function PracticeFeedbackCard({
 					<ResponseCommentBand
 						key={usefulness}
 						{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
-						isPending={isPending}
-						sending={saving === "send"}
+						pending={pending}
+						sending={pendingControl === "send"}
 						onSend={onSendComment}
 						onSkip={onSkipComment}
 					/>
@@ -861,14 +861,14 @@ function Answer({
 	value,
 	tone,
 	pressed,
-	saving,
+	pending,
 	disabled,
 	onClick,
 }: {
 	value: ResolvingAnswer;
 	tone: ReturnType<typeof toneOf>;
 	pressed: boolean;
-	saving: boolean;
+	pending: boolean;
 	disabled: boolean;
 	onClick: () => void;
 }) {
@@ -881,7 +881,7 @@ function Answer({
 				<TooltipTrigger
 					render={
 						<ResponseButton
-							pending={saving}
+							pending={pending}
 							tone={tone}
 							pressed={pressed}
 							disabled={disabled}
@@ -892,7 +892,7 @@ function Answer({
 						/>
 					}
 				>
-					{saving ? "Saving…" : label}
+					{pending ? "Saving…" : label}
 				</TooltipTrigger>
 				<TooltipContent className="max-w-xs">{description}</TooltipContent>
 			</Tooltip>

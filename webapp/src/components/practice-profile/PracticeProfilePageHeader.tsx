@@ -44,7 +44,7 @@ export interface PracticeProfilePageHeaderProps {
 	 */
 	practiceCount: number;
 	groupCount: number;
-	isLoading?: boolean;
+	loading?: boolean;
 }
 
 export const PRACTICE_PROFILE_TITLE = "Practice profile";
@@ -98,7 +98,7 @@ export function PracticeProfilePageHeader({
 	counts,
 	practiceCount,
 	groupCount,
-	isLoading = false,
+	loading = false,
 }: PracticeProfilePageHeaderProps) {
 	return (
 		<header className="flex flex-col gap-3">
@@ -106,7 +106,7 @@ export function PracticeProfilePageHeader({
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 					<h1 className="text-2xl font-semibold tracking-tight">{PRACTICE_PROFILE_TITLE}</h1>
 					<div className="max-w-full min-w-0">
-						{isLoading ? (
+						{loading ? (
 							<Skeleton className="h-5 w-64 rounded-full" />
 						) : (
 							<LatestReviewChip review={latestReview} activeReview={activeReview} />
@@ -128,7 +128,7 @@ export function PracticeProfilePageHeader({
 						practiceCount === 0 ? "No practices set up yet" : countLabel(practiceCount, groupCount)
 					}
 					counts={counts}
-					isLoading={isLoading}
+					loading={loading}
 					info={STANDING_INFO}
 					className="group/panel relative transition-colors hover:bg-sidebar"
 				>

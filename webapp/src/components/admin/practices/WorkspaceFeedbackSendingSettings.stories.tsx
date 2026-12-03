@@ -14,7 +14,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		settings,
-		saving: false,
+		pending: false,
 		onSet: fn(),
 		onClearDeliverToMerged: fn(),
 	},
@@ -92,7 +92,7 @@ export const PostAfterMergeSetHere = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { saving: true },
+	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expectUnavailable(canvas.getByRole("switch", { name: "Send feedback" }));
 		await expectUnavailable(canvas.getByRole("switch", { name: "Post feedback after merge" }));

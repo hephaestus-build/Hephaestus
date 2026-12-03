@@ -29,7 +29,7 @@ import { accountStatusLabel, APP_ROLE_LABELS, type AppRole } from "./account-lab
 
 export interface AdminUsersTableProps extends Pick<MorePages, "loadMoreError" | "refreshFailure"> {
 	users: AdminAccountView[];
-	isLoading: boolean;
+	loading: boolean;
 	/** Why no users could be read at all; a refusal offers no retry, an outage does. */
 	loadFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
 	/** Whether a search term is currently narrowing the visible rows. */
@@ -86,7 +86,7 @@ export function AdminUsersTable({
 }: AdminUsersTableProps) {
 	const {
 		users,
-		isLoading,
+		loading,
 		hasSearch,
 		hasNextPage,
 		isFetchingNextPage,
@@ -97,7 +97,7 @@ export function AdminUsersTable({
 		return <QueryErrorAlert title="We could not load users" {...loadFailure} />;
 	}
 	// With no row shown, a search that reads on says so in the table's one row instead.
-	const loadingMore = !isLoading && isFetchingNextPage && users.length > 0;
+	const loadingMore = !loading && isFetchingNextPage && users.length > 0;
 	return (
 		<div className="space-y-4">
 			{refreshFailure !== undefined && (
@@ -106,7 +106,7 @@ export function AdminUsersTable({
 			<Table
 				bordered
 				aria-label="Application users"
-				aria-busy={isLoading || isFetchingNextPage || undefined}
+				aria-busy={loading || isFetchingNextPage || undefined}
 			>
 				<TableHeader>
 					<TableRow>
@@ -120,7 +120,7 @@ export function AdminUsersTable({
 						</TableHead>
 					</TableRow>
 				</TableHeader>
-				{isLoading ? (
+				{loading ? (
 					<TableRowsSkeleton columns={SKELETON_COLUMNS} />
 				) : (
 					<TableBody>
@@ -135,7 +135,7 @@ export function AdminUsersTable({
 			<div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
 				<p className="text-sm text-muted-foreground" aria-live="polite">
 					{/* No count until the first page is in: "0 users" while loading would read as a result. */}
-					{!isLoading && (
+					{!loading && (
 						<>
 							Showing {users.length}
 							{hasSearch ? ` of ${totalLoaded} loaded` : ""}{" "}
@@ -171,7 +171,7 @@ function UserRows({
 	onChangeRole,
 	onForceSignOut,
 	onChangeStatus,
-}: Omit<AdminUsersTableProps, "totalLoaded" | "onLoadMore" | "isLoading" | "loadFailure">) {
+}: Omit<AdminUsersTableProps, "totalLoaded" | "onLoadMore" | "loading" | "loadFailure">) {
 	if (users.length === 0) {
 		// A failed read stops the search from loading more, so it must not keep promising results.
 		const stopped = loadMoreError !== undefined || refreshFailure !== undefined;

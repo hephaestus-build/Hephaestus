@@ -129,7 +129,7 @@ export function WorkspaceComparisonTable({
 					</PracticeTableRow>
 				)}
 				empty={{ icon: <ClipboardCheckIcon />, ...empty }}
-				isLoading={state.status === "loading"}
+				loading={state.status === "loading"}
 				loadingRow={
 					<>
 						<TableCell>

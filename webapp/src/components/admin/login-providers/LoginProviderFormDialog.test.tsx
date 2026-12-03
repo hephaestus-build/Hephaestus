@@ -40,7 +40,7 @@ describe("LoginProviderFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={slackProvider}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}
 			/>,
@@ -69,7 +69,7 @@ describe("LoginProviderFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={vi.fn()}
 			/>,
@@ -87,7 +87,7 @@ describe("LoginProviderFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={outlineProvider}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}
 			/>,
@@ -118,7 +118,7 @@ describe("LoginProviderFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={outlineProvider}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={vi.fn()}
 			/>,

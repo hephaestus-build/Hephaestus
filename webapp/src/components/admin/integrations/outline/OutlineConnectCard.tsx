@@ -142,7 +142,7 @@ export function OutlineConnectCard({
 								</span>
 							</div>
 
-							<OutlineTokenPanel tokenStatus={tokenStatus} isLoading={isTokenStatusLoading} />
+							<OutlineTokenPanel tokenStatus={tokenStatus} loading={isTokenStatusLoading} />
 
 							{isConnectionActive ? (
 								<ReplaceOutlineKeyForm
@@ -262,16 +262,16 @@ export function OutlineConnectCard({
 
 interface OutlineTokenPanelProps {
 	tokenStatus?: OutlineTokenStatus;
-	isLoading: boolean;
+	loading: boolean;
 }
 
 /**
  * The state of the stored API key. Outline keys cannot rotate themselves through the API, so the most this can do
  * is warn early. Rejection and imminent expiry both silently kill the mirror, so both are alerts, not muted text.
  */
-function OutlineTokenPanel({ tokenStatus, isLoading }: OutlineTokenPanelProps) {
+function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 	const now = useNow();
-	if (isLoading) {
+	if (loading) {
 		return <Skeleton className="h-5 w-64" />;
 	}
 	if (!tokenStatus) {

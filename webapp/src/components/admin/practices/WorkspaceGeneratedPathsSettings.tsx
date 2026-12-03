@@ -30,7 +30,7 @@ import {
 export interface WorkspaceGeneratedPathsSettingsProps {
 	settings: PracticeReviewSettings;
 	repositories: RepositoryScopeOptions;
-	isSaving: boolean;
+	pending: boolean;
 	onSave: (patch: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 }
 
@@ -176,7 +176,7 @@ function RepositoryGeneratedPaths({
 	settings,
 	repository,
 	matched,
-	isSaving,
+	pending,
 	onSave,
 }: WorkspaceGeneratedPathsSettingsProps & { repository: RepositoryOption; matched: boolean }) {
 	const id = useId();
@@ -191,7 +191,7 @@ function RepositoryGeneratedPaths({
 	const dirty = text !== persisted;
 	const conflicted = unmerged && stored.base !== persisted;
 	const sourceEtag = conflicted ? stored.etag : settings.etag;
-	const busy = state === "saving" || isSaving;
+	const busy = state === "saving" || pending;
 	const patterns = [
 		...new Set(
 			text

@@ -63,7 +63,7 @@ interface LoginProviderFormDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	editing: LoginProviderView | null;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateLoginProviderRequest) => void;
 	onUpdate: (registrationId: string, body: UpdateLoginProviderRequest) => void;
 }
@@ -72,7 +72,7 @@ export function LoginProviderFormDialog({
 	open,
 	onOpenChange,
 	editing,
-	isSubmitting,
+	pending,
 	onCreate,
 	onUpdate,
 }: LoginProviderFormDialogProps) {
@@ -84,7 +84,7 @@ export function LoginProviderFormDialog({
 				<ProviderForm
 					key={editing?.registrationId ?? "new"}
 					editing={editing}
-					isSubmitting={isSubmitting}
+					pending={pending}
 					onCreate={onCreate}
 					onUpdate={onUpdate}
 					onCancel={() => onOpenChange(false)}
@@ -96,13 +96,13 @@ export function LoginProviderFormDialog({
 
 interface ProviderFormProps {
 	editing: LoginProviderView | null;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateLoginProviderRequest) => void;
 	onUpdate: (registrationId: string, body: UpdateLoginProviderRequest) => void;
 	onCancel: () => void;
 }
 
-function ProviderForm({ editing, isSubmitting, onCreate, onUpdate, onCancel }: ProviderFormProps) {
+function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: ProviderFormProps) {
 	const isEdit = editing !== null;
 	const [registrationId, setRegistrationId] = useState(editing?.registrationId ?? "");
 	const [type, setType] = useState<ProviderType>(toProviderType(editing?.type));
@@ -323,7 +323,7 @@ function ProviderForm({ editing, isSubmitting, onCreate, onUpdate, onCancel }: P
 				<Button type="button" variant="outline" onClick={onCancel}>
 					Cancel
 				</Button>
-				<Button type="submit" disabled={isSubmitting}>
+				<Button type="submit" disabled={pending}>
 					{isEdit ? "Save changes" : "Add provider"}
 				</Button>
 			</DialogFooter>
