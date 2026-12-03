@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -118,8 +117,9 @@ public class ResultClaimWriter {
     }
 
     /**
-     * Each problem's identity by its id, as a later comparison matches it: a scan's against its own file, an item
-     * review's by its first citation. A problem that has none is absent.
+     * Each problem's identity by its id, as a later comparison matches it: a file's against its own file, a problem of
+     * the reviewed item itself by its first citation. A problem that has none is absent. A pair is on the reviewed item
+     * exactly when its practice is item-level, which the review's scope rule holds (check_review_item_scope).
      */
     private Map<UUID, String> identities(long ws, Review review, UUID resultId, ResultCandidate c, List<UUID> ids) {
         var snapshots = new ArrayList<AdmittedProblemSnapshot>();
@@ -128,7 +128,7 @@ public class ResultClaimWriter {
                     new AdmittedProblemSnapshot(ids.get(index), c.problems().get(index)));
         snapshots.sort(Comparator.comparingInt(problem -> problem.candidate().position()));
         var result = new AdmittedResultSnapshot(resultId, c, snapshots);
-        var byIdentity = review.getKind() == ReviewKind.SCAN
+        var byIdentity = c.itemId() != review.getItemId()
                 ? comparison.identities(
                         result,
                         Objects.requireNonNullElse(

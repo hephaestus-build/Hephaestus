@@ -30,15 +30,14 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.UnofferedItemCapabilities;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCaptureDecision;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
@@ -83,6 +82,8 @@ public class DefaultReviewExecutionHandler {
         var review = assignments.review(job);
         var loaded = assignments.load(job);
         var item = loaded.getFirst().item();
+        // A job holds the pairs of one item, so its pairs share a level: each a file of a scan, or the item itself.
+        var level = loaded.getFirst().practice().level();
         // A retry runs only what is still open. A practice that an earlier attempt of the job withheld keeps that
         // withholding and its reason, and is neither captured nor run again.
         var ended = capture.endedPractices(job.getWorkspaceId(), review.id(), job.getId());
@@ -97,23 +98,18 @@ public class DefaultReviewExecutionHandler {
         // the same way.
         var refused = new LinkedHashMap<ReviewAssignmentSnapshot, ReviewCaptureDecision>();
         for (var assignment : assigned) {
-            var refusal = refusal(assignment, item, review.kind());
+            var refusal = refusal(assignment, item, level);
             if (refusal != null) refused.put(assignment, refusal);
         }
         var pinned = assigned.stream().filter(a -> !refused.containsKey(a)).toList();
         if (pinned.isEmpty()) return withoutCapture(job, review.id(), refused.values());
         var required = pinned.stream()
-                .flatMap(a -> (review.kind() == ReviewKind.SCAN
-                                ? Objects.requireNonNull(
-                                                a.practice().definition().scan())
-                                        .reads()
-                                : a.practice().definition().reads())
-                        .sources().stream())
+                .flatMap(a -> a.practice().definition().reads(level).sources().stream())
                 .map(read -> read.source())
                 .collect(Collectors.toSet());
         for (var assignment : pinned) {
             var conditions = assignment.practice().definition().appliesWhen();
-            if (review.kind() == ReviewKind.ITEM && conditions != null)
+            if (level == PracticeLevel.ITEM && conditions != null)
                 required.addAll(applicability.sources(item.kind(), conditions));
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
@@ -123,7 +119,7 @@ public class DefaultReviewExecutionHandler {
                 .recordSource();
         required.add(recordSource);
         var grantedContext = new LinkedHashMap<ReviewAssignmentId, List<String>>();
-        if (review.kind() == ReviewKind.SCAN) {
+        if (level == PracticeLevel.MEMBER) {
             var composers = scanVersions.stream()
                     .filter(v -> v.kinds().contains(item.kind()))
                     .toList();
@@ -148,7 +144,7 @@ public class DefaultReviewExecutionHandler {
                 ? source.pin(item, pinned.getFirst().version())
                 : source.pinOccasion(item, pinned.getFirst().version(), occasion);
         Set<String> scanPaths = null;
-        if (review.kind() == ReviewKind.SCAN) {
+        if (level == PracticeLevel.MEMBER) {
             scanPaths = new HashSet<>();
             for (var assignment : pinned) {
                 var path = assignment.item().path();
@@ -174,7 +170,7 @@ public class DefaultReviewExecutionHandler {
                 var manifest = Objects.requireNonNull(evidence.manifest());
                 var now = clock.instant();
                 var decisions = pinned.stream()
-                        .map(a -> readiness(a, manifest, now, review.kind()))
+                        .map(a -> readiness(a, manifest, now, level))
                         .toList();
                 var checks = new LinkedHashMap<String, AppliesWhenCheck>();
                 for (var assignment : pinned) {
@@ -208,7 +204,7 @@ public class DefaultReviewExecutionHandler {
                                     checks.get(decision.practiceSlug()),
                                     freshnessFingerprints(
                                             sourceFingerprints,
-                                            freshnessSources(assignment, review.kind(), item, recordSource)))));
+                                            freshnessSources(assignment, level, item, recordSource)))));
                 }
                 var reused = capture.capture(
                         job.getWorkspaceId(), review.id(), job.getId(), job.getAttempt(), captureDecisions);
@@ -258,12 +254,12 @@ public class DefaultReviewExecutionHandler {
      *
      * <p>An item practice must declare only review events and an About role that the item's descriptor offers.
      * Authoring checks the same descriptor facts, but a stored version is not revalidated, and a requested review
-     * bypasses event selection. The check does not require any declared event to have occurred. A scan reviews
-     * files or repositories rather than the practice's own item kind, so neither field applies to it.
+     * bypasses event selection. The check does not require any declared event to have occurred. A file of a scan is
+     * not the practice's own item kind, so neither field applies to it.
      */
     private @Nullable ReviewCaptureDecision refusal(
-            ReviewAssignmentSnapshot assignment, ItemRef item, ReviewKind scope) {
-        if (scope == ReviewKind.ITEM) {
+            ReviewAssignmentSnapshot assignment, ItemRef item, PracticeLevel level) {
+        if (level == PracticeLevel.ITEM) {
             var descriptor = items.descriptorFor(item.kind())
                     .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"));
             var unoffered = UnofferedItemCapabilities.of(
@@ -279,7 +275,7 @@ public class DefaultReviewExecutionHandler {
                                 unoffered.events(),
                                 unoffered.about()));
         }
-        var reads = unsupportedReads(assignment, item.kind().value(), scope);
+        var reads = unsupportedReads(assignment, item.kind().value(), level);
         return reads == null ? null : withheld(assignment, ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED, reads);
     }
 
@@ -290,11 +286,8 @@ public class DefaultReviewExecutionHandler {
 
     /** Returns why the current catalog cannot capture this practice's pinned reads for the item, or null when it can. */
     private @Nullable UnsupportedReads unsupportedReads(
-            ReviewAssignmentSnapshot assignment, String itemKind, ReviewKind scope) {
-        var definition = assignment.practice().definition();
-        PracticeReads reads = scope == ReviewKind.SCAN
-                ? Objects.requireNonNull(definition.scan()).reads()
-                : definition.reads();
+            ReviewAssignmentSnapshot assignment, String itemKind, PracticeLevel level) {
+        var reads = assignment.practice().definition().reads(level);
         var uncapturable = UncapturableReads.of(sourceCatalog, reads, itemKind);
         if (uncapturable == null) return null;
         return new UnsupportedReads(
@@ -330,15 +323,13 @@ public class DefaultReviewExecutionHandler {
      * without ending its result, as a bot's comment does for a practice that does not read the discussion.
      */
     private Set<SourceKind> freshnessSources(
-            ReviewAssignmentSnapshot assignment, ReviewKind kind, ItemRef item, SourceKind recordSource) {
+            ReviewAssignmentSnapshot assignment, PracticeLevel level, ItemRef item, SourceKind recordSource) {
         var definition = assignment.practice().definition();
-        var reads = kind == ReviewKind.SCAN
-                ? Objects.requireNonNull(definition.scan()).reads()
-                : definition.reads();
+        var reads = definition.reads(level);
         var sources = new HashSet<SourceKind>();
         sources.add(recordSource);
         reads.sources().forEach(read -> sources.add(read.source()));
-        if (kind == ReviewKind.ITEM && definition.appliesWhen() != null)
+        if (level == PracticeLevel.ITEM && definition.appliesWhen() != null)
             sources.addAll(applicability.sources(item.kind(), Objects.requireNonNull(definition.appliesWhen())));
         return sources;
     }
@@ -366,14 +357,12 @@ public class DefaultReviewExecutionHandler {
     }
 
     private AutomatedReviewReadinessDecision readiness(
-            ReviewAssignmentSnapshot assignment, JobFolderIndex manifest, Instant now, ReviewKind scope) {
+            ReviewAssignmentSnapshot assignment, JobFolderIndex manifest, Instant now, PracticeLevel level) {
         var definition = assignment.practice().definition();
         var reasons = new ArrayList<AutomatedReviewReadinessReason>();
         if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS)
             reasons.add(AutomatedReviewReadinessReason.NO_AUTOMATED_REVIEW);
-        var reads = scope == ReviewKind.SCAN
-                ? Objects.requireNonNull(definition.scan()).reads()
-                : definition.reads();
+        var reads = definition.reads(level);
         var checks = reads.sources().stream()
                 .map(read -> {
                     var state = manifest.sources().stream()

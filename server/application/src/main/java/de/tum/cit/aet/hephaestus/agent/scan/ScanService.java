@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ListedItem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanItemVersions;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -58,7 +59,11 @@ public class ScanService {
     private final RetryTemplate listingRetries = new RetryTemplate(LISTING_CONFLICTS);
 
     public PreparedInventory prepare(ReviewSnapshot review) {
-        var kinds = review.practices().stream()
+        // A practice of the repository itself has its one pair from the start: the inventory lists the files.
+        var filePractices = review.practices().stream()
+                .filter(p -> p.level() == PracticeLevel.MEMBER)
+                .toList();
+        var kinds = filePractices.stream()
                 .map(p -> Objects.requireNonNull(p.definition().scan()).itemKind())
                 .distinct()
                 .toList();
@@ -124,7 +129,7 @@ public class ScanService {
         }
         var selections = new LinkedHashMap<Long, List<ScanListedItem>>();
         var matcher = new AntPathMatcher("/");
-        for (var practice : review.practices()) {
+        for (var practice : filePractices) {
             var definition = Objects.requireNonNull(practice.definition().scan());
             var selected = new ArrayList<ItemRef>();
             for (var file : eligible) {

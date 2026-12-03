@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -49,7 +50,8 @@ public final class PracticeScriptInputs {
                 .put("slug", assignment.practiceSlug())
                 .put("criteria", definition.criteria());
         var scope = root.putObject("scope");
-        scope.put("kind", review.kind().name())
+        // The scope is the pair's: a file of a scan, or the item itself, also when a scan reviews the repository.
+        scope.put("kind", assignment.practice().level() == PracticeLevel.MEMBER ? "SCAN" : "ITEM")
                 .put("version", assignment.version().value());
         var reference = scope.putObject("item")
                 .put("id", Long.toString(assignment.item().itemId()))
@@ -58,7 +60,8 @@ public final class PracticeScriptInputs {
             reference.put("parentId", assignment.item().parentId().toString());
         if (assignment.item().path() != null)
             reference.put("path", assignment.item().path());
-        if (review.kind() == ReviewKind.ITEM && assignment.version().baseVersion() != null)
+        if (assignment.practice().level() == PracticeLevel.ITEM
+                && assignment.version().baseVersion() != null)
             scope.put("baseVersion", assignment.version().baseVersion());
         root.putObject("review")
                 .put("id", review.id().toString())

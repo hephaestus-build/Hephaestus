@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -101,9 +102,10 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         return Optional.of(new ReviewAssignmentSnapshot(
                 id,
                 ref.orElseThrow(),
+                // A file of a scan is versioned within the scanned commit; the item itself keeps its own version.
                 new ItemVersion(
                         member.getItemVersion(),
-                        parent.getKind() == ReviewKind.SCAN ? parent.getItemVersion() : parent.getBaseVersion()),
+                        pinned.getLevel() == PracticeLevel.MEMBER ? parent.getItemVersion() : parent.getBaseVersion()),
                 developer,
                 practice.orElseThrow().getSlug(),
                 new PinnedPractice(
@@ -111,7 +113,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                         pinned.getPracticeVersionId(),
                         definition,
                         version.orElseThrow().getReviewDigest(),
-                        pinned.getMethod())));
+                        pinned.getMethod(),
+                        pinned.getLevel())));
     }
 
     /**

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
@@ -32,7 +33,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -146,7 +146,8 @@ public class ReviewOutputService {
                 continue;
             }
             var captured = CapturedEvidence.of(resolvedManifest);
-            if (review.kind() == ReviewKind.SCAN
+            var level = assignment.practice().level();
+            if (level == PracticeLevel.MEMBER
                     && candidate.outcome().isMet()
                     && !hasCompleteAssignedRead(assignment, candidate, resolvedManifest, captured)) {
                 refusals.add(new WithheldAssignment(
@@ -158,9 +159,9 @@ public class ReviewOutputService {
             try {
                 var verified = verifier.verifyCandidate(job, assignment, review.kind(), candidate, captured);
                 // After the verifier, so every cited source is one the catalog knows.
-                requireDeclaredSources(assignment, review.kind(), verified);
-                // A scan's search covers its assigned file, whose complete read the scan check above requires.
-                if (review.kind() == ReviewKind.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
+                requireDeclaredSources(assignment, verified);
+                // A file's search covers its assigned file, whose complete read the check above requires.
+                if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
                 admitted.add(result(assignment, verified));
             } catch (CandidateEvidenceVerifier.Unverified refusal) {
                 refusals.add(new WithheldAssignment(
@@ -370,11 +371,9 @@ public class ReviewOutputService {
      * of {@link SandboxLayout#READ_THROUGH_GIT} in its checkout. Capture-only Applies when sources do not grant runtime
      * reads. The server creates a proven Does not apply result separately, without a runtime candidate.
      */
-    private void requireDeclaredSources(ReviewAssignmentSnapshot assignment, ReviewKind kind, Candidate candidate) {
-        var definition = assignment.practice().definition();
-        var reads = kind == ReviewKind.SCAN
-                ? Objects.requireNonNull(definition.scan()).reads()
-                : definition.reads();
+    private void requireDeclaredSources(ReviewAssignmentSnapshot assignment, Candidate candidate) {
+        var reads =
+                assignment.practice().definition().reads(assignment.practice().level());
         var declared = new HashSet<SourceKind>(SandboxLayout.READ_THROUGH_GIT);
         reads.sources().forEach(read -> declared.add(read.source()));
         var cited = new ArrayList<SourceKind>();

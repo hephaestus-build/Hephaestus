@@ -43,7 +43,7 @@ public class ReadyPracticeInputs {
             Map<ReviewAssignmentId, List<String>> grantedContext,
             Supplier<JsonNode> record,
             Instant startedAt) {
-        catalog.inject(staged, ready, review.kind(), grantedContext);
+        catalog.inject(staged, ready, grantedContext);
         if (!ready.isEmpty()) {
             var item = record.get();
             for (var assignment : ready) {

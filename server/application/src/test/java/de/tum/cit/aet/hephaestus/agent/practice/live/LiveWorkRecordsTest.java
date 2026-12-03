@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -90,8 +91,8 @@ class LiveWorkRecordsTest {
         var item = new ItemRef(1, 1, new ItemKind(kind), 1L, null, null);
         var definition = DefinitionTestFixtures.definition(item.kind(), "Live practice", "Review the work.", null);
         UUID reviewId = UUID.fromString("10000000-0000-4000-8000-000000000001");
-        var pinned =
-                new PinnedPractice(1, 1, definition, "a".repeat(64), new ReviewMethod(1, "b".repeat(64), List.of()));
+        var pinned = new PinnedPractice(
+                1, 1, definition, "a".repeat(64), new ReviewMethod(1, "b".repeat(64), List.of()), PracticeLevel.ITEM);
         var version = new ItemVersion("fixture:one", null);
         var assigned = new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(reviewId, 1, 1), item, version, 1L, "live-practice", pinned);

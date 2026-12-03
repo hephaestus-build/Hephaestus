@@ -106,7 +106,13 @@ class ReviewPlanner {
             selected = practices.findByWorkspaceId(request.workspaceId()).stream()
                     .filter(p -> {
                         var d = json.convertValue(p.getCurrentVersion().getDefinition(), PracticeDefinition.class);
-                        return d.scan() != null && d.reviewedBy().by() == ReviewedByKind.HEPHAESTUS;
+                        if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
+                        // A practice of the repository itself joins a scan only when a setup names it. A scan from the
+                        // Scans page reviews the files, as before (ADR 0167 decision 5).
+                        return d.scan() != null
+                                || (request.setupId() != null
+                                        && p.getKind().value().equals("scm.repository")
+                                        && request.practiceIds().contains(p.getId()));
                     })
                     .filter(p -> request.practiceIds().isEmpty()
                             || request.practiceIds().contains(p.getId()))
@@ -168,6 +174,10 @@ class ReviewPlanner {
                         p, version(request, p), request.kind(), pinned, itemCoverage, checksSource, headChecks))
                 .toList();
         refuseWorkThatNoPracticeReviews(planned);
+        // A scan lists the files of its commit for its file practices; without one it has nothing to list.
+        if (request.kind() == ReviewKind.SCAN && planned.stream().noneMatch(p -> p.level() == PracticeLevel.MEMBER))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "A scan reviews at least one practice per file.");
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
             var refusal = new ReviewRequestRejected(

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -45,5 +46,10 @@ public record PracticeDefinition(
         Objects.requireNonNull(reviewedBy);
         Objects.requireNonNull(criteria);
         Objects.requireNonNull(guidance);
+    }
+
+    /** What a pair of this practice reads at {@code level}: each listed file as the scan names it, or the item itself. */
+    public PracticeReads reads(PracticeLevel level) {
+        return level == PracticeLevel.MEMBER ? Objects.requireNonNull(scan).reads() : reads;
     }
 }

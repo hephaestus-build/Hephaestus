@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -97,7 +98,8 @@ class ReviewRecorder {
                     .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(plan.method())
                     .build());
-            if (request.kind() == ReviewKind.ITEM) {
+            // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
+            if (selected.level() == PracticeLevel.ITEM) {
                 var roles = selected.roles();
                 var detail = json.createObjectNode();
                 if (roles.size() == 1) detail.put("developerId", roles.getFirst());

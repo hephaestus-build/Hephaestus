@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -217,7 +218,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared.folderIndex()).isNotNull();
         }
         verify(files).beginPersonCapture(job);
-        verify(catalog).inject(any(), any(), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), any(), eq(Map.of()));
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -232,7 +233,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared.folderIndex()).isNotNull();
         }
 
-        verify(catalog).inject(any(), eq(List.of()), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
         verify(files)
                 .prepare(
                         eq(job),
@@ -330,7 +331,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         any(),
                         argThat(report ->
                                 report != null && report.decisions().stream().noneMatch(report::runs)));
-        verify(catalog).inject(any(), eq(List.of()), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
         verify(source, never()).record(any(), any());
         verify(files, never()).abortPersonCapture(job);
     }
@@ -368,7 +369,12 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 oldAssignment.developerId(),
                 oldAssignment.practiceSlug(),
                 new PinnedPractice(
-                        old.practiceId(), old.practiceVersionId(), definition, old.reviewDigest(), old.method()));
+                        old.practiceId(),
+                        old.practiceVersionId(),
+                        definition,
+                        old.reviewDigest(),
+                        old.method(),
+                        old.level()));
         when(assignments.load(job)).thenReturn(List.of(assignment));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         when(source.supports(item)).thenReturn(true);
@@ -429,7 +435,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             .otherwise())
                     .isEqualTo("The change touches no Swift file.");
         }
-        verify(catalog).inject(any(), eq(List.of()), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -444,7 +450,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     .isFalse();
         }
         ArgumentCaptor<List<ReviewAssignmentSnapshot>> staged = ArgumentCaptor.captor();
-        verify(catalog).inject(any(), staged.capture(), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), staged.capture(), eq(Map.of()));
         assertThat(staged.getValue())
                 .singleElement()
                 .satisfies(assignment -> assertThat(assignment.practiceSlug()).isEqualTo("clear-names"));
@@ -542,7 +548,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                     .isEqualTo(mapper.valueToTree(
                                             List.of(SourceReadinessReason.SOURCE_NOT_AVAILABLE.name(), reason.name())));
                         });
-        verify(catalog).inject(any(), eq(List.of(available)), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(available)), eq(Map.of()));
     }
 
     /**
@@ -811,7 +817,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.version(),
                 original.developerId(),
                 slug,
-                new PinnedPractice(practiceId, practiceId + 1, definition, old.reviewDigest(), old.method()));
+                new PinnedPractice(
+                        practiceId, practiceId + 1, definition, old.reviewDigest(), old.method(), old.level()));
     }
 
     private static PracticeReadSource read(String source, ReadNeed need) {
@@ -915,7 +922,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             assertThat(decision.facts().path("itemKind").asString())
                                     .isEqualTo("scm.pull_request");
                         });
-        verify(catalog).inject(any(), eq(List.of(valid)), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(valid)), eq(Map.of()));
     }
 
     @Test
@@ -1020,7 +1027,13 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.version(),
                 original.developerId(),
                 original.practiceSlug(),
-                new PinnedPractice(p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method()));
+                new PinnedPractice(
+                        p.practiceId(),
+                        p.practiceVersionId(),
+                        definition,
+                        p.reviewDigest(),
+                        p.method(),
+                        PracticeLevel.MEMBER));
         when(assignments.load(job)).thenReturn(List.of(assignment));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
         var strict = strictHandler(job, assignment.item());
@@ -1057,7 +1070,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.version(),
                 original.developerId(),
                 slug,
-                new PinnedPractice(p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method()));
+                new PinnedPractice(
+                        p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method(), p.level()));
     }
 
     /** A stored pull request practice about the author that only a submitted review could select automatically. */
@@ -1104,7 +1118,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     assertThat(decision.facts().hasNonNull("unofferedAbout")).isFalse();
                 });
         // The withheld practice is not staged for the model.
-        verify(catalog).inject(any(), eq(List.of(opened, author)), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(opened, author)), eq(Map.of()));
     }
 
     @Test
@@ -1131,7 +1145,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.READY);
             assertThat(decision.reason()).isNull();
         });
-        verify(catalog).inject(any(), eq(List.of(linked)), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(linked)), eq(Map.of()));
     }
 
     @Test
@@ -1173,7 +1187,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             assertThat(decision.facts().path("unofferedAbout").asString())
                                     .isEqualTo("AUTHOR");
                         });
-        verify(catalog).inject(any(), eq(List.of(reviewer)), eq(ReviewKind.ITEM), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(reviewer)), eq(Map.of()));
     }
 
     @Test
@@ -1194,6 +1208,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         });
         verify(source, never()).pin(any(), any());
         verify(files, never()).beginPersonCapture(job);
-        verify(catalog, never()).inject(any(), any(), any(), any());
+        verify(catalog, never()).inject(any(), any(), any());
     }
 }

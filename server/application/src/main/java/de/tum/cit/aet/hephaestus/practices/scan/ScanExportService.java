@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
@@ -20,12 +21,14 @@ import de.tum.cit.aet.hephaestus.practices.review.report.ScanEvidencePolicy;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportCursor;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
@@ -95,7 +98,15 @@ public class ScanExportService {
             var page = rows.stream()
                     .filter(row -> !itemLevel.contains(row.key().practiceId()))
                     .toList();
-            itemLevelProblems += rows.size() - page.size();
+            // Counted as a file's problem would be exported: an incorrect or accepted mark leaves it out.
+            var repository = rows.stream()
+                    .filter(row -> itemLevel.contains(row.key().practiceId()))
+                    .map(ScanReportItemsService.ProblemRow::result)
+                    .toList();
+            var unmarkedRepository = eligibility.unmarked(review, repository);
+            itemLevelProblems += repository.stream()
+                    .filter(result -> unmarkedRepository.contains(result.getId()))
+                    .count();
             if (page.isEmpty()) {
                 if (last) break;
                 continue;
@@ -187,7 +198,12 @@ public class ScanExportService {
         var counts = reports.currentCounts(review);
         var recordedCount = frozen.recordedCounts();
         var marked = reports.markedCounts(review);
-        int unavailableProof = reports.withheldProofPairs(review) + frozen.redactedProofPairs();
+        // A gap in the proof of the repository's own pair is not a gap in the files' run (ADR 0167 decision 5): the
+        // scan's availability still counts it among the pairs whose proof is withheld.
+        int unavailableProof = filePractices.stream()
+                        .mapToInt(p -> reports.withheldProofPairs(review, Long.parseLong(p.practiceId())))
+                        .sum()
+                + frozen.redactedProofPairs();
         var selectors = filePractices.stream()
                 .map(p -> {
                     var pinned = json.convertValue(
@@ -243,7 +259,7 @@ public class ScanExportService {
                 method.epoch(),
                 false,
                 false,
-                review.getStatus() == ReviewStatus.COMPLETE && unavailableProof == 0,
+                complete(review, itemLevel.isEmpty(), filePractices) && unavailableProof == 0,
                 // The run's listing and baseline are those of its file practices, as its rules and reasons are: a new
                 // or incomplete practice of the repository makes the report mixed, but not the files' comparison.
                 review.inventoryComplete() && filePractices.stream().allMatch(p -> p.listingComplete()),
@@ -252,6 +268,23 @@ public class ScanExportService {
                 exportCounts,
                 reasons,
                 exported));
+    }
+
+    /**
+     * Whether the run reviewed every file pair. A scan of files only did so exactly when it is COMPLETE. With a practice
+     * of the repository, a gap of that pair is not a gap of the files (ADR 0167 decision 5): the review is then
+     * PARTIAL, and the report's item-level coverage shows the gap, so the run reads the files' own listing and counts.
+     * A cancelled or failed scan stays incomplete, as it is without that practice.
+     */
+    private static boolean complete(Review review, boolean filesOnly, List<ScanPracticeReportDTO> filePractices) {
+        var status = review.getStatus();
+        if (filesOnly) return status == ReviewStatus.COMPLETE;
+        return (status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
+                && review.inventoryComplete()
+                && filePractices.stream()
+                        .allMatch(p -> p.listingComplete()
+                                && p.counts().withheld() == 0
+                                && p.counts().notReviewed() == 0);
     }
 
     private record Key(long practiceId, long itemId) {}

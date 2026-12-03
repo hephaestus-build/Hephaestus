@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -91,7 +92,8 @@ class ScanServiceTest extends BaseUnitTest {
                 new ItemVersion("tree:one", null),
                 ReviewOrigin.REQUEST,
                 1,
-                List.of(new PinnedPractice(31, 32, definition, base.reviewDigest(), base.method())));
+                List.of(new PinnedPractice(
+                        31, 32, definition, base.reviewDigest(), base.method(), PracticeLevel.MEMBER)));
         when(lister.supports(review.item())).thenReturn(true);
         when(lister.memberKinds()).thenReturn(Set.of(FILE));
         when(versions.kinds()).thenReturn(Set.of(FILE));

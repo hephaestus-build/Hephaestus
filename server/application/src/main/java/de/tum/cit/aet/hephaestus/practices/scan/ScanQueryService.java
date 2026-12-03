@@ -168,7 +168,7 @@ public class ScanQueryService {
         var review = reports.requireShown(workspaceId, id);
         var recorded = reports.recorded(review);
         var expired = reports.expired(review);
-        int withheld = expired ? 0 : reports.withheldProofPairs(review);
+        int withheld = expired ? 0 : reports.withheldProofPairs(review, null);
         return new ScanReportDTO(
                 summary(review),
                 review.getStatus() == ReviewStatus.COMPLETE,

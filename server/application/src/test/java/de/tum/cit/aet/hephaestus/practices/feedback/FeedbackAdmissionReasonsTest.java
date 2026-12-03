@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -84,7 +85,8 @@ class FeedbackAdmissionReasonsTest {
                     8,
                     DefinitionTestFixtures.definition(),
                     "v6:" + "a".repeat(64),
-                    new ReviewMethod(6, "a".repeat(64), List.of()))));
+                    new ReviewMethod(6, "a".repeat(64), List.of()),
+                    PracticeLevel.ITEM)));
     private final Result current = Result.builder()
             .id(UUID.randomUUID())
             .workspaceId(1)

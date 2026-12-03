@@ -154,7 +154,8 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                         assignment.getPracticeVersionId(),
                         json.convertValue(v.getDefinition(), PracticeDefinition.class),
                         v.getReviewDigest(),
-                        assignment.getMethod()));
+                        assignment.getMethod(),
+                        assignment.getLevel()));
             }
         }
         return List.copyOf(pinned);

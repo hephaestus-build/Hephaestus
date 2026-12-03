@@ -348,7 +348,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         var assigned = reviewAssignments.load(job);
         var frozenReview = reviewAssignments.review(job);
         var staged = new LinkedHashMap<String, byte[]>();
-        catalogInputs.inject(staged, assigned, ReviewKind.ITEM, Map.of());
+        catalogInputs.inject(staged, assigned, Map.of());
         for (var assignment : assigned)
             staged.putAll(scriptInputs.stage(
                     frozenReview,

@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -113,7 +114,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     /** An assignment of one file of a scanned item, at {@code path}. */
     private ReviewAssignmentSnapshot fileAssignment(String path) {
         var item = new ItemRef(1, 2, KIND, null, 3L, path);
-        var practice = RuntimeReviewTestData.assignment(null, null).practice();
+        var practice = RuntimeReviewTestData.atLevel(RuntimeReviewTestData.assignment(null, null), PracticeLevel.MEMBER)
+                .practice();
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(UUID.randomUUID(), 31, 2),
                 item,
@@ -543,8 +545,12 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void shouldNameAMissingStateWitnessWithoutCallingItAnotherVersion() {
         var verifier = verifier(TEXT);
-        assertThatThrownBy(() ->
-                        verifier.verifyCandidate(job, assignment(), ReviewKind.SCAN, problem(STATE), captured(true)))
+        assertThatThrownBy(() -> verifier.verifyCandidate(
+                        job,
+                        RuntimeReviewTestData.atLevel(assignment(), PracticeLevel.MEMBER),
+                        ReviewKind.SCAN,
+                        problem(STATE),
+                        captured(true)))
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_WITNESS_MISSING));
@@ -572,6 +578,34 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .satisfies(problem -> assertThat(problem.citations())
                         .singleElement()
                         .satisfies(citation -> assertThat(citation.path()).isEqualTo("document/body")));
+    }
+
+    /** A scan's practice of the item itself states the item's state: any captured citation of it is the witness. */
+    @Test
+    void shouldAcceptAStateClaimOfTheItemItselfInAScanWhenItCitesTheItem() {
+        var verifier = verifier(TEXT);
+
+        var verified = verifier.verifyCandidate(job, assignment(), ReviewKind.SCAN, problem(STATE), captured(true));
+
+        assertThat(verified.problems())
+                .singleElement()
+                .satisfies(problem -> assertThat(problem.citations())
+                        .singleElement()
+                        .satisfies(citation -> assertThat(citation.path()).isEqualTo("document/body")));
+    }
+
+    @Test
+    void shouldRefuseAProblemOfTheItemItselfInAScanWhenItsBasisIsNotAState() {
+        var verifier = verifier(TEXT);
+        assertThatThrownBy(() -> verifier.verifyCandidate(
+                        job,
+                        assignment(),
+                        ReviewKind.SCAN,
+                        problem("{\"type\":\"introduced\",\"head\":0,\"explanation\":\"The change adds these words\"}"),
+                        captured(true)))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_STATE_UNSUPPORTED));
     }
 
     @Test

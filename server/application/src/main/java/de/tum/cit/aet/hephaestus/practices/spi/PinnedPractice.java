@@ -7,4 +7,5 @@ public record PinnedPractice(
         long practiceVersionId,
         PracticeDefinition definition,
         String reviewDigest,
-        ReviewMethod method) {}
+        ReviewMethod method,
+        PracticeLevel level) {}
