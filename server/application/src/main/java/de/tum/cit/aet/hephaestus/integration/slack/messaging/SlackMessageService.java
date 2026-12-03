@@ -295,6 +295,25 @@ public class SlackMessageService implements AutoCloseable {
             return new Posted(channel, ts);
         }
 
+        /**
+         * Deletes one message of the app's bot in the route's direct message with {@code chat.delete}. The request is
+         * admitted at its send boundary and sent once. Throws {@link SlackSendException} with Slack's error.
+         */
+        public void delete(String ts, BooleanSupplier admit) {
+            long workspace = target.workspaceId();
+            String channel = target.channelId();
+            var request = ChatDeleteRequest.builder().channel(channel).ts(ts).build();
+            var response = callWriteWithCredential(
+                    workspace,
+                    channel,
+                    () -> Optional.of(bot.credential().token()),
+                    new SlackSendFence.Admission(SlackSendFence.Write.DELETE, admit),
+                    methods -> methods.chatDelete(request));
+            if (!channel.equals(response.getChannel()) || !ts.equals(response.getTs())) {
+                throw new SlackSendException(workspace, channel, "invalid_receipt");
+            }
+        }
+
         public Matches readPost(String marker, int maxPages) {
             return readMatches(
                     message -> {
