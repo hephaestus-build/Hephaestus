@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
 	cpSync,
@@ -103,6 +103,21 @@ void test("a gate that runs git the wrong way cannot reach the repository being 
 	// of their own checkout, so the stub is that checkout's install.
 	const checkout = temporaryDirectory("git-environment-hooks-");
 	cpSync(HOOKS, path.join(checkout, ".vite-hooks"), { recursive: true });
+	// The pre-push hook first checks the install against the lockfile: pnpm's record of a current one.
+	mkdirSync(path.join(checkout, "scripts"));
+	cpSync(
+		path.join(import.meta.dirname, "check-install.ts"),
+		path.join(checkout, "scripts", "check-install.ts"),
+	);
+	const lockfile = "lockfileVersion: '9.0'\n";
+	writeFileSync(path.join(checkout, "pnpm-lock.yaml"), lockfile);
+	mkdirSync(path.join(checkout, "node_modules"));
+	writeFileSync(
+		path.join(checkout, "node_modules", ".pnpm-workspace-state-v1.json"),
+		JSON.stringify({
+			validation: { lockfile: createHash("sha256").update(lockfile).digest("hex").slice(0, 32) },
+		}),
+	);
 	const bin = path.join(checkout, "node_modules", ".bin");
 	mkdirSync(bin, { recursive: true });
 	const marker = path.join(checkout, "ran");

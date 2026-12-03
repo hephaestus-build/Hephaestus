@@ -158,6 +158,10 @@ The pre-push hook runs `vp run check:push` with one task worker.
 It compares the same paths as `check:affected` and runs the static checks that `check:affected` selects for those scopes.
 `scripts/check-push.test.ts` names each exception with its reason, and fails when `check:affected` runs a check that the hook does not.
 
+Before any check, the hook compares `node_modules` with `pnpm-lock.yaml`.
+If pnpm installed `node_modules` from a different lockfile, the hook stops with one line: run `pnpm install --frozen-lockfile`.
+An outdated install makes the type checks report thousands of errors that the change did not cause.
+
 The hook does not write source files.
 `git push --no-verify` skips the hook.
 A change under `db/changelog/next/` first checks that the branch's migrations sort after `origin/main` as last fetched and after the merge queue's.
