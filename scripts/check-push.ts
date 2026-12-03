@@ -263,7 +263,9 @@ export function frontendCommands(paths: string[] | undefined, cwd = process.cwd(
 				"test",
 				"--run",
 				"--maxWorkers=1",
-				...(tree === "extension" ? ["--project", "unit"] : []),
+				...(tree === "extension"
+					? ["--project", "unit"]
+					: ["--project", "app", "--project", "lint-rules"]),
 				...tests.map((file) => file.slice(tree.length + 1)),
 			],
 		];

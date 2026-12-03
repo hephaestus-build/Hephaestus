@@ -487,7 +487,7 @@ export default defineConfig({
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
 			"ci:webapp:static": group([...webappGates, "gate:adr-confirmation", "gate:owned-code"]),
 			"ci:webapp-tests": run(
-				`vp -C webapp test --run --coverage ${noCoverageFloors} --exclude 'tools/oxlint/rules/**' --maxWorkers=4 --shard=${webappTestShard} --reporter=default --reporter=blob --outputFile.blob=./test-results/blobs/blob-${webappTestShard.replace("/", "-of-")}.json`,
+				`vp -C webapp test --run --project app --coverage ${noCoverageFloors} --maxWorkers=4 --shard=${webappTestShard} --reporter=default --reporter=blob --outputFile.blob=./test-results/blobs/blob-${webappTestShard.replace("/", "-of-")}.json`,
 			),
 			// The merged report keeps the configured reporters and coverage floors, so the junit file and
 			// the floors cover every shard.

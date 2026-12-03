@@ -206,6 +206,10 @@ void test("the hook runs the changed and colocated frontend tests, never the who
 			"test",
 			"--run",
 			"--maxWorkers=1",
+			"--project",
+			"app",
+			"--project",
+			"lint-rules",
 			"src/components/product-feedback/ProductFeedbackDialog.test.tsx",
 		],
 	]);
@@ -228,14 +232,37 @@ void test("the hook runs the changed and colocated frontend tests, never the who
 	// A helper changed with the tests that use it runs those tests.
 	assert.deepEqual(
 		frontendCommands(["webapp/src/test/async.ts", "webapp/src/test/router-harness.test.tsx"]),
-		[["-C", "webapp", "test", "--run", "--maxWorkers=1", "src/test/router-harness.test.tsx"]],
+		[
+			[
+				"-C",
+				"webapp",
+				"test",
+				"--run",
+				"--maxWorkers=1",
+				"--project",
+				"app",
+				"--project",
+				"lint-rules",
+				"src/test/router-harness.test.tsx",
+			],
+		],
 	);
 	// A changed test alone leaves nothing out.
 	assert.equal(skipsImportedTests(["webapp/src/test/router-harness.test.tsx"]), false);
 	assert.deepEqual(frontendCommands(["extension/src/deleted.ts"]), []);
-	// Without a merge base the hook runs both whole unit projects, the extension's without Storybook.
+	// Without a merge base the hook runs both whole unit projects, each without its Storybook project.
 	assert.deepEqual(frontendCommands(undefined), [
-		["-C", "webapp", "test", "--run", "--maxWorkers=1"],
+		[
+			"-C",
+			"webapp",
+			"test",
+			"--run",
+			"--maxWorkers=1",
+			"--project",
+			"app",
+			"--project",
+			"lint-rules",
+		],
 		["-C", "extension", "test", "--run", "--maxWorkers=1", "--project", "unit"],
 	]);
 });
@@ -482,7 +509,10 @@ void test("a missing base falls back without fetching and reports omitted full s
 			/Complete frontend unit projects and Node suites, Java unit and integration tests/u,
 		);
 		const calls = await readFile(f.calls, "utf8");
-		assert.match(calls, /"-C","webapp","test","--run","--maxWorkers=1"/u);
+		assert.match(
+			calls,
+			/"-C","webapp","test","--run","--maxWorkers=1","--project","app","--project","lint-rules"/u,
+		);
 		assert.match(calls, /"-C","extension".*"--project","unit"/u);
 	} finally {
 		await rm(f.directory, { recursive: true, force: true });
