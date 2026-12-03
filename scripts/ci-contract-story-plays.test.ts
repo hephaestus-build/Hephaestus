@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { minimatch } from "minimatch";
+import { parseSync } from "vite-plus";
 import { type Document, isCollection } from "yaml";
 
 import {
@@ -14,7 +15,7 @@ import {
 	runScript,
 	step,
 } from "./ci-contract-support.ts";
-import { asArray, asRecord, asString } from "./lib/json.ts";
+import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 
 // docs/contributor/ci-cd.mdx § Quality gates owns the reasons for these tests.
 const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -192,10 +193,70 @@ void test("the story tests take their page setup from the preview, which a plain
 	// Page setup in a Vitest setup file runs only in the story tests, so a play could pass there and
 	// fail in the Storybook interface (#5911). The Vitest plugin applies the preview's annotations
 	// itself, so the story project needs no setup file at all.
-	const config = await readFile("webapp/vite.config.ts", "utf8");
-	// The story project is the one that `storybookTest` configures, the last of `test.projects`.
-	const storyProject = config.slice(config.indexOf("storybookTest("));
-	assert.match(storyProject, /name: "storybook"/u);
-	assert.doesNotMatch(storyProject, /setupFiles/u);
+	const file = "webapp/vite.config.ts";
+	const parsed = parseSync(file, await readFile(file, "utf8"));
+	assert.deepEqual(parsed.errors, []);
+	// The story project is the object whose `plugins` call `storybookTest`, wherever it sits.
+	const stories = objects(parsed.program).filter((object) =>
+		properties(object).some(
+			([key, value]) => key === "plugins" && nodes(value).some(callsStorybookTest),
+		),
+	);
+	assert.equal(stories.length, 1, "one story project in webapp/vite.config.ts");
+	const [story] = stories;
+	assert.ok(nodes(story).some((node) => node.type === "Literal" && node.value === "storybook"));
+	assert.ok(
+		!nodes(story).some((node) => node.type === "Property" && keyName(node) === "setupFiles"),
+		"the story project has no setup file",
+	);
 	assert.equal(existsSync("webapp/.storybook/vitest.setup.ts"), false);
 });
+
+type Node = Record<string, unknown>;
+
+/** Every AST node under `root`, `root` included. */
+function nodes(root: unknown): Node[] {
+	const found: Node[] = [];
+	const visit = (value: unknown) => {
+		if (Array.isArray(value)) {
+			for (const item of value) {
+				visit(item);
+			}
+		} else if (isRecord(value)) {
+			if (typeof value.type === "string") {
+				found.push(value);
+			}
+			for (const child of Object.values(value)) {
+				visit(child);
+			}
+		}
+	};
+	visit(root);
+	return found;
+}
+
+/** A property's key as written: an identifier's name, or a string literal's value. */
+function keyName({ key }: Node): string | undefined {
+	if (!isRecord(key)) {
+		return undefined;
+	}
+	if (typeof key.name === "string") {
+		return key.name;
+	}
+	return typeof key.value === "string" ? key.value : undefined;
+}
+
+const objects = (root: unknown): Node[] =>
+	nodes(root).filter((node) => node.type === "ObjectExpression");
+
+/** An object's own properties, as key and value. */
+const properties = (object: Node): [string | undefined, unknown][] =>
+	(Array.isArray(object.properties) ? object.properties : [])
+		.filter(isRecord)
+		.map((property) => [keyName(property), property.value]);
+
+const callsStorybookTest = (node: Node): boolean =>
+	node.type === "CallExpression" &&
+	isRecord(node.callee) &&
+	node.callee.type === "Identifier" &&
+	node.callee.name === "storybookTest";
