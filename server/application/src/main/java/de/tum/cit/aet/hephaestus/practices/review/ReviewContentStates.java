@@ -47,10 +47,10 @@ public class ReviewContentStates {
     }
 
     Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page, @Nullable TeamContent content) {
-        var unchecked = content == null
-                ? page
-                : page.stream().filter(r -> !content.checked(r)).toList();
-        var unavailable = unavailable(workspaceId, unchecked);
+        // Every review of the page is read again here, also one that the request's team content already checked: the
+        // counts were read in between, and a version that ended then, and whose rows the job deleted, must not read as
+        // shown with zero counts.
+        var unavailable = unavailable(workspaceId, page);
         Set<UUID> teams =
                 content == null && page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
                         ? readers.readableTeams(workspaceId)

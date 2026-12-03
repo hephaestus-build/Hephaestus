@@ -11,18 +11,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The team audience and version state used by shared reads. */
 public final class TeamContent {
-    public static final TeamContent NONE = new TeamContent(Set.of(), Set.of(), Set.of());
+    public static final TeamContent NONE = new TeamContent(Set.of(), Set.of());
     private static final String NO_ENDED_REVIEWS = "{}";
 
     private final Set<UUID> teams;
-    private final Set<UUID> checkedReviews;
     private final Set<UUID> endedReviews;
     private final String teamsParameter;
     private final String endedReviewsParameter;
 
-    TeamContent(Set<UUID> teams, Set<UUID> checkedReviews, Set<UUID> endedReviews) {
+    TeamContent(Set<UUID> teams, Set<UUID> endedReviews) {
         this.teams = Set.copyOf(teams);
-        this.checkedReviews = Set.copyOf(checkedReviews);
         this.endedReviews = Set.copyOf(endedReviews);
         this.teamsParameter = TeamReaders.parameter(teams);
         this.endedReviewsParameter = TeamReaders.parameter(endedReviews);
@@ -42,10 +40,6 @@ public final class TeamContent {
 
     boolean admits(Review review) {
         return TeamReaders.readable(review, teams);
-    }
-
-    boolean checked(Review review) {
-        return checkedReviews.contains(review.getId());
     }
 
     boolean ended(Review review) {

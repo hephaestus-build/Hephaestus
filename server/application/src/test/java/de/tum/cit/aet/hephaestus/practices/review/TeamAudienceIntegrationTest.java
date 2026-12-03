@@ -67,6 +67,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entities;
 
+    private Scenario scm;
     private long ws;
     private UUID team;
     private Result older;
@@ -80,7 +81,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        Scenario scm = data.scenario();
+        scm = data.scenario();
         ws = scm.workspace().getId();
         var rows = new TeamReviewRows(jdbc);
         team = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
@@ -190,7 +191,18 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldFindOnlyTheSubmittedReviewsOfTheReadableTeamsThatHoldResults() {
-        new TeamReviewRows(jdbc).audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        var rows = new TeamReviewRows(jdbc);
+        rows.audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        var at = Instant.now().minusSeconds(60);
+        var otherTeam = rows.team(ws, Objects.requireNonNull(scm.account().getId()));
+        var ofOtherTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        rows.audience(ofOtherTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, otherTeam);
+        var notSubmitted = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(1));
+        rows.readBy(notSubmitted.getReviewId(), team);
+        var swept = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(2));
+        rows.audience(swept.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        jdbc.sql("DELETE FROM result WHERE id = :id").param("id", swept.getId()).update();
+
         var candidates = reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of(team)));
 
         assertThat(candidates)

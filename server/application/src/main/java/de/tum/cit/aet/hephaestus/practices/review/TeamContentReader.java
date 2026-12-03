@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates.SubmittedReview;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
@@ -36,11 +35,10 @@ public class TeamContentReader {
         var teams = readers.readableTeams(workspaceId);
         if (teams.isEmpty()) return TeamContent.NONE;
         var candidates = reviews.findSubmittedTeamReviewsWithResults(workspaceId, TeamReaders.parameter(teams));
-        if (candidates.isEmpty()) return new TeamContent(teams, Set.of(), Set.of());
+        if (candidates.isEmpty()) return new TeamContent(teams, Set.of());
         var submitted = candidates.stream()
                 .map(row -> new SubmittedReview(row.getId(), row.getItemId(), row.getItemVersion()))
                 .toList();
-        var ids = submitted.stream().map(SubmittedReview::id).collect(Collectors.toSet());
-        return new TeamContent(teams, ids, states.unavailableOf(workspaceId, submitted));
+        return new TeamContent(teams, states.unavailableOf(workspaceId, submitted));
     }
 }
