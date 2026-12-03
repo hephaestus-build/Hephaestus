@@ -18,7 +18,7 @@ import {
 	noteLocation,
 	UNKNOWN_COPY_STATE_TEXT,
 	withheldReasonText,
-	WITHDRAWN_TEXT,
+	withdrawnText,
 } from "./copy-on-the-work";
 
 export interface CopyOnTheWorkProps {
@@ -122,7 +122,7 @@ function CopyBody({ copy }: { copy: CopyOnTheWorkData }) {
 			return (
 				<>
 					<Lead
-						text={WITHDRAWN_TEXT[copy.withdrawnBy]}
+						text={withdrawnText(copy.withdrawnBy)}
 						detail={`Taken off ${at(copy.withdrawnAt)}. Your practice page keeps this feedback.`}
 					/>
 					<Words words={copy.words} />
@@ -173,8 +173,9 @@ function Words({ words }: { words: CopyWords }) {
 			</div>
 			{words.notes.length > 0 && (
 				<ul className="flex flex-col gap-2">
-					{words.notes.map((note) => (
-						<li key={`${noteLocation(note)}:${note.body}`} className="flex flex-col gap-1">
+					{words.notes.map((note, index) => (
+						// Two notes can share a place and words; their order is their identity.
+						<li key={`${index}:${noteLocation(note)}`} className="flex flex-col gap-1">
 							<span className="font-mono text-xs break-all text-muted-foreground">
 								{noteLocation(note)}
 							</span>

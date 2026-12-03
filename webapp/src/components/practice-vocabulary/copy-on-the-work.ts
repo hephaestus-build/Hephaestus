@@ -76,11 +76,15 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = 
 	WITHHELD: "The copy was not posted on the work.",
 };
 
-/** Who took the copy off the work. */
-export const WITHDRAWN_TEXT = {
+/** Who took the copy off the work; an unknown actor, an open code, gets the sentence that names none. */
+const WITHDRAWN_TEXT: Record<string, string> = {
 	PERSON: "You took the copy off the work.",
 	ADMIN: "An admin took the copy off the work.",
-} as const;
+};
+
+export function withdrawnText(withdrawnBy: string): string {
+	return WITHDRAWN_TEXT[withdrawnBy] ?? "The copy was taken off the work.";
+}
 
 /** A state that this build does not know yet: the card says only what is certain. */
 export const UNKNOWN_COPY_STATE_TEXT =
@@ -101,7 +105,8 @@ export function withheldReasonText(reason: string): string | undefined {
 
 /** Where a note sits in the work: a path, with its lines for a line note. */
 export function noteLocation(note: CopyNote): string {
-	if (note.kind === "FILE_NOTE") {
+	// Only a line note has lines; a note of a kind this build does not know shows its path alone.
+	if (note.kind !== "LINE_NOTE") {
 		return note.path;
 	}
 	return note.startLine === note.endLine
