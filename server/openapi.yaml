@@ -6301,9 +6301,15 @@ paths:
       tags:
       - Account
     put:
-      description: Records nothing while you have no AI choice or chose no AI. A confirmed
-        scope stays as it is. A new AI choice clears it.
+      description: Confirms the AI choice that you saw. Records nothing when you chose
+        no AI. A confirmed scope stays as it is. A new AI choice clears it.
       operationId: confirmPersonalAiScope
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalAiScopeRequest"
+        required: true
       responses:
         "200":
           content:
@@ -6317,7 +6323,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Your account is not active, or a processing restriction stops\
-            \ its data"
+            \ its data. Nothing was recorded."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Your AI choice changed since you saw it (changed-since-shown).
+            Nothing was recorded.
         "4XX":
           content:
             application/problem+json:
@@ -27262,6 +27275,14 @@ components:
           $ref: "#/components/schemas/PersonalAiState"
       required:
       - readiness
+    PersonalAiScopeRequest:
+      type: object
+      properties:
+        aiChoice:
+          $ref: "#/components/schemas/AiChoice"
+          description: the AI choice that the screen showed beside the confirmation
+      required:
+      - aiChoice
     PersonalAiState:
       type: string
       enum:

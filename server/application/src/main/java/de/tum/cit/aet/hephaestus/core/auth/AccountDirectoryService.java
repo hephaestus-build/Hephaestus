@@ -112,16 +112,14 @@ public class AccountDirectoryService
     }
 
     @Override
-    @Transactional
-    public void confirmAiPersonalScope(long accountId) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean confirmAiPersonalScope(long accountId, AiChoice shown) {
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
-        if (account.getStatus() != Account.Status.ACTIVE)
-            throw new IllegalStateException("Only an active account can confirm its personal AI scope");
-        if (account.getAiChoice() == null
-                || account.getAiChoice() == AiChoice.NO_AI
-                || account.getAiPersonalScopeAt() != null) return;
+        if (account.getAiChoice() != shown) return false;
+        if (shown == AiChoice.NO_AI || account.getAiPersonalScopeAt() != null) return true;
         account.setAiPersonalScopeAt(clock.instant());
         accounts.save(account);
+        return true;
     }
 
     /** A withdrawal only narrows what Hephaestus may do, so it holds for an account in any state. */

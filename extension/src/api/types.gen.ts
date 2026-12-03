@@ -4699,6 +4699,13 @@ export type PersonalAiReadiness = {
 	readiness: PersonalAiState;
 };
 
+export type PersonalAiScopeRequest = {
+	/**
+	 * the AI choice that the screen showed beside the confirmation
+	 */
+	aiChoice: AiChoice;
+};
+
 export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SET_UP" | "READY";
 
 /**
@@ -16027,7 +16034,7 @@ export type WithdrawPersonalAiScopeResponse =
 	WithdrawPersonalAiScopeResponses[keyof WithdrawPersonalAiScopeResponses];
 
 export type ConfirmPersonalAiScopeData = {
-	body?: never;
+	body: PersonalAiScopeRequest;
 	path?: never;
 	query?: never;
 	url: "/user/personal-ai/scope";
@@ -16035,9 +16042,13 @@ export type ConfirmPersonalAiScopeData = {
 
 export type ConfirmPersonalAiScopeErrors = {
 	/**
-	 * Your account is not active, or a processing restriction stops its data
+	 * Your account is not active, or a processing restriction stops its data. Nothing was recorded.
 	 */
 	403: ProblemDetail;
+	/**
+	 * Your AI choice changed since you saw it (changed-since-shown). Nothing was recorded.
+	 */
+	409: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

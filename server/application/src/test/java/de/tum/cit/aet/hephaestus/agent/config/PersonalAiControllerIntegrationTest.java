@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -57,6 +59,8 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private long account;
 
+    private User person;
+
     @BeforeEach
     void setUpTheInstance() {
         assignments.deleteAll();
@@ -65,7 +69,8 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
                 + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
                 + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
-        account = accountId(persistUser("testuser"));
+        person = persistUser("testuser");
+        account = accountId(person);
         jdbc.update(
                 "UPDATE account SET status = 'ACTIVE', ai_choice = NULL, ai_choice_at = NULL,"
                         + " ai_personal_scope_at = NULL WHERE id = ?",
@@ -126,17 +131,18 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .headers(headers -> headers.setBearerAuth(PERSON))
                 .exchange()
                 .expectStatus()
-                .isForbidden();
+                .isForbidden()
+                .expectBody(Void.class);
     }
 
     @Test
     void shouldConfirmTheScopeAndWithdrawItAgain() {
         choose("CLOUD", false);
 
-        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "READY"));
+        assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "READY"));
         Instant confirmedAt = Objects.requireNonNull(scopeAt());
 
-        assertThat(exchange(HttpMethod.PUT, SCOPE))
+        assertThat(confirm("CLOUD"))
                 .as("a second confirmation is the same confirmation")
                 .isEqualTo(Map.of("readiness", "READY"));
         assertThat(scopeAt()).isEqualTo(confirmedAt);
@@ -145,17 +151,64 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(scopeAt()).isNull();
         assertThat(exchange(HttpMethod.DELETE, SCOPE)).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
 
-        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "READY"));
+        assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "READY"));
         assertThat(scopeAt()).isNotNull();
     }
 
     @Test
     void shouldConfirmNothingWithoutAChoiceThatAllowsAi() {
-        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "CHOOSE_AI"));
-        assertThat(scopeAt()).isNull();
+        assertChoiceChanged(confirmRefused("CLOUD", HttpStatus.CONFLICT));
+        assertThat(scopeAt()).as("there is no choice to confirm").isNull();
 
         choose("NO_AI", false);
-        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "AI_OFF"));
+        assertThat(confirm("NO_AI")).isEqualTo(Map.of("readiness", "AI_OFF"));
+        assertThat(scopeAt()).isNull();
+    }
+
+    /** Another tab saved a new choice after this screen showed the old one. */
+    @Test
+    void shouldConfirmNothingWhenTheChoiceChangedBeforeTheConfirmationArrived() {
+        choose("CLOUD", false);
+        chooseInAnotherTab("IN_HOUSE_ONLY");
+
+        assertChoiceChanged(confirmRefused("CLOUD", HttpStatus.CONFLICT));
+        assertThat(scopeAt()).isNull();
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+
+        // A change back to the choice that the person saw is the same consent.
+        chooseInAnotherTab("CLOUD");
+        assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "READY"));
+        assertThat(scopeAt()).isNotNull();
+    }
+
+    @Test
+    void shouldRefuseTheConfirmationOfAnInactiveAccount() {
+        choose("CLOUD", false);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+
+        confirmRefused("CLOUD", HttpStatus.FORBIDDEN);
+
+        assertThat(scopeAt()).isNull();
+    }
+
+    /** The confirmation writes nothing; the withdrawal still narrows the consent. */
+    @Test
+    void shouldRefuseBothWritesOfAProcessingRestrictedPersonButKeepTheWithdrawal() {
+        choose("CLOUD", false);
+        databaseTestUtils.erase(
+                Objects.requireNonNull(person.getProvider().getId()), String.valueOf(person.getNativeId()), "");
+
+        confirmRefused("CLOUD", HttpStatus.FORBIDDEN);
+        assertThat(scopeAt()).isNull();
+
+        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", account);
+        client.delete()
+                .uri(SCOPE)
+                .headers(headers -> headers.setBearerAuth(PERSON))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
         assertThat(scopeAt()).isNull();
     }
 
@@ -164,24 +217,61 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         choose("CLOUD", false);
         jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL");
 
-        assertThat(exchange(HttpMethod.PUT, SCOPE)).isEqualTo(Map.of("readiness", "NOT_SET_UP"));
+        assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "NOT_SET_UP"));
         assertThat(exchange(HttpMethod.DELETE, SCOPE)).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
     }
 
     @Test
     void shouldClearTheScopeWhenTheChoiceChanges() {
         choose("CLOUD", false);
-        exchange(HttpMethod.PUT, SCOPE);
+        confirm("CLOUD");
 
+        chooseInAnotherTab("IN_HOUSE_ONLY");
+
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+    }
+
+    private Map<String, Object> confirm(String shown) {
+        return Objects.requireNonNull(client.put()
+                .uri(SCOPE)
+                .headers(headers -> headers.setBearerAuth(PERSON))
+                .bodyValue(Map.of("aiChoice", shown))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private Map<String, Object> confirmRefused(String shown, HttpStatus status) {
+        return Objects.requireNonNull(client.put()
+                .uri(SCOPE)
+                .headers(headers -> headers.setBearerAuth(PERSON))
+                .bodyValue(Map.of("aiChoice", shown))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody());
+    }
+
+    @SuppressWarnings("unchecked") // The problem's label is a JSON object.
+    private static void assertChoiceChanged(Map<String, Object> problem) {
+        assertThat(problem).containsEntry("what", "ai-choice");
+        assertThat((Map<String, Object>) problem.get("label")).containsEntry("code", "problem.changed-since-shown");
+    }
+
+    private void chooseInAnotherTab(String choice) {
         client.put()
                 .uri("/user/ai-choice")
                 .headers(headers -> headers.setBearerAuth(PERSON))
-                .bodyValue(Map.of("choice", "IN_HOUSE_ONLY"))
+                .bodyValue(Map.of("choice", choice))
                 .exchange()
                 .expectStatus()
-                .isOk();
-
-        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+                .isOk()
+                .expectBody(Void.class);
     }
 
     private Map<String, Object> exchange(HttpMethod method, String path) {

@@ -8817,6 +8817,17 @@ export const PersonalAiReadinessSchema = {
 	required: ["readiness"],
 } as const;
 
+export const PersonalAiScopeRequestSchema = {
+	type: "object",
+	properties: {
+		aiChoice: {
+			$ref: "#/components/schemas/AiChoice",
+			description: "the AI choice that the screen showed beside the confirmation",
+		},
+	},
+	required: ["aiChoice"],
+} as const;
+
 export const PersonalAiStateSchema = {
 	type: "string",
 	enum: ["CHOOSE_AI", "AI_OFF", "CONFIRM_SCOPE", "NOT_SET_UP", "READY"],
