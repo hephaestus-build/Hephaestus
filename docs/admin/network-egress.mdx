@@ -1,12 +1,18 @@
 ---
 title: Network egress
-description: Every outbound destination of the self-hosted stack, which part of it connects, and when.
+description: Outbound destinations for the self-hosted stack and the firewall rules that control access to them.
 page_type: reference
 ---
 
-This page lists every destination that the Helm deployment and its host connect to.
+This page lists the outbound destinations for the Helm deployment and its host.
 Use it to build a firewall allowlist.
 [Network policy](./helm-chart#network-policy) lists the connections inside the cluster.
+
+Operator-installed components can require other destinations, such as image registries for an observability stack and the DNS provider API for a DNS-01 ACME issuer.
+
+By default, the server's `networkPolicy.externalEgress` rule allows TCP port 443 to `0.0.0.0/0`, except for the CIDRs in `networkPolicy.externalEgress.except`.
+The rule checks the destination IP address and port.
+Use the site firewall to enforce the allowlist by host name.
 
 Sandboxes have no internet access.
 Review and conversation sandboxes reach only the sandbox gateway of the server.
@@ -14,10 +20,11 @@ The [threat model](./threat-model#boundary-3-outbound-egress) gives the controls
 
 ## Host
 
-The host connects to these destinations during installation, upgrades, and each run of [pull-based deployment](./pull-based-deployment).
+The host needs these destinations for DNS, installation, upgrades, and each run of [pull-based deployment](./pull-based-deployment).
 
 | Destination | Purpose |
 | --- | --- |
+| The upstream DNS resolvers configured for the host, on UDP and TCP port 53 | Resolve names for the host and for queries that CoreDNS forwards to those resolvers. |
 | `ghcr.io` and `docker.io` | Pull the release images by digest. Registry authentication and download redirects use more hosts of these registries, so an allowlist of the two names alone is not sufficient. |
 | `github.com`, `api.github.com`, and the GitHub release-asset download hosts | Download the signed release lock and its assets. |
 | `fulcio.sigstore.dev`, `rekor.sigstore.dev`, and `tuf-repo-cdn.sigstore.dev` | Verify the keyless signatures of the release lock. |
