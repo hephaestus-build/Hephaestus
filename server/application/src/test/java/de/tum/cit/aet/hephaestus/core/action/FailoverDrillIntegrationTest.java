@@ -54,9 +54,13 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     /** What the provider holds: one entry per write, by the action that wrote it. */
     private final Map<UUID, AtomicInteger> provider = new ConcurrentHashMap<>();
 
-    /** A provider with readback, such as an issue found by its marker. */
-    private ActionAdapter readingBack(Runnable afterWrite) {
+    /**
+     * A provider with readback, such as an issue found by its marker, for the drill's own action. The executor's claim
+     * spans every lane, so an action that another test left is put off, and never reaches this provider or its outage.
+     */
+    private ActionAdapter readingBack(UUID drilled, Runnable afterWrite) {
         return ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
+            if (!attempt.id().equals(drilled)) return new ActionResult.Defer(Duration.ofHours(1));
             if (attempt.writeStarted()) {
                 AtomicInteger written = provider.get(attempt.id());
                 return written == null ? new ActionResult.Retry(Duration.ZERO) : new ActionResult.Done("found");
@@ -78,7 +82,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         String lane = "failover:" + UUID.randomUUID();
         UUID id = enqueue(lane);
         var lost = new boolean[1];
-        var executor = ActionTestSupport.withAdapter(context, readingBack(() -> {
+        var executor = ActionTestSupport.withAdapter(context, readingBack(id, () -> {
             try {
                 outage(true);
                 lost[0] = !canLogIn();

@@ -112,20 +112,20 @@ Hephaestus supports one primary with one synchronous standby.
 Set `synchronous_commit = on` and name the standby in `synchronous_standby_names`.
 Then a commit that the server saw is also on the standby, and survives a failover.
 
-The server commits a record before each provider write, such as a comment or a Slack message.
-After a failover to a synchronous standby, the server finds that record.
-It reads a comment, an issue or a Slack message back from the provider. Thus, such a write does not repeat, and its receipt is not lost.
-An email cannot be read back. An email whose record committed is never sent again, and it ends as uncertain.
+The server sends each provider write through its outbox, such as a comment, an issue, a Slack message or an email.
+The outbox commits a record before the write. After a failover, the server finds that record:
+
+- It reads the provider back when the provider allows it, and then records the write once.
+- When it cannot prove whether the write arrived, it does not send it again. The action ends as uncertain, and the log names it.
 
 While the database is unavailable, the server fails closed:
 
 - A provider event that the server cannot store gets HTTP 503.
   Slack delivers it again, and Hephaestus asks GitHub to deliver it again.
-  GitLab and Outline do not, and only reconciliation recovers their event.
-  See [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again).
-- No new provider write starts, because its record cannot commit.
-  A write whose record committed just before the loss can still reach the provider. The rules above then apply to it.
-- The leases of provider writes and agent runs run out on the database clock.
+  For GitLab and Outline, see [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again).
+- No new outbox write starts, because its record cannot commit.
+  A write whose record committed before the loss can still reach the provider. The rules above then apply to it.
+- The leases of outbox writes and agent runs run out on the database clock.
   Then another server takes the work, and a late result of the first server changes nothing.
 - When the connection comes back, each server looks at the queued work again. A lost notification does not delay it.
 
@@ -133,12 +133,13 @@ These limits apply:
 
 - Do not cancel the server's queries while the standby is behind.
   For example, do not use `pg_cancel_backend`, or a pooler that cancels slow queries.
-  A cancel ends a commit's wait for the standby. PostgreSQL then keeps the commit on the primary only and reports success.
-- While the standby is down, commits wait. Nothing is written to a provider until the standby is back or you change the configuration.
+  A cancel ends a commit's wait for the standby. The commit then stays on the primary, and the standby may not have it.
+- While the standby is down, commits wait, so no new outbox write starts.
+  A write whose record committed earlier can still reach the provider.
 - An asynchronous replica can lose commits in a failover. If you promote one, follow [Recover the live installation](./backup-restore#recover-the-live-installation) from step 1.
   Skip step 4, which restores the volume and replays the WAL.
-  Run the SQL of steps 5 and 6 with your own database client, against the promoted primary.
-  Do this before any server starts.
+  That procedure and the pages it links run SQL in the bundled PostgreSQL Pod.
+  Run that SQL with your own database client, against the promoted primary.
   The server cannot detect this case.
   Provider writes between the promotion and the stop can repeat.
 
