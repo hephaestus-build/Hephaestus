@@ -118,5 +118,7 @@ The absolute path ran the stale hooks and the `vp` of the main checkout in every
 Git runs that directory for every worktree when no hooks path is set, and it starts a hook in the root of its worktree.
 The dispatcher runs the tracked hook of that worktree, so each worktree still runs its own hooks and its own `vp`.
 `prepare` removes a `core.hooksPath` that names this repository's hooks, relative or absolute, and each worktree's override that names them.
-It keeps a contributor's own hooks directory and a contributor's own file in the common hooks directory.
+It keeps a contributor's own hooks directory and a contributor's own file with a repository hook's name.
+While our hooks path is set, Git ignores the common hooks directory, so unsetting it would start every file there in every worktree.
+When that directory has a hook file that is not a dispatcher, `prepare` keeps the relative `.vite-hooks` and names the file until it is removed.
 The quality gate asserts the dispatchers and an unset `core.hooksPath` instead of the old value.

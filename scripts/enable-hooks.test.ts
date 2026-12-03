@@ -157,11 +157,71 @@ void test("an install keeps a contributor's own hook file and says so", () => {
 	writeFileSync(own, "#!/bin/sh\necho mine\n", { mode: 0o755 });
 	const result = install(repository);
 	assert.equal(readFileSync(own, "utf8"), "#!/bin/sh\necho mine\n");
-	assert.match(result.stderr, /kept your own .*pre-push/u);
+	assert.match(result.stderr, /Git runs your own .*pre-push/u);
 	assert.match(
 		readFileSync(path.join(commonHooks(repository), "commit-msg"), "utf8"),
 		new RegExp(DISPATCHER_MARK, "u"),
 	);
+});
+
+void test("an install holds the switch while another tool's hook would start running in every worktree", () => {
+	const { repository, git } = clone();
+	git("add", "--all");
+	git("config", "user.name", "Hooks Test");
+	git("config", "user.email", "test@example.invalid");
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
+	// A stale tool's hook, which Git ignores while our hooks path is set: one that fails every commit.
+	const stale = path.join(commonHooks(repository), "pre-commit");
+	mkdirSync(path.dirname(stale), { recursive: true });
+	writeFileSync(stale, "#!/bin/sh\necho stale >&2\nexit 1\n", { mode: 0o755 });
+	const commit = () =>
+		spawnSync(
+			"git",
+			[
+				"-c",
+				"commit.gpgsign=false",
+				"commit",
+				"--quiet",
+				"--allow-empty",
+				"--no-verify",
+				"-m",
+				"x",
+			],
+			{
+				cwd: repository,
+				encoding: "utf8",
+				env: hookFreeEnv(),
+			},
+		);
+	for (const configured of [".vite-hooks", path.join(repository, ".vite-hooks")]) {
+		git("config", "core.hooksPath", configured);
+		const result = install(repository);
+		assert.equal(hooksPath(repository), ".vite-hooks", configured);
+		assert.match(
+			result.stderr,
+			/kept core\.hooksPath at \.vite-hooks: Git would start running .*pre-commit/u,
+		);
+		assert.equal(readFileSync(stale, "utf8"), "#!/bin/sh\necho stale >&2\nexit 1\n");
+	}
+	// The stale hook still does not run.
+	const held = spawnSync(
+		"git",
+		["-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "chore: held"],
+		{
+			cwd: repository,
+			encoding: "utf8",
+			env: hookFreeEnv({ VP_GIT_HOOKS: "0" }),
+		},
+	);
+	assert.equal(held.status, 0, held.stderr);
+	assert.doesNotMatch(held.stderr, /stale/u);
+	assert.equal(commit().status, 0);
+
+	// Once the contributor removes it, the next install switches.
+	rmSync(stale);
+	install(repository);
+	assert.equal(hooksPath(repository), "");
+	assertDispatchers(repository);
 });
 
 void test("an install keeps a contributor's global hooks directory", () => {

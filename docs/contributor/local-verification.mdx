@@ -126,7 +126,11 @@ The install removes a `core.hooksPath` that names the hooks of this repository.
 That is the relative `.vite-hooks`, the dispatcher that Vite+ generates, or a path to them in one checkout.
 It also removes each worktree's own override that names these hooks, in every worktree of the clone.
 The install keeps a contributor's own hooks directory, also one named `.vite-hooks` in another project.
-It also keeps a contributor's own file in the common hooks directory, and warns that Git runs that file instead.
+It keeps a contributor's own file with the name of a repository hook, and warns that Git runs that file instead.
+
+While `core.hooksPath` is set, Git ignores the files in the common hooks directory.
+If that directory has a hook file that is not a dispatcher, the install keeps `core.hooksPath` at `.vite-hooks` and names the file.
+Remove or rename each file that you do not use, and then run the install again.
 Do not set `core.hooksPath` by hand.
 
 Each hook starts through `.vite-hooks/run`, which runs the `vp` that the install of that worktree put in its `node_modules`.

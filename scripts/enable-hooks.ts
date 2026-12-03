@@ -140,6 +140,20 @@ function isDispatcher(file: string): boolean {
 }
 
 /**
+ * The hook files in the common hooks directory that are not this repository's dispatchers: a contributor's own, or
+ * another tool's. Git runs them in every worktree once no `core.hooksPath` is set.
+ */
+export function foreignHooks(commonHooks: string): string[] {
+	if (!existsSync(commonHooks)) {
+		return [];
+	}
+	return readdirSync(commonHooks)
+		.filter((name) => !name.startsWith(".") && !name.endsWith(".sample"))
+		.map((name) => path.join(commonHooks, name))
+		.filter((file) => statSync(file).isFile() && !isDispatcher(file));
+}
+
+/**
  * A warning when Git would run no repository hook in this worktree. A contributor's own hooks directory is theirs; the
  * warning names only one that does not exist. Without one, Git runs the dispatchers that an install writes.
  */
@@ -156,7 +170,12 @@ export function missingHooksWarning(): string | undefined {
 			? undefined
 			: `\nwarning: Git runs no repository hook in this worktree: core.hooksPath resolves to ${hooks}, which does not exist.\nRemove the override with \`git config --unset core.hooksPath\` (or \`--worktree\`), and run \`pnpm install --frozen-lockfile\`.\n\n`;
 	}
-	if (trackedHooks(worktree).every((hook) => isDispatcher(path.join(commonHooks, hook)))) {
+	const tracked = trackedHooks(worktree).map((hook) => path.join(commonHooks, hook));
+	const own = tracked.filter((file) => existsSync(file) && !isDispatcher(file));
+	if (own.length > 0) {
+		return `\nwarning: Git runs your own ${own.join(", ")} in this worktree instead of this repository's hook.\nCall the tracked hook from it, \`sh ./${HOOKS_DIR}/<hook> "$@"\`, or remove it and run \`pnpm install --frozen-lockfile\` again.\n\n`;
+	}
+	if (tracked.every((file) => isDispatcher(file))) {
 		return undefined;
 	}
 	return `\nwarning: Git runs no repository hook in this worktree: ${commonHooks} has no hook dispatcher.\nRun \`pnpm install --frozen-lockfile\`, which writes them.\n\n`;
@@ -167,26 +186,32 @@ if (import.meta.main && git("rev-parse", "--is-inside-work-tree") === "true") {
 	const trees = worktrees();
 	// This repository's hooks named by the shared setting, relative or in one checkout, give way to the dispatchers.
 	// A contributor's own hooks directory, local or global, stays, and Git then runs it instead.
-	if (namesRepositoryHooks(git("config", "--local", "--get", "core.hooksPath"), trees)) {
-		git("config", "--local", "--unset-all", "core.hooksPath");
-	}
 	const commonHooks = commonHooksDirectory();
-	const kept: string[] = [];
+	const shared = git("config", "--local", "--get", "core.hooksPath");
+	const foreign = foreignHooks(commonHooks);
+	if (namesRepositoryHooks(shared, trees)) {
+		if (foreign.length === 0) {
+			git("config", "--local", "--unset-all", "core.hooksPath");
+		} else {
+			// While our hooks path is set, Git ignores the files in the common hooks directory. Unsetting it would start
+			// them in every worktree, a stale tool's hook among them, so the switch waits and the relative path stays.
+			if (shared !== HOOKS_DIR) {
+				git("config", "--local", "core.hooksPath", HOOKS_DIR);
+			}
+			process.stderr.write(
+				`\nwarning: kept core.hooksPath at ${HOOKS_DIR}: Git would start running ${foreign.join(", ")} in every worktree once it is unset.\nRemove or rename each one you no longer use, then run \`pnpm install --frozen-lockfile\` again.\n\n`,
+			);
+		}
+	}
 	for (const hook of trackedHooks(git("rev-parse", "--show-toplevel"))) {
 		const file = path.join(commonHooks, hook);
-		// A hook file of the contributor's own stays: Git runs it instead of this repository's hook.
+		// A hook file of the contributor's own stays; the warning below names it.
 		if (existsSync(file) && !isDispatcher(file)) {
-			kept.push(file);
 			continue;
 		}
 		mkdirSync(commonHooks, { recursive: true });
 		writeFileSync(file, dispatcher(hook));
 		chmodSync(file, 0o755);
-	}
-	if (kept.length > 0) {
-		process.stderr.write(
-			`\nwarning: kept your own ${kept.join(", ")}, so Git runs it instead of this repository's hook.\nCall the tracked hook from it, \`sh ./${HOOKS_DIR}/<hook> "$@"\`, or remove it and run \`pnpm install --frozen-lockfile\` again.\n\n`,
-		);
 	}
 	// A per-worktree override outranks the shared path; drop every one that names this repository's
 	// hooks, so no worktree depends on which checkout last ran an install.
