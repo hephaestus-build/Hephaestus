@@ -383,7 +383,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         Duration window = Duration.ofMinutes(11);
         AgentRunRef next = Objects.requireNonNull(transactions.execute(status -> {
             AgentRunRef continued =
-                    runs.continueAfter(run, lease.epoch(), AgentRuns.Charge.SPEND, Duration.ZERO, window);
+                    runs.continueAfter(run, lease.epoch(), AgentRuns.Charge.SPEND, Duration.ZERO, window, null);
             runs.retire(run);
             return continued;
         }));
@@ -509,7 +509,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
 
                         @Override
                         public LossOutcome lost(AgentRunFence fence) {
-                            var next = runs.continueExpired(fence, delay, window);
+                            var next = runs.continueExpired(fence, delay, window, null);
                             outcomes.add(next);
                             return new Continued(next);
                         }
@@ -569,7 +569,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
             public LossOutcome lost(AgentRunFence fence) {
                 renewal.executeWithoutResult(tx -> jdbc.update(
                         "UPDATE agent_run SET leased_until = now() + interval '1 minute' WHERE id = ?", fence.runId()));
-                return new Continued(runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11)));
+                return new Continued(runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11), null));
             }
         };
         var meters = new SimpleMeterRegistry();
@@ -597,7 +597,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         var handler = new RecordingHandler(5) {
             @Override
             public LossOutcome lost(AgentRunFence fence) {
-                runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11));
+                runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11), null);
                 throw new IllegalStateException("domain relink refused");
             }
         };

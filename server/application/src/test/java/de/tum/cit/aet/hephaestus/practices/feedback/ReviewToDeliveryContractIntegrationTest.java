@@ -3797,6 +3797,32 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldGiveTheSuccessorOfACompositionWithoutAStartWindowTheWindowOfItsInputs() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            // A composition of the previous release: queued with a deadline and no start window.
+            UUID previous = queuedComposition(job, Instant.now().plus(Duration.ofHours(1)));
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, previous))
+                    .isNull();
+            claimAgain(job);
+            jdbc.update(
+                    "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", previous);
+
+            reaper.reap();
+
+            var continued = jobs.findById(job.getId()).orElseThrow();
+            assertThat(continued.getRunId()).isNotEqualTo(previous);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?",
+                            Long.class,
+                            continued.getRunId()))
+                    .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+        }
+    }
+
+    @Test
     void shouldCloseACompositionThatNoSandboxClaimedWithinItsStartWindowAsUnconfirmed() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             admitStaged(review.identity(), request(review));

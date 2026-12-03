@@ -328,7 +328,7 @@ public class ReviewRunKind implements AgentRunHandler {
         var ended = fence.run();
         var wait =
                 charge == AgentRuns.Charge.SPEND || delay == null ? AgentRuns.backoff(job.spentAttempts() + 1) : delay;
-        var next = runs.continueAfter(ended, fence.epoch(), charge, wait, null);
+        var next = runs.continueAfter(ended, fence.epoch(), charge, wait, null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(jobId, fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -362,7 +362,7 @@ public class ReviewRunKind implements AgentRunHandler {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
         // A stale reaper may find no domain after the winner relinked it. Let the run CAS decide that race first.
         var delay = job == null ? Duration.ZERO : AgentRuns.backoff(job.spentAttempts() + 1);
-        var next = runs.continueExpired(fence, delay, null);
+        var next = runs.continueExpired(fence, delay, null, ReviewCompositionBasis.RETENTION);
         if (job == null || !holds(job, fence))
             throw new IllegalStateException("The expired composition's domain does not hold its run");
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
@@ -382,7 +382,8 @@ public class ReviewRunKind implements AgentRunHandler {
     public LossOutcome continueOverdueComposition(AgentRunFence fence) {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
         if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return new End();
-        var next = runs.continueOverdue(fence, AgentRuns.backoff(job.spentAttempts() + 1), null);
+        var next = runs.continueOverdue(
+                fence, AgentRuns.backoff(job.spentAttempts() + 1), null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
