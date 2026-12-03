@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -551,11 +550,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(isCurrent(personal(lease))).isTrue();
 
         owner.update("UPDATE mentor_request SET version = version + 1 WHERE id = ?", request);
-        assertThat(isCurrent(personal(lease))).as("the old version of an edited question").isFalse();
+        assertThat(isCurrent(personal(lease)))
+                .as("the old version of an edited question")
+                .isFalse();
         owner.update("UPDATE mentor_request SET version = version - 1 WHERE id = ?", request);
         assertThat(isCurrent(personal(lease))).isTrue();
 
-        owner.update("UPDATE mentor_request SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", request);
+        owner.update(
+                "UPDATE mentor_request SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", request);
         assertThat(isCurrent(personal(lease))).as("an expired request").isFalse();
     }
 
@@ -581,12 +583,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
             CompletableFuture<Boolean> check = CompletableFuture.supplyAsync(() -> isCurrent(personal(lease)));
             // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
-            await().atMost(Duration.ofSeconds(10)).until(() -> Boolean.TRUE.equals(owner.queryForObject("""
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject("""
                     SELECT count(*) > 0 FROM pg_locks w
                     JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
                     WHERE NOT w.granted
                     """, Boolean.class)));
-            await().atMost(Duration.ofSeconds(10))
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
                     .until(() -> Boolean.TRUE.equals(owner.queryForObject(
                             "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
                             Boolean.class,
