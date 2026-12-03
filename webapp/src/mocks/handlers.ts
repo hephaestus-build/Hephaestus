@@ -9,10 +9,12 @@ import { HttpResponse, http, type PathParams } from "msw";
 import type {
 	AccountAiChoice,
 	AccountAiChoiceRequest,
+	CheckIn,
 	Contributor,
 	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
+	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
 	WorkspacePasskeyPolicy,
@@ -107,6 +109,9 @@ export const handlers = [
 		HttpResponse.json({ choice: null, updatedAt: null } satisfies Wire<AccountAiChoice>),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
+	// No goal and no check-ins: settings offers a new check-in without a goal follow-up.
+	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
+	http.get("*/user/check-ins", () => HttpResponse.json([] satisfies CheckIn[])),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
 		const body = await request.json();
 		return HttpResponse.json({

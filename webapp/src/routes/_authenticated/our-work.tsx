@@ -7,16 +7,19 @@ import {
 	forgetPersonalGoalMutation,
 	getPersonalGoalOptions,
 	getPersonalGoalQueryKey,
+	listCheckInsQueryKey,
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
+import { CheckInsSection } from "@/components/our-work/CheckInsSection";
 import {
 	GoalEditor,
 	type GoalEditorState,
 	type GoalWriteFailure,
 } from "@/components/our-work/GoalEditor";
+import { useCheckIns } from "@/hooks/use-check-ins";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
@@ -37,6 +40,7 @@ function OurWorkPage() {
 	const [stale, setStale] = useState(false);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const checkIns = useCheckIns();
 
 	// A 409 means the goal changed elsewhere: show the saved goal, and only then say so.
 	const reloadChanged = async () => {
@@ -59,7 +63,11 @@ function OurWorkPage() {
 	const forget = useMutation({
 		...forgetPersonalGoalMutation(),
 		onMutate: () => setStale(false),
-		onSuccess: (forgotten) => queryClient.setQueryData(getPersonalGoalQueryKey(), forgotten),
+		onSuccess: (forgotten) => {
+			queryClient.setQueryData(getPersonalGoalQueryKey(), forgotten);
+			// The server deletes the check-ins that followed up the goal.
+			void queryClient.invalidateQueries({ queryKey: listCheckInsQueryKey() });
+		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
 			if (stepUp !== undefined) {
@@ -109,6 +117,9 @@ function OurWorkPage() {
 					forget.mutate({ query: { revision } });
 				}}
 			/>
+			<div className="max-w-2xl">
+				<CheckInsSection state={checkIns} />
+			</div>
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
