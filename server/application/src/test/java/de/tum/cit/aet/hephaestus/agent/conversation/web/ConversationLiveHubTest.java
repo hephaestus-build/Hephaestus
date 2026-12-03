@@ -376,7 +376,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        onBusy.clear();
         busy.set(3);
         UUID entry = UUID.randomUUID();
         hub.entryChanged(
@@ -395,7 +394,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        onBusy.clear();
         busyUntilTheLastTry.set(true);
         UUID entry = UUID.randomUUID();
         hub.entryChanged(
@@ -411,7 +409,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        onBusy.clear();
         busy.set(Integer.MAX_VALUE);
         UUID entry = UUID.randomUUID();
         hub.entryChanged(
@@ -446,7 +443,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        onBusy.clear();
         busy.set(3);
         hub.readChanged(new ConversationLedgerEvents.ReadChanged(
                 WORKSPACE, UUID.randomUUID(), ACCOUNT, Instant.parse("2026-10-08T07:05:00Z")));
@@ -461,7 +457,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        onBusy.clear();
         busy.set(Integer.MAX_VALUE);
         hub.heartbeat();
 

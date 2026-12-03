@@ -39,7 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
  * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
  * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
  * counts a held guard that a later read found free ({@code recovered}), and one that stayed held: {@code busy} when
- * that fails the caller's work, {@code retried} when the caller tries again within its own short limit ({@link OnBusy#RETRY}).
+ * that fails the caller's work, {@code retried} when the caller tries again within its own short limit
+ * ({@link OnBusy#RETRY}).
  *
  * <p>No audience has a local reader policy or a personal grant yet: a stamp with another reader or consent epoch is
  * refused, because neither record exists. A Slack actor's exact link is checked at capture; a later unlink raises the
@@ -193,8 +194,8 @@ class LocalMentorAuthorization implements MentorAuthorization {
 
     /**
      * Reads one guard until a writer no longer holds it, at most {@link #READS} times. The skipped read raised no error,
-     * so the caller's transaction is still usable for the next read. A guard that stays held counts as busy only when
-     * it fails the caller's work; a caller that tries again within its own short limit counts it as retried.
+     * so the caller's transaction is still usable for the next read. A guard that stays held counts as busy only
+     * when it fails the caller's work; a caller that retries within its own short limit counts it as retried.
      */
     private <T> Hold<T> hold(Guard guard, OnBusy onBusy, Supplier<Hold<T>> read) {
         for (int reads = 1; ; reads++) {

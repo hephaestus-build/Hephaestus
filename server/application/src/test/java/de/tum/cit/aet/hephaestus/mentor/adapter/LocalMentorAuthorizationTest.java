@@ -62,9 +62,9 @@ class LocalMentorAuthorizationTest {
         assertThat(count("account", "recovered")).isZero();
     }
 
-    /** A caller that tries again at once failed no work: its busy answer counts as retried, not busy. */
+    /** A caller that retries within its own limit failed no work: its busy answer counts as retried, not busy. */
     @Test
-    void shouldCountRetriedNotBusyWhenTheCallerTriesAgainAtOnce() {
+    void shouldCountRetriedNotBusyWhenTheCallerTriesAgainWithinItsLimit() {
         when(accounts.holdActive(ACCOUNT)).thenReturn(new Hold.Busy<>());
 
         assertThat(authorization.recheck(PERSONAL, APP, OnBusy.RETRY)).isEqualTo(Recheck.BUSY);
