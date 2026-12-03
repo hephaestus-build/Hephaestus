@@ -362,10 +362,15 @@ An instance admin among the recovery operators sends the requests, because an in
    Compare such a record with the restored course end from sub-step 2.
    If they match, keep the record, because its replay changes nothing.
 
-   If they differ, ask the workspace admin whether they made that change after the restored course end was set or cleared.
-   If so, the restore misses the change, so keep the record.
-   If not, the restore holds the change. Remove the record from every later sub-step.
-   If the admin does not know, remove the record. Tell the admin that its earlier end dates were not applied.
+   If they differ, show the workspace admin the record and the restored course end, or that the restored workspace has none.
+   Ask which came later: that change, or the restored state.
+   If the change came later, the restore misses it, so keep the record.
+   If the restored state came later, the restore holds the change. Remove the record from every later sub-step.
+   If the admin does not know, remove the record.
+
+   If you removed the last record of a workspace, no later sub-step sets its course end.
+   Then the workspace admin sets or clears the course end, as the live installation had it, before you remove the address limit.
+   For a removed record with a date, also tell the admin that its end dates were not applied.
 2. Find the slug and the restored course end of each workspace in the bundled database:
 
    ```bash
@@ -479,7 +484,8 @@ An instance admin among the recovery operators sends the requests, because an in
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each course workspace passed the check of sub-step 6 or 7 of [Replay the course-end changes](#replay-the-course-end-changes).
+5. Each course workspace with a replayed record passed the check of sub-step 6 or 7 of [Replay the course-end changes](#replay-the-course-end-changes).
+   A workspace without a replayed record has the course end that its workspace admin confirmed in sub-step 1, or the restored one.
 
 ## Troubleshooting
 
