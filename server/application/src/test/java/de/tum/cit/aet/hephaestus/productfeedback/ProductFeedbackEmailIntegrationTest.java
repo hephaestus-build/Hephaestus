@@ -245,8 +245,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
 
     private ProductFeedback submit(Account author) {
         var receipt = feedbackService.add(
-                new FeedbackRequestDTO(
-                        ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null),
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null),
                 Objects.requireNonNull(author.getId()),
                 null,
                 false);

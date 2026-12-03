@@ -1672,12 +1672,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("client_sign_in_handoff").toString())
                 .doesNotContain(targetSession.toString(), "code_hash", "code_challenge");
 
-        assertThat(export.path("stores").path("product_feedback")).singleElement().satisfies(row -> {
-            assertThat(row.propertyNames()).doesNotContain("user_agent");
-            assertThat(row.path("message").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
-            assertThat(row.path("page_path").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
-            assertThat(row.path("app_version").asString()).isEqualTo("test-release");
-        });
+        assertThat(export.path("stores").path("product_feedback"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.propertyNames()).doesNotContain("user_agent");
+                    assertThat(row.path("message").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
+                    assertThat(row.path("page_path").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
+                    assertThat(row.path("app_version").asString()).isEqualTo("test-release");
+                });
 
         assertThat(counts.get("person_evidence_copy")).isEqualTo(2L);
         assertThat(counts.get("activity_publication")).isEqualTo(1L);

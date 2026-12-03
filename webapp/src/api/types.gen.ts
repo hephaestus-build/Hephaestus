@@ -2384,7 +2384,6 @@ export type FeedbackItem = {
 	route: FilingReportRoute;
 	savedBeforeDisclosure: boolean;
 	state: FilingReportState;
-	userAgent?: string;
 	waitingForModel: boolean;
 	workspace?: FeedbackWorkspaceRef;
 };
@@ -2432,7 +2431,6 @@ export type FeedbackRequest = {
 	message: string;
 	pagePath?: string;
 	share?: boolean;
-	userAgent?: string;
 };
 
 /**

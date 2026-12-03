@@ -29,8 +29,7 @@ class FeedbackValidationTest {
     void shouldRejectNonLocalOrSensitivePageContext(String path) {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             assertThat(factory.getValidator()
-                            .validate(new FeedbackDTOs.FeedbackRequestDTO(
-                                    ProductFeedback.Kind.BUG, "Bug", path, null)))
+                            .validate(new FeedbackDTOs.FeedbackRequestDTO(ProductFeedback.Kind.BUG, "Bug", path, null)))
                     .isNotEmpty();
         }
     }
@@ -39,14 +38,11 @@ class FeedbackValidationTest {
     void shouldAcceptOmittedContextAndARouteTemplate() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
-            assertThat(validator.validate(new FeedbackDTOs.FeedbackRequestDTO(
-                            ProductFeedback.Kind.FEEDBACK, "An idea", null, null)))
+            assertThat(validator.validate(
+                            new FeedbackDTOs.FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "An idea", null, null)))
                     .isEmpty();
             assertThat(validator.validate(new FeedbackDTOs.FeedbackRequestDTO(
-                            ProductFeedback.Kind.BUG,
-                            "Bug",
-                            "/w/$workspaceSlug/practice-profile",
-                            null)))
+                            ProductFeedback.Kind.BUG, "Bug", "/w/$workspaceSlug/practice-profile", null)))
                     .isEmpty();
         }
     }

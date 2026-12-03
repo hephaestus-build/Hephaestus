@@ -18,7 +18,8 @@ class ProductFeedbackBrowserColumnDropMigrationTest {
 
     @Test
     void shouldDropStoredBrowserStringsAndKeepTheRestOfEachReport() throws Exception {
-        String databaseName = "feedback_browser_drop_" + UUID.randomUUID().toString().replace("-", "");
+        String databaseName =
+                "feedback_browser_drop_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(databaseName);
         PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
         var owner = PostgreSQLTestContainer.asOwner(database);
@@ -44,9 +45,11 @@ class ProductFeedbackBrowserColumnDropMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
 
-        assertThat(PracticeMigrationFixture.column(owner, "SELECT column_name::text FROM information_schema.columns"
-                        + " WHERE table_schema = 'public' AND table_name = 'product_feedback'"
-                        + " AND column_name = 'user_agent'"))
+        assertThat(PracticeMigrationFixture.column(
+                        owner,
+                        "SELECT column_name::text FROM information_schema.columns"
+                                + " WHERE table_schema = 'public' AND table_name = 'product_feedback'"
+                                + " AND column_name = 'user_agent'"))
                 .isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, "SELECT to_jsonb(p)::text" + report))
                 .containsExactlyElementsOf(remaining);
