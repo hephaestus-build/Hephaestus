@@ -488,7 +488,7 @@ async function gatewayApi(work: string): Promise<void> {
 	await kubectl(["apply", "--server-side", "-f", file]);
 }
 
-/** The Pod and Service networks of a k3d cluster: the defaults of k3s. */
+/** The Pod and Service networks of k3s's defaults: of a k3d cluster, and of the one-host install. */
 const K3D_POD_CIDRS = ["10.42.0.0/16"];
 const K3D_SERVICE_CIDRS = ["10.43.0.0/16"];
 
@@ -519,6 +519,18 @@ async function sandboxIcmp(cluster: string): Promise<void> {
 		await output("docker", ["exec", "-i", node, "/bin/aux/nft", "--file", "-"], { input: script });
 		process.stdout.write(`${node}: the sandbox ICMP table is loaded\n`);
 	}
+}
+
+/**
+ * The operator step of the one-host install that the gate depends on: the host firewall's sandbox ICMP
+ * table, on this host. The smoke does not apply the whole host firewall policy, whose UFW rules would cut a
+ * hosted runner off. A runner may have no nft of its own, so the table loads with the nft of k3s.
+ */
+async function hostSandboxIcmp(): Promise<void> {
+	await output("sudo", ["/var/lib/rancher/k3s/data/current/bin/aux/nft", "--file", "-"], {
+		input: sandboxIcmpScript(clusterSandboxIcmpTable(K3D_POD_CIDRS, K3D_SERVICE_CIDRS)),
+	});
+	process.stdout.write("this host: the sandbox ICMP table is loaded\n");
 }
 
 /**
@@ -3801,6 +3813,7 @@ export async function releaseSmoke(options: SmokeOptions): Promise<void> {
 		stdin: "ignore",
 	});
 	process.env.KUBECONFIG = path.join(options.assets, "kubeconfig");
+	await hostSandboxIcmp();
 	const servers = await verify(ONE_HOST_RELEASE);
 	await reviewsOn();
 
