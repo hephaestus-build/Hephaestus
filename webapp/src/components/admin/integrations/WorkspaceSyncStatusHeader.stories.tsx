@@ -438,6 +438,16 @@ export const LoadError = meta.story({
 
 export const StatusLoadError = meta.story({
 	args: {
+		status: undefined,
+		error: { failedQuery: "status", cause: new Error("503 Service Unavailable") },
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText(/could not load github sync status/iu);
+	},
+});
+
+export const FollowedRunStatusLoadError = meta.story({
+	args: {
 		status: { ...baseStatus, activeJob: runningJob },
 		error: { failedQuery: "status", cause: new Error("503 Service Unavailable") },
 		syncRun: {
