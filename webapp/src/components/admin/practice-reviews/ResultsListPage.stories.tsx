@@ -264,9 +264,16 @@ export const PickADateRange = meta.story({
 		if (!rangeStart || !rangeEnd) {
 			throw new Error("The month grid rendered too few days");
 		}
+		const [startDay, endDay] = [rangeStart.textContent.trim(), rangeEnd.textContent.trim()];
 		await userEvent.click(rangeStart);
 		await userEvent.click(rangeEnd);
-		await canvas.findByText(/–/u);
+		// The first pick alone already applies a one-day range, so the label must name both picked days.
+		await canvas.findByRole("button", {
+			name: new RegExp(`^Recorded: ${startDay} \\S+ – ${endDay} \\S+`, "u"),
+		});
+		await waitFor(async () => {
+			await expect(canvas.queryByText("16 observations.")).toBeNull();
+		});
 	},
 });
 
