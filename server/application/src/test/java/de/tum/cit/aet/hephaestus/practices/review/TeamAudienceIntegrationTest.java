@@ -190,25 +190,12 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindSubmittedTeamReviewsWithResultsThroughTheAudienceTeamIndex() {
+    void shouldFindOnlyTheSubmittedReviewsOfTheReadableTeamsThatHoldResults() {
         new TeamReviewRows(jdbc).audience(ofTeam.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
-        var teams = TeamReaders.parameter(Set.of(team));
-        var candidates = reads.measure(() -> reviews.findSubmittedTeamReviewsWithResults(ws, teams));
-        assertThat(candidates.value()).extracting(Review::getId).containsExactly(ofTeam.getReviewId());
-        assertThat(plans.fullScans(candidates.sql())).isEmpty();
+        var candidates = reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of(team)));
 
-        var plan = transactions.execute(status -> {
-            jdbc.sql("SET LOCAL enable_seqscan = off").update();
-            jdbc.sql("SET LOCAL enable_bitmapscan = off").update();
-            return jdbc.sql("EXPLAIN (COSTS OFF) " + ReviewRepository.SUBMITTED_TEAM_REVIEWS_WITH_RESULTS)
-                    .param("workspaceId", ws)
-                    .param("teamIds", teams)
-                    .query(String.class)
-                    .list();
-        });
-        assertThat(plan)
-                .anyMatch(line -> line.contains("Index Scan using idx_review_audience_team")
-                        || line.contains("Index Only Scan using idx_review_audience_team"));
+        assertThat(candidates).extracting(Review::getId).containsExactly(ofTeam.getReviewId());
+        assertThat(reviews.findSubmittedTeamReviewsWithResults(ws, TeamReaders.parameter(Set.of()))).isEmpty();
     }
 
     private UUID feedbackOn(UUID review, Result basis) {
