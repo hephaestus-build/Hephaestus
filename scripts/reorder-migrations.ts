@@ -279,9 +279,15 @@ function branchOrder(base: string, cwd: string, queued: readonly string[]) {
 					file.endsWith(".xml"),
 				)
 			: [];
-	// A stacked head that merged main carries main's files, which its stack base lacks: they are main's, not the branch's.
-	const onMainNames = new Set(onMain.map((file) => path.posix.basename(file)));
-	const own = found.branch.filter((file) => !onMainNames.has(path.posix.basename(file)));
+	// A stacked head that merged main carries main's files, which its stack base lacks. A file identical to main's at the
+	// same path is main's history. A different file at that path stays the branch's own, so the refusal below names it.
+	const mainBlobs = new Map(
+		onMain.map((file) => [file, git(cwd, "rev-parse", `origin/main:${file}`)[0]]),
+	);
+	const own = found.branch.filter((file) => {
+		const blob = mainBlobs.get(file);
+		return blob === undefined || git(cwd, "hash-object", "--", file)[0] !== blob;
+	});
 	const plan = planReorder([...found.base, ...onMain], own, Date.now(), queued);
 	if (plan === undefined) {
 		return;

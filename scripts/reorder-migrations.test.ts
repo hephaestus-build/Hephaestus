@@ -257,6 +257,28 @@ void test("a stacked branch that merged main treats main's migrations as main's,
 	assert.equal(reorderIn(cwd, "--check", "--base", base).status, 0);
 });
 
+void test("a stacked branch with its own file at a path that main has is refused, not passed as main's", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	// Main has 20261103000000-merged.xml; the branch adds a different file at the same path.
+	await writeFile(
+		path.join(cwd, next("20261103000000-merged.xml")),
+		"<databaseChangeLog><!-- mine --></databaseChangeLog>\n",
+	);
+	git("add", "--all");
+	git("commit", "--quiet", "--message", "a colliding migration");
+	const check = reorderIn(cwd, "--check", "--base", base);
+	assert.equal(check.status, 1, check.stdout + check.stderr);
+	assert.match(check.stderr, /20261103000000-merged\.xml/u);
+	const run = reorderIn(cwd, "--base", base);
+	assert.notEqual(run.status, 0, run.stdout + run.stderr);
+	assert.match(run.stderr, /Refusing to rename[\s\S]*20261103000000-merged\.xml/u);
+	assert.equal(git("status", "--porcelain"), "");
+});
+
 void test("the command refuses to rename a file that main or a release has, whatever base it is given", async (t) => {
 	const { cwd, git } = await fixture();
 	t.after(async () => {
