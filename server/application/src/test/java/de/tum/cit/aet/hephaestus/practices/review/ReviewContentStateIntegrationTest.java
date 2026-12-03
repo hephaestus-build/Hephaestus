@@ -33,6 +33,7 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
@@ -672,7 +673,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertGone(String path) {
-        get(path).expectStatus().isGone().expectBody().jsonPath("$.detail").isEqualTo("Evidence no longer available");
+        get(path).expectStatus().isEqualTo(HttpStatus.GONE).expectBody().jsonPath("$.detail").isEqualTo("Evidence no longer available");
     }
 
     /** The admin routes answer a member who is neither staff nor in the team as before: they are for admins only. */
