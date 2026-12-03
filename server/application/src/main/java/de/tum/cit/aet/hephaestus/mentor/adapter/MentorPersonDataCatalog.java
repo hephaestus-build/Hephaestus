@@ -26,7 +26,9 @@ import tools.jackson.databind.ObjectMapper;
  * person's own rows answer to the owner that the person-data job binds. A question that a member asked a project team
  * belongs to the team, so the member's binding cannot read it: the owner functions {@code mentor_member_rows} and
  * {@code mentor_erase_member} list and erase those rows, only for the account that the job binds. A list holds every
- * column but a row's account, an attempt's lease token and its readers' native IDs; an ordering row keeps its account.
+ * column but a row's account, an attempt's lease token and its readers' native IDs, and an effect's marker and route
+ * fingerprint; an ordering row keeps its account. An effect's route names the person who asked, so its export names no
+ * one else: the schema holds its linked account to the row's account, and the writer routes to the asker.
  * A team's sealed review, its request, the request's attempt and what that attempt read name no person, so they stay
  * with the review and the team.
  *
@@ -74,13 +76,19 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                // The marker and the route fingerprint are digests that name nothing, so the export leaves them out.
+                // The route fingerprint is a digest of the route columns that the list holds, and the marker one of
+                // the effect key: neither tells the person more.
                 new MentorStore(
                         "mentor_effect",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,request_id,request_version,effect_key,kind,transport,"
-                                + "route_channel_id,route_outbound_parent,route_source_ts,route_native_asker_id,"
-                                + "deadline,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at",
+                        "id,owner_kind,team_id,workspace_id,request_id,request_version,effect_key,kind,"
+                                + "audience_transport,audience_connection_id,audience_container_id,audience_thread_root,"
+                                + "transport,route_team_id,route_channel_id,route_outbound_parent,route_source_ts,"
+                                + "route_connection_id,route_linked_account_id,route_native_asker_id,"
+                                + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,scope_authority,"
+                                + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
+                                + "scope_binding_generation,scope_native_actor_id,basis_id,deadline,action_id,"
+                                + "delivery_generation,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at",
                         "id",
                         389),
                 new MentorStore(

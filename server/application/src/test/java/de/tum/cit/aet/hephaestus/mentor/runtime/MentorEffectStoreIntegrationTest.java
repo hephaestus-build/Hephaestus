@@ -14,8 +14,10 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
@@ -27,6 +29,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The mentor's effects: one row per key and owner, as references only. Nothing writes them yet, so the table owner
@@ -50,6 +54,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -62,7 +69,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
     private final long colleague = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
 
-    /** The owner columns of a row: a person's account, or a team with the member who asked or with no one. */
+    /** The owner columns of a row: a person's account, or a team with the member who asked. */
     private record Owner(
             @Nullable Long account, String kind, @Nullable UUID team) {}
 
@@ -83,7 +90,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 () -> effect(workspace, person(member), request, "TERMINAL_FAILURE", "SLACK", key),
                 "uk_mentor_effect_key");
         refused(
-                () -> effect(workspace, teamOf(team, null), teamRequest, "ANSWER", "APP", teamKey),
+                () -> effect(workspace, teamOf(team, colleague), teamRequest, "ANSWER", "APP", teamKey),
                 "uk_mentor_effect_team_key");
         refused(
                 () -> effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", notice),
@@ -137,8 +144,16 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 "ck_mentor_effect_request");
         refused(() -> effect(workspace, person(member), null, "RECEIPT", "SLACK", "r1"), "ck_mentor_effect_request");
         refused(
-                () -> effect(workspace, new Owner(null, "PERSONAL", null), null, "RETENTION_NOTICE", "SLACK", "n2"),
-                "ck_mentor_effect_owner");
+                () -> effect(
+                        owner,
+                        workspace,
+                        new Owner(null, "PERSONAL", null),
+                        member,
+                        null,
+                        "RETENTION_NOTICE",
+                        "SLACK",
+                        "n2"),
+                "ck_mentor_effect_route_owner");
         refused(
                 () -> effect(workspace, new Owner(member, "PERSONAL", team), null, "RETENTION_NOTICE", "SLACK", "n3"),
                 "ck_mentor_effect_team");
@@ -177,7 +192,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 () -> effect(workspace, teamOf(team, member), personsRequest, "ANSWER", "SLACK", "x4"));
         crossesOwners(
                 "a team's effect named in another workspace",
-                () -> effect(elsewhere, teamOf(team, null), teamsRequest, "ANSWER", "APP", "x5"));
+                () -> effect(elsewhere, teamOf(team, member), teamsRequest, "ANSWER", "APP", "x5"));
     }
 
     /** Each predicate of the owner and team policies counts, for a read and for a write. */
@@ -238,7 +253,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID answer = effect(workspace, person(member), deleted, "ANSWER", "SLACK", "request:" + deleted + ":terminal");
         UUID keptAnswer = effect(workspace, person(member), kept, "ANSWER", "SLACK", "request:" + kept + ":terminal");
         UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
-        UUID teamsAnswer = effect(workspace, teamOf(team, null), teamsRequest, "ANSWER", "APP", "t:" + teamsRequest);
+        UUID teamsAnswer = effect(workspace, teamOf(team, member), teamsRequest, "ANSWER", "APP", "t:" + teamsRequest);
 
         owner.update("DELETE FROM mentor_request WHERE id IN (?, ?)", deleted, teamsRequest);
 
@@ -311,7 +326,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A member's erasure deletes their effects, also those of the questions that they asked a team, which their
-     * binding cannot read. A colleague's effects and a team's effect that names no person stay.
+     * binding cannot read. A colleague's effects stay.
      */
     @Test
     void shouldLetAMembersErasureDeleteTheirEffectsAndNoOneElses() {
@@ -320,21 +335,16 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID own = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
         UUID asked = teamEffect(workspace, team, member);
         UUID colleagues = teamEffect(workspace, team, colleague);
-        UUID teamRequest = teamRequest(workspace, team, member);
-        UUID nobodys = effect(workspace, teamOf(team, null), teamRequest, "RECEIPT", "APP", "r:" + teamRequest);
 
         as(() -> owners.ofJob(member), () -> jdbc.update("DELETE FROM mentor_effect"));
 
         assertThat(List.of(count(own), count(asked))).as("the member's effects").containsOnly(0);
-        assertThat(List.of(count(colleagues), count(nobodys)))
-                .as("every other effect")
-                .containsOnly(1);
+        assertThat(count(colleagues)).as("the colleague's effect").isOne();
     }
 
     /**
      * A person-data request lists and erases the person's own effects and the effects of the questions that they
-     * asked a team, which their binding cannot read. A colleague's effects stay, and a team effect that names no person
-     * goes later with its request.
+     * asked a team, which their binding cannot read. A colleague's effects, personal and team, stay.
      */
     @Test
     void shouldListAndEraseThePersonsEffectsAndTheirTeamQuestionsEffectsOnly() {
@@ -345,8 +355,8 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
         UUID asked = teamEffect(workspace, team, member);
         UUID colleagues = teamEffect(workspace, team, colleague);
-        UUID teamRequest = teamRequest(workspace, team, member);
-        UUID nobodys = effect(workspace, teamOf(team, null), teamRequest, "RECEIPT", "APP", "r:" + teamRequest);
+        UUID colleaguesNotice =
+                effect(workspace, person(colleague), null, "RETENTION_NOTICE", "SLACK", "notice:" + colleague + ":7");
         var store = effectStore();
 
         var selection = as(() -> owners.ofJob(member), () -> store.select(scope(member)));
@@ -358,29 +368,107 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(List.of(count(answer), count(notice), count(asked)))
                 .as("the person's effects")
                 .containsOnly(0);
-        assertThat(List.of(count(colleagues), count(nobodys)))
+        assertThat(List.of(count(colleagues), count(colleaguesNotice)))
                 .as("every other effect")
                 .containsOnly(1);
     }
 
-    /** The export names each effect by its references. It leaves out the marker and the route fingerprint. */
+    /**
+     * The export holds every column of an effect but three: the account, which is the person; the route fingerprint, a
+     * digest of the route columns that it holds; and the marker, a digest of the effect key. A request's effect with
+     * every column set and settled, a refused notice with no request, and the effect of a question that the person
+     * asked a team each export as the row is stored, nulls included.
+     */
     @Test
-    void shouldExportAnEffectWithoutItsMarkerOrRouteFingerprint() {
+    void shouldExportEveryColumnOfAnEffectButTheAccountTheMarkerAndTheRouteFingerprint() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID request = slackRequest(workspace, member);
+        UUID answer = effect(workspace, person(member), request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        owner.update("""
+                UPDATE mentor_effect SET audience_connection_id = 7, audience_thread_root = '1700000000.000050',
+                    route_outbound_parent = '1700000000.000050', scope_workspace_id = ?, scope_workspace_generation = 2,
+                    scope_binding_id = 7, scope_binding_generation = 3, scope_native_actor_id = 'U1', basis_id = ?,
+                    action_id = ?
+                WHERE id = ?
+                """, workspace, UUID.randomUUID(), UUID.randomUUID(), answer);
+        settle(answer, "DELIVERED", "1700000000.000200", null);
+        UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
+        settle(notice, "REFUSED", null, "STOPPED");
+        UUID asked = teamEffect(workspace, team, member);
+        var store = effectStore();
+        var stored = new ArrayList<>(owner.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
+                        + " AND table_name = 'mentor_effect'",
+                String.class));
+        stored.removeAll(List.of("account_id", "marker", "route_fingerprint"));
+
+        var records = as(() -> owners.ofJob(member), () -> store.export(store.select(scope(member)), scope(member)));
+
+        assertThat(records).hasSize(3);
+        for (var record : records) {
+            UUID id = UUID.fromString(record.path("id").asString());
+            assertThat(Set.copyOf(record.propertyNames())).as("%s", id).containsExactlyInAnyOrderElementsOf(stored);
+            Runnable bind = id.equals(asked) ? () -> owners.ofTeamJob(workspace, team) : () -> owners.ofJob(member);
+            assertThat(record).as("%s as stored", id).isEqualTo(storedWithoutThree(bind, id));
+        }
+        assertThat(records.stream().map(record -> record.path("id").asString()))
+                .containsExactlyInAnyOrder(answer.toString(), notice.toString(), asked.toString());
+    }
+
+    /** The export of one person holds neither a colleague's own effect nor the colleague's question to the same team. */
+    @Test
+    void shouldExportNoEffectOfAnotherPerson() {
         long workspace = workspace();
         UUID team = team(workspace);
         UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
         UUID asked = teamEffect(workspace, team, member);
+        effect(workspace, person(colleague), null, "RETENTION_NOTICE", "SLACK", "notice:" + colleague + ":7");
+        teamEffect(workspace, team, colleague);
         var store = effectStore();
 
         var records = as(() -> owners.ofJob(member), () -> store.export(store.select(scope(member)), scope(member)));
 
         assertThat(records.stream().map(record -> record.path("id").asString()))
                 .containsExactlyInAnyOrder(notice.toString(), asked.toString());
-        for (var record : records) {
-            assertThat(record.has("effect_key")).isTrue();
-            assertThat(record.has("marker")).isFalse();
-            assertThat(record.has("route_fingerprint")).isFalse();
-        }
+    }
+
+    /** A person's or a team's effect whose route names another person than its account is refused. */
+    @Test
+    void shouldRefuseAnEffectWhoseRouteNamesAnotherPerson() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID teamRequest = teamRequest(workspace, team, member);
+
+        refused(
+                () -> effect(owner, workspace, person(member), colleague, null, "RETENTION_NOTICE", "SLACK", "n1"),
+                "ck_mentor_effect_route_owner");
+        refused(
+                () -> effect(owner, workspace, teamOf(team, member), colleague, teamRequest, "ANSWER", "APP", "t1"),
+                "ck_mentor_effect_route_owner");
+    }
+
+    /** A team's effect names the member whose question it answers: one that names no person is refused. */
+    @Test
+    void shouldRefuseATeamEffectThatNamesNoPerson() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID teamRequest = teamRequest(workspace, team, member);
+
+        refused(
+                () -> effect(owner, workspace, teamOf(team, null), member, teamRequest, "RECEIPT", "APP", "r1"),
+                "ck_mentor_effect_route_owner");
+    }
+
+    /** The row as the given binding reads it, without the three columns that the export leaves out. */
+    private JsonNode storedWithoutThree(Runnable bind, UUID effect) {
+        return as(
+                bind,
+                () -> mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT (to_jsonb(t) - 'account_id' - 'marker' - 'route_fingerprint')::text FROM mentor_effect t"
+                                + " WHERE id = ?",
+                        String.class,
+                        effect))));
     }
 
     /** A purge's every kind of effect: a person's Slack and app effects, a notice and a team's effects. */
@@ -399,7 +487,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                         "SLACK",
                         "notice:" + member + ":" + workspace),
                 effect(workspace, teamOf(team, member), teamRequest, "ANSWER", "APP", "t:" + teamRequest),
-                effect(workspace, teamOf(team, null), teamRequest, "RECEIPT", "SLACK", "r:" + teamRequest));
+                effect(workspace, teamOf(team, member), teamRequest, "RECEIPT", "SLACK", "r:" + teamRequest));
     }
 
     private UUID teamEffect(long workspace, UUID team, long asker) {
@@ -416,10 +504,23 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         return effect(owner, workspace, who, request, kind, transport, key);
     }
 
+    /** An effect routed to its own account, as the writer routes every effect to the person who asked. */
     private UUID effect(
             JdbcTemplate as,
             long workspace,
             Owner who,
+            @Nullable UUID request,
+            String kind,
+            String transport,
+            String key) {
+        return effect(as, workspace, who, Objects.requireNonNull(who.account()), request, kind, transport, key);
+    }
+
+    private UUID effect(
+            JdbcTemplate as,
+            long workspace,
+            Owner who,
+            long routeAccount,
             @Nullable UUID request,
             String kind,
             String transport,
@@ -446,7 +547,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 kind,
                 transport,
                 transport,
-                Objects.requireNonNullElse(who.account(), member),
+                routeAccount,
                 "f".repeat(64),
                 "m".repeat(64),
                 request == null ? null : 0L);
