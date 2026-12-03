@@ -3982,6 +3982,29 @@ export const EditProductFeedbackDraftSchema = {
 	required: ["description", "title"],
 } as const;
 
+export const ElementAnchorSchema = {
+	type: "object",
+	description: "The element that the citation names in the reviewed version.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		snapshotKey: {
+			type: "string",
+		},
+		versionId: {
+			type: "string",
+		},
+	},
+	required: ["elementId", "kind", "label", "snapshotKey", "versionId"],
+} as const;
+
 export const EmailDeliveryResultOutcomeSchema = {
 	type: "string",
 	enum: [
@@ -4062,6 +4085,16 @@ export const ErasureRequestSchema = {
 export const EvidenceCitationSchema = {
 	type: "object",
 	properties: {
+		anchor: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ElementAnchor",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		commit: {
 			type: ["string", "null"],
 		},
@@ -4107,6 +4140,7 @@ export const EvidenceCitationSchema = {
 		},
 	},
 	required: [
+		"anchor",
 		"commit",
 		"endLine",
 		"path",
@@ -14727,6 +14761,16 @@ export const ReviewProblemSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		anchor: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ElementAnchor",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		capturedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -14829,6 +14873,7 @@ export const ReviewProblemSchema = {
 	},
 	required: [
 		"acceptedAt",
+		"anchor",
 		"capturedAt",
 		"currentness",
 		"disagreedAt",

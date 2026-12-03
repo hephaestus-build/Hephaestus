@@ -83,6 +83,7 @@ const SEEDED = ["zebra-lantern-7Q4", OTHER_PERSON.secret];
 
 function quoted(citation: Partial<EvidenceCitation>): EvidenceCitation {
 	return {
+		anchor: null,
 		commit: null,
 		endLine: 1,
 		path: null,

@@ -441,6 +441,7 @@ const RICH_PROBLEM_COUNTS = [3, 3, 2, 2, 1, 1];
 
 function richCitation(index: number, document: boolean): EvidenceCitation {
 	return {
+		anchor: null,
 		sourceKind: document ? "scm.repository.file" : "scm.pull-request.diff",
 		path: document ? "docs/operations/review-recovery.md" : `src/reviews/Boundary${index}.ts`,
 		sourcePath: null,

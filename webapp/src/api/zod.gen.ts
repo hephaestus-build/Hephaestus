@@ -886,6 +886,17 @@ export const zEditProductFeedbackDraft = z.object({
 	title: z.string().min(0).max(80),
 });
 
+/**
+ * The element that the citation names in the reviewed version.
+ */
+export const zElementAnchor = z.object({
+	elementId: z.string(),
+	kind: z.string(),
+	label: z.string(),
+	snapshotKey: z.string(),
+	versionId: z.string(),
+});
+
 export const zEmailDeliveryResultOutcome = z.enum([
 	"SENT",
 	"EXPIRED",
@@ -920,6 +931,7 @@ export const zErasureRequest = z.object({
 });
 
 export const zEvidenceCitation = z.object({
+	anchor: zElementAnchor.nullable(),
 	commit: z.string().nullable(),
 	endLine: z
 		.int()
@@ -6301,6 +6313,7 @@ export const zReviewLineage = z.object({
 
 export const zReviewProblem = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	anchor: zElementAnchor.nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
 	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),

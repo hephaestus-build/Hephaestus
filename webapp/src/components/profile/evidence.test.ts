@@ -9,6 +9,7 @@ import {
 
 function citation(overrides: Partial<EvidenceCitation> = {}): EvidenceCitation {
 	return {
+		anchor: null,
 		sourceKind: "scm.pull-request.diff",
 		sourcePath: "owner/repo#1",
 		path: "src/Main.java",

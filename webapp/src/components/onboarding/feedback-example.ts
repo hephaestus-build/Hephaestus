@@ -42,6 +42,7 @@ const TESTING = { slug: "example-testing", name: "Testing your changes", color: 
 
 function cited(fields: Partial<EvidenceCitation>): EvidenceCitation {
 	return {
+		anchor: null,
 		sourceKind: "scm.pull-request.diff",
 		sourcePath: null,
 		path: null,

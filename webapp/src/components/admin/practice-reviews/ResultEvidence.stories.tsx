@@ -83,6 +83,7 @@ function citation(sourceKind: string, overrides: Partial<EvidenceCitation> = {})
 	const { path, quote } = sample;
 	const isDiff = sourceKind === "scm.pull-request.diff";
 	return {
+		anchor: null,
 		sourceKind,
 		sourcePath: `inputs/context/${sourceKind}.json`,
 		path,
