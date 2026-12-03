@@ -1144,7 +1144,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
     }
 
-    /** The person's app place in the workspace, with the question that opened their request. */
+    /** The person's app place in the workspace, with the question that opened their request, its answer and a vote. */
     private void mentorPlace(long account, long workspace, UUID request) {
         UUID place = UUID.randomUUID();
         owner.update("""
@@ -1158,6 +1158,18 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
                 """, message, account, place, "event-" + message, request, CANARY + "-question");
         seeded.add(new SeededRow("mentor_message", Map.of("id", message)));
+        UUID answer = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
+                VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
+                """, answer, account, place, answer.toString(), request, CANARY + "-answer");
+        seeded.add(new SeededRow("mentor_message", Map.of("id", answer)));
+        UUID vote = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_answer_vote(id, account_id, answer_id, vote, updated_at)
+                VALUES (?, ?, ?, 'HELPFUL', now())
+                """, vote, account, answer);
+        seeded.add(new SeededRow("mentor_answer_vote", Map.of("id", vote)));
     }
 
     private UUID mentorSource(

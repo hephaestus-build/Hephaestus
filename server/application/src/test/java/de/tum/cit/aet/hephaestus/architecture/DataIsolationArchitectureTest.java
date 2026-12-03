@@ -178,6 +178,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorEffect",
             "MentorPlace", // A person's place and its messages: account-owned under row-level security
             "MentorMessage",
+            "MentorAnswerVote",
             "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it
