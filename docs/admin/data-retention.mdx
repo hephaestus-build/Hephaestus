@@ -26,10 +26,11 @@ The provider event inbox in PostgreSQL keeps each verified webhook delivery with
 | Dead letter | 30 days after its failure | Fixed in the chart |
 | Waiting or in handling | Until it is handled or becomes a dead letter | — |
 
-Workspace deletion removes that workspace's events through the workspace foreign key.
-Person erasure deletes the events that name the person.
+Workspace deletion deletes only the events assigned to that workspace.
+The retention periods also apply to GitHub App installation events with no workspace.
 [Webhook ingestion operations](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) explains the windows.
-Unassigned installation events have no workspace and remain until the instance is removed.
+Person erasure deletes matching events with or without a workspace.
+See the [personal-data map](./dsms/personal-data-map.mdx) for what makes an event match a person.
 
 Replay completion records the requesting account ID and time without deleting the metadata.
 Person export includes the replay actor's metadata, without subjects or payloads.
