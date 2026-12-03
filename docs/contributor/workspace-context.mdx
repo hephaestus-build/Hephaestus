@@ -74,13 +74,16 @@ A member without the required role gets 403.
 
 One exception opens two routes of a team workspace to a signed-in non-member: `POST …/team-projects/join-preview` and `POST …/team-projects/joins`.
 The filter compares the method and the whole path after the slug. Every other route stays closed (`TeamProjectJoinIntegrationTest`).
-The context of such a request has no role, and the filter does not elevate an instance admin on these routes: the person acts as themselves.
+The context of such a request has no role. The filter does not elevate an instance admin on these routes: the person acts as themselves.
+
 A valid team join link is what admits the person. The join makes them a `MEMBER` through `MembershipRoster.ensureMember`, the one admission without a provider.
 Each refusal on the two routes is the 404 of an unknown workspace (`WorkspaceNotFound`), so the opening tells no more about which workspaces exist.
+
 The routes open only once the first-login consent gate admits the person (`ConsentGate`).
 The gate runs after this filter, so its 428 on an open route would tell that the workspace exists.
 A person who has not accepted the transparency notice therefore gets the 404 of an unknown workspace there too (`WorkspaceContextFilterTest`).
-The web app sends a signed-in person to the consent page before any page under `_authenticated` loads, so a join page there calls the routes only after consent.
+The web app sends a signed-in person to the consent page before any page under `_authenticated` loads.
+Thus, a join page there calls the routes only after consent.
 
 The privilege and audit policy lives in [Instance administration](./instance-admin.mdx#who-is-an-instance-admin).
 
