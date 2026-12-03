@@ -5,7 +5,7 @@ import type { CatalogGroup, CatalogGroupInput } from "@/api/types.gen";
 import { generateSlug, isValidSlug } from "@/components/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/components/admin/practice-editor/GroupVisualPicker";
 import { type FormError, FormErrorSummary } from "@/components/common/FormErrorSummary";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -200,23 +200,25 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 						/>
 					)}
 
-					{conflict === true && (
-						<div className="space-y-2">
-							<Alert variant="warning">
-								<RotateCcw />
-								<AlertTitle>This group changed while you were editing</AlertTitle>
-								<AlertDescription>
-									Your draft is safe. Continue with it and save to replace the latest changes, or
-									leave this page and reopen the group to see them.
-								</AlertDescription>
-							</Alert>
-							{onContinueWithDraft && (
-								<Button type="button" variant="outline" size="sm" onClick={onContinueWithDraft}>
-									Continue with your draft
-								</Button>
-							)}
-						</div>
-					)}
+					<AlertRegion>
+						{conflict === true && (
+							<div className="space-y-2">
+								<Alert variant="warning">
+									<RotateCcw />
+									<AlertTitle>This group changed while you were editing</AlertTitle>
+									<AlertDescription>
+										Your draft is safe. Continue with it and save to replace the latest changes, or
+										leave this page and reopen the group to see them.
+									</AlertDescription>
+								</Alert>
+								{onContinueWithDraft && (
+									<Button type="button" variant="outline" size="sm" onClick={onContinueWithDraft}>
+										Continue with your draft
+									</Button>
+								)}
+							</div>
+						)}
+					</AlertRegion>
 
 					<fieldset disabled={formDisabled} className="contents">
 						{/* See `PracticeDefinitionForm`: the panel is the measure, prose keeps its own. */}

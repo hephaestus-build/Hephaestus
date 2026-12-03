@@ -1,7 +1,7 @@
 import { type SubmitEvent, useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -183,7 +183,7 @@ function ReleaseCard({
 					One workspace, one window of days, for the research organization the instance names.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-6">
+			<CardContent className="flex flex-col gap-6">
 				{program.status === "loading" && (
 					<div aria-busy="true" className="space-y-3">
 						<Skeleton className="h-5 w-2/3" />
@@ -249,7 +249,20 @@ function ReleaseCard({
 						</p>
 					</>
 				)}
-				{release.outcome && <ReleaseOutcome outcome={release.outcome} />}
+				<AlertRegion>
+					{release.outcome?.kind === "downloaded" && (
+						<Alert>
+							<AlertTitle>The file downloaded</AlertTitle>
+							<AlertDescription>
+								This page could not read the file’s header. The dataset is listed under open
+								datasets.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
+				{release.outcome?.kind === "receipt" && (
+					<ReleaseReceipt receipt={release.outcome.receipt} />
+				)}
 			</CardContent>
 		</Card>
 	);
@@ -419,18 +432,7 @@ function ReleaseForm({
 	);
 }
 
-function ReleaseOutcome({ outcome }: { outcome: ResearchReleaseOutcome }) {
-	if (outcome.kind === "downloaded") {
-		return (
-			<Alert>
-				<AlertTitle>The file downloaded</AlertTitle>
-				<AlertDescription>
-					This page could not read the file’s header. The dataset is listed under open datasets.
-				</AlertDescription>
-			</Alert>
-		);
-	}
-	const { receipt } = outcome;
+function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 	return (
 		<section aria-labelledby="research-release-receipt" className="space-y-2 rounded-lg border p-4">
 			<h3 id="research-release-receipt" className="font-medium">

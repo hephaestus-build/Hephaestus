@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
@@ -171,7 +172,20 @@ export const ContributorsWithoutAccountShown = meta.story({
  */
 export const OnPublicationUnconfirmed = meta.story({
 	args: { state: { ...live, live: false } },
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspacePublicActivitySettings
+					{...args}
+					state={updated ? args.state : { ...live, enabled: false, live: false }}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, /Public availability is not confirmed/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByRole("switch", { name: PAGE })).toBeChecked();
 		await expect(canvas.getByText("On for this workspace.")).toBeVisible();
 		await expect(

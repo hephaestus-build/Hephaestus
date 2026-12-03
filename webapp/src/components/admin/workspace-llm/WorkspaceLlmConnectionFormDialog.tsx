@@ -16,7 +16,7 @@ import {
 	type LlmConnectionFieldsValue,
 	validateConnectionFields,
 } from "@/components/admin/llm/LlmConnectionFields";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -137,16 +137,18 @@ function WorkspaceLlmConnectionFormDialogContent({
 							onCheckedChange={setEnabled}
 						/>
 					</Field>
-					{editing?.enabled === true && !enabled && (
-						<Alert variant="warning">
-							<AlertTriangle aria-hidden />
-							<AlertTitle>All workspace models will stop immediately</AlertTitle>
-							<AlertDescription>
-								Practice reviews and conversations cannot run until you reactivate this provider or
-								pick another model.
-							</AlertDescription>
-						</Alert>
-					)}
+					<AlertRegion>
+						{editing?.enabled === true && !enabled && (
+							<Alert variant="warning">
+								<AlertTriangle aria-hidden />
+								<AlertTitle>All workspace models will stop immediately</AlertTitle>
+								<AlertDescription>
+									Practice reviews and conversations cannot run until you reactivate this provider
+									or pick another model.
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
 				</DialogBody>
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>

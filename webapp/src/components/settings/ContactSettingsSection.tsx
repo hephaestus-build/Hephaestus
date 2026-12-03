@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -126,14 +126,16 @@ function ContactSettingsFields({
 	const initiative = settings.initiative.value;
 	return (
 		<FieldGroup>
-			{saveProblem?.kind === "stale" && (
-				<Alert>
-					<AlertTitle>Your contact settings changed somewhere else</AlertTitle>
-					<AlertDescription>
-						These are the current settings. Make your change again.
-					</AlertDescription>
-				</Alert>
-			)}
+			<AlertRegion>
+				{saveProblem?.kind === "stale" && (
+					<Alert>
+						<AlertTitle>Your contact settings changed somewhere else</AlertTitle>
+						<AlertDescription>
+							These are the current settings. Make your change again.
+						</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 			{saveProblem?.kind === "failed" && (
 				<QueryErrorAlert title="Your change was not saved" error={saveProblem.error} />
 			)}

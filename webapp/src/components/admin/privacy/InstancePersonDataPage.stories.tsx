@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { PersonDataRequest } from "@/api/types.gen";
 import { Stateful } from "@/stories/stateful";
@@ -91,8 +92,26 @@ export const LoadError = meta.story({
 			onRetry: fn(),
 		},
 	},
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<InstancePersonDataPage {...args} state={updated ? args.state : { status: "empty" }} />
+			)}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent("different accounts");
+		await expectAlertUpdate(canvas, /different accounts/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
+	},
+});
+
+export const ServerError = meta.story({
+	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	play: async ({ canvas }) => {
+		const alert = canvas.getByRole("alert");
+		await expect(alert).toHaveTextContent("We could not complete the request");
+		await expect(alert.closest('[role="status"]')).toBeNull();
 	},
 });
 
@@ -233,9 +252,15 @@ export const ActionRejected = meta.story({
 			actionError: { status: 409, detail: "The preview scope changed." },
 		},
 	},
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => <InstancePersonDataPage {...args} state={updated ? args.state : ready} />}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ canvas }) => {
-		const rejection = canvas.getByText(/The preview scope changed/u);
-		await expect(rejection.closest('[role="status"]')).toBeVisible();
+		await expectAlertUpdate(canvas, /The preview scope changed/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByRole("cell", { name: "practice_result" })).toBeVisible();
 	},
 });

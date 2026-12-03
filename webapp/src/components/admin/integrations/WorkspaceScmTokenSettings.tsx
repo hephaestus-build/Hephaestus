@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type { ConnectionDetail } from "@/api/types.gen";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
 
@@ -86,7 +86,7 @@ export function WorkspaceScmTokenSettings({
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{!reconnect && (
-					<div className="space-y-3">
+					<div className="flex flex-col gap-3">
 						{isLoadingTokenMetadata ? (
 							<Skeleton className="h-4 w-52" />
 						) : (
@@ -101,14 +101,16 @@ export function WorkspaceScmTokenSettings({
 								</AlertDescription>
 							</Alert>
 						)}
-						{isGitLab && attentionProblem === "CREDENTIAL_EXPIRING" && (
-							<Alert>
-								<AlertTitle>The GitLab token is about to expire</AlertTitle>
-								<AlertDescription>
-									Hephaestus could not rotate it. Replace it below to keep sync working.
-								</AlertDescription>
-							</Alert>
-						)}
+						<AlertRegion>
+							{isGitLab && attentionProblem === "CREDENTIAL_EXPIRING" && (
+								<Alert>
+									<AlertTitle>The GitLab token is about to expire</AlertTitle>
+									<AlertDescription>
+										Hephaestus could not rotate it. Replace it below to keep sync working.
+									</AlertDescription>
+								</Alert>
+							)}
+						</AlertRegion>
 					</div>
 				)}
 				<form

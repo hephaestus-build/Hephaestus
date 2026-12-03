@@ -19,7 +19,7 @@ import {
 	type OperatedBy,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -470,13 +470,15 @@ export function LlmModelFields({
 				/>
 			</Field>
 
-			{wasEnabled && !value.enabled && (
-				<Alert variant="warning">
-					<AlertTriangle aria-hidden />
-					<AlertTitle>{copy.deactivationTitle}</AlertTitle>
-					<AlertDescription>{copy.deactivationBody}</AlertDescription>
-				</Alert>
-			)}
+			<AlertRegion>
+				{wasEnabled && !value.enabled && (
+					<Alert variant="warning">
+						<AlertTriangle aria-hidden />
+						<AlertTitle>{copy.deactivationTitle}</AlertTitle>
+						<AlertDescription>{copy.deactivationBody}</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 
 			<FieldSet>
 				<FieldLegend variant="label">Data handling</FieldLegend>
@@ -506,20 +508,22 @@ export function LlmModelFields({
 					</Button>
 				)}
 
-				{leftTier && (
-					<Alert variant="warning">
-						<AlertTriangle aria-hidden />
-						<AlertTitle>
-							Assignments holding this model as{" "}
-							{definitionFor(DATA_HANDLING_DEFS, leftTier, UNKNOWN_DATA_HANDLING_DEF).label} stop
-							serving
-						</AlertTitle>
-						<AlertDescription>
-							A row holds only models declared as its own tier. Nothing runs on this model there
-							until it is reassigned.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>
+					{leftTier && (
+						<Alert variant="warning">
+							<AlertTriangle aria-hidden />
+							<AlertTitle>
+								Assignments holding this model as{" "}
+								{definitionFor(DATA_HANDLING_DEFS, leftTier, UNKNOWN_DATA_HANDLING_DEF).label} stop
+								serving
+							</AlertTitle>
+							<AlertDescription>
+								A row holds only models declared as its own tier. Nothing runs on this model there
+								until it is reassigned.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 
 				<Field data-invalid={Boolean(errors.dataHandlingNote)}>
 					<FieldLabel htmlFor={`${idPrefix}-data-handling-note`}>
@@ -562,17 +566,19 @@ export function LlmModelFields({
 				</div>
 			</FieldSet>
 
-			{unbounded && (
-				<Alert variant="warning">
-					<AlertTriangle aria-hidden />
-					<AlertTitle>This model cannot run yet</AlertTitle>
-					<AlertDescription>
-						Hephaestus does not know its output limit, so it refuses its calls. Set Max output
-						tokens or Context window under Limits and capabilities, or test the connection to read
-						them from the provider.
-					</AlertDescription>
-				</Alert>
-			)}
+			<AlertRegion>
+				{unbounded && (
+					<Alert variant="warning">
+						<AlertTriangle aria-hidden />
+						<AlertTitle>This model cannot run yet</AlertTitle>
+						<AlertDescription>
+							Hephaestus does not know its output limit, so it refuses its calls. Set Max output
+							tokens or Context window under Limits and capabilities, or test the connection to read
+							them from the provider.
+						</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 
 			<Collapsible
 				open={showAdvanced || advancedHasError || unbounded}

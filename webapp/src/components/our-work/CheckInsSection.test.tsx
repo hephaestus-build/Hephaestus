@@ -164,9 +164,13 @@ describe("CheckInsSection", () => {
 		["stopped", "This check-in is stopped"],
 		["unavailable", "This check-in is no longer available"],
 	] as const)("says why a %s change did not apply", (kind, title) => {
-		render(<CheckInsSection state={ready({ problem: { kind } })} />);
+		const { rerender } = render(<CheckInsSection state={ready()} />);
+		const region = screen.getByRole("status");
+		expect(region.textContent).toBe("");
 
-		screen.getByText(title);
+		rerender(<CheckInsSection state={ready({ problem: { kind } })} />);
+
+		within(region).getByText(title);
 	});
 
 	it("says a failed change was not saved", () => {

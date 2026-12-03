@@ -109,12 +109,14 @@ it("says that the person forgot the goal when they edited the field before Forge
 	const user = userEvent.setup();
 	renderRouteAt("/our-work");
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Sooner.");
+	const regions = screen.getAllByRole("status");
 	await user.click(screen.getByRole("button", { name: "Forget goal" }));
 	await user.click(
 		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
 	);
 
-	await screen.findByText("You forgot your goal");
+	const forgotten = await screen.findByText("You forgot your goal");
+	expect(regions).toContain(forgotten.closest('[role="status"]'));
 	expect(screen.queryByText("Your goal changed elsewhere")).toBeNull();
 });
 

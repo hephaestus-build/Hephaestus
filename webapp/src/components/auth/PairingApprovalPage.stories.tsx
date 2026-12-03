@@ -1,5 +1,6 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 
@@ -163,8 +164,15 @@ export const Ended = meta.story({
 			request: { ...request, createdAt: minutesBefore(6), expiresAt: minutesBefore(1) },
 		},
 	},
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => <PairingApprovalPage {...args} state={updated ? args.state : ready} />}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This request has ended")).toBeVisible();
+		await expectAlertUpdate(canvas, "This request has ended", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Type another code" }));
 		await expect(onRestart).toHaveBeenCalled();

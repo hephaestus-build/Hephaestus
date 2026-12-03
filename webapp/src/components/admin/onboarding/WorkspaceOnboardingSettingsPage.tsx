@@ -212,16 +212,18 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 							</FieldContent>
 						</Field>
 					</FieldGroup>
-					{draft.aiChoiceRequired && !draft.enabled && (
-						<Alert>
-							<InfoIcon aria-hidden="true" />
-							<AlertTitle>Members still have to choose</AlertTitle>
-							<AlertDescription>
-								Members who have not chosen get no practice reviews and no conversation answers.
-								Turn the setup page on so they can choose.
-							</AlertDescription>
-						</Alert>
-					)}
+					<AlertRegion>
+						{draft.aiChoiceRequired && !draft.enabled && (
+							<Alert>
+								<InfoIcon aria-hidden="true" />
+								<AlertTitle>Members still have to choose</AlertTitle>
+								<AlertDescription>
+									Members who have not chosen get no practice reviews and no conversation answers.
+									Turn the setup page on so they can choose.
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
 				</Section>
 				<Section
 					title="Required account links"

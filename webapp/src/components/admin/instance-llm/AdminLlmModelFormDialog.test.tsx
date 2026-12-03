@@ -161,7 +161,8 @@ describe("AdminLlmModelFormDialog", () => {
 	it("turns an active model off when its price becomes unknown", () => {
 		const onSave = vi.fn<AdminLlmModelFormDialogProps["onSave"]>();
 		const editing: LlmModel = {
-			dataHandlingTier: "UNDECLARED",
+			dataHandlingTier: "CLOUD",
+			operatedBy: "PROVIDER",
 			id: 2,
 			slug: "gpt-5-active",
 			displayName: "GPT-5 active",
@@ -184,23 +185,36 @@ describe("AdminLlmModelFormDialog", () => {
 			limits: { contextWindow: 128_000, maxOutputTokens: 16_384, bounded: true },
 			createdAt: new Date("2026-07-01T00:00:00Z"),
 		};
-		render(
-			<AdminLlmModelFormDialog
-				open
-				onOpenChange={vi.fn()}
-				editing={editing}
-				workspaceOptions={[]}
-				probedModelIds={[]}
-				isSubmitting={false}
-				onSave={onSave}
-			/>,
+		const props = {
+			open: true,
+			onOpenChange: vi.fn(),
+			workspaceOptions: [],
+			probedModelIds: [],
+			isSubmitting: false,
+			onSave,
+		} satisfies Omit<AdminLlmModelFormDialogProps, "editing">;
+		const { rerender } = render(<AdminLlmModelFormDialog {...props} editing={editing} />);
+		const regions = screen.getAllByRole("status");
+		expect(regions.filter((region) => region.textContent === "")).toHaveLength(3);
+
+		fireEvent.click(screen.getByRole("button", { name: "Leave undeclared" }));
+		const tierWarning = screen.getByText("Assignments holding this model as Cloud stop serving");
+		expect(regions).toContain(tierWarning.closest('[role="status"]'));
+
+		rerender(
+			<AdminLlmModelFormDialog {...props} editing={{ ...editing, limits: { bounded: false } }} />,
 		);
+		const limitsWarning = screen.getByText("This model cannot run yet");
+		expect(regions).toContain(limitsWarning.closest('[role="status"]'));
 
 		fireEvent.click(screen.getByRole("radio", { name: "No price set" }));
 		expect(screen.getByRole("switch", { name: "Active" }).getAttribute("aria-checked")).toBe(
 			"false",
 		);
-		screen.getByText("Work on this model stops immediately, in every workspace");
+		const activeWarning = screen.getByText(
+			"Work on this model stops immediately, in every workspace",
+		);
+		expect(regions).toContain(activeWarning.closest('[role="status"]'));
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		expect(onSave.mock.calls[0]?.[0].metadata).toStrictEqual(
 			expect.objectContaining({ enabled: false }),

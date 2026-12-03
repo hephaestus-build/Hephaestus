@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { expectAlertUpdate } from "@/stories/alert-update";
 import { pending } from "@/test/async";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
@@ -198,9 +199,11 @@ export const Configured = meta.story({
 	},
 });
 export const ChoiceStillRequired = meta.story({
-	args: { state: { ...ready, settings: { ...configured, enabled: false }, links: [slack] } },
+	args: { state: { ...ready, settings: configured, links: [slack] } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Members still have to choose")).toBeVisible();
+		await expectAlertUpdate(canvas, "Members still have to choose", async () =>
+			userEvent.click(canvas.getByRole("switch", { name: SWITCH })),
+		);
 		await expect(
 			canvas.getByText(
 				/Members who have not chosen get no practice reviews and no conversation answers/u,
@@ -280,11 +283,11 @@ export const Conflicted = meta.story({
 	render: (args) => <ChangedElsewhere {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Outline" }));
-		const region = canvas.getByRole("status");
-		await expect(region).toBeEmptyDOMElement();
-		await userEvent.click(canvas.getByRole("button", { name: "Change settings elsewhere" }));
-		await expect(canvas.getByRole("status")).toBe(region);
-		await expect(region).toHaveTextContent("Someone changed these settings while you were editing");
+		const conflict = "Someone changed these settings while you were editing";
+		await expectAlertUpdate(canvas, conflict, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Change settings elsewhere" })),
+		);
+		const region = canvas.getByText(conflict).closest('[role="status"]');
 		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
 		await expectGenuinelyDisabled(save);
 		// Out of the tab order, so the reason has to reach a reader through the description.
@@ -292,7 +295,7 @@ export const Conflicted = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Load current settings" }));
 		await expect(canvas.getByRole("checkbox", { name: "Outline" })).toBeChecked();
 		await expect(canvas.getByRole("checkbox", { name: "Slack" })).not.toBeChecked();
-		await expect(canvas.getByRole("status")).toBe(region);
+		await expect(canvas.getAllByRole("status")).toContain(region);
 		await expect(region).toBeEmptyDOMElement();
 		const ask = canvas.getByRole("switch", { name: SWITCH });
 		await expect(ask).toBeChecked();
