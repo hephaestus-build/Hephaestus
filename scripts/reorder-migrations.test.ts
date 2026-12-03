@@ -272,11 +272,33 @@ void test("a stacked branch with its own file at a path that main has is refused
 	git("commit", "--quiet", "--message", "a colliding migration");
 	const check = reorderIn(cwd, "--check", "--base", base);
 	assert.equal(check.status, 1, check.stdout + check.stderr);
-	assert.match(check.stderr, /20261103000000-merged\.xml/u);
+	// Listed as one of this branch's out-of-order files, not only named as the newest on main.
+	assert.match(check.stderr, /^ {2}20261103000000-merged\.xml$/mu);
 	const run = reorderIn(cwd, "--base", base);
 	assert.notEqual(run.status, 0, run.stdout + run.stderr);
 	assert.match(run.stderr, /Refusing to rename[\s\S]*20261103000000-merged\.xml/u);
 	assert.equal(git("status", "--porcelain"), "");
+});
+
+void test("a working tree that looks like main's does not hide a committed collision", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	const colliding = next("20261103000000-merged.xml");
+	await writeFile(
+		path.join(cwd, colliding),
+		"<databaseChangeLog><!-- mine --></databaseChangeLog>\n",
+	);
+	git("add", "--all");
+	git("commit", "--quiet", "--message", "a colliding migration");
+	// Main's content in the working tree, unstaged: the commit that a push sends still collides.
+	await writeFile(path.join(cwd, colliding), `${git("show", `origin/main:${colliding}`)}\n`);
+	const check = reorderIn(cwd, "--check", "--base", base);
+	assert.equal(check.status, 1, check.stdout + check.stderr);
+	// Listed as one of this branch's out-of-order files, not only named as the newest on main.
+	assert.match(check.stderr, /^ {2}20261103000000-merged\.xml$/mu);
 });
 
 void test("the command refuses to rename a file that main or a release has, whatever base it is given", async (t) => {

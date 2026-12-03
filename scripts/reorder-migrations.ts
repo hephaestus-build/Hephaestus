@@ -271,6 +271,19 @@ function releasedFiles(cwd: string, base: string): Set<string> {
 	return new Set(revisions.flatMap((revision) => changelogsAt(cwd, revision, CHANGELOG_DIRECTORY)));
 }
 
+/**
+ * The branch's version of a migration: the committed blob, which is what a push sends, or the working tree's for a file
+ * that HEAD does not have yet. A working tree that only looks like main's must not hide a committed collision.
+ */
+function branchBlob(cwd: string, file: string): string | undefined {
+	const committed = spawnSync("git", ["rev-parse", "--verify", "--quiet", `HEAD:${file}`], {
+		cwd,
+		encoding: "utf8",
+		env: environmentWithoutGitRepository(),
+	});
+	return committed.status === 0 ? committed.stdout.trim() : git(cwd, "hash-object", "--", file)[0];
+}
+
 function branchOrder(base: string, cwd: string, queued: readonly string[]) {
 	const found = migrations(base, cwd);
 	const onMain =
@@ -286,7 +299,7 @@ function branchOrder(base: string, cwd: string, queued: readonly string[]) {
 	);
 	const own = found.branch.filter((file) => {
 		const blob = mainBlobs.get(file);
-		return blob === undefined || git(cwd, "hash-object", "--", file)[0] !== blob;
+		return blob === undefined || branchBlob(cwd, file) !== blob;
 	});
 	const plan = planReorder([...found.base, ...onMain], own, Date.now(), queued);
 	if (plan === undefined) {
