@@ -131,7 +131,11 @@ public class ContactDecisions {
                 new Facts(contact, moment.boundary(), local, routing, controls, moment.attention(), budget));
     }
 
-    /** The notices that hold a slot on the person's local date, and the last one within the spacing. */
+    /**
+     * The notices that hold a slot on the person's local date, and the last notice: the latest delivered or unconfirmed
+     * settlement since the earlier of local midnight and the spacing window's start, or a waiting notice's creation,
+     * however old.
+     */
     private Budget budget(long account, ZonedDateTime local, @Nullable UUID notice) {
         Instant now = local.toInstant();
         Instant dayStart = local.toLocalDate().atStartOfDay(local.getZone()).toInstant();
