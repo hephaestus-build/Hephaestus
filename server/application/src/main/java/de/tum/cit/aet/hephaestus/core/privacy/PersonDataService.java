@@ -439,14 +439,15 @@ public class PersonDataService {
                             Instant erasedAt = Objects.requireNonNull(
                                             jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant();
-                            // A receipt commits with its step's erasure, so the earlier rows are already counted.
-                            long total = count + (previous == null ? 0 : previous.count());
+                            // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
+                            // earlier count, which the Resume kept with the selection.
+                            long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
                             completed.put(
                                     store.store(),
                                     new PersonDataStoreReceipt(total, erasedAt, r.getAdministratorAccountId()));
                             r.setCompletedJson(mapper.writeValueAsString(completed));
                             if (!selection.unerased().isEmpty()) {
-                                // In the receipt's transaction, so no later pass erases or counts these rows again.
+                                // With the receipt, so no later pass erases or counts these rows again.
                                 var stored = selections(r);
                                 stored.put(
                                         store.store(),

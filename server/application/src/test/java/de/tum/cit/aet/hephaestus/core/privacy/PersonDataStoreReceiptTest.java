@@ -48,11 +48,20 @@ class PersonDataStoreReceiptTest {
     }
 
     @Test
-    void shouldEraseOnlyTheRowsThatAResumeAddedAfterTheReceipt() {
-        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED));
+    void shouldEraseOnlyTheRowsThatAResumeAddedAfterTheStepRan() {
+        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
+
+        assertThat(PersonDataStoreReceipt.stillErases(store(true), Map.of(), selection))
+                .isEqualTo(new PersonDataSelection(List.of(ADDED)));
+    }
+
+    /** A server of the previous release ignores the unerased rows and runs the step over the whole selection. */
+    @Test
+    void shouldEraseNothingWhenAReceiptCoversTheUnerasedRowsToo() {
+        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
 
         assertThat(PersonDataStoreReceipt.stillErases(store(true), RECEIPT, selection))
-                .isEqualTo(new PersonDataSelection(List.of(ADDED)));
+                .isNull();
     }
 
     private static PersonDataContributor store(boolean fixed) {

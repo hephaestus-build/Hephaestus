@@ -122,9 +122,11 @@ An answer written before Hephaestus recorded the documents it read is redacted b
 
 The receipt keeps the acting instance admin, the state, the times and the counts.
 It keeps no erased content and no identity of the person.
+
+**Erased** adds up what each run of a store counted, also across a resumed erasure.
+Most stores count rows. The store of conversation copies counts workspaces.
 For the `result` store, **Erased** can be higher than **Rows**.
 That step also deletes the feedback written from those results after you confirmed the erasure.
-**Erased** counts every row that the request erased in a store, also across a resumed erasure.
 
 ## Check that it worked
 
@@ -148,7 +150,7 @@ If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires
 
 A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
 For example, an Outline document names the person after a sync, or feedback about the person was posted.
-An upgrade that adds a store stops an erasure that started before it with the same code.
+An upgrade that adds a store with a fixed selection stops an erasure that started before it with the same code.
 The server log names the store in `person_data.store`.
 
 **Fix:**

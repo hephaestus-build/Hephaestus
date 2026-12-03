@@ -17,15 +17,17 @@ public record PersonDataStoreReceipt(
     }
 
     /**
-     * What an erasure pass still erases with the store's step, or null when the step is done. A step without a receipt,
-     * or one that erases current matches of the frozen scope on every pass, erases its whole selection. A step with a
-     * receipt erased its earlier rows in the receipt's transaction, so it erases only the rows that a Resume added after
-     * it. The export reads what such a step will redact by the same rule (#5668).
+     * What an erasure pass still erases with the store's step, or null when the step is done. A step that erases current
+     * matches of the frozen scope on every pass erases its whole selection. A receipt covers every row of the selection:
+     * also unerased rows, when a server of the previous release ran the step over the whole selection. Without a
+     * receipt, a step erases its unerased rows if a Resume left some, and otherwise its whole selection. The export reads
+     * what such a step will redact by the same rule (#5668).
      */
     static @Nullable PersonDataSelection stillErases(
             PersonDataContributor store, Map<String, PersonDataStoreReceipt> completed, PersonDataSelection selection) {
-        if (!completed.containsKey(store.store()) || !store.selectionMustStayUnchanged()) return selection;
-        return selection.unerased().isEmpty() ? null : new PersonDataSelection(selection.unerased());
+        if (!store.selectionMustStayUnchanged()) return selection;
+        if (completed.containsKey(store.store())) return null;
+        return selection.unerased().isEmpty() ? selection : new PersonDataSelection(selection.unerased());
     }
 
     public static Map<String, Long> counts(ObjectMapper mapper, String json) {

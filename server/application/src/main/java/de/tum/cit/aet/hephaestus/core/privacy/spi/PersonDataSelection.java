@@ -14,20 +14,21 @@ import tools.jackson.databind.JsonNode;
 /**
  * Frozen primary keys and an optional fingerprint of external-write inspection facts. No personal content.
  *
- * <p>{@code unerased} holds the rows that a Resume added after the store's receipt. Each is also in {@code rows}. The
- * next pass erases only these and adds their count to the receipt, because the receipt committed together with the
- * erasure of the earlier rows.
+ * <p>{@code unerased} holds the rows that a Resume added after the store's step erased the others, and
+ * {@code erasedBefore} the count of that step. Each unerased row is also in {@code rows}. The next pass erases only the
+ * unerased rows, and the store's count adds to {@code erasedBefore}.
  */
 public record PersonDataSelection(
         List<RowKey> rows,
         @Nullable String externalDeliveryRevision,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RowKey> unerased) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RowKey> unerased,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) long erasedBefore) {
     public PersonDataSelection(List<RowKey> rows) {
         this(rows, null);
     }
 
     public PersonDataSelection(List<RowKey> rows, @Nullable String externalDeliveryRevision) {
-        this(rows, externalDeliveryRevision, List.of());
+        this(rows, externalDeliveryRevision, List.of(), 0);
     }
 
     public PersonDataSelection {

@@ -21,8 +21,9 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
  * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
- * request's selection also keeps its rows suppressed. A store whose frozen selection grew and that has a receipt keeps
- * it, and the selection names the added rows as unerased, so the next pass erases only those and adds their count. A
+ * request's selection also keeps its rows suppressed. A store whose step erased its rows and whose selection grew loses
+ * its receipt, so a server of the previous release runs the step again over the whole selection. The selection names
+ * the added rows as unerased and keeps the step's count, so this release erases only those rows and adds their count. A
  * merged selection describes no preview, so it carries no delivery revision.
  */
 final class PersonDataSelectionRebuild {
@@ -53,7 +54,7 @@ final class PersonDataSelectionRebuild {
         // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
         // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);
-        var receipts = PersonDataStoreReceipt.read(mapper, request.getCompletedJson());
+        var receipts = new TreeMap<>(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()));
         for (var store : registry.stores()) {
             var now = fresh.get(store.store());
             if (now == null) continue;
@@ -63,20 +64,31 @@ final class PersonDataSelectionRebuild {
                 continue;
             }
             var rows = union(before.rows(), now.rows());
-            // A live store erases its current matches on every pass and has no unerased rows. A store without a receipt
-            // erases its whole selection. A store with a receipt erased its earlier rows in the receipt's transaction,
-            // so only rows that no receipt covers stay unerased: a second Resume never adds a row twice.
+            // A live store erases its current matches on every pass and has no unerased rows. A store whose step has
+            // not
+            // run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of the
+            // selection. Without one, an earlier Resume left unerased rows, and the other rows are erased. Only the
+            // rest
+            // stays unerased, so a second Resume never adds a row twice.
+            var receipt = receipts.get(store.store());
             List<PersonDataSelection.RowKey> unerased = List.of();
-            if (store.selectionMustStayUnchanged() && receipts.containsKey(store.store())) {
+            long erasedBefore = 0;
+            if (store.selectionMustStayUnchanged()
+                    && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
-                erased.removeAll(before.unerased());
+                if (receipt == null) erased.removeAll(before.unerased());
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
+                erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
+                if (!unerased.isEmpty()) receipts.remove(store.store());
             }
-            merged.put(store.store(), new PersonDataSelection(rows, null, unerased));
+            merged.put(
+                    store.store(),
+                    new PersonDataSelection(rows, null, unerased, unerased.isEmpty() ? 0 : erasedBefore));
         }
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(merged));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(merged)));
+        request.setCompletedJson(mapper.writeValueAsString(receipts));
         return merged;
     }
 

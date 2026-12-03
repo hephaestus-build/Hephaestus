@@ -22,7 +22,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** #5258: Resume keeps every frozen row, id and receipt, and names the rows that a store with a receipt gained. */
+/** #5258: Resume keeps every frozen row and id, and names the rows that a store whose step ran gained since. */
 @Tag("unit")
 class PersonDataSelectionRebuildTest {
     private final ObjectMapper mapper = JsonMapper.builder().build();
@@ -30,7 +30,7 @@ class PersonDataSelectionRebuildTest {
     private final PersonDataRegistry registry = mock(PersonDataRegistry.class);
 
     @Test
-    void shouldKeepEveryReceiptAndNameTheRowsThatAStoreWithAReceiptGainedAsUnerased() {
+    void shouldNameTheRowsThatAStoreWithAReceiptGainedAndHandItsCountToTheSelection() {
         var identity = new PersonIdentity(7L, "42", null);
         var frozenScope = new PersonScope(1L, List.of(identity), List.of(10L), List.of(), List.of(100L), List.of());
         when(scopes.resolve(1L, List.of()))
@@ -47,10 +47,11 @@ class PersonDataSelectionRebuildTest {
         var rebuilt = PersonDataSelectionRebuild.rebuild(
                 scopes, registry, mapper, request, frozenScope, Map.of("grew", selection("a"), "same", selection("a")));
 
-        assertThat(rebuilt.get("grew")).isEqualTo(unerased(selection("a", "b"), "b"));
+        assertThat(rebuilt.get("grew")).isEqualTo(unerased(selection("a", "b"), 1, "b"));
         assertThat(rebuilt.get("same")).isEqualTo(selection("a"));
+        // A server of the previous release ignores the unerased rows: without the receipt it runs the whole selection.
         assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
-                .containsOnlyKeys("grew", "same");
+                .containsOnlyKeys("same");
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
         assertThat(scope.identities()).containsExactly(identity);
         assertThat(scope.userIds()).containsExactly(10L, 11L);
@@ -176,8 +177,6 @@ class PersonDataSelectionRebuildTest {
         when(registry.select(any())).thenReturn(Map.of("grew", selection("b", "c"), "fresh", selection("y")));
         when(registry.counts(any())).thenReturn(Map.of());
         var request = new PersonDataRequest();
-        request.setCompletedJson(
-                mapper.writeValueAsString(Map.of("grew", new PersonDataStoreReceipt(40, Instant.EPOCH, null))));
 
         var rebuilt = PersonDataSelectionRebuild.rebuild(
                 scopes,
@@ -185,9 +184,9 @@ class PersonDataSelectionRebuildTest {
                 mapper,
                 request,
                 frozenScope,
-                Map.of("grew", unerased(selection("a", "b"), "b"), "fresh", selection("x")));
+                Map.of("grew", unerased(selection("a", "b"), 40, "b"), "fresh", selection("x")));
 
-        assertThat(rebuilt.get("grew")).isEqualTo(unerased(selection("a", "b", "c"), "b", "c"));
+        assertThat(rebuilt.get("grew")).isEqualTo(unerased(selection("a", "b", "c"), 40, "b", "c"));
         assertThat(rebuilt.get("fresh"))
                 .as("a store without a receipt erases its whole selection")
                 .isEqualTo(selection("x", "y"));
@@ -199,13 +198,14 @@ class PersonDataSelectionRebuildTest {
                 .isEqualTo(rebuilt.get("grew"));
     }
 
-    private static PersonDataSelection unerased(PersonDataSelection selection, String... ids) {
+    private static PersonDataSelection unerased(PersonDataSelection selection, long erasedBefore, String... ids) {
         return new PersonDataSelection(
                 selection.rows(),
                 null,
                 List.of(ids).stream()
                         .map(id -> new PersonDataSelection.RowKey(Map.of("id", id)))
-                        .toList());
+                        .toList(),
+                erasedBefore);
     }
 
     private static PersonDataContributor store(String name) {

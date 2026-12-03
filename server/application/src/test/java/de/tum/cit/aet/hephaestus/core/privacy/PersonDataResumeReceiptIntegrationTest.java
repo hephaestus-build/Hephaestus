@@ -157,7 +157,9 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         failFirst.set(true);
         erasure.run(id);
         assertFailed(id);
-        assertThat(receipt(id, "grown_step")).as("the store did not run again").isEqualTo(40);
+        assertThat(receipts(id))
+                .as("the store did not run again, and the Resume handed its count to the selection")
+                .doesNotContainKey("grown_step");
 
         grownRows(1);
         resume(id);
