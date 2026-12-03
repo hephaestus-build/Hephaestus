@@ -875,6 +875,41 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A renew of the last claim extends the lease before it lapses and commits after the control pass read the lapse
+     * without a lock. The pass reads the request's rule again under the request lock, so the renewed lease runs on.
+     */
+    @Test
+    void shouldKeepALeaseThatARenewExtendedWhileTheControlPassReadItsLapse() throws Exception {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+
+        int settled = MentorAttemptLeaseWait.controlAfterRenew(
+                owner, transactions, lease.attemptId(), () -> attempts.renew(lease, LEASE), afterOverdue -> {
+                    var pass = new MentorAttempts(
+                            MentorAttemptLeaseWait.afterOverdue(
+                                    MentorAttemptRepository.class, attemptRows, afterOverdue),
+                            copies,
+                            fence,
+                            owners,
+                            authorization,
+                            store(),
+                            List.of());
+                    return Objects.requireNonNull(new TransactionTemplate(transactions)
+                            .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
+                });
+
+        assertThat(settled).isZero();
+        assertThat(attempt(request)).containsEntry("state", "LEASED");
+        assertThat(owner.queryForObject(
+                        "SELECT leased_until > now() + interval '1 minute' FROM mentor_attempt WHERE id = ?",
+                        Boolean.class,
+                        lease.attemptId()))
+                .as("the renewed lease")
+                .isTrue();
+        assertThat(requestState(request)).isEqualTo("RUNNING");
+    }
+
+    /**
      * An unauthorized edit that intake admits while the fence waits on it (review of #5486 at 2daee75da5). A fence
      * that read the source's revision without a lock rechecked the updated request against the source row of its own
      * snapshot, from before the edit, and passed. The fence now holds the source first, so it reads the edit.
