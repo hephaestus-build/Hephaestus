@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.agent.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewComposeRunKind;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -69,6 +70,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ComposeRunGateway;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
@@ -203,6 +205,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.BrokenBarrierException;
@@ -259,6 +262,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private static final String RECORD = "context/pull-request.md";
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
+    private static final String TREE_SOURCE = "scm.repository.tree";
+    private static final String TREE_HEAD = SandboxLayout.REPO_MOUNT_RELATIVE + ".git/HEAD";
+    private static final String TREE_FILE = "export.txt";
+    private static final String UNCITED_FILE = "uncited.txt";
+    private static final String CHANGE_RECORD = "context/change.json";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -447,6 +455,69 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // A new instance starts silenced, and so does the test database; these tests assert what is posted.
         silencedBefore = settings.get().isSilentModeEngaged();
         silence(false);
+    }
+
+    @Test
+    void shouldReopenACompactSealAndWithholdWhenItsStagedTextIsGone() throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), true)) {
+            var identity = review.identity();
+            var request = request(review);
+            var candidate = (ObjectNode) request.results().getFirst().candidate();
+            var citation = (ObjectNode)
+                    candidate.path("problems").path(0).path("citations").path(0);
+            String head = "a".repeat(40);
+            citation.put("sourceKind", TREE_SOURCE)
+                    .put("sourcePath", TREE_HEAD)
+                    .put("path", TREE_FILE)
+                    .put("commit", head)
+                    .put("startLine", 2)
+                    .put("endLine", 2);
+            admission.stage(identity, request);
+            assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId()))
+                    .hasValueSatisfying(
+                            basis -> assertThat(basis.getPayload().path("files").propertyNames())
+                                    .contains(
+                                            SandboxLayout.REPO_MOUNT_RELATIVE + TREE_FILE,
+                                            SandboxLayout.REPO_MOUNT_RELATIVE + UNCITED_FILE));
+
+            var directory =
+                    files.renderingDirectory(jobs.findById(identity.jobId()).orElseThrow());
+            review.inputs().close();
+            FileUtils.deleteDirectory(directory.toFile());
+            assertThat(admission.sealIfComplete(identity)).isTrue();
+            var job = jobs.findById(identity.jobId()).orElseThrow();
+            var basis = compositionBases
+                    .findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId())
+                    .orElseThrow();
+            assertThat(basis.getBasisVersion()).isEqualTo(2);
+            assertThat(basis.getPayload().path("copies")).hasSize(1);
+
+            var remaining = new TreeMap<>(continuation.retainedInputs(job));
+            assertThat(remaining.keySet()).contains(RECORD, CHANGE_RECORD).noneMatch(path -> path.startsWith("repos/"));
+            var manifest = mapper.readTree(Objects.requireNonNull(remaining.get(SandboxLayout.MANIFEST_PATH)));
+            String stagedPath =
+                    manifest.path("citableTexts").path(0).path("stagedPath").asString();
+            assertThat(stagedPath).startsWith("context/staged/");
+            var sessions = sessions();
+            assertThat(sessions.next(job, identity, Set.of()))
+                    .hasValueSatisfying(next -> assertThat(next)
+                            .isInstanceOfSatisfying(CompositionSessions.Session.class, session -> {
+                                assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
+                                assertThat(session.input())
+                                        .contains("`" + TREE_FILE + "` at `" + head + "`", "[L2] " + QUOTE)
+                                        .doesNotContain("Uncited checkout text");
+                            }));
+
+            assertThat(remaining.remove(stagedPath)).isNotNull();
+            ((ObjectNode) basis.getPayload().path("files")).remove(stagedPath);
+            basis.setBasisDigest(ReviewCompositionBasis.digest(remaining));
+            transactions.executeWithoutResult(status -> compositionBases.save(basis));
+            assertThatThrownBy(() -> continuation.retainedInputs(job))
+                    .isInstanceOf(ReviewCompositionContinuation.InputsUnavailableException.class)
+                    .hasMessage("The original citable text is unavailable");
+            assertThat(sessions.next(job, identity, Set.of()))
+                    .contains(new CompositionSessions.Unavailable(CompositionStop.INPUTS_GONE));
+        }
     }
 
     @AfterEach
@@ -4239,6 +4310,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition) {
+        return claimedReview(mode, definition, false);
+    }
+
+    private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition, boolean withCheckout) {
         var scenario = data.scenario(definition);
         var workspace = scenario.workspace();
         jdbc.update(
@@ -4338,12 +4413,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
         var captured = capture(record);
-        var inputs = files.prepare(
-                job,
-                new PreparedEvidence(
-                        Map.of(RECORD, record, "INDEX.json", mapper.writeValueAsBytes(captured.path("manifest"))),
-                        null),
-                null);
+        var capturedFiles = new TreeMap<String, byte[]>();
+        capturedFiles.put(RECORD, record);
+        if (withCheckout) addRepositoryCapture(captured, capturedFiles);
+        capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
+        var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
         job.setCapture(captured);
         job.setConfigSnapshot(new ConfigSnapshot(
                         ConfigSnapshot.SCHEMA_VERSION,
@@ -4395,6 +4469,45 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .put("stagedPath", RECORD)
                 .put("sha256", sha256);
         return capture;
+    }
+
+    private void addRepositoryCapture(ObjectNode capture, Map<String, byte[]> files) {
+        String head = "a".repeat(40);
+        String base = "b".repeat(40);
+        var source = EvidenceSnapshotFixtures.availableSource(capture, TREE_SOURCE, head + ":" + base);
+        EvidenceSnapshotFixtures.file(capture, source, TREE_HEAD, "0".repeat(64));
+        EvidenceSnapshotFixtures.file(
+                capture, source, SandboxLayout.REPO_MOUNT_RELATIVE + ".git/hephaestus-captured-refs", "1".repeat(64));
+        byte[] change = mapper.writeValueAsBytes(mapper.createObjectNode()
+                .put("base_sha", base)
+                .put("head_sha", head)
+                .put("diff", """
+                    diff --git a/%1$s b/%1$s
+                    new file mode 100644
+                    --- /dev/null
+                    +++ b/%1$s
+                    @@ -0,0 +1,2 @@
+                    +Export handler
+                    +%2$s
+                    """.formatted(TREE_FILE, QUOTE)));
+        var diff = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.diff", base + ":" + head);
+        EvidenceSnapshotFixtures.file(capture, diff, CHANGE_RECORD, ProvenanceDigest.sha256Hex(change))
+                .put("bytes", change.length);
+        files.put(CHANGE_RECORD, change);
+        var texts = capture.withObject("manifest").withArray("citableTexts");
+        Map.of(TREE_FILE, "Export handler\n" + QUOTE + "\n", UNCITED_FILE, "Uncited checkout text\n")
+                .forEach((path, text) -> {
+                    var stagedPath = SandboxLayout.REPO_MOUNT_RELATIVE + path;
+                    var bytes = text.getBytes(StandardCharsets.UTF_8);
+                    files.put(stagedPath, bytes);
+                    texts.addObject()
+                            .put("source", TREE_SOURCE)
+                            .put("path", path)
+                            .put("side", "NEW")
+                            .put("commit", head)
+                            .put("stagedPath", stagedPath)
+                            .put("sha256", ProvenanceDigest.sha256Hex(bytes));
+                });
     }
 
     private AdmissionResponseDTO admitStaged(
