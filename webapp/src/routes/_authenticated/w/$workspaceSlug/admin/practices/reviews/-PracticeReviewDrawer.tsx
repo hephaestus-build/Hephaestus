@@ -56,6 +56,7 @@ import { RefusalFixLink } from "@/components/practice-trace/RefusalFixLink";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/components/practice-trace/TraceRefusalAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { AlertRegion } from "@/components/ui/alert";
 import {
 	useApprovalQueue,
 	useFeedbackController,
@@ -192,26 +193,27 @@ export function RequestOutcome({
 	/** Each level is keyed by its record and asks with its own hook, so its answer is about its work. */
 	accepted: AcceptedReviewRequest | undefined;
 }) {
-	if (refusal !== undefined) {
-		return (
-			<TraceRefusalAlert
-				refusal={refusal}
-				fix={
-					refusal.reason !== undefined && (
-						<RefusalFixLink workspaceSlug={workspaceSlug} reason={refusal.reason} />
-					)
-				}
-			/>
-		);
-	}
-	if (accepted !== undefined) {
-		return (
-			<ReviewRequestedNotice
-				review={<DetailStackLink entry={reviewLevel(accepted.reviewId)} single />}
-			/>
-		);
-	}
-	return null;
+	return (
+		<>
+			<AlertRegion>
+				{refusal !== undefined && (
+					<TraceRefusalAlert
+						refusal={refusal}
+						fix={
+							refusal.reason !== undefined && (
+								<RefusalFixLink workspaceSlug={workspaceSlug} reason={refusal.reason} />
+							)
+						}
+					/>
+				)}
+			</AlertRegion>
+			{refusal === undefined && accepted !== undefined && (
+				<ReviewRequestedNotice
+					review={<DetailStackLink entry={reviewLevel(accepted.reviewId)} single />}
+				/>
+			)}
+		</>
+	);
 }
 
 function useEventLabel(workspaceSlug: string): (name: string) => string {

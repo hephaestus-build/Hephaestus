@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
@@ -121,9 +122,18 @@ export const RefreshFailed = meta.story({
 
 export const StaleEdit = meta.story({
 	args: { mode: "edit", group, conflict: true, onContinueWithDraft: fn() },
+	render: (args) => (
+		<InCatalogDrawer slug={group.slug}>
+			<ApplyAlertUpdate>
+				{(updated) => <CatalogGroupForm {...args} conflict={updated && args.conflict} />}
+			</ApplyAlertUpdate>
+		</InCatalogDrawer>
+	),
 	play: async () => {
-		await settledDrawerPanel();
-		await expect(screen.getByText("This group changed while you were editing")).toBeVisible();
+		const panel = within(await settledDrawerPanel());
+		await expectAlertUpdate(panel, "This group changed while you were editing", async () =>
+			userEvent.click(panel.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
 });

@@ -3,7 +3,7 @@ import { useId } from "react";
 
 import type { SupportShare, SupportSharePreview } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -95,43 +95,46 @@ export function SupportShareDialog({
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-5">
-					{shared ? (
-						<Alert>
-							<CheckCircle2Icon aria-hidden />
-							<AlertTitle>Shared with {shared.recipient.displayName}</AlertTitle>
-							<AlertDescription>
-								They can read it until {formatDateTime(shared.expiresAt)}. Settings shows each time
-								they read it.
-							</AlertDescription>
-						</Alert>
-					) : (
+					{!shared && (
+						<FieldGroup>
+							<Field orientation="horizontal">
+								<FieldContent>
+									<FieldLabel htmlFor={`${id}-text`}>Include the messages</FieldLabel>
+									<FieldDescription>
+										Off: the admin sees only how Hephaestus ran this question, with no words. On:
+										they also read your question and the answer. An answer can quote work that the
+										admin cannot open.
+									</FieldDescription>
+								</FieldContent>
+								<Switch
+									id={`${id}-text`}
+									checked={includeText}
+									onCheckedChange={onIncludeTextChange}
+									pending={preview.status === "loading"}
+								/>
+							</Field>
+						</FieldGroup>
+					)}
+					<AlertRegion>
+						{shared && (
+							<Alert>
+								<CheckCircle2Icon aria-hidden />
+								<AlertTitle>Shared with {shared.recipient.displayName}</AlertTitle>
+								<AlertDescription>
+									They can read it until {formatDateTime(shared.expiresAt)}. Settings shows each
+									time they read it.
+								</AlertDescription>
+							</Alert>
+						)}
+						{!shared && changed && (
+							<Alert>
+								<AlertTitle>The messages changed</AlertTitle>
+								<AlertDescription>Look at the preview again. Nothing was shared.</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
+					{!shared && (
 						<>
-							<FieldGroup>
-								<Field orientation="horizontal">
-									<FieldContent>
-										<FieldLabel htmlFor={`${id}-text`}>Include the messages</FieldLabel>
-										<FieldDescription>
-											Off: the admin sees only how Hephaestus ran this question, with no words. On:
-											they also read your question and the answer. An answer can quote work that the
-											admin cannot open.
-										</FieldDescription>
-									</FieldContent>
-									<Switch
-										id={`${id}-text`}
-										checked={includeText}
-										onCheckedChange={onIncludeTextChange}
-										pending={preview.status === "loading"}
-									/>
-								</Field>
-							</FieldGroup>
-							{changed && (
-								<Alert>
-									<AlertTitle>The messages changed</AlertTitle>
-									<AlertDescription>
-										Look at the preview again. Nothing was shared.
-									</AlertDescription>
-								</Alert>
-							)}
 							<section aria-labelledby={`${id}-preview`} className="space-y-2">
 								<h3 id={`${id}-preview`} className="text-sm font-medium">
 									What the admin reads

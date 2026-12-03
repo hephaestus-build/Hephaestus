@@ -1,5 +1,6 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
@@ -191,4 +192,22 @@ export const PasskeyStatusFailed = meta.story({
 export const NarrowScreen = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+});
+
+export const DownloadedWithoutReceipt = meta.story({
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<InstanceResearchPage
+					{...args}
+					release={updated ? { ...args.release, outcome: { kind: "downloaded" } } : args.release}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas }) => {
+		await expectAlertUpdate(canvas, "The file downloaded", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
+	},
 });

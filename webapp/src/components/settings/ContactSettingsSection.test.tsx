@@ -78,10 +78,18 @@ describe("ContactSettingsSection", () => {
 	});
 
 	it("shows the current settings when they changed somewhere else", () => {
-		render(<ContactSettingsSection state={ready({ saveProblem: { kind: "stale" } })} />);
+		const { rerender } = render(<ContactSettingsSection state={ready()} />);
+		const regions = screen.getAllByRole("status").filter((region) => region.textContent === "");
+		const title = "Your contact settings changed somewhere else";
+		expect(screen.queryByText(title)).toBeNull();
 
-		screen.getByText("Your contact settings changed somewhere else");
-		screen.getByText("These are the current settings. Make your change again.");
+		rerender(<ContactSettingsSection state={ready({ saveProblem: { kind: "stale" } })} />);
+
+		const region = screen.getByText(title).closest('[role="status"]');
+		expect(regions).toContain(region);
+		expect(region?.textContent).toContain(
+			"These are the current settings. Make your change again.",
+		);
 	});
 
 	it("says a failed change was not saved", () => {

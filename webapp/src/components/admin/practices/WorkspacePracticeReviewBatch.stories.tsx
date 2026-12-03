@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectClosedSelectShows } from "@/test/controls";
@@ -108,7 +109,24 @@ export const PausedOnBudget = meta.story({
 		chromatic: { viewports: [320, 1440] },
 	},
 	globals: { viewport: { value: "reflow" } },
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspacePracticeReviewBatch
+					{...args}
+					batches={
+						updated
+							? args.batches
+							: args.batches.map((item) => ({ ...item, status: "RUNNING", pauseReason: null }))
+					}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ args, canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "Paused, not skipping", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByText(/nothing has been skipped/iu)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");

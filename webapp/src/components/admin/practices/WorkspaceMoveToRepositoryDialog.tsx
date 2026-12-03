@@ -101,7 +101,7 @@ export function WorkspaceMoveToRepositoryDialog({
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{request?.phase === "refused" && (
-					<Alert variant="destructive" role="alert">
+					<Alert variant="destructive">
 						<CircleAlert />
 						<AlertTitle>We could not move it to the repository</AlertTitle>
 						<AlertDescription>

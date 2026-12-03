@@ -15,7 +15,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Section } from "@/components/layout/Section";
 import { MODEL_READINESS_DEFS } from "@/components/practice-vocabulary/model-readiness-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Empty,
@@ -321,13 +321,13 @@ function ProviderSection({
 		>
 			{/* Mounted empty, so a result is announced when it arrives (ARIA22). Polite: an assertive
 			    one would cut across whatever is being read (SC 4.1.3). */}
-			<div role="status" className="empty:hidden">
+			<AlertRegion>
 				{outcome?.tone === "ok" && (
-					<Alert variant="success" role="none">
+					<Alert variant="success">
 						<AlertDescription>{outcome.message}</AlertDescription>
 					</Alert>
 				)}
-			</div>
+			</AlertRegion>
 			{/* A failure still earns an assertive alert. */}
 			{outcome?.tone === "failed" && (
 				<Alert variant="destructive">

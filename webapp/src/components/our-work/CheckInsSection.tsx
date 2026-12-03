@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -195,12 +195,14 @@ function CheckInsBody({ id, state }: { id: string; state: Ready }) {
 			{problem?.kind === "failed" && (
 				<QueryErrorAlert title="Your change was not saved" error={problem.error} />
 			)}
-			{problem !== undefined && problem.kind !== "failed" && (
-				<Alert>
-					<AlertTitle>{PROBLEM_TEXT[problem.kind].title}</AlertTitle>
-					<AlertDescription>{PROBLEM_TEXT[problem.kind].text}</AlertDescription>
-				</Alert>
-			)}
+			<AlertRegion>
+				{problem !== undefined && problem.kind !== "failed" && (
+					<Alert>
+						<AlertTitle>{PROBLEM_TEXT[problem.kind].title}</AlertTitle>
+						<AlertDescription>{PROBLEM_TEXT[problem.kind].text}</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 			{state.checkIns.length === 0 ? (
 				<p className="text-sm text-muted-foreground">You have no check-ins.</p>
 			) : (

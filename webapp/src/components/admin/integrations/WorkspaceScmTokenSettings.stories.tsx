@@ -1,5 +1,6 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
@@ -174,7 +175,20 @@ export const ExpiringGitLabToken = meta.story({
 		tokenExpiryCheckedAt: new Date(STORY_NOW),
 		attentionProblem: "CREDENTIAL_EXPIRING",
 	},
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspaceScmTokenSettings
+					{...args}
+					attentionProblem={updated ? args.attentionProblem : undefined}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ canvas }) => {
+		await expectAlertUpdate(canvas, "The GitLab token is about to expire", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(
 			canvas.getByText(`The token expires on ${formatCalendarDate(EXPIRING_TOKEN_EXPIRES_AT)}.`),
 		).toBeVisible();

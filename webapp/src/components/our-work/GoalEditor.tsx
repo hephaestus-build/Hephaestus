@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 
 import type { PersonalGoal } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -141,16 +141,18 @@ function GoalForm({
 						</AlertDescription>
 					</Alert>
 				)}
-				{forgotten && !changed && (
-					<Alert>
-						<InfoIcon />
-						<AlertTitle>You forgot your goal</AlertTitle>
-						<AlertDescription>
-							Hephaestus removed its words and no longer uses them. To set a goal again, write a new
-							one.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>
+					{forgotten && !changed && (
+						<Alert>
+							<InfoIcon />
+							<AlertTitle>You forgot your goal</AlertTitle>
+							<AlertDescription>
+								Hephaestus removed its words and no longer uses them. To set a goal again, write a
+								new one.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				<Field>
 					<FieldLabel htmlFor={fieldId}>What do you want to get better at?</FieldLabel>
 					<Textarea

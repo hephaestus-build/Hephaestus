@@ -27,7 +27,7 @@ import {
 	SCAN_EXCLUSION_SENTENCES,
 	type ScanEntryStatus,
 } from "@/components/practice-vocabulary/scan-entry-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -421,27 +421,40 @@ function ReportNotes({
 		report.removalGuard.state !== "NOT_NEEDED" &&
 		!(report.removalGuard.state === "INCOMPLETE_LISTING" && firstScan);
 	return (
-		<div className="space-y-3">
+		<div className="flex flex-col gap-3">
 			{progress === "active" && (
 				<Note title={definitionFor(REVIEW_STATUS_DEFS, scan.status).label}>
 					{progressSentence(scan)}
 				</Note>
 			)}
-			{stopped && <StoppedNote scan={scan} nothingCounted={nothingCounted} />}
-			{showComparison && <Note title={comparison.label}>{comparison.description}</Note>}
-			{showGuard && (
-				<Note title={guard.label}>
-					{guard.description}
-					{report.removalGuard.state === "SUSPECT_LISTING" &&
-						` ${report.removalGuard.wouldRemove} of ${report.removalGuard.previousFiles} earlier files were missing.`}
-				</Note>
+			<AlertRegion>
+				{stopped && scan.status !== "FAILED" && (
+					<StoppedNote scan={scan} nothingCounted={nothingCounted} />
+				)}
+			</AlertRegion>
+			{stopped && scan.status === "FAILED" && (
+				<StoppedNote scan={scan} nothingCounted={nothingCounted} />
 			)}
-			{report.availability.expired && (
-				<Note title="Details no longer kept">
-					This scan’s file and problem lists and its SARIF export are past their retention. The
-					counts stay.
-				</Note>
-			)}
+			<AlertRegion>
+				{showComparison && <Note title={comparison.label}>{comparison.description}</Note>}
+			</AlertRegion>
+			<AlertRegion>
+				{showGuard && (
+					<Note title={guard.label}>
+						{guard.description}
+						{report.removalGuard.state === "SUSPECT_LISTING" &&
+							` ${report.removalGuard.wouldRemove} of ${report.removalGuard.previousFiles} earlier files were missing.`}
+					</Note>
+				)}
+			</AlertRegion>
+			<AlertRegion>
+				{report.availability.expired && (
+					<Note title="Details no longer kept">
+						This scan’s file and problem lists and its SARIF export are past their retention. The
+						counts stay.
+					</Note>
+				)}
+			</AlertRegion>
 			{report.withheldReasons.length > 0 && (
 				<ReasonList
 					title="Why pairs were withheld"

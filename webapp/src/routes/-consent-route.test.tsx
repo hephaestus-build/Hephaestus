@@ -218,11 +218,13 @@ describe("consent recovery", () => {
 			await screen.findByRole("checkbox", { name: /terms of use/iu }, ROUTE_RENDER_WAIT),
 		);
 		await userEvent.click(screen.getByRole("radio", { name: /Yes, allow research use/u }));
+		const regions = screen.getAllByRole("status");
 		fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
 
 		// The wording is in this bundle, so once the server has moved on there is nothing here the
 		// account could truthfully accept: only a document load can bring the new words in.
-		await screen.findByRole("button", { name: "Reload" });
+		const reload = await screen.findByRole("button", { name: "Reload" });
+		expect(regions).toContain(reload.closest('[role="status"]'));
 		expect(screen.queryByRole("button", { name: "Save and continue" })).toBeNull();
 		expect(screen.queryByRole("checkbox", { name: /terms of use/iu })).toBeNull();
 	});

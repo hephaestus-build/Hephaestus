@@ -28,7 +28,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import {
@@ -98,15 +98,17 @@ export function WorkspacePracticeAdoptionPanel({
 			/>
 
 			<DrawerBody className="space-y-6">
-				{action === "stale" && (
-					<Alert variant="warning">
-						<CircleAlert />
-						<AlertTitle>The catalog changed while you were reading</AlertTitle>
-						<AlertDescription>
-							This is the current definition and outcome. Nothing was added.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>
+					{action === "stale" && (
+						<Alert variant="warning">
+							<CircleAlert />
+							<AlertTitle>The catalog changed while you were reading</AlertTitle>
+							<AlertDescription>
+								This is the current definition and outcome. Nothing was added.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				{unavailable && (
 					<Alert variant="warning">
 						<CircleAlert />

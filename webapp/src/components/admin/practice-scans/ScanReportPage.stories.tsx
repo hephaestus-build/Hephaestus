@@ -2,6 +2,7 @@ import type { StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
 import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
@@ -241,9 +242,11 @@ export const CancelByKeyboard = meta.story({
 		);
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: "Cancel scan" })).toHaveFocus();
-		await userEvent.keyboard("{Enter}");
-		await expect(onCancel).toHaveBeenCalledOnce();
-		await expectPendingKeepsFocus(dialog, "Cancel scan");
+		await expectAlertUpdate(canvas, /A workspace admin cancelled it\./u, async () => {
+			await userEvent.keyboard("{Enter}");
+			await expect(onCancel).toHaveBeenCalledOnce();
+			await expectPendingKeepsFocus(dialog, "Cancel scan");
+		});
 
 		await waitFor(async () =>
 			expect(canvas.getByRole("button", { name: "Export SARIF" })).toHaveFocus(),
@@ -396,7 +399,20 @@ export const MethodChanged = meta.story({
 		state: loaded(COMPLETE_SCAN, METHOD_CHANGED_REPORT),
 		problems: list(PROBLEM_ENTRIES.slice(0, 1).map((entry) => ({ ...entry, baselineState: null }))),
 	},
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<ScanReportPage
+					{...args}
+					state={updated ? args.state : loaded(COMPLETE_SCAN, COMPLETE_REPORT)}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, /The review method changed/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(
 			canvas.getByText(
 				"The review method changed. This scan cannot show which problems were fixed.",
@@ -408,7 +424,20 @@ export const MethodChanged = meta.story({
 
 export const SuspectListing = meta.story({
 	args: { state: loaded(COMPLETE_SCAN, SUSPECT_LISTING_REPORT) },
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<ScanReportPage
+					{...args}
+					state={updated ? args.state : loaded(COMPLETE_SCAN, COMPLETE_REPORT)}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "Listing not trusted", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByText("Listing not trusted")).toBeVisible();
 		await expect(canvas.getByText(/12 of 40 earlier files were missing\./u)).toBeVisible();
 	},
@@ -461,7 +490,20 @@ export const Expired = meta.story({
 		problems: { status: "error", error: { status: 410 }, onRetry: fn() },
 		files: { status: "error", error: { status: 410 }, onRetry: fn() },
 	},
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<ScanReportPage
+					{...args}
+					state={updated ? args.state : loaded(COMPLETE_SCAN, COMPLETE_REPORT)}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "Details no longer kept", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByText("Details no longer kept")).toBeVisible();
 		await expect(
 			canvas.getByText(

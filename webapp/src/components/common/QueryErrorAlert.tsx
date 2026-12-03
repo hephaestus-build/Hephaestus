@@ -95,7 +95,7 @@ export function QueryErrorAlert({
 	const shownTitle = what != null && retitle != null ? retitle(what) : title;
 
 	return (
-		<Alert variant={variant} className={className}>
+		<Alert variant={variant} urgent className={className}>
 			{icon}
 			<AlertTitle className="min-w-0 break-words">{shownTitle}</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">

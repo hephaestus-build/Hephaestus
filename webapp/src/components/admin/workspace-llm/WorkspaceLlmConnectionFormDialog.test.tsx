@@ -100,8 +100,10 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 
 	it("lets a workspace admin deactivate a connection and remove its stored key", () => {
 		const onUpdate = renderDialog();
+		const region = screen.getByRole("status");
+		expect(region.textContent).toBe("");
 		fireEvent.click(screen.getByRole("switch", { name: "Active" }));
-		screen.getByText("All workspace models will stop immediately");
+		expect(region.textContent).toContain("All workspace models will stop immediately");
 		fireEvent.click(screen.getByRole("checkbox", { name: /remove stored api key/iu }));
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		expect(onUpdate).toHaveBeenCalledWith(

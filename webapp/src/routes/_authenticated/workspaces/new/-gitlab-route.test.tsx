@@ -189,8 +189,10 @@ describe("GitLab workspace wizard", () => {
 		expect(screen.queryByRole("combobox")).toBeNull();
 
 		await user.type(screen.getByLabelText("Access token"), "glpat-secret");
+		const regions = screen.getAllByRole("status");
 		await user.click(screen.getByRole("button", { name: "Validate token" }));
-		await screen.findByText("Token valid");
+		const valid = await screen.findByText("Token valid");
+		expect(regions).toContain(valid.closest('[role="status"]'));
 		await user.click(screen.getByRole("button", { name: "Next" }));
 		await user.click(await screen.findByRole("radio", { name: /Hephaestus/u }));
 		await user.click(screen.getByRole("button", { name: "Next" }));

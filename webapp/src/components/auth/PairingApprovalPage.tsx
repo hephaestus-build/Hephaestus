@@ -1,10 +1,10 @@
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { HOST_KIND_LABELS, type HostKind } from "@/components/auth/host-kind";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { useNow } from "@/components/common/use-now";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
@@ -242,27 +242,21 @@ function RequestStep({
 	const expired = now >= request.expiresAt.getTime();
 	const busy = pending !== undefined;
 	const host = HOST_KIND_LABELS[request.hostKind];
-	let notice: ReactNode;
-	if (expired) {
-		notice = (
-			<Alert>
-				<AlertTitle>This request has ended</AlertTitle>
-				<AlertDescription>
-					A request works for 5 minutes. Start again in the editor.
-				</AlertDescription>
-			</Alert>
-		);
-	} else if (request.teams.length === 0) {
-		notice = (
-			<Alert>
-				<AlertTitle>You are not in a team project</AlertTitle>
-				<AlertDescription>
-					Only a current member of a team project can connect an editor. Ask your course staff for
-					the team project’s join link.
-				</AlertDescription>
-			</Alert>
-		);
-	}
+	const expiredNotice = expired && (
+		<Alert>
+			<AlertTitle>This request has ended</AlertTitle>
+			<AlertDescription>A request works for 5 minutes. Start again in the editor.</AlertDescription>
+		</Alert>
+	);
+	const noTeamNotice = !expired && request.teams.length === 0 && (
+		<Alert>
+			<AlertTitle>You are not in a team project</AlertTitle>
+			<AlertDescription>
+				Only a current member of a team project can connect an editor. Ask your course staff for the
+				team project’s join link.
+			</AlertDescription>
+		</Alert>
+	);
 	return (
 		<div className="space-y-4">
 			<div>
@@ -274,7 +268,9 @@ function RequestStep({
 					{formatTime(request.expiresAt)}.
 				</p>
 			</div>
-			{notice ?? (
+			<AlertRegion>{expiredNotice}</AlertRegion>
+			{noTeamNotice}
+			{!expired && request.teams.length > 0 && (
 				<>
 					<p id={`${id}-teams`} className="text-sm font-medium">
 						Team project

@@ -225,3 +225,14 @@ export const NoRetryHandler = meta.story({
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
 });
+
+/**
+ * A failed request interrupts in every tone: a 401, a 409 or a 429 has the warning tone and still
+ * arrives as an alert, so a person who pressed Save hears why nothing happened.
+ */
+export const WarningToneStillInterrupts = meta.story({
+	args: { error: { status: 429 } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the sync history");
+	},
+});

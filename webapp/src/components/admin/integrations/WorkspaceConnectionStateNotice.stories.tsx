@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { daysBefore } from "@/stories/story-clock";
 
@@ -99,7 +100,7 @@ export const CredentialUnreadableWhileSuspended = meta.story({
 	},
 });
 
-/** ACTIVE has nothing to explain, so the notice renders nothing at all. */
+/** An active connection keeps a region ready for a change that needs attention. */
 export const Active = meta.story({
 	args: { connectionState: "ACTIVE" },
 	play: async ({ canvas }) => {
@@ -112,5 +113,29 @@ export const NoConnection = meta.story({
 	args: { connectionState: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+	},
+});
+
+export const ConnectionChanges = meta.story({
+	args: { displayName: "GitLab" },
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspaceConnectionStateNotice
+					{...args}
+					connectionState={updated ? "SUSPENDED" : "ACTIVE"}
+					credentialsUnreadableSince={updated ? daysBefore(2) : undefined}
+					webhookUnavailable={updated}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const region = canvas.getByRole("status");
+		await expectAlertUpdate(canvas, "Syncing is paused", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
+		await expect(region).toHaveTextContent("The stored token cannot be read");
+		await expect(region).toHaveTextContent("New work shows only after a sync");
 	},
 });

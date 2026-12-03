@@ -148,10 +148,10 @@ export const TokenExpiringSoon = meta.story({
 		tokenStatus: { ...healthyToken, expiresAt: daysAfter(5) },
 	},
 	play: async ({ canvas }) => {
-		const alert = within(canvas.getByRole("alert"));
-		alert.getByText(/this api key expires in [45] days/iu);
-		alert.getByText(/cannot be rotated through the api/iu);
-		alert.getByText(/settings → api keys/iu);
+		await expect(canvas.getByText(/this api key expires in [45] days/iu)).toBeVisible();
+		const instructions = canvas.getByText(/cannot be rotated through the api/iu);
+		await expect(instructions).toBeVisible();
+		await expect(within(instructions).getByText("Settings → API Keys")).toBeVisible();
 	},
 });
 

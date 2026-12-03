@@ -485,7 +485,7 @@ function PracticeRepositoryForm({
 				</Alert>
 				{/* A refusal about the directory is shown at that field instead. */}
 				{request?.phase === "refused" && request.directoryError === undefined && (
-					<Alert variant="destructive" role="alert">
+					<Alert variant="destructive">
 						<CircleAlert />
 						<AlertTitle>We could not save the practice repository</AlertTitle>
 						<AlertDescription>{request.reason}</AlertDescription>
@@ -543,7 +543,7 @@ function UnsetPracticeRepositoryDialog({
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{request?.phase === "refused" && (
-					<Alert variant="destructive" role="alert">
+					<Alert variant="destructive">
 						<CircleAlert />
 						<AlertTitle>We could not unset the practice repository</AlertTitle>
 						<AlertDescription>{request.reason}</AlertDescription>

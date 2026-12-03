@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { WorkspaceLlmConnection, WorkspaceLlmModel } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -182,12 +183,21 @@ export const TestResults = meta.story({
 			],
 		]),
 	},
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspaceLlmProviderPanel {...args} testResults={updated ? args.testResults : new Map()} />
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
 		const chat = within(canvas.getByRole("region", { name: "My OpenAI account" }));
-		await expect(chat.getByRole("status")).toHaveTextContent("Connected. 12 models available.");
+		await expectAlertUpdate(chat, "Connected. 12 models available.", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		const onPremProvider = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
 		await expect(onPremProvider.getByRole("alert")).toHaveTextContent("HTTP 404");
-		await expect(onPremProvider.queryByRole("status")).toBeNull();
+		await expect(onPremProvider.getByRole("status")).toBeEmptyDOMElement();
 	},
 });
 

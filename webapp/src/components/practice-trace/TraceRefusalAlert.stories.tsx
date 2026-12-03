@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { RefusalFixLink } from "./RefusalFixLink";
@@ -21,9 +21,8 @@ const meta = preview.meta({
 
 export const OffersTheFixToAnAdmin = meta.story({
 	play: async ({ canvas }) => {
-		const alert = within(canvas.getByRole("alert"));
-		await expect(alert.getByText("No AI model is assigned to practice review.")).toBeVisible();
-		await expect(alert.getByRole("link", { name: "Set up a review model" })).toHaveAttribute(
+		await expect(canvas.getByText("No AI model is assigned to practice review.")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Set up a review model" })).toHaveAttribute(
 			"href",
 			"/w/demo/admin/models",
 		);
@@ -37,12 +36,11 @@ export const WithheldByTheWorkspaceSettings = meta.story({
 		fix: <RefusalFixLink workspaceSlug="demo" reason="GATE_WITHHELD" />,
 	},
 	play: async ({ canvas }) => {
-		const alert = within(canvas.getByRole("alert"));
 		await expect(
-			alert.getByText("The workspace’s settings did not allow a review to start."),
+			canvas.getByText("The workspace’s settings did not allow a review to start."),
 		).toBeVisible();
 		await expect(
-			alert.getByRole("link", { name: "Open Review: Automated review" }),
+			canvas.getByRole("link", { name: "Open Review: Automated review" }),
 		).toHaveAttribute("href", "/w/demo/admin/practices/review?section=automated-review");
 	},
 });
@@ -51,9 +49,8 @@ export const WithheldByTheWorkspaceSettings = meta.story({
 export const WithoutAFix = meta.story({
 	args: { fix: undefined },
 	play: async ({ canvas }) => {
-		const alert = within(canvas.getByRole("alert"));
-		await expect(alert.getByText("No AI model is assigned to practice review.")).toBeVisible();
-		await expect(alert.queryByRole("link")).not.toBeInTheDocument();
+		await expect(canvas.getByText("No AI model is assigned to practice review.")).toBeVisible();
+		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
 });
 
@@ -63,8 +60,7 @@ export const WithoutAReason = meta.story({
 		fix: undefined,
 	},
 	play: async ({ canvas }) => {
-		const alert = within(canvas.getByRole("alert"));
-		await expect(alert.getByText("No reason was given.")).toBeVisible();
-		await expect(alert.queryByRole("link")).not.toBeInTheDocument();
+		await expect(canvas.getByText("No reason was given.")).toBeVisible();
+		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
 });

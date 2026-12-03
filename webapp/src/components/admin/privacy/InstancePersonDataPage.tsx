@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -35,6 +35,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { problemStatusOf } from "@/lib/problem-detail";
 
 import {
 	type ExternalCopiesResolution,
@@ -116,6 +117,16 @@ export function InstancePersonDataPage({
 		});
 	const hasSubject =
 		selection.accountId !== "" || selection.identities.some((identity) => identity.subject !== "");
+
+	const loadConflict = state.status === "error" && problemStatusOf(state.error) === 409;
+	const loadError =
+		state.status === "error" ? (
+			<QueryErrorAlert
+				error={state.error}
+				title="We could not complete the request"
+				onRetry={state.onRetry}
+			/>
+		) : null;
 
 	return (
 		<div className="space-y-6">
@@ -273,13 +284,8 @@ export function InstancePersonDataPage({
 					<span className="sr-only">Loading preview</span>
 				</div>
 			)}
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not complete the request"
-					onRetry={state.onRetry}
-				/>
-			)}
+			<AlertRegion>{loadConflict && loadError}</AlertRegion>
+			{!loadConflict && loadError}
 			{state.status === "ready" && (
 				<RequestCard key={state.request.id} state={state} providers={providers} />
 			)}
@@ -296,6 +302,11 @@ function RequestCard({
 }) {
 	const [eraseOpen, setEraseOpen] = useState(false);
 	const { request, pendingAction } = state;
+	const actionConflict = problemStatusOf(state.actionError) === 409;
+	const actionError =
+		state.actionError === undefined ? null : (
+			<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
+		);
 	const processed = request.state !== "PREVIEW" && request.state !== "EXPIRED";
 	const stores = Object.entries(request.counts).sort(([a], [b]) => a.localeCompare(b));
 	const holds = ([store, count]: [string, number]) =>
@@ -343,20 +354,21 @@ function RequestCard({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-6">
-				{state.actionError !== undefined && (
-					<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
-				)}
-				{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
-					<Alert>
-						<CheckCircle2Icon aria-hidden />
-						<AlertTitle>Delivered to the person</AlertTitle>
-						<AlertDescription>
-							The person can download these records in their settings, under Export your data, until
-							this preview expires <RelativeTime value={request.expiresAt} />. You do not receive
-							them. Tell the person that the records are ready.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>{actionConflict && actionError}</AlertRegion>
+				{!actionConflict && actionError}
+				<AlertRegion>
+					{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
+						<Alert>
+							<CheckCircle2Icon aria-hidden />
+							<AlertTitle>Delivered to the person</AlertTitle>
+							<AlertDescription>
+								The person can download these records in their settings, under Export your data,
+								until this preview expires <RelativeTime value={request.expiresAt} />. You do not
+								receive them. Tell the person that the records are ready.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				{request.scope && (
 					<section aria-labelledby={`${request.id}-scope`} className="space-y-2">
 						<h3 id={`${request.id}-scope`} className="text-sm font-medium">

@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { GitLabPreflightRequest } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -127,15 +127,17 @@ export function ConnectGitLabStep({
 				Validate token
 			</Button>
 
-			{state.preflightResult?.valid === true && (
-				<Alert>
-					<CircleCheckIcon aria-hidden="true" className="text-success" />
-					<AlertTitle>Token valid</AlertTitle>
-					<AlertDescription>
-						Authenticated as <strong>{state.preflightResult.username}</strong>
-					</AlertDescription>
-				</Alert>
-			)}
+			<AlertRegion>
+				{state.preflightResult?.valid === true && (
+					<Alert>
+						<CircleCheckIcon aria-hidden="true" className="text-success" />
+						<AlertTitle>Token valid</AlertTitle>
+						<AlertDescription>
+							Authenticated as <strong>{state.preflightResult.username}</strong>
+						</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 
 			{state.preflightResult && !state.preflightResult.valid && (
 				<Alert variant="destructive">

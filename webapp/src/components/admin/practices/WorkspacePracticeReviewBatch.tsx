@@ -6,7 +6,7 @@ import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { REVIEW_BATCH_STATUS_DEFS } from "@/components/practice-vocabulary/review-batch-status-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Empty,
@@ -370,13 +370,15 @@ function ActiveBatchSection({
 				</p>
 			</div>
 
-			{paused && batch.pauseReason !== null ? (
-				<Alert>
-					<AlertCircle />
-					<AlertTitle>Paused, not skipping</AlertTitle>
-					<AlertDescription>{PAUSE_EXPLANATIONS[batch.pauseReason]}</AlertDescription>
-				</Alert>
-			) : null}
+			<AlertRegion>
+				{paused && batch.pauseReason !== null && (
+					<Alert>
+						<AlertCircle />
+						<AlertTitle>Paused, not skipping</AlertTitle>
+						<AlertDescription>{PAUSE_EXPLANATIONS[batch.pauseReason]}</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button

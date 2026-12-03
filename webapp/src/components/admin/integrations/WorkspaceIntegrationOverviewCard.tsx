@@ -106,7 +106,14 @@ export function WorkspaceIntegrationOverviewCard({
 					</CardAction>
 				)}
 			</CardHeader>
-			<CardContent className="space-y-3">
+			<CardContent className="flex flex-col gap-3">
+				<WorkspaceConnectionStateNotice
+					connectionState={entry.connected ? entry.connectionState : undefined}
+					credentialsUnreadableSince={
+						entry.connected ? entry.credentialsUnreadableSince : undefined
+					}
+					displayName={entry.displayName}
+				/>
 				<OverviewBody
 					workspaceSlug={workspaceSlug}
 					entry={entry}
@@ -234,13 +241,7 @@ function OverviewBody({
 		);
 	}
 	if (!isConnectionActive || entry.credentialsUnreadableSince) {
-		return (
-			<WorkspaceConnectionStateNotice
-				connectionState={entry.connectionState}
-				credentialsUnreadableSince={entry.credentialsUnreadableSince}
-				displayName={entry.displayName}
-			/>
-		);
+		return null;
 	}
 	if (isStatusLoading) {
 		// Two text lines, matching the status strip this resolves into, so the card holds its

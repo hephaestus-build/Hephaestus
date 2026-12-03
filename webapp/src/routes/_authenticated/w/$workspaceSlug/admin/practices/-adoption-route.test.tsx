@@ -318,12 +318,14 @@ describe("catalog adoption over practice setup", () => {
 		);
 
 		renderRouteAt(REVIEWING);
-		fireEvent.click(await screen.findByRole("button", { name: "Add practice" }, ROUTE_RENDER_WAIT));
+		const add = await screen.findByRole("button", { name: "Add practice" }, ROUTE_RENDER_WAIT);
+		const drawer = screen.getByRole("dialog");
+		const region = within(drawer).getByRole("status");
+		expect(region.textContent).toBe("");
+		fireEvent.click(add);
 
 		await waitFor(() => expect(seenIfMatch).toHaveBeenCalledWith(preview.etag));
-		// `role="alert"` announces the change without pulling focus off the action.
-		const changed = await screen.findByRole("alert");
-		expect(changed.textContent).toContain("The catalog changed while you were reading");
+		await within(region).findByText("The catalog changed while you were reading");
 		fireEvent.click(await screen.findByRole("button", { name: "How it decides" }));
 		await screen.findByText("Updated review rule that must be reviewed.");
 	});

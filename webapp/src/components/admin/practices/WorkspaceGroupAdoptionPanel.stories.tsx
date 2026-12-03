@@ -158,9 +158,9 @@ export const FailedToLoad = meta.story({
 export const PlanWentStale = meta.story({
 	args: { state: ready({}, "stale") },
 	play: async () => {
-		const alert = await screen.findByRole("alert");
-		await expectSettledVisible(alert);
-		await expect(alert.textContent).toContain("The catalog changed while you were reading");
+		const changed = await screen.findByText("The catalog changed while you were reading");
+		await expectSettledVisible(changed);
+		await expect(changed.closest('[role="status"]')).toBeVisible();
 		await expect(screen.getByRole("button", { name: "Add 1 practice" })).toBeEnabled();
 	},
 });

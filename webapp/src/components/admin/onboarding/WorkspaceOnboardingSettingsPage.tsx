@@ -8,7 +8,13 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+	Alert,
+	AlertAction,
+	AlertDescription,
+	AlertRegion,
+	AlertTitle,
+} from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -206,16 +212,18 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 							</FieldContent>
 						</Field>
 					</FieldGroup>
-					{draft.aiChoiceRequired && !draft.enabled && (
-						<Alert>
-							<InfoIcon aria-hidden="true" />
-							<AlertTitle>Members still have to choose</AlertTitle>
-							<AlertDescription>
-								Members who have not chosen get no practice reviews and no conversation answers.
-								Turn the setup page on so they can choose.
-							</AlertDescription>
-						</Alert>
-					)}
+					<AlertRegion>
+						{draft.aiChoiceRequired && !draft.enabled && (
+							<Alert>
+								<InfoIcon aria-hidden="true" />
+								<AlertTitle>Members still have to choose</AlertTitle>
+								<AlertDescription>
+									Members who have not chosen get no practice reviews and no conversation answers.
+									Turn the setup page on so they can choose.
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
 				</Section>
 				<Section
 					title="Required account links"
@@ -293,21 +301,23 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						</div>
 					)}
 				</Section>
-				{conflicted && (
-					<Alert variant="warning">
-						<AlertTitle id={`${id}-conflict`}>
-							Someone changed these settings while you were editing
-						</AlertTitle>
-						<AlertDescription>
-							Load the current settings to keep editing. Your draft will be replaced.
-						</AlertDescription>
-						<AlertAction>
-							<Button type="button" variant="outline" size="sm" onClick={loadCurrent}>
-								Load current settings
-							</Button>
-						</AlertAction>
-					</Alert>
-				)}
+				<AlertRegion>
+					{conflicted && (
+						<Alert variant="warning">
+							<AlertTitle id={`${id}-conflict`}>
+								Someone changed these settings while you were editing
+							</AlertTitle>
+							<AlertDescription>
+								Load the current settings to keep editing. Your draft will be replaced.
+							</AlertDescription>
+							<AlertAction>
+								<Button type="button" variant="outline" size="sm" onClick={loadCurrent}>
+									Load current settings
+								</Button>
+							</AlertAction>
+						</Alert>
+					)}
+				</AlertRegion>
 				{submission.status === "error" && edits?.refused && (
 					<Alert variant="destructive">
 						<AlertTitle>We could not save onboarding settings</AlertTitle>

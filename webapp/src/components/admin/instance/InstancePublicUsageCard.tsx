@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 
 import type { PublicUsageWithdrawal } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -88,15 +88,17 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						{state.refreshFailure !== undefined && (
 							<QueryErrorAlert title="This setting may be out of date" {...state.refreshFailure} />
 						)}
-						{state.withdrawalsUnreadable && (
-							<Alert variant="warning">
-								<AlertTitle>The page hides every figure</AlertTitle>
-								<AlertDescription>
-									A saved withdrawal cannot be read, so the list below may be incomplete. Repair the
-									stored withdrawals before you keep a copy of this list.
-								</AlertDescription>
-							</Alert>
-						)}
+						<AlertRegion>
+							{state.withdrawalsUnreadable && (
+								<Alert variant="warning">
+									<AlertTitle>The page hides every figure</AlertTitle>
+									<AlertDescription>
+										A saved withdrawal cannot be read, so the list below may be incomplete. Repair
+										the stored withdrawals before you keep a copy of this list.
+									</AlertDescription>
+								</Alert>
+							)}
+						</AlertRegion>
 						<Field orientation="horizontal">
 							<FieldContent>
 								<FieldLabel htmlFor={id}>Publish Hephaestus in numbers</FieldLabel>

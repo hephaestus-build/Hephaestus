@@ -40,7 +40,7 @@ const meta = preview.meta({
 export const Complete = meta.story({
 	args: { kind: "scm.pull_request", definition, version: 4 },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Hephaestus does not run this practice")).toBeNull();
 		const settings = canvas.getByRole("region", { name: "Review settings" });
 		const row = (label: string) => within(settings).getByText(label).nextElementSibling;
 		await expect(row("Review on")).toHaveTextContent(/Opened.*Marked ready for review/u);
@@ -80,11 +80,10 @@ export const NotRunnable = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("Hephaestus does not run this practice");
-		await expect(alert).toHaveTextContent(
-			/Pull request review submitted, which this kind of work does not offer/u,
-		);
+		await expect(canvas.getByText("Hephaestus does not run this practice")).toBeVisible();
+		await expect(
+			canvas.getByText(/Pull request review submitted, which this kind of work does not offer/u),
+		).toBeVisible();
 	},
 });
 
