@@ -77,7 +77,9 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final AtomicBoolean current = new AtomicBoolean(true);
     /** How many authority checks still find a writer holding a row; each such check answers busy. */
     private final AtomicInteger busy = new AtomicInteger();
-    /** What each authority check said a busy answer does to the frame, in order. */
+    /** Whether a writer holds the row through every try that will try again, and releases it just before the last. */
+    private final AtomicBoolean busyUntilTheLastTry = new AtomicBoolean();
+    /** The policy of each authority check that found the row held, in order: only a FAIL_WORK one counts as busy. */
     private final List<MentorAuthorization.OnBusy> onBusy = new CopyOnWriteArrayList<>();
 
     private static final ScopeStamp STAMP = new ScopeStamp(
@@ -124,8 +126,11 @@ class ConversationLiveHubTest extends BaseUnitTest {
     }
 
     private boolean held(MentorAuthorization.OnBusy check) {
-        onBusy.add(check);
-        return busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0;
+        boolean held = busyUntilTheLastTry.get()
+                ? check == MentorAuthorization.OnBusy.RETRY
+                : busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0;
+        if (held) onBusy.add(check);
+        return held;
     }
 
     @AfterEach
@@ -381,7 +386,24 @@ class ConversationLiveHubTest extends BaseUnitTest {
         assertThat(emitter.frames()).anyMatch(frame -> frame.contains(entry.toString()));
         assertThat(emitter.completed).isFalse();
         // The frame was sent: no busy answer failed it, so none counts toward the operators' alert.
-        assertThat(onBusy).hasSize(4).containsOnly(MentorAuthorization.OnBusy.RETRY);
+        assertThat(onBusy).hasSize(3).containsOnly(MentorAuthorization.OnBusy.RETRY);
+    }
+
+    /** The last try finds the row free: the frame is sent, and no try failed it, so none counts as busy. */
+    @Test
+    void shouldSendTheFrameWhenTheWriterReleasesTheRowJustBeforeTheLastTry() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        onBusy.clear();
+        busyUntilTheLastTry.set(true);
+        UUID entry = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(entry)));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
+        assertThat(emitter.completed).isFalse();
+        assertThat(onBusy).isNotEmpty().containsOnly(MentorAuthorization.OnBusy.RETRY);
     }
 
     @Test
@@ -424,12 +446,14 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
+        onBusy.clear();
         busy.set(3);
         hub.readChanged(new ConversationLedgerEvents.ReadChanged(
                 WORKSPACE, UUID.randomUUID(), ACCOUNT, Instant.parse("2026-10-08T07:05:00Z")));
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "read"));
         assertThat(emitter.completed).isFalse();
+        assertThat(onBusy).hasSize(3).containsOnly(MentorAuthorization.OnBusy.RETRY);
     }
 
     @Test
@@ -437,11 +461,13 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
+        onBusy.clear();
         busy.set(Integer.MAX_VALUE);
         hub.heartbeat();
 
         await().atMost(WAIT).untilTrue(emitter.completed);
         assertThat(emitter.frames()).doesNotContain(":ping");
+        assertFailsOnlyOnItsLastTry();
     }
 
     @Test

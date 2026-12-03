@@ -521,8 +521,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
      * Runs {@code attempt} in a new transaction, and again while it answers busy, with a growing pause, for up to
      * {@link #BUSY_LIMIT}. A busy answer rolls its transaction back, so the pause holds no lock. Each try rechecks the
      * authority, so a revocation that held the row ends as a refusal. Every try but the last passes {@link OnBusy#RETRY}:
-     * only the last try's busy answer fails the frame, and only it counts as busy. A try that an interrupt ends, at
-     * shutdown, counts none.
+     * only the last try's busy answer fails the frame, and only it counts as busy. An interrupt, at shutdown, ends the
+     * tries: during the pause between tries it counts no busy answer, and during the last try's own reads it counts one.
      *
      * @return the first answer that is not busy, or the busy answer at the limit or on an interrupt
      */

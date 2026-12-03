@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
  * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
  * counts a held guard that a later read found free ({@code recovered}), and one that stayed held: {@code busy} when
- * that fails the caller's work, {@code retried} when the caller tries again at once ({@link OnBusy#RETRY}).
+ * that fails the caller's work, {@code retried} when the caller tries again within its own short limit ({@link OnBusy#RETRY}).
  *
  * <p>No audience has a local reader policy or a personal grant yet: a stamp with another reader or consent epoch is
  * refused, because neither record exists. A Slack actor's exact link is checked at capture; a later unlink raises the
@@ -194,7 +194,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
     /**
      * Reads one guard until a writer no longer holds it, at most {@link #READS} times. The skipped read raised no error,
      * so the caller's transaction is still usable for the next read. A guard that stays held counts as busy only when
-     * it fails the caller's work; a caller that tries again at once counts it as retried.
+     * it fails the caller's work; a caller that tries again within its own short limit counts it as retried.
      */
     private <T> Hold<T> hold(Guard guard, OnBusy onBusy, Supplier<Hold<T>> read) {
         for (int reads = 1; ; reads++) {
@@ -203,7 +203,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 if (reads > 1) counter(meters, guard, RECOVERED).increment();
                 return hold;
             }
-            if (reads == READS || !pause(guard, reads)) {
+            if (reads == READS || !pause(guard, onBusy, reads)) {
                 if (onBusy == OnBusy.RETRY) {
                     counter(meters, guard, RETRIED).increment();
                     return hold;
@@ -221,8 +221,9 @@ class LocalMentorAuthorization implements MentorAuthorization {
     }
 
     /** Whether the pause ran to its end; an interrupted pause keeps the interrupt and stops the reads. */
-    private static boolean pause(Guard guard, int reads) {
-        log.atWarn()
+    private static boolean pause(Guard guard, OnBusy onBusy, int reads) {
+        // A caller that tries again within its own short limit expects held rows; its re-reads are no warning.
+        (onBusy == OnBusy.RETRY ? log.atDebug() : log.atWarn())
                 .addKeyValue("event.name", "mentor.authority.retry")
                 .addKeyValue("mentor.authority.guard", guard.label())
                 .addKeyValue("mentor.authority.reads", reads)

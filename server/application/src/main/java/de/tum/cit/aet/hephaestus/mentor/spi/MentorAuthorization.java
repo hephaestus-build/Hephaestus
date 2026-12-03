@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * as a refusal: it rolls back and runs the work again later. No operation calls a provider.
  *
  * <p>The caller says what a busy answer does to its work ({@link OnBusy}), because only the caller's retry policy knows.
- * Operators count the busy answers that failed work, not those that a caller tries again at once.
+ * Operators count the busy answers that failed work, not those that a caller tries again within its own short limit.
  */
 public interface MentorAuthorization {
     /** Uses the verified app principal and the work scope selected by policy. A busy answer fails the work. */
@@ -44,7 +44,7 @@ public interface MentorAuthorization {
     enum OnBusy {
         /** The work fails, and runs again later. */
         FAIL_WORK,
-        /** The caller tries again at once, within its own short limit; its last try passes {@link #FAIL_WORK}. */
+        /** The caller tries again within its own short limit; its last try passes {@link #FAIL_WORK}. */
         RETRY
     }
 
