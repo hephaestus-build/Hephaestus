@@ -130,6 +130,7 @@ Boot now requires a credential provider for every kind and the beans of each dec
 ## Update — 2026-11-27: `integration` holds `submission`
 
 [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 13 adds work that a team submits itself.
-To the list in rule 1 it adds `submission`, and later one package for each capture tool.
+To the list in rule 1 it adds `submission` and one package for each capture tool. The capture tool packages are
+`figma` and `apollon`.
 These packages have no provider connection.
 `IntegrationStructuralRulesTest#integrationTopLevelHasOnlyExpectedSubpackages` names them, and `PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts` keeps product modules from importing them.

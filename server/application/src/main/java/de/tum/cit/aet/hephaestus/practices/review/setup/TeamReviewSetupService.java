@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
@@ -38,6 +40,7 @@ public class TeamReviewSetupService {
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
     private final ConfigAuditPort audit;
+    private final ItemDescriptorRegistry descriptors;
 
     /** The setup that the request key names, new or from an earlier call with the same team and practice. */
     public TeamReviewSetupDTO offer(long workspaceId, UUID teamId, long practiceId, UUID requestKey) {
@@ -46,8 +49,12 @@ public class TeamReviewSetupService {
         if (earlier.isPresent()) return repeated(earlier.get(), teamId, practiceId);
         var practice = setups.holdActivePractice(workspaceId, practiceId)
                 .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(practiceId)));
-        // A team review pins a submitted version, so only a practice for team work can review one.
-        if (!new ItemKind(practice.getKind()).isTeamWork())
+        var kind = new ItemKind(practice.getKind());
+        if (!kind.isTeamWork()
+                || descriptors
+                        .descriptorFor(kind)
+                        .filter(ItemDescriptor::reviewable)
+                        .isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Offer a practice that reviews team work, such as a team board.");
         UUID setupId = UUID.randomUUID();
