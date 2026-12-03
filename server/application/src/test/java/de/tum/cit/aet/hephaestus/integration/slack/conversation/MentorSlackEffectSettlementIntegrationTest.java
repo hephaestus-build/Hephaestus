@@ -91,10 +91,10 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         REFUSED_BY_SLACK
     }
 
-    /** Each kind that posts; a retraction deletes a post instead. */
+    /** Each kind that posts: a retraction deletes a post instead, and an unprompted notice has no copy. */
     static Stream<Arguments> kindsAndEndings() {
         return Arrays.stream(EffectKind.values())
-                .filter(kind -> kind != EffectKind.RETRACT)
+                .filter(kind -> kind != EffectKind.RETRACT && kind != EffectKind.UNPROMPTED_NOTICE)
                 .flatMap(kind -> Arrays.stream(Ending.values()).map(ending -> Arguments.of(kind, ending)));
     }
 
@@ -113,7 +113,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 kind == EffectKind.RETENTION_NOTICE ? null : new RequestRef(UUID.randomUUID(), 1),
                 new Audience(Transport.SLACK, 42L, "D1", null),
                 route,
-                new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 0L, 42L, 0L, "U1")),
+                new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 42L, 0L, "U1")),
                 kind == EffectKind.ANSWER ? new BasisRef(UUID.randomUUID()) : null,
                 Instant.now().plusSeconds(120),
                 marker);

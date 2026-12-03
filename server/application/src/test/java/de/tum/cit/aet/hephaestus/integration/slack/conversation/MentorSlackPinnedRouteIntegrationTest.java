@@ -180,7 +180,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null, Set.of()));
+                workspace,
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null, Set.of()));
         connection.setCredentials(new BearerToken(token, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
@@ -242,7 +245,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                                 0L,
                                 5L,
                                 0L,
-                                new AuthorityScope.Slack(route.workspaceId(), 0L, route.connectionId(), 0L, "U1")),
+                                new AuthorityScope.Slack(route.workspaceId(), route.connectionId(), 0L, "U1")),
                         null,
                         Instant.now().plusSeconds(120),
                         "marker-" + ref.effectId()),

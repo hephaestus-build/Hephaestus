@@ -350,6 +350,17 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).post(anyList(), anyString(), anyString(), any());
     }
 
+    @Test
+    void shouldPostNothingForAnUnpromptedNotice() {
+        var adapter = ready();
+        allow(effect(EffectKind.UNPROMPTED_NOTICE, new RenderProjection.FixedText(EffectKind.UNPROMPTED_NOTICE)));
+        noPostYet();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
     @ParameterizedTest
     @CsvSource({
         "The retry path has a test now., false, VERSION_STALE",
@@ -543,7 +554,9 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         REF,
                         KEY,
                         kind,
-                        kind == EffectKind.RETENTION_NOTICE ? null : new RequestRef(REQUEST, 1),
+                        kind == EffectKind.RETENTION_NOTICE || kind == EffectKind.UNPROMPTED_NOTICE
+                                ? null
+                                : new RequestRef(REQUEST, 1),
                         intent.audience(),
                         ROUTE,
                         intent.scope(),

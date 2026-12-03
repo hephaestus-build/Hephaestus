@@ -195,8 +195,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /**
-     * The effect's post; empty when it links into Hephaestus and this instance has no web address, or for a retraction,
-     * which deletes a post instead of writing one.
+     * The effect's post; empty when it links into Hephaestus and this instance has no web address, for a retraction,
+     * which deletes a post instead of writing one, or for an unprompted notice, which has no copy here.
      */
     private Optional<Rendered> render(EffectIntent intent, RenderProjection projection) {
         return switch (projection) {
@@ -206,6 +206,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 switch (fixed.kind()) {
                     case RECEIPT -> Optional.of(line(RECEIPT));
                     case RETENTION_NOTICE -> notice(intent.route());
+                    case UNPROMPTED_NOTICE -> Optional.empty();
                     case CONTINUATION ->
                         openInApp(intent).map(open -> {
                             var blocks = new ArrayList<>(SlackConversationPosts.markdown(CONTINUATION, Set.of()));
