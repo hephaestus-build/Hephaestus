@@ -79,7 +79,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
-| `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the journal event |
+| `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
@@ -117,6 +117,7 @@ Rules for these kinds:
 - `SLACK_REPLIES_SETTLED`: one erasure finished some of its Slack replies. Each of them is deleted, or an administrator resolved it.
   `replyDigests` names each of these replies by a digest of its workspace and its location in Slack.
   An erasure with many replies records more than one fact. List each fact as the journal recorded it, with every digest.
+  Without the fact, the erasure waits for an administrator.
   It adds no person to the recovery.
 
 For a native identity in `identities`:
