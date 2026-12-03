@@ -410,6 +410,30 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** B4: a person's export carries the terms that admission froze on their attempt's personal route. */
+    @Test
+    void shouldExportThePersonalRouteTermsOfAnAttempt() {
+        Question own = personalQuestion(student);
+        owner.update("""
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_model_id = 7, route_connection_id = 9,
+                    route_tier = 'CLOUD', route_price_id = 11, route_context_window_tokens = 128000,
+                    route_max_output_tokens = 4096
+                WHERE id = ?
+                """, own.attempt());
+        var store = store("mentor_attempt");
+
+        var records = as(student, () -> store.export(store.select(scope(student)), scope(student)));
+
+        var record = records.stream()
+                .filter(each -> each.path("id").asString().equals(own.get("mentor_attempt")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(record.path("route_tier").asString()).isEqualTo("CLOUD");
+        assertThat(record.path("route_price_id").asLong()).isEqualTo(11);
+        assertThat(record.path("route_context_window_tokens").asInt()).isEqualTo(128000);
+        assertThat(record.path("route_max_output_tokens").asInt()).isEqualTo(4096);
+    }
+
     /**
      * A question's rows, by the key of each store: its source, its request with one attempt, an event when it has one,
      * and the asker's ordering row.
