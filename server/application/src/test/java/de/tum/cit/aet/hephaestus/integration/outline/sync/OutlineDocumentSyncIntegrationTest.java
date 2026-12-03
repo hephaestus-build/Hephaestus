@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -52,7 +53,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -89,7 +92,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private static final Instant T0 = Instant.parse("2025-12-01T00:00:00Z");
     private static final Instant T1 = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant T2 = Instant.parse("2026-02-01T00:00:00Z");
+    private static final Instant T3 = Instant.parse("2026-03-01T00:00:00Z");
     private static final OutlineUser AUTHOR = OutlineClientModels.user("user-1", "Ada Lovelace");
+    private static final String V2_BODY = "# Alpha v2";
 
     @Autowired
     private OutlineContentClient outlineApiClient;
@@ -237,6 +242,168 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).getVersion()).isEqualTo(mirrorVersion);
         assertThat(itemEvents.findByIdAndWorkspaceId(event.getId(), workspaceId))
                 .isPresent();
+        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_ONE));
+    }
+
+    @Test
+    void shouldRecordOneUpdateWhenReconciliationWroteTheDeliveryVersionFirst() {
+        reconcileDocOne(T1, "# Alpha");
+        long delivery = leaseUpdate();
+        var metadata = docOneUpdate();
+
+        OutlineDocument reconciled = reconcileDocOne(T2, V2_BODY);
+        assertThat(reconciled.getOutlineUpdatedAt()).isEqualTo(T2);
+        assertThat(reconciled.getContentHash()).isEqualTo(OutlineSyncMapping.sha256Hex(V2_BODY));
+        assertNoDocumentItem(reconciled);
+        clearInvocations(outlineApiClient);
+
+        Runnable refresh = () -> scheduler.refreshDocumentNow(workspaceId, "documents.update", DOC_ONE, metadata);
+        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
+        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
+
+        var event = docOneV2Event(reconciled);
+        assertThat(event.getOccurredAt()).isEqualTo(RECEIVED_AT);
+        assertOnlyUpdate(event);
+        assertDocumentUntouched(reconciled);
+    }
+
+    @Test
+    void shouldKeepTheOriginalUpdateWhenTheWebhookWroteTheDeliveryVersionFirst() {
+        reconcileDocOne(T1, "# Alpha");
+        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
+                .thenReturn(V2_BODY);
+        var metadata = docOneUpdate();
+        Runnable refresh = () -> scheduler.refreshDocumentNow(workspaceId, "documents.update", DOC_ONE, metadata);
+        long first = leaseUpdate();
+        inbox.dispatch(first, 1, RECEIVED_AT, refresh);
+        // One scope holds one leased event at a time, so end the first as the consumer does.
+        eventJdbc.update(
+                "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE id=?",
+                first);
+        OutlineDocument updated = documentById(DOC_ONE);
+        var original = docOneV2Event(updated);
+
+        clearInvocations(outlineApiClient);
+        stubCollection(List.of(DOC_ONE), T2, T2);
+        scheduler.syncWorkspaceNow(workspaceId);
+        // A separate delivery exercises the item-version key even though it has no committed inbox steps.
+        inbox.dispatch(leaseUpdate(), 1, RECEIVED_AT.plusSeconds(1), refresh);
+
+        var event = docOneV2Event(updated);
+        assertThat(event.getId()).isEqualTo(original.getId());
+        assertThat(event.getOccurredAt()).isEqualTo(original.getOccurredAt());
+        assertOnlyUpdate(event);
+        assertDocumentUntouched(updated);
+    }
+
+    @Test
+    void shouldSkipAnUpdateWhenReconciliationAlreadyWroteANewerVersion() {
+        reconcileDocOne(T1, "# Alpha");
+        long delivery = leaseUpdate();
+        var metadata = docOneUpdate();
+        OutlineDocument reconciled = reconcileDocOne(T3, "# Alpha v3");
+        assertThat(reconciled.getOutlineUpdatedAt()).isEqualTo(T3);
+        clearInvocations(outlineApiClient);
+
+        Runnable refresh = () -> scheduler.refreshDocumentNow(workspaceId, "documents.update", DOC_ONE, metadata);
+        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
+        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
+
+        assertNoDocumentItem(reconciled);
+        assertDocumentUntouched(reconciled);
+    }
+
+    @Test
+    void shouldSkipAnUpdateForAReconciledVersionWhenItsCollectionIsPaused() {
+        long delivery = leaseUpdate();
+        OutlineDocument reconciled = reconcileDocOne(T2, V2_BODY);
+        OutlineCollection collection = onlyCollection();
+        collection.setState(MirrorState.PAUSED);
+        collectionRepository.saveAndFlush(collection);
+        clearInvocations(outlineApiClient);
+
+        inbox.dispatch(
+                delivery,
+                1,
+                RECEIVED_AT,
+                () -> scheduler.refreshDocumentNow(workspaceId, "documents.update", DOC_ONE, docOneUpdate()));
+
+        assertNoDocumentItem(reconciled);
+        assertDocumentUntouched(reconciled);
+    }
+
+    @Test
+    void shouldRecordNoUpdateWhenAnUndatedDeleteConfirmsTheReconciledVersion() {
+        OutlineDocument reconciled = reconcileDocOne(T2, V2_BODY);
+        clearInvocations(outlineApiClient);
+        when(outlineApiClient.getDocumentInfo(anyString(), anyString(), eq(DOC_ONE)))
+                .thenReturn(Optional.of(docOneUpdate()));
+        long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~delete");
+
+        inbox.dispatch(
+                delivery, 1, RECEIVED_AT, () -> scheduler.refreshDocumentNow(workspaceId, "documents.delete", DOC_ONE));
+
+        verify(outlineApiClient).getDocumentInfo(anyString(), anyString(), eq(DOC_ONE));
+        assertNoDocumentItem(reconciled);
+        assertDocumentUntouched(reconciled);
+    }
+
+    private long leaseUpdate() {
+        return StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
+    }
+
+    private OutlineDocument reconcileDocOne(Instant updatedAt, String body) {
+        stubCollection(List.of(DOC_ONE), updatedAt, updatedAt);
+        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
+                .thenReturn(body);
+        scheduler.syncWorkspaceNow(workspaceId);
+        return documentById(DOC_ONE);
+    }
+
+    private static OutlineDocumentModel docOneUpdate() {
+        return OutlineClientModels.document(
+                DOC_ONE,
+                "/doc/" + DOC_ONE,
+                DOC_ONE.toUpperCase(Locale.ROOT),
+                T0,
+                T2,
+                DOC_ONE,
+                null,
+                COLLECTION_ID,
+                AUTHOR,
+                AUTHOR,
+                List.of("user-1", "user-2"),
+                null);
+    }
+
+    private ItemEvent docOneV2Event(OutlineDocument document) {
+        var item = items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), document.getId())
+                .orElseThrow();
+        var version = DocumentEvents.version(
+                DOC_ONE.toUpperCase(Locale.ROOT), OutlineSyncMapping.sha256Hex(V2_BODY), false, "user-1");
+        return itemEvents
+                .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+                        workspaceId, item.getId(), DocumentEvents.UPDATED.value(), version.value())
+                .orElseThrow();
+    }
+
+    private void assertOnlyUpdate(ItemEvent event) {
+        assertThat(eventJdbc.queryForList(
+                        "SELECT id FROM item_event WHERE workspace_id = ? AND item_id = ? AND name = ?",
+                        UUID.class,
+                        workspaceId,
+                        event.getItemId(),
+                        DocumentEvents.UPDATED.value()))
+                .containsExactly(event.getId());
+    }
+
+    private void assertNoDocumentItem(OutlineDocument document) {
+        assertThat(items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), document.getId()))
+                .isEmpty();
+    }
+
+    private void assertDocumentUntouched(OutlineDocument document) {
+        assertThat(documentById(DOC_ONE).getVersion()).isEqualTo(document.getVersion());
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_ONE));
     }
 

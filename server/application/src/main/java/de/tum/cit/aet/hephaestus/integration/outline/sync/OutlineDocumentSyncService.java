@@ -87,6 +87,8 @@ public class OutlineDocumentSyncService {
     /** Archive is soft: it stamps {@code archivedAt} and never wipes body/hash/authors. */
     private static final String ARCHIVE_EVENT = "documents.archive";
 
+    private static final String UPDATE_EVENT = "documents.update";
+
     private static final int MAX_ERROR_LENGTH = 2048;
 
     /** Matches {@code outline_collection.description}'s column width. */
@@ -100,7 +102,12 @@ public class OutlineDocumentSyncService {
     private final OutlineProperties properties;
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineMirrorRetentionService retention;
+    /**
+     * Record outside any transaction of ours: submission opens one of its own and locks the workspace inside it. A
+     * failed offer never fails the sync, because the ledger row already written is what a later pass re-offers.
+     */
     private final OutlineDocumentEventRecorder eventRecorder;
+
     private final OutlineRosterIdentityResolver people;
 
     public OutlineDocumentSyncService(
@@ -124,20 +131,6 @@ public class OutlineDocumentSyncService {
         this.retention = retention;
         this.eventRecorder = eventRecorder;
         this.people = people;
-    }
-
-    /**
-     * Must run outside any transaction of ours: submission opens one of its own and locks the workspace
-     * inside it. A failed offer never fails the sync — the ledger row already written is what a later
-     * pass re-offers.
-     */
-    private void recordAndOffer(
-            long workspaceId,
-            @Nullable OutlineDocumentSnapshot document,
-            String eventName,
-            Instant occurredAt,
-            FoundBy foundBy) {
-        eventRecorder.record(workspaceId, document, eventName, occurredAt, foundBy);
     }
 
     /**
@@ -385,11 +378,25 @@ public class OutlineDocumentSyncService {
      * collection is mirrored, and a vanished document tombstones.
      *
      * <p>{@code prefetchedMeta} is the payload's own {@code model}, authenticated by the envelope's HMAC, so
-     * a usable one is trusted and the {@code documents.info} round-trip is skipped; the body still exports,
-     * since the payload never carries content.
+     * a usable one is trusted and the {@code documents.info} round-trip is skipped. The body still exports
+     * if the mirror needs it, since the payload never carries content.
      */
     public void refreshDocument(
             long workspaceId, String eventName, String documentId, @Nullable OutlineDocumentModel prefetchedMeta) {
+        refreshDocument(
+                workspaceId,
+                eventName,
+                documentId,
+                prefetchedMeta,
+                UPDATE_EVENT.equals(eventName) && DeliveryInbox.isDispatching());
+    }
+
+    private void refreshDocument(
+            long workspaceId,
+            String eventName,
+            String documentId,
+            @Nullable OutlineDocumentModel prefetchedMeta,
+            boolean recordReconciledUpdate) {
         SyncContext ctx = resolveContext(workspaceId).orElse(null);
         if (ctx == null || documentId == null || documentId.isBlank()) {
             return;
@@ -418,9 +425,10 @@ public class OutlineDocumentSyncService {
             if (current.get().getUpdatedAt() == null) return;
             refreshDocument(
                     workspaceId,
-                    current.get().getArchivedAt() == null ? "documents.update" : ARCHIVE_EVENT,
+                    current.get().getArchivedAt() == null ? UPDATE_EVENT : ARCHIVE_EVENT,
                     documentId,
-                    current.get());
+                    current.get(),
+                    false);
             return;
         }
         // Reject older payloads before resuming a committed step, but let a tied retry finish its event.
@@ -439,7 +447,7 @@ public class OutlineDocumentSyncService {
                 Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
                         ? archivedAt
                         : DeliveryInbox.receivedAtOr(Instant.now());
-                recordAndOffer(workspaceId, document, eventName, occurredAt, FoundBy.WEBHOOK);
+                eventRecorder.record(workspaceId, document, eventName, occurredAt, FoundBy.WEBHOOK);
             });
             return;
         }
@@ -450,6 +458,20 @@ public class OutlineDocumentSyncService {
                 && (mirrored.get().hasBody()
                         || TOMBSTONE_EVENTS.contains(eventName)
                         || ARCHIVE_EVENT.equals(eventName))) {
+            // Older versions have already returned. Reconciliation can store this version without its occasion.
+            var document = mirrored.get();
+            if (recordReconciledUpdate
+                    && documentId.equals(prefetchedMeta.getId())
+                    && document.collectionId().equals(prefetchedMeta.getCollectionId())
+                    && collectionRepository
+                            .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                                    workspaceId, ctx.connectionId(), document.collectionId())
+                            .filter(OutlineCollection::isEnabled)
+                            .isPresent()) {
+                eventRecorder.record(
+                        workspaceId, document, eventName, DeliveryInbox.receivedAtOr(Instant.now()), FoundBy.WEBHOOK);
+                return;
+            }
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
             return;
         }
@@ -470,7 +492,7 @@ public class OutlineDocumentSyncService {
                             doc.setArchivedAt(archivedAt);
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
                         });
-                recordAndOffer(workspaceId, archived, eventName, archivedAt, FoundBy.WEBHOOK);
+                eventRecorder.record(workspaceId, archived, eventName, archivedAt, FoundBy.WEBHOOK);
             });
             return;
         }
@@ -506,7 +528,8 @@ public class OutlineDocumentSyncService {
             // the document's hash, and this event records a content change.
             documentRepository
                     .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                    .ifPresent(refreshed -> recordAndOffer(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
+                    .ifPresent(
+                            refreshed -> eventRecorder.record(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
         } catch (OutlineRateLimitedException e) {
             logRateLimited(workspaceId, e);
         }
