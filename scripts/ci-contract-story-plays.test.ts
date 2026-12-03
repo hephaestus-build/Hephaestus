@@ -43,7 +43,7 @@ void test("the story plays run when the Storybook setup changes, not for a story
 	for (const file of [
 		"webapp/.storybook/preview.tsx",
 		"webapp/.storybook/main.ts",
-		"webapp/vitest.config.storybook.ts",
+		"webapp/vite.config.ts",
 		"scripts/check-story-plays.ts",
 		".github/playwright-image.json",
 	]) {
@@ -192,7 +192,10 @@ void test("the story tests take their page setup from the preview, which a plain
 	// Page setup in a Vitest setup file runs only in the story tests, so a play could pass there and
 	// fail in the Storybook interface (#5911). The Vitest plugin applies the preview's annotations
 	// itself, so the story project needs no setup file at all.
-	const config = await readFile("webapp/vitest.config.storybook.ts", "utf8");
-	assert.doesNotMatch(config, /setupFiles/u);
+	const config = await readFile("webapp/vite.config.ts", "utf8");
+	// The story project is the one that `storybookTest` configures, the last of `test.projects`.
+	const storyProject = config.slice(config.indexOf("storybookTest("));
+	assert.match(storyProject, /name: "storybook"/u);
+	assert.doesNotMatch(storyProject, /setupFiles/u);
 	assert.equal(existsSync("webapp/.storybook/vitest.setup.ts"), false);
 });

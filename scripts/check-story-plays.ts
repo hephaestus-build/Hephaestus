@@ -236,7 +236,7 @@ class Frames {
 	}
 
 	static async open(browser: Browser): Promise<Frames> {
-		// Reduced motion, as the story tests run (`webapp/vitest.config.storybook.ts`).
+		// Reduced motion, as the story tests run (the `storybook` project in `webapp/vite.config.ts`).
 		const context = await browser.newContext({
 			deviceScaleFactor: 1,
 			locale: "en-US",

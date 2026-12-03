@@ -949,7 +949,7 @@ jobs:
             # built Storybook: the Storybook setup, the story tests' own setup, the check and its browser.
             story-plays:
               - 'webapp/.storybook/**'
-              - 'webapp/vitest.config.storybook.ts'
+              - 'webapp/vite.config.ts'
               - 'scripts/check-story-plays.ts'
               - '.github/playwright-image.json'
               - '.github/workflows/ci-quality-gates.yml'
