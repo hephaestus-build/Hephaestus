@@ -411,7 +411,11 @@ export const PostExactWords = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Post these exact words" }));
 		const dialog = await screenDialog("Post these exact words?");
 		await expect(await dialog.findByText(/A refund of zero passes this check/u)).toBeVisible();
-		await expect(dialog.getByText(/^Hephaestus posts exactly these words now\./u)).toBeVisible();
+		await expect(
+			dialog.getByText(
+				"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
+			),
+		).toBeVisible();
 		await expect(dialog.getByText("Later, you can withdraw them.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Post these exact words" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
@@ -435,7 +439,7 @@ export const RequestNewCopy = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Request a new copy" }));
 		const dialog = await screenDialog("Request a new copy?");
 		await expect(
-			dialog.getByText(/^Hephaestus writes a new copy and posts it within two hours\./u),
+			dialog.getByText(/^Hephaestus writes a new copy\. Nothing is posted before it is written\./u),
 		).toBeVisible();
 		await expect(dialog.getByText("On #42.")).toBeVisible();
 		await expect(dialog.getByText("Once it is posted, you can withdraw it.")).toBeVisible();
@@ -469,6 +473,7 @@ export const ExcludeProblem = meta.story({
 		await expect(dialog.getByText("The copy leaves it out.")).toBeVisible();
 		await expect(dialog.getByText("Later, you can include it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Exclude" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({
 			command: "EXCLUDE_PROBLEM",
 			problemId: "p-1",
@@ -497,6 +502,7 @@ export const IncludeAgainPosted = meta.story({
 		await expect(dialog.getByText("The posted copy is edited.")).toBeVisible();
 		await expect(dialog.getByText("Later, you can exclude it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Include again" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({
 			command: "INCLUDE_PROBLEM",
 			problemId: "p-2",

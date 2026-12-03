@@ -40,13 +40,13 @@ export const COMMAND_PREVIEW: Record<
 	POST_EXACT: {
 		title: "Post these exact words?",
 		result:
-			"Hephaestus posts exactly these words now. If they are not on the work within two hours, nothing is posted.",
+			"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
 		reverse: "Later, you can withdraw them.",
 	},
 	REQUEST_NEW_COPY: {
 		title: "Request a new copy?",
 		result:
-			"Hephaestus writes a new copy and posts it within two hours. If it cannot, nothing is posted.",
+			"Hephaestus writes a new copy. Nothing is posted before it is written. The card shows what happens to it.",
 		reverse: "Once it is posted, you can withdraw it.",
 	},
 };

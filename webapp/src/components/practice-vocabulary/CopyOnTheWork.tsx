@@ -93,8 +93,9 @@ function ReadyCopy({
 	return (
 		<>
 			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? setChoice : undefined} />
-			{/* Mounted empty, so a screen reader announces the text when a command starts. */}
-			<p role="status" className="text-sm text-muted-foreground empty:hidden">
+			{/* Mounted empty and kept in the accessibility tree (hidden visually, not removed), so a screen
+			    reader announces the text when a command starts. */}
+			<p role="status" className="text-sm text-muted-foreground empty:sr-only">
 				{pendingCommand === undefined ? "" : PENDING_TEXT[pendingCommand.command]}
 			</p>
 			{outcome !== undefined && (
