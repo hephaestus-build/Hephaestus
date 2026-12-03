@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace.context;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.core.auth.spi.ConsentGate;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -36,6 +37,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -80,6 +82,8 @@ public class WorkspaceContextFilter implements Filter {
     private final WorkspaceElevationAudit elevationAudit;
     private final WorkspaceActorSelector actorSelector;
     private final AdminPasskeyAccess passkeyAccess;
+    // Absent where no consent gate runs, as in the test profile.
+    private final ObjectProvider<ConsentGate> consentGate;
 
     public WorkspaceContextFilter(
             WorkspaceRepository workspaceRepository,
@@ -89,7 +93,8 @@ public class WorkspaceContextFilter implements Filter {
             ObjectMapper objectMapper,
             WorkspaceElevationAudit elevationAudit,
             WorkspaceActorSelector actorSelector,
-            AdminPasskeyAccess passkeyAccess) {
+            AdminPasskeyAccess passkeyAccess,
+            ObjectProvider<ConsentGate> consentGate) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.currentAccountUsers = currentAccountUsers;
@@ -98,6 +103,7 @@ public class WorkspaceContextFilter implements Filter {
         this.elevationAudit = elevationAudit;
         this.actorSelector = actorSelector;
         this.passkeyAccess = passkeyAccess;
+        this.consentGate = consentGate;
     }
 
     @Override
@@ -188,12 +194,16 @@ public class WorkspaceContextFilter implements Filter {
 
             // A signed-in person who is not a member reaches the two routes of a team join link, and no other route:
             // the link is what admits them (TeamProjectService#join), and each refusal there is this filter's answer
-            // to a workspace that does not exist. They act as themselves, so no elevation applies.
+            // to a workspace that does not exist. They act as themselves, so no elevation applies. The routes open
+            // only once the consent gate admits the person: its refusal comes after this filter and would tell that
+            // the workspace exists.
+            Long caller = SecurityUtils.getCurrentAccountId().orElse(null);
             boolean joinsByLink = roles.isEmpty()
                     && !workspace.isPersonal()
-                    && SecurityUtils.getCurrentAccountId().isPresent()
+                    && caller != null
                     && "POST".equalsIgnoreCase(method)
-                    && JOIN_LINK_ROUTES.contains(remainingPath);
+                    && JOIN_LINK_ROUTES.contains(remainingPath)
+                    && consentAdmits(caller);
 
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
             if (roles.isEmpty() && !joinsByLink && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
@@ -282,6 +292,11 @@ public class WorkspaceContextFilter implements Filter {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         return new MembershipResolution(Set.of(member.get().getRole()), actorIds);
+    }
+
+    private boolean consentAdmits(long accountId) {
+        ConsentGate gate = consentGate.getIfAvailable();
+        return gate == null || gate.admits(accountId);
     }
 
     private boolean handleSlugRedirect(
