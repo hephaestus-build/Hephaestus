@@ -112,6 +112,24 @@ public final class SystemSecrets {
         return keyIdText(activeId);
     }
 
+    /**
+     * HMAC-SHA256 of {@code message} under a key that the active key derives for {@code purpose}, as hex. The same
+     * configured key gives the same value after a restore, and one purpose's value never stands for another's. The
+     * caller stores the value: after a rotation, the new active key derives other values.
+     */
+    public String mac(String purpose, String message) {
+        try {
+            Mac derive = Mac.getInstance("HmacSHA256");
+            derive.init(requireKey(activeId));
+            byte[] key = derive.doFinal(("hephaestus-mac\u001f" + purpose).getBytes(StandardCharsets.UTF_8));
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HMAC-SHA256 is unavailable", e);
+        }
+    }
+
     /** Seals {@code plaintext} under the active key, bound to {@code binding}. */
     public byte[] seal(byte[] plaintext, SecretBinding binding) {
         SecretKey key = requireKey(activeId);

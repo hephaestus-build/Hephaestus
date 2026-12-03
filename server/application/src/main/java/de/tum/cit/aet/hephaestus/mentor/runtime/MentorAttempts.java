@@ -116,14 +116,16 @@ public class MentorAttempts {
      * never waits: a held owner row, request or attempt leaves that request to the next pass.
      *
      * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
-     * still records a refused author's events.
+     * still records a refused author's events. Only an account whose writes the fence admits gets the effects that the
+     * kind writes for a settled request.
      */
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
         if (limit <= 0) return 0;
-        var _ = fence.holdForAccountWrite(account);
+        boolean writable = fence.holdForAccountWrite(account);
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
+        @Nullable MentorRequestKindRules rules = rules(kind);
         int settled = 0;
         for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
             UUID request = overdue.getRequest();
@@ -140,7 +142,12 @@ public class MentorAttempts {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            settled += attempts.settle(account, request, state.name(), reason.name(), null);
+            int ended = attempts.settle(account, request, state.name(), reason.name(), null);
+            settled += ended;
+            if (ended == 1 && writable && rules != null) {
+                rules.settled(
+                        attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
+            }
         }
         return settled;
     }
@@ -148,10 +155,11 @@ public class MentorAttempts {
     /**
      * Prepares a held attempt for its model calls (R2 § 5): the request's owner must still be allowed to have it
      * answered, and the request kind admits the route that the calls use. The route is frozen once; a reclaimed attempt
-     * keeps the route an earlier claim froze. A refusal ends the attempt and fails the request. Database only.
+     * keeps the route an earlier claim froze. A refusal ends the attempt, fails the request and writes what the kind
+     * writes for it. Database only.
      *
      * <p>Lock order: the copy fence shared, the account's write fence, the request shared, the attempt, then what the
-     * kind's authority and admission take.
+     * kind's authority, admission and settlement take.
      */
     @Transactional
     public PrepareResult prepare(AttemptLease lease) {
@@ -173,11 +181,12 @@ public class MentorAttempts {
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
         @Nullable
         End refused = rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request);
-        if (refused != null) return refuse(lease, refused);
+        if (refused != null) return refuse(lease, refused, request, rules);
         @Nullable FrozenRoute frozen = frozen(attempt);
         if (frozen != null) return new PrepareResult.Prepared(frozen);
         return switch (Objects.requireNonNull(rules).admit(request, attempt)) {
-            case RouteAdmission.Refused ignored -> refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED));
+            case RouteAdmission.Refused ignored ->
+                refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED), request, rules);
             case RouteAdmission.Admitted(FrozenRoute route) -> {
                 if (attempts.freeze(lease, route) != 1) {
                     throw new IllegalStateException("The held attempt " + lease.attemptId() + " froze no route");
@@ -243,13 +252,15 @@ public class MentorAttempts {
     }
 
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
-    private PrepareResult refuse(AttemptLease lease, End end) {
+    private PrepareResult refuse(
+            AttemptLease lease, End end, MentorRequest request, @Nullable MentorRequestKindRules rules) {
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
         if (attempts.settle(lease.accountId(), lease.requestId(), state.name(), reason.name(), null) != 1
                 || attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
+        if (rules != null) rules.settled(request, state);
         return new PrepareResult.Refused(end.attempt(), state);
     }
 

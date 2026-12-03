@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Component;
 class MessageKindRules implements MentorRequestKindRules {
     private final MentorAuthorization authorization;
     private final ObjectProvider<MentorEvidenceBasis> bases;
+    private final MentorEffects effects;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -63,7 +65,24 @@ class MessageKindRules implements MentorRequestKindRules {
                         basis, request.audience(), request.scopeStamp(), attempt.getId(), attempt.getLeaseEpoch());
     }
 
-    /** R2 stores no answer text: the commit's request state is the whole record until the effect units add theirs. */
+    /**
+     * A settled question gets its one terminal effect. The answer's words stay out of it: it holds the basis only, and
+     * only an answer has one. An answer that the commit turned into a failure, such as after a stale basis, does not.
+     */
     @Override
-    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {}
+    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+        @Nullable
+        UUID basis = state == MentorRequest.State.ANSWERED
+                        && outcome instanceof Outcome.Answered(@Nullable BasisRef ref)
+                        && ref != null
+                ? ref.id()
+                : null;
+        effects.settled(request, state, basis);
+    }
+
+    /** A question that timed out, ran out of claims or was refused at prepare gets its fixed failure too. */
+    @Override
+    public void settled(MentorRequest request, MentorRequest.State state) {
+        effects.settled(request, state, null);
+    }
 }

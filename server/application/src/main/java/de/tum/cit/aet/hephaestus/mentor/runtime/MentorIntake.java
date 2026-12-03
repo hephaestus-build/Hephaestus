@@ -40,9 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Inserts use {@code ON CONFLICT DO NOTHING}: a concurrent duplicate waits for the first admission and then changes
  * nothing, where a JPA insert would abort the caller's transaction. Lock order: the account's owner row, the source, its
- * request, then the authority guards of {@link MentorAuthorization}, as the wire proof takes them. The owner row waits,
- * bounded by the receive transaction's {@code lock_timeout}; the source and the request are taken {@code NOWAIT}. A
- * held lock fails the whole receive transaction, and the provider's retry admits the event again.
+ * request, for a new question the person's notice on the binding, then the authority guards of
+ * {@link MentorAuthorization}, as the wire proof takes them. The owner row and the notice wait, bounded by the receive
+ * transaction's {@code lock_timeout}; the source and the request are taken {@code NOWAIT}. A held lock fails the whole
+ * receive transaction, and the provider's retry admits the event again.
  *
  * <p>A Stop or a delete fences the request's delivery even when the request has settled, so an answer that won the
  * terminal transition is still not sent after it. An edit of a settled request changes nothing (ADR 0158 decision 4).
@@ -59,6 +60,7 @@ public class MentorIntake implements MentorIngress {
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
+    private final MentorEffects effects;
 
     /**
      * Every route stays legacy, so intake stays dark. No route cuts over before the transport fence and the live ports
@@ -160,8 +162,9 @@ public class MentorIntake implements MentorIngress {
         return switch (envelope.kind()) {
             case MESSAGE -> {
                 if (request != null) yield Change.recorded(Reason.ALREADY_OPENED, request.id());
+                boolean noticed = effects.holdNotice(account, envelope.binding());
                 yield stamp(envelope, account)
-                        .map(stamp -> new Change(Disposition.OPENED, null, UUID.randomUUID(), stamp))
+                        .map(stamp -> new Change(Disposition.OPENED, null, UUID.randomUUID(), stamp, noticed))
                         .orElseGet(() -> Change.recorded(Reason.UNAUTHORIZED, null));
             }
             case MESSAGE_EDITED -> {
@@ -171,12 +174,12 @@ public class MentorIntake implements MentorIngress {
                 if (request == null) yield Change.recorded(Reason.NO_REQUEST, null);
                 if (settled) yield Change.recorded(Reason.REQUEST_SETTLED, request.id());
                 yield stamp(envelope, account).isPresent()
-                        ? new Change(Disposition.REVISED, null, request.id(), null)
+                        ? new Change(Disposition.REVISED, null, request.id(), null, true)
                         : Change.recorded(Reason.UNAUTHORIZED, request.id());
             }
             case MESSAGE_DELETED, CONTROL_STOP -> {
                 if (request == null) yield Change.recorded(Reason.NO_REQUEST, null);
-                yield new Change(Disposition.FENCED, null, request.id(), null);
+                yield new Change(Disposition.FENCED, null, request.id(), null, true);
             }
             case REVIEW_SEALED -> throw new IllegalStateException("admit refuses a sealed review before any write");
         };
@@ -211,10 +214,16 @@ public class MentorIntake implements MentorIngress {
         if (id == null) return null;
         return switch (change.disposition()) {
             case OPENED -> {
-                var _ = rows.openRequest(
-                        opened(id, account, source.id(), envelope, Objects.requireNonNull(change.stamp())));
+                var opened = opened(id, account, source.id(), envelope, Objects.requireNonNull(change.stamp()));
+                var _ = rows.openRequest(opened);
                 var _ = rows.linkRequest(eventId, account, id);
                 queueAttempt(account, id);
+                effects.opened(
+                        opened,
+                        envelope.binding(),
+                        envelope.actor().nativeActorId(),
+                        envelope.message().nativeMessageId(),
+                        change.noticed());
                 yield new RequestRef(id, 1);
             }
             case REVISED -> {
@@ -332,9 +341,10 @@ public class MentorIntake implements MentorIngress {
             Disposition disposition,
             @Nullable Reason reason,
             @Nullable UUID requestId,
-            @Nullable ScopeStamp stamp) {
+            @Nullable ScopeStamp stamp,
+            boolean noticed) {
         static Change recorded(Reason reason, @Nullable UUID request) {
-            return new Change(Disposition.RECORDED, reason, request, null);
+            return new Change(Disposition.RECORDED, reason, request, null, true);
         }
     }
 }

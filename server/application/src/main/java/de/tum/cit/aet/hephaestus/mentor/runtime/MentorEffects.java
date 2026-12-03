@@ -1,0 +1,459 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.core.action.ActionKind;
+import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.core.action.ActionState;
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewEffect;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Receipt;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository.OpenedRequest;
+import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
+import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.Route;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
+import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+/**
+ * Writes a person's effect intents (MENTOR-RUNTIME-CONTRACT § Effects): intake's receipt and notice, the commit's one
+ * terminal effect, and the notices that the mentor sends a person on its own. Each intent is one {@code mentor_effect}
+ * row and one {@link ActionKind#MENTOR_EFFECT} action, whose idempotency key is the effect key and whose payload is the
+ * effect id. A replay finds the key taken and adds nothing. It runs in its caller's transaction, after the caller's
+ * owner and request locks. It locks no live outbox action, because the wire proof takes the action first: only
+ * {@link #holdNotice} locks the ended action of a notice that is gone or ended, before intake captures authority.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class MentorEffects {
+    /** A receipt is posted only when the answer is still not committed by then. */
+    static final Duration RECEIPT_DELAY = Duration.ofSeconds(10);
+
+    /** The notice gates every later answer on the binding, so it outlives one question's deadline. */
+    static final Duration NOTICE_DEADLINE = Duration.ofDays(1);
+
+    static final int MAX_ATTEMPTS = 3;
+    static final String MARKER_PURPOSE = "mentor-effect-marker";
+
+    /** A notice whose outcome is not {@code DELIVERED}, as {@link MentorEffectRepository#lockNotice} names it. */
+    private static final String ENDED = "ENDED";
+
+    /** The caller's key follows the account in the effect key, which holds at most 128 characters. */
+    static final int MAX_UNPROMPTED_KEY = 96;
+
+    private final MentorEffectRepository effects;
+    private final AgentActions actions;
+    private final SystemSecrets secrets;
+    private final MentorAuthorization authorization;
+
+    /**
+     * A notice that the mentor sends a person on its own, in a Slack DM on the binding. {@code nativeUserId} is the
+     * person's stored Slack user on that binding: the DM is addressed to the user, so the caller needs no network call.
+     * {@code key} names the decision that sends it, so a retry of that decision writes nothing new.
+     */
+    record UnpromptedNotice(long account, Binding binding, String nativeUserId, String key, Instant deadline) {
+        UnpromptedNotice {
+            if (key.isBlank() || key.length() > MAX_UNPROMPTED_KEY) {
+                throw new IllegalArgumentException(
+                        "An unprompted notice's key has 1 to " + MAX_UNPROMPTED_KEY + " characters");
+            }
+        }
+    }
+
+    static String receiptKey(UUID request) {
+        return "request:" + request + ":receipt";
+    }
+
+    static String terminalKey(UUID request) {
+        return "request:" + request + ":terminal";
+    }
+
+    static String noticeKey(long account, long binding) {
+        return "notice:" + account + ":" + binding;
+    }
+
+    static String unpromptedKey(long account, String key) {
+        return "unprompted:" + account + ":" + key;
+    }
+
+    /**
+     * Locks the person's notice on the binding before intake captures authority, as the wire proof takes the notice
+     * before the authority guard. After the capture, intake only inserts. Every answer on the binding waits for a
+     * delivered notice, so a notice that failed, expired or stayed unconfirmed would hold them back for good: it is
+     * deleted here, and the question writes a new one. Its ended action goes too, and so does one whose notice an
+     * erasure deleted, because the new action takes the same key.
+     *
+     * @return whether the person has a notice on the binding that is delivered or still due
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdNotice(long account, Binding binding) {
+        String key = noticeKey(account, binding.connectionId());
+        Optional<String> state = effects.lockNotice(account, key);
+        if (state.isPresent() && !ENDED.equals(state.get())) return true;
+        if (state.isPresent()) {
+            var _ = effects.deleteEndedNotice(account, key);
+        }
+        actions.forgetEnded(binding.workspaceId(), List.of(key));
+        return false;
+    }
+
+    /**
+     * The intents of a question that intake opened: its receipt, due after {@link #RECEIPT_DELAY}, and the person's
+     * notice on the binding when {@link #holdNotice} found none standing. The notice is the question's receipt, so
+     * that question's receipt is written already suppressed: it keeps the route for the terminal effect and is never
+     * sent. The account's owner row, locked first, serializes every intake of the person.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void opened(OpenedRequest request, Binding binding, String nativeAsker, String sourceTs, boolean noticed) {
+        Route route = new Route(
+                Transport.SLACK,
+                binding.teamId(),
+                request.container(),
+                request.threadRoot(),
+                sourceTs,
+                binding.workspaceId(),
+                binding.connectionId(),
+                request.account(),
+                nativeAsker);
+        Draft draft = Draft.opened(request, route);
+        String notice = noticeKey(request.account(), binding.connectionId());
+        boolean first = !noticed;
+        if (first) {
+            write(
+                    draft.notice(notice, request.opened().plus(NOTICE_DEADLINE), marker(notice)),
+                    noticeLane(request.account(), binding.connectionId()),
+                    Duration.ZERO);
+        }
+        String receiptKey = receiptKey(request.id());
+        NewEffect receipt = draft.effect(receiptKey, EffectKind.RECEIPT, null, request.deadline(), marker(receiptKey));
+        if (!first) {
+            write(receipt, receipt.key(), RECEIPT_DELAY);
+        } else if (effects.insert(receipt) == 1) {
+            var _ = effects.suppress(receipt.id(), request.account());
+        }
+    }
+
+    /**
+     * The terminal effect of a settled question: an answer, the app pointer or the fixed failure, pinned to the version
+     * and the delivery generation that the caller read under the request lock. A Stop, a delete and a superseded or
+     * expired request write none: their fence already ends every unsent effect. It also suppresses the receipt when its
+     * action has not started; one that runs is refused by the wire proof against the settled request.
+     *
+     * <p>The terminal effect is written only while the asker's authority holds, under the guards that its recheck
+     * takes. The Slack disconnect takes the binding guard before it erases the outbox, so no action is written after
+     * that erasure. An asker who lost their authority gets no post, as the wire proof would refuse it. A busy guard
+     * fails the caller's transaction for a retry.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settled(MentorRequest request, MentorRequest.State state, @Nullable UUID basis) {
+        @Nullable
+        EffectKind kind = switch (state) {
+            case ANSWERED -> EffectKind.ANSWER;
+            case CONTINUED -> EffectKind.CONTINUATION;
+            case FAILED -> EffectKind.TERMINAL_FAILURE;
+            case OPEN, RUNNING, STOPPED, SUPERSEDED, EXPIRED -> null;
+        };
+        long account = Objects.requireNonNull(request.getAccountId());
+        // Only an opened question has a receipt; the route lives there.
+        @Nullable
+        Receipt receipt = effects.receipt(account, receiptKey(request.getId())).orElse(null);
+        if (kind == null || receipt == null) return;
+        if (receipt.getOutcome() == null && unsent(receipt, receiptKey(request.getId()))) {
+            var _ = effects.suppress(receipt.getId(), account);
+        }
+        switch (authorization.recheck(request.scopeStamp(), request.audience())) {
+            case CURRENT -> {}
+            case STALE -> {
+                return;
+            }
+            case BUSY -> throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+        }
+        Route route = new Route(
+                Transport.valueOf(receipt.getTransport()),
+                receipt.getRouteTeam(),
+                receipt.getRouteChannel(),
+                receipt.getRouteOutboundParent(),
+                receipt.getRouteSourceTs(),
+                receipt.getWorkspaceId(),
+                receipt.getRouteConnection(),
+                receipt.getRouteLinkedAccount(),
+                receipt.getRouteNativeAsker());
+        String key = terminalKey(request.getId());
+        NewEffect terminal = Draft.settled(request, route).effect(key, kind, basis, request.getDeadline(), marker(key));
+        write(terminal, lane(account, receipt.getRouteConnection()), Duration.ZERO);
+    }
+
+    /**
+     * An unprompted notice that the caller's contact decision found eligible. The caller holds the person's write fence
+     * and locks the account's owner row first, and reads the notice budget after that lock, so two senders serialize
+     * and the budget counts this row from its commit. It captures the person's Slack authority now; when the capture is
+     * refused, it writes nothing; a busy authority guard fails the caller's transaction for a retry. The DM is
+     * addressed to the person's Slack user, so the route's channel is that user, and its source timestamp is the
+     * admission time, the cutoff of the transport's readback.
+     *
+     * @return the new effect's id, or empty when the authority is refused or the key was already written
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> unprompted(UnpromptedNotice notice) {
+        Binding binding = notice.binding();
+        var audience = new Audience(Transport.SLACK, binding.connectionId(), notice.nativeUserId(), null);
+        var actor = new VerifiedActor(notice.nativeUserId(), notice.account());
+        var capture = authorization.captureSlack(actor, binding, audience);
+        if (capture instanceof MentorAuthorization.Capture.Busy) {
+            throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+        }
+        @Nullable
+        ScopeStamp stamp = capture.stamped()
+                .filter(captured -> captured.accountId() == notice.account())
+                .orElse(null);
+        if (stamp == null) return Optional.empty();
+        var route = new Route(
+                Transport.SLACK,
+                binding.teamId(),
+                notice.nativeUserId(),
+                null,
+                slackTs(Instant.now()),
+                binding.workspaceId(),
+                binding.connectionId(),
+                notice.account(),
+                notice.nativeUserId());
+        String key = unpromptedKey(notice.account(), notice.key());
+        NewEffect effect = Draft.unprompted(notice.account(), route, audience, stamp)
+                .notice(key, EffectKind.UNPROMPTED_NOTICE, notice.deadline(), marker(key));
+        return write(effect, lane(notice.account(), binding.connectionId()), Duration.ZERO)
+                ? Optional.of(effect.id())
+                : Optional.empty();
+    }
+
+    /** A Slack message timestamp: seconds, a dot and six digits of microseconds. */
+    static String slackTs(Instant at) {
+        return at.getEpochSecond() + "."
+                + String.valueOf(1_000_000 + at.getNano() / 1_000).substring(1);
+    }
+
+    /** HMAC-SHA256 of the key under the instance's key, so a restore derives the same marker and never a new one. */
+    private String marker(String key) {
+        return secrets.mac(MARKER_PURPOSE, key);
+    }
+
+    /** An action that is still waiting and has never run may be withdrawn; one that ran may have written. */
+    private boolean unsent(Receipt receipt, String key) {
+        if (receipt.getActionId() == null) return true;
+        @Nullable
+        LaneAction lane = actions.byKeys(receipt.getWorkspaceId(), List.of(key)).get(key);
+        return lane != null && lane.state() == ActionState.ADMITTED && lane.attempts() == 0 && !lane.rereading();
+    }
+
+    /** Writes the row and its outbox action, or nothing when the key is taken. Whether it wrote the row. */
+    private boolean write(NewEffect effect, String lane, Duration delay) {
+        if (effects.insert(effect) != 1) return false;
+        var request = new ActionRequest(
+                ActionKind.MENTOR_EFFECT,
+                effect.workspace(),
+                lane,
+                effect.key(),
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("effectId", effect.id().toString()),
+                effect.account(),
+                MAX_ATTEMPTS,
+                effect.deadline(),
+                null);
+        // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
+        UUID action = actions.enqueueNew(request, delay)
+                .orElseThrow(() -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));
+        if (effects.attachAction(effect.id(), effect.account(), action) != 1) {
+            throw new IllegalStateException("The effect " + effect.id() + " did not take its action");
+        }
+        return true;
+    }
+
+    /**
+     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent one at
+     * a time, in the order of their action ids, which follows the write order only while the replicas' clocks agree. A
+     * receipt has its own lane: its delay must not hold an answer back.
+     */
+    private static String lane(long account, long binding) {
+        return "mentor-effect:" + binding + ":" + account;
+    }
+
+    /**
+     * The retention notice has a lane of its own. An answer waits for the delivered notice through its proof, which
+     * defers it. Ids made by two replicas' clocks can put an answer first in a shared lane, and an answer that waits
+     * there would hold back the notice it waits for.
+     */
+    private static String noticeLane(long account, long binding) {
+        return "mentor-notice:" + binding + ":" + account;
+    }
+
+    /** What every effect of one request repeats: its owner, audience, scope stamp, route and the pinned version. */
+    private record Draft(
+            long account,
+            Route route,
+            @Nullable UUID request,
+            int version,
+            long deliveryGeneration,
+            String audienceTransport,
+            @Nullable Long audienceConnection,
+            String audienceContainer,
+            @Nullable String audienceThreadRoot,
+            long accountGeneration,
+            long readerEpoch,
+            long consentEpoch,
+            String authority,
+            @Nullable Long scopeWorkspace,
+            @Nullable Long scopeWorkspaceGeneration,
+            @Nullable Long scopeBinding,
+            @Nullable Long scopeBindingGeneration,
+            @Nullable String scopeNativeActor) {
+
+        /** A new request is at version 1 and has never been fenced. */
+        static Draft opened(OpenedRequest r, Route route) {
+            return new Draft(
+                    r.account(),
+                    route,
+                    r.id(),
+                    1,
+                    0L,
+                    r.transport(),
+                    r.connection(),
+                    r.container(),
+                    r.threadRoot(),
+                    r.accountGeneration(),
+                    r.readerEpoch(),
+                    r.consentEpoch(),
+                    r.authority(),
+                    r.workspace(),
+                    r.workspaceGeneration(),
+                    r.binding(),
+                    r.bindingGeneration(),
+                    r.actor());
+        }
+
+        /** The request as the commit read it under its lock. */
+        static Draft settled(MentorRequest r, Route route) {
+            return new Draft(
+                    Objects.requireNonNull(r.getAccountId()),
+                    route,
+                    r.getId(),
+                    r.getVersion(),
+                    r.getDeliveryGeneration(),
+                    Objects.requireNonNull(r.getAudienceTransport()).name(),
+                    r.getAudienceConnectionId(),
+                    Objects.requireNonNull(r.getAudienceContainerId()),
+                    r.getAudienceThreadRoot(),
+                    Objects.requireNonNull(r.getScopeAccountGeneration()),
+                    Objects.requireNonNull(r.getScopeReaderEpoch()),
+                    Objects.requireNonNull(r.getScopeConsentEpoch()),
+                    Objects.requireNonNull(r.getScopeAuthority()),
+                    r.getScopeWorkspaceId(),
+                    r.getScopeWorkspaceGeneration(),
+                    r.getScopeBindingId(),
+                    r.getScopeBindingGeneration(),
+                    r.getScopeNativeActorId());
+        }
+
+        /** An unprompted notice: the person's audience and authority as captured now, and no request. */
+        static Draft unprompted(long account, Route route, Audience audience, ScopeStamp stamp) {
+            if (!(stamp.authority() instanceof AuthorityScope.Slack slack)) {
+                throw new IllegalArgumentException("An unprompted notice has Slack authority");
+            }
+            return new Draft(
+                    account,
+                    route,
+                    null,
+                    0,
+                    0L,
+                    audience.transport().name(),
+                    audience.connectionId(),
+                    audience.containerId(),
+                    audience.threadRoot(),
+                    stamp.accountGeneration(),
+                    stamp.readerEpoch(),
+                    stamp.consentEpoch(),
+                    "SLACK",
+                    slack.workspaceId(),
+                    null,
+                    slack.bindingId(),
+                    slack.bindingGeneration(),
+                    slack.nativeActorId());
+        }
+
+        /** A notice is the person's: no request, version or delivery generation. */
+        NewEffect notice(String key, Instant deadline, String marker) {
+            return notice(key, EffectKind.RETENTION_NOTICE, deadline, marker);
+        }
+
+        NewEffect notice(String key, EffectKind kind, Instant deadline, String marker) {
+            return build(key, kind, null, null, null, null, deadline, marker);
+        }
+
+        NewEffect effect(String key, EffectKind kind, @Nullable UUID basis, Instant deadline, String marker) {
+            return build(key, kind, request, version, deliveryGeneration, basis, deadline, marker);
+        }
+
+        private NewEffect build(
+                String key,
+                EffectKind kind,
+                @Nullable UUID requestId,
+                @Nullable Integer requestVersion,
+                @Nullable Long generation,
+                @Nullable UUID basis,
+                Instant deadline,
+                String marker) {
+            return new NewEffect(
+                    UUID.randomUUID(),
+                    account,
+                    route.workspaceId(),
+                    requestId,
+                    requestVersion,
+                    key,
+                    kind.name(),
+                    audienceTransport,
+                    audienceConnection,
+                    audienceContainer,
+                    audienceThreadRoot,
+                    route.transport().name(),
+                    route.teamId(),
+                    route.channelId(),
+                    route.outboundParent(),
+                    route.sourceTs(),
+                    route.connectionId(),
+                    route.linkedAccountId(),
+                    route.nativeAskerId(),
+                    route.fingerprint(),
+                    accountGeneration,
+                    readerEpoch,
+                    consentEpoch,
+                    authority,
+                    scopeWorkspace,
+                    scopeWorkspaceGeneration,
+                    scopeBinding,
+                    scopeBindingGeneration,
+                    scopeNativeActor,
+                    basis,
+                    deadline,
+                    marker,
+                    generation);
+        }
+    }
+}

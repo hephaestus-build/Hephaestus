@@ -124,7 +124,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                                     where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
                     .orElse(new MentorAuthorization.Capture.Refused());
         });
-        intake = new MentorIntake(rows, fence, owners, authorization);
+        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
     }
 
     @Test
