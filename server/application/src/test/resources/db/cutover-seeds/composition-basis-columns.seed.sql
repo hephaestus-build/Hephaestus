@@ -1,5 +1,6 @@
 -- Composition bases of the previous release that keep their staged captures and their tool trace in their payload: one
--- with both, one with neither, one with only staged captures, and one whose payload has another key beside a trace. The
+-- with both, one with neither, one with only staged captures, one whose payload has another key beside a trace, and one
+-- whose trace is a JSON null, which the previous release read as an empty trace. The
 -- conversion moves each list, unchanged, into its own column, and the payload keeps its files and every other key. The
 -- bases name jobs that this seed does not write, so the seed writes them with the foreign keys off.
 SET session_replication_role = replica;
@@ -27,7 +28,10 @@ BEGIN
                 '00000000-0000-0000-0000-000000979526', now() + interval '1 day',
                 '{"files": {"INDEX.json": "e30="}, "meta": {"kept": true}}', '[]',
                 '[{"attempt": 2, "callId": "publish", "tool": "publish_package", "destination": "PRACTICE_PAGE",
-                   "published": true, "draftId": "d2", "cut": true}]');
+                   "published": true, "draftId": "d2", "cut": true}]'),
+               ('00000000-0000-0000-0000-000000979515', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979527', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}}', '[]', '[]');
     ELSE
         INSERT INTO review_composition_basis (job_id, workspace_id, admission_attempt, admission_digest, basis_digest,
                                               basis_version, copy_id, expires_at, payload)
@@ -49,7 +53,10 @@ BEGIN
                 '00000000-0000-0000-0000-000000979526', now() + interval '1 day',
                 '{"files": {"INDEX.json": "e30="}, "meta": {"kept": true},
                   "tools": [{"attempt": 2, "callId": "publish", "tool": "publish_package",
-                             "destination": "PRACTICE_PAGE", "published": true, "draftId": "d2", "cut": true}]}');
+                             "destination": "PRACTICE_PAGE", "published": true, "draftId": "d2", "cut": true}]}'),
+               ('00000000-0000-0000-0000-000000979515', 979500, 0, repeat('a', 64), repeat('b', 64), 2,
+                '00000000-0000-0000-0000-000000979527', now() + interval '1 day',
+                '{"files": {"INDEX.json": "e30="}, "tools": null}');
     END IF;
 END
 $$;

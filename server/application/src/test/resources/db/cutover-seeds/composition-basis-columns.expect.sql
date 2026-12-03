@@ -16,7 +16,9 @@ BEGIN
                    ('00000000-0000-0000-0000-000000979514'::uuid,
                     '{"files": {"INDEX.json": "e30="}, "meta": {"kept": true}}'::jsonb, '[]'::jsonb,
                     '[{"attempt": 2, "callId": "publish", "tool": "publish_package", "destination": "PRACTICE_PAGE",
-                       "published": true, "draftId": "d2", "cut": true}]'::jsonb)),
+                       "published": true, "draftId": "d2", "cut": true}]'::jsonb),
+                   ('00000000-0000-0000-0000-000000979515'::uuid, '{"files": {"INDEX.json": "e30="}}'::jsonb,
+                    '[]'::jsonb, '[]'::jsonb)),
         actual AS (
             SELECT job_id, payload, copies, tools FROM review_composition_basis
             WHERE job_id IN (SELECT job_id FROM expected))

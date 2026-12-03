@@ -18,10 +18,12 @@ import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
@@ -144,8 +146,15 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
     void shouldRefuseInputsWhoseCaptureAnErasureRevokedWhileTheyDecodedOnAReplicaThatHoldsNoAttempt() {
         var mapper = new JsonMapper();
         var snapshot = EvidenceSnapshotFixtures.snapshot(mapper);
-        EvidenceSnapshotFixtures.availableSource(snapshot, "scm.pull-request.core", null);
-        var retained = Map.of(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(snapshot.path("manifest")));
+        var source = EvidenceSnapshotFixtures.availableSource(snapshot, "docs.document.core", null);
+        byte[] change = "{\"title\":\"Retry\"}".getBytes(StandardCharsets.UTF_8);
+        EvidenceSnapshotFixtures.file(snapshot, source, "context/body.txt", ProvenanceDigest.sha256Hex(change))
+                .put("bytes", change.length);
+        var retained = Map.of(
+                SandboxLayout.MANIFEST_PATH,
+                mapper.writeValueAsBytes(snapshot.path("manifest")),
+                "context/body.txt",
+                change);
         var bases = mock(ReviewCompositionBasisRepository.class);
         var receipts = mock(AttemptCopyReceipts.class);
         var job = RuntimeReviewTestData.job();
