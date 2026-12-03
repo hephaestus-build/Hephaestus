@@ -197,24 +197,37 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     Optional<Boolean> shareHeldAttempt(@Param("c") AttemptCredential credential, @Param("fresh") double freshSeconds);
 
     /**
-     * The personal attempt while its claim still holds the lease, on the database clock, for its request's live version.
-     * A reclaim changes the epoch and token, and a Stop or a settle ends the request, so each of them ends it. Only the
-     * attempt row is held, against a reclaim and the commit. The request is read, not locked.
+     * The personal attempt while the claim's epoch and token still hold it, shared until the transaction ends, against a
+     * reclaim and the commit. It names only columns that a reclaim or an end changes: PostgreSQL rechecks a row lock's
+     * conditions only on a row that changed while it waited, so a time condition here could pass for a lease that lapsed
+     * during the wait. {@link #leaseLive} reads the time after the lock.
      */
     @Query(value = """
-            SELECT a.id FROM mentor_attempt a
-            JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
-            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
-                AND a.id = :attempt AND a.lease_epoch = :epoch AND a.lease_token = :token AND a.state = 'LEASED'
-                AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
-                AND r.version = a.request_version AND r.state IN ('OPEN', 'RUNNING') AND r.deadline > clock_timestamp()
-            FOR SHARE OF a
+            SELECT id FROM mentor_attempt
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt
+                AND lease_epoch = :epoch AND lease_token = :token AND state = 'LEASED'
+            FOR SHARE
             """, nativeQuery = true)
-    Optional<UUID> shareCurrentLease(
+    Optional<UUID> shareHeldLease(
             @Param("account") long account,
             @Param("attempt") UUID attempt,
             @Param("epoch") long epoch,
             @Param("token") UUID token);
+
+    /**
+     * Whether the held attempt's lease and work deadline still run on the database clock, and its request is live at the
+     * attempt's version. A Stop or a settle ends the request. Read after {@link #shareHeldLease}; it locks nothing.
+     */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM mentor_attempt a
+                JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+                WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.id = :attempt
+                    AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
+                    AND r.version = a.request_version AND r.state IN ('OPEN', 'RUNNING')
+                    AND r.deadline > clock_timestamp())
+            """, nativeQuery = true)
+    boolean leaseLive(@Param("account") long account, @Param("attempt") UUID attempt);
 
     /** Extends a running lease, never past the work deadline. */
     @Modifying

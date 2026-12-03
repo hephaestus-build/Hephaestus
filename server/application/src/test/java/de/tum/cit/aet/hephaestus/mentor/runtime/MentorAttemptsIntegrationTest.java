@@ -537,6 +537,71 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt(second.requestId())).containsEntry("state", "LEASED");
     }
 
+    /** A settled request, a newer version of the question, or an expired request ends a personal credential too. */
+    @Test
+    void shouldRefuseAPersonalCredentialWhoseRequestSettledMovedOnOrExpired() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(lease))).isTrue();
+
+        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).as("a settled request").isFalse();
+        owner.update("UPDATE mentor_request SET state = 'RUNNING' WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).isTrue();
+
+        owner.update("UPDATE mentor_request SET version = version + 1 WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).as("the old version of an edited question").isFalse();
+        owner.update("UPDATE mentor_request SET version = version - 1 WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).isTrue();
+
+        owner.update("UPDATE mentor_request SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", request);
+        assertThat(isCurrent(personal(lease))).as("an expired request").isFalse();
+    }
+
+    /**
+     * A lease that lapses while the check waits for the attempt row is not current. Another transaction holds the row and
+     * then ends without changing it, as a prepare that finds the lease lapsed does. PostgreSQL rechecks a row lock's
+     * conditions only on a row that changed while it waited, so the check must read the time after the lock.
+     */
+    @Test
+    void shouldRefuseAPersonalCredentialWhoseLeaseLapsedWhileTheCheckWaitedForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        owner.update(
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 seconds' WHERE id = ?",
+                lease.attemptId());
+        var administrator = PostgreSQLTestContainer.administrator();
+        try (var holder = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
+            holder.setAutoCommit(false);
+            var hold = new JdbcTemplate(new SingleConnectionDataSource(holder, true));
+            hold.execute("SET LOCAL search_path TO " + owner.queryForObject("SELECT current_schema()", String.class));
+            hold.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", lease.attemptId());
+
+            CompletableFuture<Boolean> check = CompletableFuture.supplyAsync(() -> isCurrent(personal(lease)));
+            awaitWaitingOnALock(lease.attemptId());
+            Thread.sleep(2_500);
+            holder.commit();
+
+            assertThat(check.get(30, TimeUnit.SECONDS)).isFalse();
+        }
+    }
+
+    /** Waits until a session waits for a row lock, so the check has passed its conditions before the lease lapses. */
+    private void awaitWaitingOnALock(UUID attempt) throws InterruptedException {
+        for (int poll = 0; poll < 100; poll++) {
+            // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
+            Integer waiting = owner.queryForObject("""
+                    SELECT count(*) FROM pg_locks w
+                    JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
+                    WHERE NOT w.granted
+                    """, Integer.class);
+            if (waiting != null && waiting > 0) return;
+            Thread.sleep(20);
+        }
+        throw new AssertionError("The lease check never waited for the attempt " + attempt);
+    }
+
     /** An edit that authority refused keeps the version, so the admitted revision refuses until an admitted edit. */
     @Test
     void shouldRefuseADispatchAndARenewAfterAnUnauthorizedEditUntilAnAuthorizedEditAdmitsTheText() {
