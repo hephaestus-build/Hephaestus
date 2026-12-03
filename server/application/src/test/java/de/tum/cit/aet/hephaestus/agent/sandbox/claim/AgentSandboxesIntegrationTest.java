@@ -1211,6 +1211,9 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
         carriers(repository, withTurns(null)).retire(sandbox);
 
+        assertThat(repository.findLive(workspace, subject))
+                .as("the retirement itself requested the subject's next sandbox")
+                .hasValueSatisfying(next -> assertThat(next.getId()).isNotEqualTo(sandbox.id()));
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
                 .isEmpty();
         // The subject's live sandbox: the one that the retirement requested.
