@@ -255,10 +255,11 @@ export const PickADateRange = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Recorded" }));
 		const dialog = await screen.findByRole("dialog");
 		// The facet disables days after today, so the range comes from last month, which is all in the past.
-		await userEvent.click(within(dialog).getByRole("button", { name: "Go to the Previous Month" }));
-		// Testing Library exposes calendar td elements as cells even inside a grid.
+		await userEvent.click(within(dialog).getByRole("button", { name: "Previous month" }));
 		const grid = await within(dialog).findByRole("grid");
-		const days = within(grid).getAllByRole("button");
+		const days = within(grid)
+			.getAllByRole("gridcell")
+			.filter((day) => day.dataset.outside === undefined && day.dataset.disabled === undefined);
 		const [rangeStart, rangeEnd] = [days[4], days[10]];
 		if (!rangeStart || !rangeEnd) {
 			throw new Error("The month grid rendered too few days");
