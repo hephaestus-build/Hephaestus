@@ -37,13 +37,9 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"message-scroller",
 	"pagination",
 	"popover",
-	// The motion helpers of every overlay. `motion.stories.tsx` proves them across the overlays, so
-	// this entry can stay until a story of their own says more.
-	"popup-motion",
 	"radio-group",
 	"scroll-area",
 	"sheet",
-	"sidebar",
 	"tabs",
 	"textarea",
 	"tooltip",

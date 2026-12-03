@@ -1,4 +1,4 @@
-import { expect, screen, waitFor } from "storybook/test";
+import { expect, fireEvent, screen, spyOn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { deferred } from "@/test/async";
 
 // Test-only, hidden from Storybook (`!dev`): these pin the rules of `webapp/DESIGN.md` § Motion on
 // what reduced motion leaves alone, because the story tests run under it. A popup's computed
@@ -44,12 +43,21 @@ export const TooltipWaitsThenAdjacentOpensAtOnce = meta.story({
 		</div>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.hover(canvas.getByRole("button", { name: "Copy" }));
-		// Well inside the 600 ms delay: a provider with `delay={0}` would have opened it.
-		const waited = deferred();
-		setTimeout(waited.resolve, 300);
-		await waited.promise;
+		const trigger = canvas.getByRole("button", { name: "Copy" });
+		const browser: Window = window;
+		const timers = spyOn(browser, "setTimeout").mockReturnValue(0);
+		let openTooltip;
+		try {
+			await fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+			openTooltip = timers.mock.calls.find(([, delay]) => delay === 600)?.[0];
+		} finally {
+			timers.mockRestore();
+		}
+		if (typeof openTooltip !== "function") {
+			throw new Error("Hover did not schedule the 600 ms tooltip delay.");
+		}
 		await expect(screen.queryByText("Copy message", { ignore: "[hidden], [hidden] *" })).toBeNull();
+		Reflect.apply(openTooltip, window, []);
 
 		const first = await screen.findByText(
 			"Copy message",
