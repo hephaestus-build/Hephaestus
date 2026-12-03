@@ -1,20 +1,25 @@
 package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.model.block.ActionsBlock;
+import com.slack.api.model.block.ContextBlock;
+import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.MarkdownBlock;
 import com.slack.api.model.block.SectionBlock;
 import com.slack.api.model.block.composition.MarkdownTextObject;
+import com.slack.api.model.block.composition.PlainTextObject;
+import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
@@ -22,6 +27,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
@@ -39,10 +45,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,7 +62,11 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.CannotAcquireLockException;
@@ -83,6 +95,9 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
             new RenderProjection.FixedText(EffectKind.RETENTION_NOTICE));
     private static final ProviderObservation OBSERVED =
             new ProviderObservation(REF, ROUTE.fingerprint(), "U1", Set.of("U1"), 5L, NOW);
+    private static final UUID REQUEST = UUID.randomUUID();
+    private static final UUID ANSWER = UUID.randomUUID();
+    private static final String OPEN_URL = "https://app.example.test/mentor?request=" + REQUEST;
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
@@ -108,6 +123,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @Mock
     private PlatformTransactionManager transactions;
+
+    @Mock
+    private ModelLinkHosts linkHosts;
+
+    @Mock
+    private WorkspaceSummaryQuery workspaces;
+
+    @Captor
+    private ArgumentCaptor<List<LayoutBlock>> blocks;
 
     @Test
     void shouldPostFixedCopyAndTheExactBindingSettingsLinkAfterTheSecondProof() {
@@ -215,24 +239,83 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
     }
 
-    @Test
-    void shouldSendNoAnswerUntilTheTransportRendersOne() {
+    @ParameterizedTest
+    @CsvSource({
+        "RECEIPT, Hephaestus received your message.",
+        "TERMINAL_FAILURE, Hephaestus could not finish this reply. Try again."
+    })
+    void shouldPostTheFixedLineWithoutAWebAddress(EffectKind kind, String line) {
         var adapter = ready();
-        var answer = new Proof.Allowed(
-                new EffectIntent(
-                        REF,
-                        KEY,
-                        EffectKind.ANSWER,
-                        new RequestRef(UUID.randomUUID(), 1),
-                        ALLOWED.intent().audience(),
-                        ROUTE,
-                        ALLOWED.intent().scope(),
-                        new BasisRef(UUID.randomUUID()),
-                        NOW.plusSeconds(120),
-                        MARKER),
-                RenderProjection.Answer.of(UUID.randomUUID(), "The retry path has no test.", true));
-        when(runtime.check(REF, OBSERVED)).thenReturn(answer);
-        readyToPostIfTheGuardFails();
+        allow(effect(kind, new RenderProjection.FixedText(kind)));
+        noPostYet();
+        delivers();
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
+        assertThat(posted(line))
+                .singleElement()
+                .satisfies(block -> assertThat(markdown(block)).isEqualTo(line));
+    }
+
+    @Test
+    void shouldPostTheAppPointerWithTheButtonThatOpensTheRequest() {
+        var adapter = ready();
+        allow(effect(EffectKind.CONTINUATION, new RenderProjection.FixedText(EffectKind.CONTINUATION)));
+        noPostYet();
+        delivers();
+        webAddress();
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
+        var sent = posted("Continue this in Hephaestus.");
+        assertThat(sent).hasSize(2);
+        assertThat(markdown(sent.getFirst())).isEqualTo("Continue this in Hephaestus.");
+        assertOpensTheRequest(sent.getLast());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPostTheAnswerWithItsAiLabelAndTheButtonOnlyWhenItContinuesInTheApp(boolean appContinuation) {
+        var adapter = ready();
+        allow(effect(
+                EffectKind.ANSWER,
+                RenderProjection.Answer.of(
+                        ANSWER, "The retry path has no test: https://evil.example/?q=1", appContinuation)));
+        noPostYet();
+        delivers();
+        names("ASE");
+        if (appContinuation) webAddress();
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
+        // Notification text holds none of the answer's words.
+        var sent = posted("Hephaestus replied.");
+        assertThat(sent).hasSize(appContinuation ? 3 : 2);
+        assertThat(markdown(sent.getFirst())).isEqualTo("The retry path has no test: `https://evil.example/?q=1`");
+        if (appContinuation) assertOpensTheRequest(sent.get(1));
+        assertThat(sent.getLast())
+                .isInstanceOfSatisfying(
+                        ContextBlock.class,
+                        label -> assertThat(label.getElements())
+                                .singleElement()
+                                .isInstanceOfSatisfying(
+                                        PlainTextObject.class,
+                                        text -> assertThat(text.getText())
+                                                .isEqualTo(SlackConversationPosts.aiLabel("ASE"))));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = EffectKind.class,
+            names = {"RETENTION_NOTICE", "CONTINUATION", "ANSWER"})
+    void shouldNotPostAnEffectThatNeedsALinkWhenTheInstanceHasNoWebAddress(EffectKind kind) {
+        var adapter = ready();
+        var render = kind == EffectKind.ANSWER
+                ? RenderProjection.Answer.of(ANSWER, "Add a test for the retry path.", true)
+                : new RenderProjection.FixedText(kind);
+        allow(effect(kind, render));
+        noPostYet();
+        when(links.getIfAvailable()).thenReturn(app);
+        if (kind == EffectKind.RETENTION_NOTICE) when(app.userSettingsUrl()).thenReturn("");
+        else when(app.mentorRequestUrl(REQUEST)).thenReturn("");
+        if (kind == EffectKind.ANSWER) when(linkHosts.forWorkspace(7L)).thenReturn(Set.of());
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
@@ -240,27 +323,128 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendNoNoticeForAnIntentOfAnotherKind() {
+    void shouldRefuseAProjectionOfAnotherKindThanTheEffect() {
         var adapter = ready();
-        var mismatch = new Proof.Allowed(
-                new EffectIntent(
-                        REF,
-                        KEY,
-                        EffectKind.RECEIPT,
-                        new RequestRef(UUID.randomUUID(), 1),
-                        ALLOWED.intent().audience(),
-                        ROUTE,
-                        ALLOWED.intent().scope(),
-                        null,
-                        NOW.plusSeconds(120),
-                        MARKER),
-                ALLOWED.render());
-        when(runtime.check(REF, OBSERVED)).thenReturn(mismatch);
-        readyToPostIfTheGuardFails();
+        allow(effect(EffectKind.RECEIPT, new RenderProjection.FixedText(EffectKind.TERMINAL_FAILURE)));
+        noPostYet();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.OBSERVATION_MISMATCH));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldPostNothingForARetraction() {
+        var adapter = ready();
+        allow(effect(
+                EffectKind.RETRACT,
+                new RenderProjection.Retract(
+                        new EffectRef(UUID.randomUUID()),
+                        "mentor-effect-1",
+                        "101.000001",
+                        RetractReason.QUESTION_DELETED)));
+        noPostYet();
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
         verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldPostNothingForAnUnpromptedNotice() {
+        var adapter = ready();
+        allow(effect(EffectKind.UNPROMPTED_NOTICE, new RenderProjection.FixedText(EffectKind.UNPROMPTED_NOTICE)));
+        noPostYet();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "The retry path has a test now., false, VERSION_STALE",
+        "The retry path has no test., true, AUTHORIZATION_CHANGED"
+    })
+    void shouldNotWriteWhenTheAnswerChangedBetweenRenderAndTheWriteFence(
+            String text, boolean appContinuation, ProofRefusal expected) {
+        var adapter = ready();
+        var rendered =
+                effect(EffectKind.ANSWER, RenderProjection.Answer.of(ANSWER, "The retry path has no test.", false));
+        var changed = new Proof.Allowed(rendered.intent(), RenderProjection.Answer.of(ANSWER, text, appContinuation));
+        when(runtime.check(REF, OBSERVED)).thenReturn(rendered, changed);
+        noPostYet();
+        names("ASE");
+        refuseAtTheFence();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, expected));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ProofRefusal.class,
+            names = {"HELD", "NOTICE_UNCONFIRMED", "OBSERVATION_STALE"})
+    void shouldDeferAnEffectThatMayNotGoYet(ProofRefusal reason) {
+        var adapter = ready();
+        when(runtime.check(REF, OBSERVED)).thenReturn(new Proof.Refused(reason));
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        // A deferral clears the write marker, so a possible write keeps it and is read back again.
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Reread(Duration.ofSeconds(2)));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldDeferWhenTheEffectIsHeldAtTheWriteFence() {
+        var adapter = ready();
+        var allowed = effect(EffectKind.RECEIPT, new RenderProjection.FixedText(EffectKind.RECEIPT));
+        when(runtime.check(REF, OBSERVED)).thenReturn(allowed, new Proof.Refused(ProofRefusal.HELD));
+        noPostYet();
+        refuseAtTheFence();
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {120, 1})
+    void shouldDeferAfterAStartedWriteWhenTheCompleteHistoryHoldsNoPost(long secondsLeft) {
+        var adapter = ready();
+        allow(effect(EffectKind.RECEIPT, new RenderProjection.FixedText(EffectKind.RECEIPT), secondsLeft));
+        noPostYet();
+
+        assertThat(adapter.execute(attempt(true)))
+                .isEqualTo(
+                        secondsLeft > 2
+                                ? new ActionResult.Defer(Duration.ofSeconds(2))
+                                : new ActionResult.Cancelled(ActionStopReason.ABSENT));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndRatherThanDeferWhenTheHistoryStaysUnreadable(boolean writeStarted) {
+        var adapter = ready();
+        when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
+        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
+
+        assertThat(adapter.execute(attempt(writeStarted)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldSpendTheAttemptWhenTheQuestionCannotBeRead() {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.observationTarget(REF)).thenReturn(Optional.of(new ObservationTarget(REF, ROUTE, 3L, 5L)));
+        when(messages.getIfAvailable()).thenReturn(slack);
+        when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+        when(bound.observesAskerInDm()).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
+        var adapter = adapter();
+
+        // The executor counts a thrown attempt against the action's limit.
+        assertThatExceptionOfType(SlackSendException.class).isThrownBy(() -> adapter.execute(attempt(true)));
+        verify(runtime, never()).check(any(), any());
     }
 
     @Test
@@ -356,20 +540,91 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     private MentorSlackEffectAdapter adapter() {
         return new MentorSlackEffectAdapter(
-                messages, links, proof, mapper, Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+                messages, links, proof, linkHosts, workspaces, mapper, Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+    }
+
+    private static Proof.Allowed effect(EffectKind kind, RenderProjection render) {
+        return effect(kind, render, 120);
+    }
+
+    private static Proof.Allowed effect(EffectKind kind, RenderProjection render, long secondsLeft) {
+        var intent = ALLOWED.intent();
+        return new Proof.Allowed(
+                new EffectIntent(
+                        REF,
+                        KEY,
+                        kind,
+                        kind == EffectKind.RETENTION_NOTICE || kind == EffectKind.UNPROMPTED_NOTICE
+                                ? null
+                                : new RequestRef(REQUEST, 1),
+                        intent.audience(),
+                        ROUTE,
+                        intent.scope(),
+                        kind == EffectKind.ANSWER ? new BasisRef(REQUEST) : null,
+                        NOW.plusSeconds(secondsLeft),
+                        MARKER),
+                render);
+    }
+
+    private void allow(Proof.Allowed allowed) {
+        when(runtime.check(REF, OBSERVED)).thenReturn(allowed);
+    }
+
+    private void noPostYet() {
+        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+    }
+
+    private void webAddress() {
+        when(links.getIfAvailable()).thenReturn(app);
+        when(app.mentorRequestUrl(REQUEST)).thenReturn(OPEN_URL);
+    }
+
+    private void names(String workspace) {
+        when(linkHosts.forWorkspace(7L)).thenReturn(Set.of("github.com"));
+        when(workspaces.findById(7L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "ase", workspace)));
+    }
+
+    private void delivers() {
+        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
+            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
+            return new SlackMessageService.Posted("D1", "101.000001");
+        });
+    }
+
+    private void refuseAtTheFence() {
+        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
+            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
+            throw new SlackSendException(7L, "D1", "not_admitted");
+        });
+    }
+
+    /** The blocks of the one admitted post under this notification text. */
+    private List<LayoutBlock> posted(String fallback) {
+        verify(bound).post(blocks.capture(), eq(fallback), eq(MARKER), any());
+        return blocks.getValue();
+    }
+
+    private static String markdown(LayoutBlock block) {
+        return ((MarkdownBlock) block).getText();
+    }
+
+    private static void assertOpensTheRequest(LayoutBlock block) {
+        assertThat(block)
+                .isInstanceOfSatisfying(
+                        ActionsBlock.class,
+                        actions -> assertThat(actions.getElements())
+                                .singleElement()
+                                .isInstanceOfSatisfying(ButtonElement.class, button -> {
+                                    assertThat(button.getUrl()).isEqualTo(OPEN_URL);
+                                    assertThat(button.getText().getText()).isEqualTo("Open in app");
+                                }));
     }
 
     private void readyToPost() {
         when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
         when(links.getIfAvailable()).thenReturn(app);
         when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
-    }
-
-    /** Everything a notice post needs, so that only the projection guard can stop the send. */
-    private void readyToPostIfTheGuardFails() {
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
-        lenient().when(links.getIfAvailable()).thenReturn(app);
-        lenient().when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
     }
 
     private ActionAttempt attempt(boolean started) {

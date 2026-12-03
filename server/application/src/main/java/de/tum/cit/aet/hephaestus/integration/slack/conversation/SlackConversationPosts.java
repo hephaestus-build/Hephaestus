@@ -40,8 +40,10 @@ public final class SlackConversationPosts {
     /** The most Markdown characters that Slack renders in one message. */
     private static final int MAX_MARKDOWN_CHARS = 12_000;
 
+    private static final String CUT_LINE = "… The full answer is in Hephaestus.";
+
     /** Ends a reply that Slack shows only in part. */
-    static final String CUT_NOTE = "\n\n… The full answer is in Hephaestus.";
+    static final String CUT_NOTE = "\n\n" + CUT_LINE;
 
     /** Notifications show the start of the message text. */
     private static final int NOTIFICATION_CHARS = 280;
@@ -95,6 +97,43 @@ public final class SlackConversationPosts {
     public static List<LayoutBlock> markdown(String text, Set<String> linkHosts) {
         String shown = text.length() <= MAX_MARKDOWN_CHARS ? text : shownText(text, linkHosts) + CUT_NOTE;
         return List.of(MarkdownBlock.builder().text(shown).build());
+    }
+
+    /**
+     * A mentor answer as one Markdown block under the model link rule. A longer answer is cut before the rule applies,
+     * because a cut through a code span would leave its address open. A line after the block then says where the whole
+     * answer is, so an open code block cannot take it in.
+     */
+    static List<LayoutBlock> answer(String text, Set<String> linkHosts) {
+        String shown = ModelLinks.neutralize(text, linkHosts);
+        int room = Math.min(text.length(), MAX_MARKDOWN_CHARS);
+        boolean cut = false;
+        while (shown.length() > MAX_MARKDOWN_CHARS) {
+            String start = start(text, room);
+            cut = start.length() < text.length();
+            shown = ModelLinks.neutralize(start, linkHosts);
+            // Cut by what is over, and at most in half, because the rule's code fences grow with the longest backtick
+            // run.
+            room = Math.max(start.length() / 2, start.length() - (shown.length() - MAX_MARKDOWN_CHARS));
+        }
+        LayoutBlock block = MarkdownBlock.builder().text(shown).build();
+        if (!cut) return List.of(block);
+        return List.of(
+                block,
+                ContextBlock.builder()
+                        .elements(
+                                List.of(PlainTextObject.builder().text(CUT_LINE).build()))
+                        .build());
+    }
+
+    /** At most {@code room} characters of {@code text}, up to a paragraph, line or word end where one is near. */
+    private static String start(String text, int room) {
+        if (text.length() <= room) return text;
+        for (String boundary : List.of("\n\n", "\n", " ")) {
+            int end = text.lastIndexOf(boundary, room);
+            if (end > room / 2) return text.substring(0, end);
+        }
+        return text.substring(0, room > 0 && Character.isHighSurrogate(text.charAt(room - 1)) ? room - 1 : room);
     }
 
     /**

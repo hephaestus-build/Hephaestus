@@ -111,6 +111,58 @@ class SlackConversationPostsTest extends BaseUnitTest {
         assertThat(block.getText()).hasSizeLessThanOrEqualTo(12_000).endsWith("… The full answer is in Hephaestus.");
     }
 
+    @Test
+    void shouldCutAMentorAnswerAtAParagraphAndSayWhereTheRestIs() {
+        String paragraph = "x".repeat(1_000);
+        String text = (paragraph + "\n\n").repeat(20);
+
+        var blocks = SlackConversationPosts.answer(text, Set.of());
+
+        assertThat(blocks).hasSize(2);
+        assertThat(((MarkdownBlock) blocks.getFirst()).getText())
+                .isEqualTo((paragraph + "\n\n").repeat(10) + paragraph);
+        assertThat(blocks.getLast()).asString().contains("The full answer is in Hephaestus.");
+    }
+
+    @Test
+    void shouldKeepAnOutsideAddressAsCodeWhenTheCutFallsInsideItsCodeSpan() {
+        String text = "x".repeat(11_990) + " `https://evil.example/?q=secret`";
+
+        var blocks = SlackConversationPosts.answer(text, Set.of());
+
+        assertThat(((MarkdownBlock) blocks.getFirst()).getText()).isEqualTo("x".repeat(11_990));
+    }
+
+    @Test
+    void shouldFitTheBlockWhenCodingTheAddressesMakesTheAnswerLonger() {
+        String text = "https://evil.example/a ".repeat(520);
+
+        var blocks = SlackConversationPosts.answer(text, Set.of());
+
+        assertThat(blocks).hasSize(2);
+        assertThat(((MarkdownBlock) blocks.getFirst()).getText())
+                .hasSizeLessThanOrEqualTo(12_000)
+                .endsWith("`https://evil.example/a`");
+    }
+
+    @Test
+    void shouldStillFitTheBlockWhenAHugeBacktickRunWouldDoubleTheFences() {
+        String text = "https://evil.example/a` " + "`".repeat(9_000) + " end".repeat(1_000);
+
+        var blocks = SlackConversationPosts.answer(text, Set.of());
+
+        assertThat(((MarkdownBlock) blocks.getFirst()).getText()).hasSizeBetween(1, 12_000);
+    }
+
+    @Test
+    void shouldShowAShortMentorAnswerWhole() {
+        assertThat(SlackConversationPosts.answer("Add a test.", Set.of()))
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        MarkdownBlock.class,
+                        block -> assertThat(block.getText()).isEqualTo("Add a test."));
+    }
+
     private static ConversationEntryDTO hephaestus(String text, ConversationLinkDTO... links) {
         return new ConversationEntryDTO(
                 UUID.randomUUID(),
