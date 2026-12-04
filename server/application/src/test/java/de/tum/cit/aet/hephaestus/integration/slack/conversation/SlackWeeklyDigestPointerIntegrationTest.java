@@ -191,14 +191,12 @@ class SlackWeeklyDigestPointerIntegrationTest extends AbstractWorkspaceIntegrati
         Instant heldSince = WEEK.start().plusSeconds(1);
         assertThat(digest.getCreatedAt()).isAfter(heldSince);
         context.getBean(TransactionTemplate.class).executeWithoutResult(status -> {
-            jdbc.update(
-                    """
+            jdbc.update("""
                     INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
                          VALUES (1, CAST(? AS timestamptz), clock_timestamp(), '{}')
                     ON CONFLICT (id) DO UPDATE SET held_since = excluded.held_since,
                          lifted_at = excluded.lifted_at, lift_counts = excluded.lift_counts
-                    """,
-                    heldSince.toString());
+                    """, heldSince.toString());
 
             pointer.on(written(digest, WeeklyDigestPointer.SLACK));
 

@@ -1227,6 +1227,7 @@ export const zFeedbackStopReason = z.enum([
 	"NOT_COMPOSED",
 	"NOT_SENT_AGAIN",
 	"DEADLINE_PASSED",
+	"RESTORE_HELD",
 ]);
 
 export const zFeedbackCheck = z.object({

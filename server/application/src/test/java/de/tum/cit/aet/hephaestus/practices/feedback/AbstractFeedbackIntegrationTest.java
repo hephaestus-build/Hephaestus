@@ -106,6 +106,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT)));
+        // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
+        reviewId = UUID.randomUUID();
         createReviewOn(fixtureItemId);
     }
 
