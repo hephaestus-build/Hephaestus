@@ -148,6 +148,13 @@ If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires
 A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
 For example, an Outline document names the person after a sync, or feedback about the person was posted.
 
+An erasure that runs or has stopped also holds back one kind of team review.
+A project team can have an item whose note the person submitted and shared with review.
+While that note exists, Hephaestus cancels a review of the item as erased.
+The team-work store deletes the note when it runs.
+A request in `FAILED` before that store keeps the review cancelled until you resume the erasure and it completes.
+A new review request of the item then runs.
+
 An Outline erasure also stops with `Outline conversation copies have no recorded source`.
 That stop has the code `STORE_ERASURE_FAILED`.
 A conversation in a workspace of the erasure holds a tool result from before 1.0.0-rc.20 that can copy Outline content.
