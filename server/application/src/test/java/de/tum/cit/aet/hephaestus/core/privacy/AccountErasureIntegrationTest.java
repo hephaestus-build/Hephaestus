@@ -883,6 +883,61 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A person's login can itself be the name that would replace it, also in another case or as GitLab writes it
+     * ({@code erased_<id>} labels to {@code erased-<id>}). The erased workspace then takes the next free name, so its
+     * slug, login and connection name keep no form of the person's login (#6172).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"erased-%d", "Erased-%d", "erased_%d"})
+    void shouldNeverReplaceAPurgedNamespaceWithThePersonsOwnLogin(String loginFormat) {
+        Account administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        Account target = accounts.saveAndFlush(new Account("Target"));
+        long targetId = Objects.requireNonNull(target.getId());
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        long connection = installation(
+                "own-name-" + UUID.randomUUID().toString().substring(0, 8), "placeholder-login", AccountType.USER);
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+        String login = loginFormat.formatted(workspaceId);
+        jdbc.update("UPDATE workspace SET account_login=?, status='PURGED' WHERE id=?", login, workspaceId);
+        jdbc.update("UPDATE connection SET display_name=? WHERE id=?", login, connection);
+        long nativeId = 460_000L + workspaceId;
+        users.saveAndFlush(TestUserFactory.createUser(nativeId, login, github));
+        link(target, github, Long.toString(nativeId), null);
+        UUID requestId = personData
+                .preview(administratorId, targetId, List.of())
+                .request()
+                .getId();
+
+        personData.requestErasure(requestId, administratorId, false, false);
+        personData.run(requestId);
+
+        var request = personData.get(requestId).request();
+        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
+                        .get("installation_account"))
+                .isEqualTo(1L);
+        var erased = jdbc.queryForMap(
+                "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
+                        + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                connection);
+        String label = workspaceSlugs.label(login);
+        assertThat(erased.values())
+                .as("no name keeps the person's login, in any case or as a slug label")
+                .allSatisfy(name -> {
+                    assertThat(String.valueOf(name)).startsWith("erased-" + workspaceId + "-");
+                    assertThat(String.valueOf(name)).isNotEqualToIgnoringCase(login);
+                    assertThat(workspaceSlugs.label(String.valueOf(name))).isNotEqualTo(label);
+                });
+    }
+
     /** A workspace installed on a provider account with this login, and its GitHub connection. */
     private long installation(String slug, String login, AccountType type) {
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);

@@ -7,10 +7,16 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import tools.jackson.databind.JsonNode;
@@ -26,6 +32,8 @@ import tools.jackson.databind.ObjectMapper;
  */
 final class InstallationAccountPersonDataStore extends JdbcPersonDataStore implements DefersSelectedRows {
     static final String ERASED_DISPLAY_NAME = "Erased workspace";
+    private static final int CANDIDATES = 50;
+    private static final int RANDOM_CANDIDATES = 10;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final WorkspaceNamespaceReservation reservations;
@@ -61,17 +69,17 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         Map<Long, Namespace> purged = new LinkedHashMap<>();
         for (JsonNode row : querySelected(
-                "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug)::text",
+                "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug,"
+                        + "'name',t.display_name)::text",
                 "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED'",
                 selection)) {
-            purged.computeIfAbsent(
-                            row.path("workspace").asLong(),
-                            id -> new Namespace(
-                                    id,
-                                    row.path("login").asString(),
-                                    row.path("slug").asString()))
-                    .connections()
-                    .add(row.path("connection").asLong());
+            var namespace = purged.computeIfAbsent(
+                    row.path("workspace").asLong(),
+                    id -> new Namespace(
+                            id, row.path("login").asString(), row.path("slug").asString()));
+            namespace.connections().add(row.path("connection").asLong());
+            if (row.path("name").isString())
+                namespace.names().add(row.path("name").asString());
         }
         long erased = 0;
         for (Namespace namespace : purged.values()) {
@@ -81,7 +89,7 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
     }
 
     private long erase(Namespace namespace) {
-        String erasedSlug = slugs.allocate("erased-" + namespace.workspace(), String.valueOf(namespace.workspace()));
+        String erasedSlug = replacement(namespace);
         var parameters = Map.<String, Object>of(
                 "workspace",
                 namespace.workspace(),
@@ -110,9 +118,33 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
                 parameters);
     }
 
-    private record Namespace(long workspace, String login, String slug, List<Long> connections) {
+    /**
+     * The name that replaces the namespace: {@code erased-<id>}, then {@code erased-<id>-<n>}, then a random suffix. A
+     * candidate that equals a name of the namespace, case-folded or as a slug label (GitLab's {@code erased_42} labels
+     * to {@code erased-42}), would keep that name, so it is skipped like an unavailable one (#6172).
+     */
+    private String replacement(Namespace namespace) {
+        Set<String> kept = new HashSet<>();
+        for (String name : namespace.names()) {
+            if (name.isBlank()) continue;
+            kept.add(name.toLowerCase(Locale.ROOT));
+            kept.add(slugs.label(name));
+        }
+        String base = "erased-" + namespace.workspace();
+        var candidates = Stream.concat(
+                IntStream.rangeClosed(0, CANDIDATES).mapToObj(n -> n == 0 ? base : base + "-" + n),
+                Stream.generate(() -> base + "-" + UUID.randomUUID().toString().substring(0, 8))
+                        .limit(RANDOM_CANDIDATES));
+        return candidates
+                .filter(candidate -> !kept.contains(candidate) && slugs.isAvailable(candidate))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "No replacement name is free for erased workspace " + namespace.workspace()));
+    }
+
+    private record Namespace(long workspace, String login, String slug, List<Long> connections, List<String> names) {
         Namespace(long workspace, String login, String slug) {
-            this(workspace, login, slug, new ArrayList<>());
+            this(workspace, login, slug, new ArrayList<>(), new ArrayList<>(List.of(login, slug)));
         }
     }
 }
