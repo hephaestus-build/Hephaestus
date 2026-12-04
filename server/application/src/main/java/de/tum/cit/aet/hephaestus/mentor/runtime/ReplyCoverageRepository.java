@@ -13,8 +13,9 @@ import org.springframework.data.repository.query.Param;
 interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
     @Query(value = """
         SELECT r.id FROM mentor_request r
-        JOIN mentor_source s ON s.id = r.source_id AND s.account_id = r.account_id
-        WHERE s.workspace_id = :workspaceId AND r.account_id = :accountId AND r.id = :requestId
+        JOIN mentor_source s ON s.id = r.source_id AND s.account_id = r.account_id AND s.owner_kind = 'PERSONAL'
+        WHERE s.workspace_id = :workspaceId
+          AND r.account_id = :accountId AND r.owner_kind = 'PERSONAL' AND r.id = :requestId
         FOR UPDATE OF r
         """, nativeQuery = true)
     Optional<UUID> lockRequest(
@@ -24,7 +25,7 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
 
     @Query(value = """
         SELECT r.id FROM reply_coverage c
-        JOIN mentor_request r ON r.account_id = c.account_id AND r.id = c.request_id
+        JOIN mentor_request r ON r.account_id = c.account_id AND r.owner_kind = 'PERSONAL' AND r.id = c.request_id
         WHERE c.workspace_id = :workspaceId AND c.source_key = :sourceKey AND c.delivery_key = :deliveryKey
         FOR UPDATE OF r
         """, nativeQuery = true)
