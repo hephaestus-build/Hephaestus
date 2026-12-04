@@ -75,9 +75,11 @@ final class PersonDataSelectionRebuild {
             if (store.selectionMustStayUnchanged()
                     && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
-                // A step that defers selected rows erased only some of them, so all of them run again.
-                if (store instanceof DefersSelectedRows) erased.clear();
-                else if (receipt == null) erased.removeAll(before.unerased());
+                // A step that defers selected rows erased only some of them. It keeps its receipt until the selection
+                // grows, as on main, and then runs again over its whole selection.
+                if (store instanceof DefersSelectedRows) {
+                    if (receipt == null || rows.size() > before.rows().size()) erased.clear();
+                } else if (receipt == null) erased.removeAll(before.unerased());
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
                 // A deferring step counts every selected row again, so it carries no earlier count.
                 erasedBefore = store instanceof DefersSelectedRows
