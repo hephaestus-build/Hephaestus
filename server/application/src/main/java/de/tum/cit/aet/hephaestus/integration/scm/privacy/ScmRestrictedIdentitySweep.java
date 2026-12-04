@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -57,6 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnServerRole
+@WorkspaceAgnostic("Erasure restrictions are instance-wide: the sweep repairs every workspace's mirror rows")
 public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPersonWriteListener {
     private static final Logger log = LoggerFactory.getLogger(ScmRestrictedIdentitySweep.class);
     static final String PROFILE = "user";
