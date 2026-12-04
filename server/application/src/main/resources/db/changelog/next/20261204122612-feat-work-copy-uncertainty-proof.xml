@@ -7,6 +7,9 @@ SET LOCAL lock_timeout = '5s';
 ALTER TABLE agent_action ADD COLUMN uncertainty_resolution varchar(16);
 ALTER TABLE agent_action ADD CONSTRAINT ck_agent_action_uncertainty_resolution CHECK (
  uncertainty_resolution IS NULL OR uncertainty_resolution IN ('FOUND','ABSENT','REFUSED','RECONCILED'));
+CREATE INDEX idx_agent_action_work_copy_unresolved ON agent_action(lane_key, ended_at)
+ WHERE state = 'UNCERTAIN' AND write_started_at IS NOT NULL AND uncertainty_resolution IS NULL
+ AND kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK');
 
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN

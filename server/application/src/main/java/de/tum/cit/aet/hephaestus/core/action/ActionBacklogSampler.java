@@ -18,8 +18,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * The outbox backlog as gauges: actions that have not ended and that this build can decode, by kind and state, and how long the oldest due action of
- * each kind has waited. It also measures how long the oldest pending restore check has waited. A failed pass keeps
- * the last values, so a database blip does not read as an empty outbox.
+ * each kind has waited. It also measures how long the oldest pending restore check has waited, and how
+ * many work-copy lanes wait for proof of an uncertain write. A failed pass keeps the last values, so a
+ * database blip does not read as an empty outbox.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,6 +36,8 @@ public class ActionBacklogSampler {
     private final Map<ActionKind, Map<ActionState, AtomicLong>> backlog = new EnumMap<>(ActionKind.class);
     private final Map<ActionKind, AtomicLong> oldestDue = new EnumMap<>(ActionKind.class);
     private final AtomicLong oldestPendingCheck = new AtomicLong();
+    private final AtomicLong blockedWorkLanes = new AtomicLong();
+    private final AtomicLong oldestBlockedWork = new AtomicLong();
     private final Counter failures;
 
     ActionBacklogSampler(AgentActionRepository actions, List<ActionAdapter> adapters, MeterRegistry meters) {
@@ -67,6 +70,12 @@ public class ActionBacklogSampler {
         failures = Counter.builder(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                 .description("Outbox backlog passes that failed; the gauges kept their last values")
                 .register(meters);
+        Gauge.builder(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES, blockedWorkLanes, AtomicLong::get)
+                .description("Target lanes held by an uncertain work-copy action")
+                .register(meters);
+        Gauge.builder(CoreMetrics.ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS, oldestBlockedWork, AtomicLong::get)
+                .description("Seconds since the oldest unreconciled work-copy action became uncertain")
+                .register(meters);
     }
 
     @Scheduled(fixedDelay = 30, initialDelay = 10, timeUnit = TimeUnit.SECONDS)
@@ -81,11 +90,15 @@ public class ActionBacklogSampler {
                 ages.merge(kind, row.getOldestDueSeconds(), Math::max);
             }
             long pendingCheckAge = actions.oldestPendingCheckSeconds();
+            var blocked = actions.blockedWorkLanes();
             // Published only after the whole pass read, so no scrape sees a half-written outbox.
             backlog.forEach((kind, states) -> states.forEach((state, count) ->
                     count.set(counts.getOrDefault(kind, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((kind, age) -> age.set(ages.getOrDefault(kind, 0L)));
             oldestPendingCheck.set(pendingCheckAge);
+            blockedWorkLanes.set(blocked.map(AgentActionRepository.BlockedWorkLanes::getLanes).orElse(0L));
+            oldestBlockedWork.set(
+                    blocked.map(AgentActionRepository.BlockedWorkLanes::getOldestBlockedSeconds).orElse(0L));
         } catch (RuntimeException e) {
             failures.increment();
             log.atWarn()

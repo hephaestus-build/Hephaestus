@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 
@@ -54,6 +55,19 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
         sampler.sample();
 
         assertThat(backlog(ActionKind.EMAIL, "EXECUTING")).isZero();
+    }
+
+    @Test
+    void shouldPublishTheCountAndAgeOfUncertainWorkCopyLanes() {
+        var blocked = mock(AgentActionRepository.BlockedWorkLanes.class);
+        when(blocked.getLanes()).thenReturn(2L);
+        when(blocked.getOldestBlockedSeconds()).thenReturn(21601L);
+        when(repository.blockedWorkLanes()).thenReturn(Optional.of(blocked));
+
+        sampler.sample();
+
+        assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES).gauge().value()).isEqualTo(2);
+        assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS).gauge().value()).isEqualTo(21601);
     }
 
     private double backlog(ActionKind kind, String state) {

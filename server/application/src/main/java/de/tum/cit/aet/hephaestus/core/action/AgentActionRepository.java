@@ -276,6 +276,19 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix);
 
+    interface BlockedWorkLanes {
+        long getLanes();
+
+        long getOldestBlockedSeconds();
+    }
+
+    @WorkspaceAgnostic("Counts blocked work-copy lanes across the instance without names or content")
+    @Query(value = """
+            SELECT COUNT(DISTINCT lane_key) AS lanes,
+              COALESCE(FLOOR(EXTRACT(EPOCH FROM clock_timestamp() - MIN(ended_at))), 0)::bigint AS "oldestBlockedSeconds"
+            FROM agent_action WHERE\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
+    Optional<BlockedWorkLanes> blockedWorkLanes();
+
     @Modifying
     @Query(value = """
             UPDATE agent_action SET uncertainty_resolution = :resolution

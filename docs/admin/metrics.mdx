@@ -837,6 +837,8 @@ A failed sample keeps the last values.
 | `action_oldest_due_seconds` | Gauge | `kind` | How long the oldest due action of the kind has waited. An admitted action is due from its next attempt time, and an action in its retry backoff is not due yet. An action whose lease expired, and that no replica took again, is due from the end of that lease. 0 when none is due |
 | `restore_check_oldest_pending_seconds` | Gauge | none | How long the oldest pending restore check has waited after a restore. 0 when none is pending. [Alert rules](./alert-rules) uses it |
 | `action_backlog_sampler_failures_total` | Counter | none | Backlog samples that failed |
+| `action_work_copy_blocked_lanes` | Gauge | none | Work targets held by an uncertain copy |
+| `action_work_copy_oldest_blocked_seconds` | Gauge | none | Seconds since the oldest unreconciled copy became uncertain. Zero when no copy holds a target |
 
 ## MCP client metrics
 

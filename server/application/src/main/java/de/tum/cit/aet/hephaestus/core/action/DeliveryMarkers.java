@@ -59,7 +59,7 @@ public interface DeliveryMarkers {
      * @param kind the Slack payload kind, only for Slack
      * @param covers the {@code ts} of the covered Slack messages, empty when the post covers none
      * @param draft a GitLab draft note or a pending GitHub review: it counts for the generation floor, never as found
-     * @param threadRef the GitLab discussion that holds the note, for an anchored part; null elsewhere
+     * @param threadRef the GitHub review thread or GitLab discussion that holds an anchored part; null elsewhere
      */
     record Marker(
             String key,

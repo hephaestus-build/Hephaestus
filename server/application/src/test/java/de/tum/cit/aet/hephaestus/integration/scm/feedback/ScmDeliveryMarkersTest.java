@@ -38,7 +38,7 @@ class ScmDeliveryMarkersTest {
 
     @Test
     void aDraftCanSetTheFloorAndDoesNotProveAPublishedWrite() {
-        var draft = new DeliveryMarkers.Marker(KEY, "draft", LANE, 12, "line-1", null, List.of(), true);
+        var draft = new DeliveryMarkers.Marker(KEY, "draft", null, LANE, 12, "line-1", null, List.of(), true);
         assertThat(ScmDeliveryMarkers.lookup(new DeliveryMarkers.Complete(List.of(draft)), KEY))
                 .isEqualTo(new DeliveryMarkers.Absent());
     }
@@ -64,6 +64,6 @@ class ScmDeliveryMarkersTest {
     }
 
     private static DeliveryMarkers.Marker marker(String nativeRef, String part) {
-        return new DeliveryMarkers.Marker(KEY, nativeRef, LANE, 12, part, null, List.of(), false);
+        return new DeliveryMarkers.Marker(KEY, nativeRef, null, LANE, 12, part, null, List.of(), false);
     }
 }

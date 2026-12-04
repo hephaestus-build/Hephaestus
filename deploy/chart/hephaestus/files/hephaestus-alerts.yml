@@ -1197,6 +1197,13 @@ groups:
         annotations:
           summary: Readback could not tell whether feedback reached the work on {{ $labels.provider }}
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWorkCopyLaneBlocked
+        expr: max(action_work_copy_oldest_blocked_seconds{job="hephaestus"}) > 21600
+        labels:
+          severity: warning
+        annotations:
+          summary: A copy on the work has waited more than six hours for proof of an earlier write
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first
       # appears above zero counts too.

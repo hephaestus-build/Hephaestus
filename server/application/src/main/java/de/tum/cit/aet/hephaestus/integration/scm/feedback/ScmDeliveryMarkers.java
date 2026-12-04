@@ -76,7 +76,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                     target: %s(iid: $iid) {
                         notes(last: 100, before: $before) {
                             pageInfo { hasPreviousPage startCursor }
-                            nodes { id body author { id } }
+                            nodes { id body discussion { id } author { id } }
                         }
                     }
                 }
@@ -164,7 +164,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                         "comments"),
                 "hasNextPage",
                 "endCursor",
-                comment -> addGitHub(comment, markers));
+                comment -> addGitHub(comment, null, markers));
         if (!"PullRequest".equals(type)) return;
         String reviews = GITHUB_WORK.formatted("""
                 ... on PullRequest {
@@ -178,7 +178,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 after -> field(githubWork(client, reviews, variables, after, repo.getNativeId()), "reviews"),
                 "hasNextPage",
                 "endCursor",
-                review -> addGitHub(review, markers));
+                review -> addGitHub(review, null, markers));
         String threads = GITHUB_WORK.formatted("""
                 ... on PullRequest {
                     reviewThreads(first: 100, after: $after) {
@@ -191,13 +191,16 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 after -> field(githubWork(client, threads, variables, after, repo.getNativeId()), "reviewThreads"),
                 "hasNextPage",
                 "endCursor",
-                thread -> pages(
-                        after -> graphField(
-                                request(client, GITHUB_REVIEW_COMMENTS, Map.of("thread", string(thread, "id")), "after", after),
-                                "node.comments"),
-                        "hasNextPage",
-                        "endCursor",
-                        comment -> addGitHub(comment, markers)));
+                thread -> {
+                    String threadRef = string(thread, "id");
+                    pages(
+                            after -> graphField(
+                                    request(client, GITHUB_REVIEW_COMMENTS, Map.of("thread", threadRef), "after", after),
+                                    "node.comments"),
+                            "hasNextPage",
+                            "endCursor",
+                            comment -> addGitHub(comment, threadRef, markers));
+                });
     }
 
     private static Map<?, ?> githubWork(
@@ -207,9 +210,10 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
         return field(root, "target");
     }
 
-    private static void addGitHub(Map<?, ?> node, List<Marker> markers) {
+    private static void addGitHub(Map<?, ?> node, @Nullable String threadRef, List<Marker> markers) {
         add(
                 string(node, "id"),
+                threadRef,
                 body(node),
                 Boolean.TRUE.equals(node.get("viewerDidAuthor")),
                 "PENDING".equals(node.get("state")),
@@ -236,7 +240,11 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                     for (var value : nodes) {
                         if (!(value instanceof Map<?, ?> node)) throw new ReadFailure("incomplete-page");
                         boolean own = node.get("author") instanceof Map<?, ?> author && viewer.equals(author.get("id"));
-                        add(string(node, "id"), body(node), own, false, markers);
+                        String threadRef = node.get("discussion") instanceof Map<?, ?> discussion
+                                        && discussion.get("id") instanceof String id
+                                ? id
+                                : null;
+                        add(string(node, "id"), threadRef, body(node), own, false, markers);
                     }
                     return notes;
                 },
@@ -264,16 +272,20 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
             if (!draft.path("id").isIntegralNumber() || !draft.path("note").isString())
                 throw new ReadFailure("incomplete-page");
             String id = "gitlab-draft:" + projectId + ":" + number + ":" + draft.path("id").asLong();
-            add(id, draft.path("note").asString(), true, true, markers);
+            add(id, null, draft.path("note").asString(), true, true, markers);
         }
     }
 
-    private static void add(String nativeRef, String body, boolean own, boolean draft, List<Marker> markers) {
+    private static void add(
+            String nativeRef, @Nullable String threadRef, String body, boolean own, boolean draft, List<Marker> markers) {
         var parsed = DeliveryKeys.trailingWorkMarkers(body);
         if (parsed.isEmpty()) return;
         if (!own || parsed.size() > 1) throw new ReadFailure("unverified-marker");
         var marker = parsed.getFirst();
-        markers.add(new Marker(marker.key(), nativeRef, marker.lane(), marker.gen(), marker.part(), null, List.of(), draft));
+        boolean anchored = marker.part().startsWith("line-") || marker.part().startsWith("file-");
+        markers.add(new Marker(
+                marker.key(), nativeRef, anchored ? threadRef : null, marker.lane(), marker.gen(), marker.part(),
+                null, List.of(), draft));
     }
 
     static void pages(
