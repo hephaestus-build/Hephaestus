@@ -44,7 +44,10 @@ public class FeedbackListReadQuery {
 
     public long count(long workspaceId, FeedbackQueryFilter filter, TeamContent content) {
         return queries.countMatching(
-                workspaceId, mapper.writeValueAsString(filter), content.teamsParameter(), content.endedReviewsParameter());
+                workspaceId,
+                mapper.writeValueAsString(filter),
+                content.teamsParameter(),
+                content.endedReviewsParameter());
     }
 
     /**

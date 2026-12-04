@@ -110,7 +110,8 @@ public class ReviewSummaryQueryService {
     }
 
     public long count(long workspaceId, ReviewFilterParams filter) {
-        return reviews.countMatching(workspaceId, filter, null, pageReferences.teamContentForFilter(workspaceId, filter));
+        return reviews.countMatching(
+                workspaceId, filter, null, pageReferences.teamContentForFilter(workspaceId, filter));
     }
 
     public ReviewRefDTO ref(Review review) {
