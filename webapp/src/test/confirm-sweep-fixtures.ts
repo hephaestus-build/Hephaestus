@@ -30,6 +30,7 @@ import type {
 	ProductFeedbackDestinations,
 	ReleaseStatus,
 	ReviewDetail,
+	ReviewFileCoverage,
 	ReviewResult,
 	ReviewSummary,
 } from "@/api/types.gen";
@@ -476,6 +477,32 @@ const teamReviewObservation = {
 	unverifiableReason: null,
 } satisfies Wire<ReviewResult>;
 
+const teamReviewCoverage = {
+	reviewId: teamReview.id,
+	status: teamReview.status,
+	contentState: teamReview.contentState,
+	practices: [
+		{
+			counts: { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			level: "ITEM",
+			practiceName: teamReviewObservation.practiceName,
+			practiceSlug: teamReviewObservation.practiceSlug,
+			item: {
+				practiceSlug: teamReviewObservation.practiceSlug,
+				status: "JUDGED",
+				reason: null,
+				resultId: teamReviewObservation.id,
+			},
+		},
+	],
+	files: [],
+	fileCount: 0,
+	truncated: false,
+	excluded: null,
+	excludedCount: null,
+	excludedTruncated: null,
+} satisfies ReviewFileCoverage;
+
 const integrations = [
 	{
 		kind: "GITHUB",
@@ -893,6 +920,10 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
+		),
+		http.get(
+			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews/${TEAM_REVIEW_ID}/coverage`,
+			() => HttpResponse.json(teamReviewCoverage),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),
