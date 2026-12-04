@@ -48,6 +48,7 @@ FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider 
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#repositoryReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under TeamAudience.feedbackShown
+FeedbackRepository#awaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery selects only the feedback ids waiting in its workspace; no content is served
 FeedbackRepository#developerOf ALL_ROWS NEVER_SERVED the send transaction reads the addressee of the piece it delivers; it serves no row
 FeedbackRepository#expiredConversationWorkspaces ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper finds workspaces with expired pieces; ids only
 FeedbackRepository#expiredIds ALL_ROWS NEVER_SERVED retention finds expired pieces to delete; ids only
@@ -62,6 +63,7 @@ FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, Feedba
 FeedbackRepository#lockCitingResults ALL_ROWS NEVER_SERVED erasure locks the pieces that cite erased results
 FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
 FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome
+FeedbackRepository#workspacesAwaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery enumerates workspace ids only
 FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention finds workspaces with expired pieces; ids only
 FeedbackThreadResolutionRepository#findOwnedThreads ALL_ROWS NEVER_SERVED the thread resolver job decides which of the developer's threads on the work to resolve; copy ids and thread refs
 FeedbackThreadResolutionRepository#humanControlled ALL_ROWS NEVER_SERVED the thread resolver job asks whether a person controls a thread; a boolean

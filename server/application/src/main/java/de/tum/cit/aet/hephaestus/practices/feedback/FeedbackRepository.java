@@ -27,6 +27,22 @@ import tools.jackson.databind.JsonNode;
 @Transactional
 public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSpecificationExecutor<Feedback> {
 
+    @WorkspaceAgnostic(
+            "Discovers workspaces awaiting mark restoration; each feedback is reconsidered within its workspace")
+    @Query(value = """
+        SELECT DISTINCT workspace_id FROM feedback
+        WHERE destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
+        ORDER BY workspace_id
+        """, nativeQuery = true)
+    List<Long> workspacesAwaitingMarkRestoration(String flag);
+
+    @Query(value = """
+        SELECT id FROM feedback WHERE workspace_id = :workspaceId
+        AND destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
+        ORDER BY id
+        """, nativeQuery = true)
+    List<UUID> awaitingMarkRestoration(long workspaceId, String flag);
+
     /** Workspaces with feedback past the retention: delivered by {@code cutoff}, or undelivered and created by it. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")
     @Query(value = """

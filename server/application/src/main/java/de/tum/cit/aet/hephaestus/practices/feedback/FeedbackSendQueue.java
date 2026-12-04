@@ -92,7 +92,21 @@ public class FeedbackSendQueue {
                 : action;
     }
 
+    /** The work pinned by mark restoration before it changes the withheld copies. */
+    void queueForMarkRestoration(Feedback row, FeedbackSendAction action, String target) {
+        enqueue(row, posting(row, action), null, Optional.of(target));
+    }
+
+    Optional<String> workTarget(Feedback row) {
+        Long itemId = row.getItemId();
+        return itemId == null ? Optional.empty() : deliveryTargets.find(row.getWorkspaceId(), itemId);
+    }
+
     private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
+        enqueue(row, action, deadline, workTarget(row));
+    }
+
+    private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
         var prior = actions.newestWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
         var send = prior.map(p -> FeedbackSend.of(row.getId(), row.getWorkspaceId(), p));
         if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
@@ -101,7 +115,7 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, deadline);
+        next(row, action, deadline, target);
     }
 
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
@@ -111,13 +125,15 @@ public class FeedbackSendQueue {
     }
 
     private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
+        next(row, action, deadline, workTarget(row));
+    }
+
+    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         String ownerPrefix = ownerPrefix(feedbackId);
-        Long itemId = row.getItemId();
-        var target = itemId == null ? Optional.<String>empty() : deliveryTargets.find(workspaceId, itemId);
-        String outboxLane = target.map(value -> "work-target:" + workspaceId + ":" + value)
-                .orElseGet(() -> lane(feedbackId));
+        String outboxLane =
+                target.map(value -> "work-target:" + workspaceId + ":" + value).orElseGet(() -> lane(feedbackId));
         actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
@@ -138,8 +154,8 @@ public class FeedbackSendQueue {
                             row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action))));
             return;
         }
-        String providerTarget = target
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The work is unavailable."));
+        String providerTarget =
+                target.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The work is unavailable."));
         var delivery = new WorkCopyDelivery(workspaceId, providerTarget, row.getDeveloperId());
         String copyLane = delivery.lane();
         int generation = generations.next(workspaceId, row.getDeveloperId(), copyLane);
