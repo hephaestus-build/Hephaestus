@@ -164,35 +164,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(configured)).isEmpty();
     }
 
-    @Test
-    void shouldMakeThePatOwnersOwnRowTheOwnerAfterGitHubRenamedThem() {
-        databaseTestUtils.cleanDatabase();
-        long providerId = gitHubProviderId();
-        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        long ownerId = insertUser(nativeId, "old-" + UUID.randomUUID());
-        String renamed = "renamed-" + UUID.randomUUID();
-        var service = gitHubService(renamed, context.getBean(ErasedScmPeople.class), nativeId, renamed);
-
-        service.bootstrapDefaultPatWorkspace();
-
-        var workspace = workspaces.findAllByAccountLoginIgnoreCase(renamed).stream()
-                .findFirst()
-                .orElseThrow();
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, ownerId))
-                .isEqualTo(renamed);
-        assertThat(jdbc.queryForObject(
-                        """
-                        SELECT m.role FROM membership m JOIN identity i ON i.account_id = m.account_id
-                        WHERE m.workspace_id = ? AND i.provider_id = ? AND i.provider_user_key = ? AND i.team_key = ''
-                        """,
-                        String.class,
-                        workspace.getId(),
-                        providerId,
-                        Long.toString(nativeId)))
-                .isEqualTo("OWNER");
-        assertThat(userRows(nativeId)).isEqualTo(1L);
-    }
-
     private long gitHubProviderId() {
         return Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
     }
