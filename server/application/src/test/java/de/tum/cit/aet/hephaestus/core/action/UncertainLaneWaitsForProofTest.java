@@ -13,7 +13,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
@@ -29,6 +31,9 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaces;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     private long workspace;
     private String lane;
 
@@ -40,11 +45,14 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         lane = "work-target:" + workspace + ":github:123#31";
     }
 
-    @Test
-    void aTimeoutDoesNotAdvanceTheLaneAndItsRecheckCanPassNewerWork() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aTimeoutHoldsNewerWorkAndRecheckCanRunInEitherEnqueueOrder(boolean newerFirst) {
         UUID uncertain = timeout();
-        UUID newer = enqueue(null);
-        UUID recheck = enqueue(uncertain);
+        UUID first = enqueue(newerFirst ? null : uncertain);
+        UUID second = enqueue(newerFirst ? uncertain : null);
+        UUID newer = newerFirst ? first : second;
+        UUID recheck = newerFirst ? second : first;
 
         assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
         var claim = store.claim(recheck, LEASE, ADMISSION).orElseThrow();
@@ -60,7 +68,19 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         UUID newer = enqueue(null);
 
         assertThat(actions.resolveUncertainty(workspace, uncertain, proof)).isTrue();
-        assertThat(actions.resolveUncertainty(workspace, uncertain, proof)).isFalse();
+        var laterProof = proof == UncertaintyResolution.ABSENT ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT;
+        assertThat(actions.resolveUncertainty(workspace, uncertain, laterProof)).isFalse();
+        assertThat(jdbc.sql("""
+                SELECT state, stop_reason, uncertainty_resolution
+                FROM agent_action WHERE workspace_id = :workspace AND id = :id
+                """)
+                .param("workspace", workspace)
+                .param("id", uncertain)
+                .query()
+                .singleRow())
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "WRITE_UNCONFIRMED")
+                .containsEntry("uncertainty_resolution", proof.name());
         assertThat(store.claim(newer, LEASE, ADMISSION)).isPresent();
     }
 
