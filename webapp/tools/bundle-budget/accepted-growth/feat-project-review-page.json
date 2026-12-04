@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage.tsx?tsr-split=component",
+			"gzipBytes": 21646,
+			"acceptedBy": "branch feat/project-review-page",
+			"reason": "The project review page, its review list and its coverage view are new routes for team members; each loads only on its own address."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"gzipBytes": 9340,
+			"acceptedBy": "branch feat/project-review-page",
+			"reason": "The project review page, its review list and its coverage view are new routes for team members; each loads only on its own address."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/index.tsx?tsr-split=component",
+			"gzipBytes": 4922,
+			"acceptedBy": "branch feat/project-review-page",
+			"reason": "The project review page, its review list and its coverage view are new routes for team members; each loads only on its own address."
+		}
+	]
+}
