@@ -13,12 +13,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Transactional
 class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
@@ -39,6 +46,9 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OwnerScope owners;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private long workspace;
 
@@ -47,6 +57,11 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("reply-coverage-" + UUID.randomUUID()))
                 .getId());
+    }
+
+    @BeforeEach
+    void bindOwner() {
+        owners.ofJob(ACCOUNT);
     }
 
     @Test
@@ -76,8 +91,52 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
                         new ReplyCoverage.AlreadyAnswered(Map.of(first.sourceKey(), OTHER, second.sourceKey(), OTHER)));
         assertThat(rows(free, free)).isEmpty();
         assertThat(rows(first, second)).hasSize(2);
+        workspaces.flush();
         assertThat(jdbc.queryForObject("SELECT display_name FROM workspace WHERE id = ?", String.class, workspace))
                 .isEqualTo(displayName);
+    }
+
+    @Test
+    void shouldCoverOnlyOneBatchWhenTwoBatchesShareASource() throws Exception {
+        var firstOnly = source("000001");
+        var shared = source("000002");
+        var secondOnly = source("000003");
+        var ready = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> coverConcurrently(ready, KEY, List.of(shared, firstOnly)));
+            var second = executor.submit(() -> coverConcurrently(ready, OTHER, List.of(secondOnly, shared)));
+
+            var firstResult = first.get(30, TimeUnit.SECONDS);
+            var secondResult = second.get(30, TimeUnit.SECONDS);
+            boolean firstWon = firstResult instanceof ReplyCoverage.Covered;
+            String winningKey = firstWon ? KEY : OTHER;
+            var won = firstWon ? firstOnly : secondOnly;
+            var lost = firstWon ? secondOnly : firstOnly;
+
+            assertThat(List.of(firstResult, secondResult))
+                    .containsExactlyInAnyOrder(
+                            new ReplyCoverage.Covered(),
+                            new ReplyCoverage.AlreadyAnswered(Map.of(shared.sourceKey(), winningKey)));
+            assertThat(rows(shared, won))
+                    .hasSize(2)
+                    .allSatisfy(row -> assertThat(row).containsEntry("delivery_key", winningKey));
+            assertThat(rows(lost, lost)).isEmpty();
+        }
+    }
+
+    private ReplyCoverage.Cover coverConcurrently(CyclicBarrier ready, String deliveryKey, List<Source> batch) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(ACCOUNT);
+            try {
+                ready.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            } catch (BrokenBarrierException | TimeoutException failed) {
+                throw new IllegalStateException(failed);
+            }
+            return coverage.cover(workspace, deliveryKey, batch);
+        }));
     }
 
     @Test
@@ -161,8 +220,6 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteCoverageWithTheMentorRequest() {
         var source = source("000001");
         coverage.recoverPosted(workspace, KEY, TS, source);
-        // The coverage row and the cascade must run in the same transaction.
-        owners.ofJob(source.accountId());
         assertThat(jdbc.update(
                         "DELETE FROM mentor_request WHERE account_id = ? AND id = ?",
                         source.accountId(),

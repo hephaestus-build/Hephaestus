@@ -11,6 +11,28 @@ import org.springframework.data.repository.query.Param;
 
 @ConditionalOnServerRole
 interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
+    @Query(value = """
+        SELECT r.id FROM mentor_request r
+        JOIN mentor_source s ON s.id = r.source_id AND s.account_id = r.account_id
+        WHERE s.workspace_id = :workspaceId AND r.account_id = :accountId AND r.id = :requestId
+        FOR UPDATE OF r
+        """, nativeQuery = true)
+    Optional<UUID> lockRequest(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("requestId") UUID requestId);
+
+    @Query(value = """
+        SELECT r.id FROM reply_coverage c
+        JOIN mentor_request r ON r.account_id = c.account_id AND r.id = c.request_id
+        WHERE c.workspace_id = :workspaceId AND c.source_key = :sourceKey AND c.delivery_key = :deliveryKey
+        FOR UPDATE OF r
+        """, nativeQuery = true)
+    Optional<UUID> lockCoveredRequest(
+            @Param("workspaceId") long workspaceId,
+            @Param("sourceKey") String sourceKey,
+            @Param("deliveryKey") String deliveryKey);
+
     @Modifying
     @Query(value = """
         INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
@@ -27,9 +49,9 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
 
     @Query(value = """
         SELECT delivery_key FROM reply_coverage
-        WHERE workspace_id = :workspaceId AND source_key = :sourceKey FOR UPDATE
+        WHERE workspace_id = :workspaceId AND source_key = :sourceKey
         """, nativeQuery = true)
-    Optional<String> lockKey(@Param("workspaceId") long workspaceId, @Param("sourceKey") String sourceKey);
+    Optional<String> findKey(@Param("workspaceId") long workspaceId, @Param("sourceKey") String sourceKey);
 
     @Modifying
     @Query(value = """
@@ -50,12 +72,14 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
     @Query(value = """
         DELETE FROM reply_coverage
         WHERE workspace_id = :workspaceId AND source_key = :sourceKey AND delivery_key = :deliveryKey
+          AND request_id = :requestId
           AND post_ts IS NULL
         """, nativeQuery = true)
     int uncover(
             @Param("workspaceId") long workspaceId,
             @Param("sourceKey") String sourceKey,
-            @Param("deliveryKey") String deliveryKey);
+            @Param("deliveryKey") String deliveryKey,
+            @Param("requestId") UUID requestId);
 
     @Modifying
     @Query(value = """
