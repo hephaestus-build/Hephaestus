@@ -416,7 +416,7 @@ function migrationBase(base: string): string {
 		const resolved = spawnSync(
 			"git",
 			["rev-parse", "--verify", "--quiet", "--end-of-options", `${configured}^{commit}`],
-			{ encoding: "utf8", env: environmentWithoutGitRepository() },
+			{ encoding: "utf8", env: environmentWithoutGitRepository(), maxBuffer: CAPTURE_LIMIT_BYTES },
 		);
 		if (resolved.status === 0) {
 			return resolved.stdout.trim();
