@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -1312,9 +1311,12 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         assertThat(repository.findLive(workspace, subject)).isEmpty();
     }
 
-    /** The real runs, with this many conversation turns at once; null for no cap. */
+    /**
+     * The real runs, with this many conversation turns at once; null for no cap. A mock that delegates to the bean, not a
+     * spy of it: the bean is a Spring proxy, and stubbing a spy of a proxy makes Spring unwrap it mid-stubbing.
+     */
     private AgentRuns withTurns(@Nullable Integer turns) {
-        AgentRuns capped = spy(runs);
+        AgentRuns capped = mock(AgentRuns.class, delegatesTo(runs));
         var limits = runs.capacity();
         doReturn(new AgentCapacityProperties(
                         limits.leaseTtl(),
