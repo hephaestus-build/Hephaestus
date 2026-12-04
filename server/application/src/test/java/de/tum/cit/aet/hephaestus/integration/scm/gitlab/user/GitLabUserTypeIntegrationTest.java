@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -55,6 +56,9 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabUserService gitLabUserService;
+
+    @Autowired
+    private ErasedScmPeople erased;
 
     @Autowired
     private GitLabGraphQlResponseHandler responseHandler;
@@ -172,7 +176,8 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
         GitLabUserService service =
-                new GitLabUserService(userRepository, gitLabProperties, provided(clients), provided(responseHandler));
+                new GitLabUserService(
+                        userRepository, erased, gitLabProperties, provided(clients), provided(responseHandler));
         return service.fetchCanonicalUsers(
                 1L,
                 nodes.stream()

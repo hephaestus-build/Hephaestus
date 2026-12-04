@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -58,6 +59,7 @@ public class GitLabCollaboratorSyncService {
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabUserService userService;
+    private final ErasedScmPeople erased;
     private final GitLabProperties gitLabProperties;
     private final TransactionTemplate transactionTemplate;
     private final GitLabWorkspaceLinkService workspaceLinkService;
@@ -68,6 +70,7 @@ public class GitLabCollaboratorSyncService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabUserService userService,
+            ErasedScmPeople erased,
             GitLabProperties gitLabProperties,
             TransactionTemplate transactionTemplate,
             GitLabWorkspaceLinkService workspaceLinkService,
@@ -76,6 +79,7 @@ public class GitLabCollaboratorSyncService {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.userService = userService;
+        this.erased = erased;
         this.gitLabProperties = gitLabProperties;
         this.transactionTemplate = transactionTemplate;
         this.workspaceLinkService = workspaceLinkService;
@@ -139,6 +143,10 @@ public class GitLabCollaboratorSyncService {
             }
             Set<Long> syncedUserIds = new HashSet<>();
             for (ListedCollaborator member : listed) {
+                // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one
+                // (#6185).
+                Long nativeId = nativeIdOf(member.globalId());
+                if (nativeId != null && erased.erased(providerId, nativeId)) continue;
                 User user = userService.findOrCreateUser(member.lookup(), providerId);
                 if (user == null) {
                     status.setRollbackOnly();
@@ -222,7 +230,7 @@ public class GitLabCollaboratorSyncService {
                 }
                 // A later page that names another project, or none after one that did, is no page of this listing.
                 Long pageProjectId =
-                        projectNativeId(response.field("project.id").getValue());
+                        nativeIdOf(response.field("project.id").getValue());
                 if (firstPage) {
                     projectNativeId = pageProjectId;
                     firstPage = false;
@@ -273,8 +281,8 @@ public class GitLabCollaboratorSyncService {
         return Optional.empty();
     }
 
-    /** The numeric project id of a GitLab project GID, or null when GitLab named none or not a readable one. */
-    private static @Nullable Long projectNativeId(@Nullable Object globalId) {
+    /** The numeric id of a GitLab GID, such as a project's or a user's, or null when GitLab named none readable. */
+    private static @Nullable Long nativeIdOf(@Nullable Object globalId) {
         if (!(globalId instanceof String id)) {
             return null;
         }

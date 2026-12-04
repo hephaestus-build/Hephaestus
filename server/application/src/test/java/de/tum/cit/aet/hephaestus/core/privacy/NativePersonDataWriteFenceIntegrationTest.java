@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -21,8 +22,10 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -65,6 +68,9 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
+    @Autowired
+    private SourceProviderNamespaces namespaces;
+
     @Test
     void shouldRejectAnOldSnapshotForAdmissionAndFinalErasureValidation() {
         var tx = new TransactionTemplate(transactions);
@@ -85,8 +91,11 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var original = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test"));
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
-        var alias = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/"));
+        // Every provider row is created through the source namespaces, which copy the restrictions of its aliases.
+        long aliasId = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> namespaces.createIdentityProvider(
+                        IdentityProviderType.GITLAB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
+        var alias = providers.findById(aliasId).orElseThrow();
         var otherInstance = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test:8443"));
         var otherType = providers.saveAndFlush(
@@ -164,6 +173,54 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
             assertThat(fence.holdForAccountWrite(otherAccountId)).isTrue();
             assertThat(fence.holdForAccountWrite(targetAccountId)).isFalse();
         });
+    }
+
+    @Test
+    void shouldCopyAnErasureToAnAliasThatExistedWhenTheErasureWasAdmitted() {
+        String host = "early-" + UUID.randomUUID() + ".example.test";
+        var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
+        var alias = providers.saveAndFlush(new IdentityProvider(
+                IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/"));
+        var otherInstance =
+                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + ":8443"));
+        var identity = new PersonIdentity(Objects.requireNonNull(original.getId()), "42", null);
+        var request = requests.saveAndFlush(new PersonDataRequest());
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            fence.holdForErasure(List.of(identity));
+            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+        });
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT active_request_id FROM identity_restriction"
+                                + " WHERE provider_id=? AND provider_user_key='42' AND team_key='' AND kind='ERASED'",
+                        UUID.class,
+                        alias.getId()))
+                .as("the alias carries the restriction and the request that owns it")
+                .isEqualTo(request.getId());
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(alias.getId()), "42", null))
+                .isTrue();
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(otherInstance.getId()), "42", null))
+                .isFalse();
+    }
+
+    @Test
+    void shouldCopyAnErasureToAnAliasCreatedAfterIt() {
+        String host = "created-" + UUID.randomUUID() + ".example.test";
+        var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
+        databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
+
+        long alias = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> namespaces.createIdentityProvider(
+                        IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/")));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_restriction"
+                                + " WHERE provider_id=? AND provider_user_key='42' AND team_key='' AND kind='ERASED'",
+                        Long.class,
+                        alias))
+                .isEqualTo(1L);
+        assertThat(suppression.isSuppressed(alias, "42", null)).isTrue();
     }
 
     @Test

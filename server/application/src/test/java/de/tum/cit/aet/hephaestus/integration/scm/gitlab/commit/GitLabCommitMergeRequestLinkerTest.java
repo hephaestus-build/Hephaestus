@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
@@ -76,6 +77,9 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private UserRepository userRepository;
 
     @Mock
+    private ErasedScmPeople erased;
+
+    @Mock
     private GitLabGraphQlClientProvider graphQlClientProvider;
 
     @Mock
@@ -105,6 +109,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 commitRepository,
                 commitContributorRepository,
                 userRepository,
+                erased,
                 graphQlClientProvider,
                 responseHandler,
                 gitLabProperties,
@@ -317,7 +322,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(2);
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByLoginAndProviderId(eq("00000000014C41E0"), eq(2L)))
+        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L)))
                 .thenReturn(Optional.of(user));
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
@@ -329,8 +334,36 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         verify(commitContributorRepository, never())
                 .backfillUserIdByEmail(eq("a.unresolved@tum.de"), anyLong(), anyLong());
         verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(eq("a.unresolved@tum.de"), anyLong(), anyLong());
-        verify(userRepository).backfillEmailIfNull(901L, "z.resolved@tum.de");
-        verify(userRepository, never()).backfillEmailIfNull(901L, "a.unresolved@tum.de");
+        verify(userRepository).backfillEmailIfNull(1L, 2L, "z.resolved@tum.de");
+        verify(userRepository, never()).backfillEmailIfNull(1L, 2L, "a.unresolved@tum.de");
+    }
+
+    @Test
+    void shouldBackfillTheEmailOfTheAuthorGitLabNamesByIdAndNeverOfAnErasedOne() {
+        Map<String, Object> named = commitNode("sha-1", "named@tum.de", "someone-elses-login");
+        Map<String, Object> erasedAuthor = new LinkedHashMap<>();
+        erasedAuthor.put("sha", "sha-2");
+        erasedAuthor.put("authorEmail", "erased@tum.de");
+        erasedAuthor.put("author", Map.of("id", "gid://gitlab/User/7", "username", "erased-login"));
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(named, erasedAuthor));
+        ClientGraphQlResponse page = mockMrsPage(List.of(mr), new GitLabPageInfo(false, null));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, page);
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(42), any()))
+                .thenReturn(2);
+        User author = new User();
+        author.setId(901L);
+        User erasedUser = new User();
+        erasedUser.setId(907L);
+        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(author));
+        when(userRepository.findByNativeIdAndProviderId(eq(7L), eq(2L))).thenReturn(Optional.of(erasedUser));
+        lenient().when(erased.erased(2L, 7L)).thenReturn(true);
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(userRepository, never()).findByLoginAndProviderId(anyString(), anyLong());
+        verify(userRepository).backfillEmailIfNull(1L, 2L, "named@tum.de");
+        verify(userRepository, never()).backfillEmailIfNull(eq(7L), anyLong(), anyString());
     }
 
     @Test
@@ -403,7 +436,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByLoginAndProviderId(eq("devlogin"), eq(2L))).thenReturn(Optional.of(user));
+        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
         when(commitRepository.bulkUpdateAuthorIdByEmail(eq("dev@example.com"), eq(REPO_ID), eq(901L)))
@@ -439,7 +472,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByLoginAndProviderId(eq("devlogin"), eq(2L))).thenReturn(Optional.of(user));
+        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         // Contributor row is backfilled but no commit_author row is actually updated
         // (e.g. git_commit.author_id was already populated). Event must NOT be published.
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))

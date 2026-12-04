@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.user;
 
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
@@ -34,14 +35,17 @@ public class GitHubUserProcessor {
             .build();
 
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final TransactionTemplate requiresNewTransaction;
     private final RetryTemplate retries = new RetryTemplate(CONFLICTS);
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    public GitHubUserProcessor(UserRepository userRepository, TransactionTemplate transactionTemplate) {
+    public GitHubUserProcessor(
+            UserRepository userRepository, ErasedScmPeople erased, TransactionTemplate transactionTemplate) {
         this.userRepository = userRepository;
+        this.erased = erased;
         this.requiresNewTransaction =
                 new TransactionTemplate(Objects.requireNonNull(transactionTemplate.getTransactionManager()));
         this.requiresNewTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -67,6 +71,9 @@ public class GitHubUserProcessor {
     }
 
     private void upsert(UserWrite write) {
+        // An erased person's row keeps its tombstone; skipping before the login lock also keeps their stale login from
+        // renaming another person's row (#6185).
+        if (erased.erased(write.providerId(), write.userId())) return;
         var dto = write.dto();
         if (!userRepository.tryAcquireLoginLock(dto.login(), write.providerId()))
             throw new CannotAcquireLockException("The provider login is being changed by another transaction");

@@ -34,7 +34,7 @@ public class SourceProviderNamespaces {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.valueOf(kind.name()), serverUrl)
                 .orElseThrow(() -> new IllegalStateException("The source namespace was not registered"));
-        events.publishEvent(new PersonProviderInstanceRegistered(Objects.requireNonNull(provider.getId())));
+        registered(Objects.requireNonNull(provider.getId()));
     }
 
     /**
@@ -43,17 +43,28 @@ public class SourceProviderNamespaces {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long registerIdentityProvider(IdentityProviderType type, String serverUrl) {
-        // Login creates reference data only. Source capture's fence and registration event belong to ensure().
+        copies.holdForCapture();
         providers.registerSourceInstance(type.name(), serverUrl);
-        return Objects.requireNonNull(
-                providers.findByTypeAndServerUrl(type, serverUrl).orElseThrow().getId());
+        return registered(Objects.requireNonNull(
+                providers.findByTypeAndServerUrl(type, serverUrl).orElseThrow().getId()));
     }
 
     /** Creates a mirror's provider reference data in the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public long createIdentityProvider(IdentityProviderType type, String serverUrl) {
-        return Objects.requireNonNull(
-                providers.save(new IdentityProvider(type, serverUrl)).getId());
+        copies.holdForCapture();
+        return registered(Objects.requireNonNull(
+                providers.save(new IdentityProvider(type, serverUrl)).getId()));
+    }
+
+    /**
+     * Every new provider row inherits the restrictions of its equivalent rows before its ID is usable (#6185). The
+     * copy fence was taken before the insert, so an erasure that copies its restriction to the existing aliases and
+     * this registration cannot miss each other.
+     */
+    private long registered(long providerId) {
+        events.publishEvent(new PersonProviderInstanceRegistered(providerId));
+        return providerId;
     }
 
     /** Existing provider aggregate for a mirror write that keeps its JPA association. */

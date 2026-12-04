@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRep
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -65,6 +66,7 @@ class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
                 responseHandler,
                 mock(GitLabTeamProcessor.class),
                 mock(GitLabUserService.class),
+                mock(ErasedScmPeople.class),
                 mock(GitLabWorkspaceLinkService.class),
                 new GitLabProperties(
                         "https://gitlab.com",

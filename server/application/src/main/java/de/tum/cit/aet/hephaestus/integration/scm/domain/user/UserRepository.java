@@ -206,7 +206,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("updatedAt") @Nullable Instant updatedAt);
 
     /**
-     * Backfills the email for a single user only when the current value is NULL.
+     * Backfills the email of the user with this provider and native ID, only when the current value is NULL. The
+     * native ID names the row: a login can belong to another person by now (#6185).
      * <p>
      * Used by the GitLab commit→MR linker to enrich identities whose primary
      * email was not populated during the user sync (e.g. TUM accounts whose
@@ -217,6 +218,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     @Modifying
     @Transactional
-    @Query(value = "UPDATE \"user\" SET email = :email WHERE id = :userId AND email IS NULL", nativeQuery = true)
-    int backfillEmailIfNull(@Param("userId") Long userId, @Param("email") String email);
+    @Query(
+            value = "UPDATE \"user\" SET email = :email"
+                    + " WHERE native_id = :nativeId AND provider_id = :providerId AND email IS NULL",
+            nativeQuery = true)
+    int backfillEmailIfNull(
+            @Param("nativeId") long nativeId, @Param("providerId") long providerId, @Param("email") String email);
 }

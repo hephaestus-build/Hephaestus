@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction;
@@ -35,6 +36,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
 
     private final ProcessingContextFactory contextFactory;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
@@ -42,6 +44,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
     GitHubMemberMessageHandler(
             ProcessingContextFactory contextFactory,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             RepositoryCollaboratorRepository collaboratorRepository,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
@@ -55,6 +58,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
                 transactionTemplate);
         this.contextFactory = contextFactory;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.collaboratorRepository = collaboratorRepository;
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
@@ -146,7 +150,8 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
 
         Repository repository = Objects.requireNonNull(context.repository());
 
-        if (current.role() != null) {
+        // An erased person gets no relation; a stored one is removed (#6185).
+        if (current.role() != null && !erased.erased(user)) {
             handleCollaboratorAdded(repository, user, current.role());
         } else {
             handleCollaboratorRemoved(repository, user);

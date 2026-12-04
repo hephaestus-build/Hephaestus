@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelectionSnapshots.Capture;
@@ -33,7 +35,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -78,6 +79,7 @@ public class GitLabSelectedMembershipProjection {
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
     private final GitLabUserService userService;
+    private final ErasedScmPeople erased;
     private final MembershipService membershipService;
     private final TransactionTemplate transactionTemplate;
     private final GitLabSelectionSnapshots snapshots;
@@ -89,6 +91,7 @@ public class GitLabSelectedMembershipProjection {
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
             GitLabUserService userService,
+            ErasedScmPeople erased,
             MembershipService membershipService,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
@@ -98,6 +101,7 @@ public class GitLabSelectedMembershipProjection {
         this.collaboratorSync = collaboratorSync;
         this.teamSync = teamSync;
         this.userService = userService;
+        this.erased = erased;
         this.membershipService = membershipService;
         this.transactionTemplate = transactionTemplate;
         this.snapshots = snapshots;
@@ -132,7 +136,7 @@ public class GitLabSelectedMembershipProjection {
         }
         Collection<GitLabUserLookup> people = granted.get();
         return Objects.requireNonNullElse(
-                transactionTemplate.execute(status -> apply(snapshot, people, status)), Outcome.UNKNOWN);
+                transactionTemplate.execute(status -> apply(snapshot, people)), Outcome.UNKNOWN);
     }
 
     /**
@@ -177,7 +181,7 @@ public class GitLabSelectedMembershipProjection {
         return groups;
     }
 
-    private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted, TransactionStatus status) {
+    private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted) {
         long workspaceId = snapshot.workspaceId();
         Workspace workspace = workspaceLocks.lock(workspaceId).orElse(null);
         if (workspace == null) {
@@ -197,9 +201,12 @@ public class GitLabSelectedMembershipProjection {
         }
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
+            // An erased person is left out before anyone is granted: everyone else still applies, and a grant the
+            // person still holds departs (#6185).
+            if (isErased(person, snapshot.providerId())) continue;
             User user = userService.findOrCreateUser(person, snapshot.providerId());
             if (user == null) {
-                status.setRollbackOnly();
+                // The listing is incomplete without this person. The other mirror rows stored so far stay.
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);
                 return Outcome.UNKNOWN;
             }
@@ -213,5 +220,16 @@ public class GitLabSelectedMembershipProjection {
         membershipService.syncWorkspaceMembers(workspace, desired);
         log.info("Synced selected workspace members: workspaceId={}, memberCount={}", workspaceId, desired.size());
         return Outcome.APPLIED;
+    }
+
+    private boolean isErased(GitLabUserLookup person, long providerId) {
+        String globalId = person.globalId();
+        if (globalId == null) return false;
+        try {
+            return erased.erased(providerId, GitLabSyncConstants.extractNumericId(globalId));
+        } catch (IllegalArgumentException unreadable) {
+            // An unreadable person resolves to no mirror row below, which leaves the listing incomplete.
+            return false;
+        }
     }
 }

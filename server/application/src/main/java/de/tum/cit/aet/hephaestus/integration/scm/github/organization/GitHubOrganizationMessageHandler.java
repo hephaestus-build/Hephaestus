@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
@@ -41,6 +42,7 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
 
     private final GitHubOrganizationProcessor organizationProcessor;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final OrganizationMembershipRepository membershipRepository;
     private final OrganizationRepository organizationRepository;
@@ -52,6 +54,7 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
     GitHubOrganizationMessageHandler(
             GitHubOrganizationProcessor organizationProcessor,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             OrganizationMembershipRepository membershipRepository,
             OrganizationRepository organizationRepository,
@@ -69,6 +72,7 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                 transactionTemplate);
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.identityProviders = identityProviders;
         this.membershipRepository = membershipRepository;
         this.organizationRepository = organizationRepository;
@@ -180,10 +184,25 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         if (organization == null) return;
         Long organizationId = Objects.requireNonNull(organization.getId());
         if (current.role() != null) {
-            User user = Objects.requireNonNull(userProcessor.ensureExists(userDto, providerId));
+            User user = userProcessor.ensureExists(userDto, providerId);
+            if (user == null) {
+                // An erased person with no mirror row: there is nothing to store, and nothing stored to remove.
+                log.debug(
+                        "Skipped organization member event: reason=userNotStored, orgId={}, userNativeId={}",
+                        organizationId,
+                        userDto.getDatabaseId());
+                return;
+            }
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
-            membershipRepository.upsertMembership(organizationId, userId, role);
+            if (erased.erased(user) || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
+                // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
+                membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
+                log.info("Removed organization membership: reason=erased, orgId={}, userId={}", organizationId, userId);
+                membershipListener.onMemberRemoved(
+                        new MembershipChangedEvent(organizationId, orgDto.login(), userId, user.getLogin(), null));
+                return;
+            }
             log.info(
                     "Stored organization membership: orgId={}, userNativeId={}, role={}",
                     organizationId,

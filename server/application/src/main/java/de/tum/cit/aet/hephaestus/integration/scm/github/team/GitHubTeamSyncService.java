@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.permission.TeamRepositoryPermission;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -87,6 +88,7 @@ public class GitHubTeamSyncService {
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubTeamProcessor teamProcessor;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
@@ -101,6 +103,7 @@ public class GitHubTeamSyncService {
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubTeamProcessor teamProcessor,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
@@ -112,6 +115,7 @@ public class GitHubTeamSyncService {
         this.graphQlClientProvider = graphQlClientProvider;
         this.teamProcessor = teamProcessor;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
@@ -475,7 +479,8 @@ public class GitHubTeamSyncService {
             User user = userProcessor.ensureExists(
                     userDTO, Objects.requireNonNull(team.getProvider().getId()));
 
-            if (user != null) {
+            // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
+            if (user != null && !erased.erased(user)) {
                 syncedMemberIds.add(user.getId());
 
                 TeamMembership existingMembership = existingMemberships.get(user.getId());

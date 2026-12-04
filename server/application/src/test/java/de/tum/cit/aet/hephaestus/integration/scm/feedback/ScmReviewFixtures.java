@@ -53,7 +53,8 @@ public final class ScmReviewFixtures {
                             Objects.requireNonNull(author.getProvider().getId()),
                             Long.toString(author.getNativeId()),
                             null),
-                    author.getName() == null ? author.getLogin() : author.getName());
+                    author.getName() == null ? author.getLogin() : author.getName())
+                    .requireAccountId();
             jdbc.update(
                     "INSERT INTO"
                             + " membership(workspace_id,account_id,role,hidden,review_selected,public_activity_seen,joined_at)"

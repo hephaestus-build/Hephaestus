@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction;
@@ -36,6 +37,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final TeamRepository teamRepository;
     private final TeamMembershipRepository teamMembershipRepository;
@@ -44,6 +46,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
 
     GitHubMembershipMessageHandler(
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             TeamRepository teamRepository,
             TeamMembershipRepository teamMembershipRepository,
@@ -58,6 +61,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
                 deserializer,
                 transactionTemplate);
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.identityProviders = identityProviders;
         this.teamRepository = teamRepository;
         this.teamMembershipRepository = teamMembershipRepository;
@@ -166,7 +170,8 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             return;
         }
 
-        if (current.role() != null) {
+        // An erased person gets no membership; a stored one is removed (#6185).
+        if (current.role() != null && !erased.erased(user)) {
             storeMembership(team, user, current.role());
         } else {
             handleMemberRemoved(team, user);

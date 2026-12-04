@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.scm.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNames
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -87,6 +90,9 @@ class WorkspaceProvisioningServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private ErasedScmPeople erased;
+
+    @Mock
     private IdentityProviderLookup identityProviders;
 
     @Mock
@@ -128,6 +134,7 @@ class WorkspaceProvisioningServiceTest {
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
+                erased,
                 identityProviders,
                 sourceNamespaces,
                 memberships(),
@@ -152,6 +159,7 @@ class WorkspaceProvisioningServiceTest {
 
         User owner = new User();
         owner.setId(11L);
+        owner.setNativeId(1100L);
         owner.setLogin("aet-org");
         owner.setName("Owner");
         owner.setAvatarUrl("https://example.com/avatar.png");
@@ -214,6 +222,7 @@ class WorkspaceProvisioningServiceTest {
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
+                erased,
                 identityProviders,
                 sourceNamespaces,
                 memberships(),
@@ -234,6 +243,7 @@ class WorkspaceProvisioningServiceTest {
                 .thenReturn(Optional.of(100L));
         User owner = new User();
         owner.setId(11L);
+        owner.setNativeId(1100L);
         when(userRepository.findByLoginAndProviderId("aet-org", 100L)).thenReturn(Optional.of(owner));
         when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(false);
         when(workspaceService.createWorkspace(anyString(), anyString(), anyString(), any(AccountType.class), anyLong()))
@@ -256,6 +266,7 @@ class WorkspaceProvisioningServiceTest {
 
         User owner = new User();
         owner.setId(11L);
+        owner.setNativeId(1100L);
         owner.setLogin("aet-org");
         owner.setName("Owner");
         owner.setAvatarUrl("https://example.com/avatar.png");
@@ -333,6 +344,7 @@ class WorkspaceProvisioningServiceTest {
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
+                erased,
                 identityProviders,
                 sourceNamespaces,
                 memberships(),
@@ -380,7 +392,8 @@ class WorkspaceProvisioningServiceTest {
             when(userRepository.findByLoginAndProviderId("course", 5L)).thenReturn(Optional.empty());
             User owner = new User();
             owner.setId(7L);
-            when(userRepository.findByLoginAndProviderId("ab12cde", 5L)).thenReturn(Optional.of(owner));
+            // The owner is found by the native ID the upsert wrote, never by its login (#6185).
+            when(userRepository.findByNativeIdAndProviderId(90001L, 5L)).thenReturn(Optional.of(owner));
 
             service.bootstrapDefaultGitLabPatWorkspace();
             verify(workspaceService)
@@ -402,50 +415,84 @@ class WorkspaceProvisioningServiceTest {
     }
 
     @Test
-    void shouldProvisionTheGroupTokenOwnerWhenProjectDetailsExceedTheResponseLimit() {
+    void shouldRefuseAGitLabTokenWithNoUserIdentityBeforeTheMirrorWrite() {
         String origin = "https://gitlab.example.com";
         ScmServerEndpointPolicy endpoints = mock(ScmServerEndpointPolicy.class);
         WebClient client = WebClient.builder()
                 .exchangeFunction(request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
                     if (request.url().getPath().endsWith("/user")) {
                         return Mono.just(
                                 ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
                     }
-                    String projects = "with_projects=false".equals(request.url().getRawQuery())
-                            ? ""
-                            : ",\"projects\":[{\"description\":\"" + "x".repeat(300_000) + "\"}]";
+                    // The group answers, but a group ID is not a person's native ID (#6185).
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
                             .header("Content-Type", "application/json")
-                            .body("{\"id\":42,\"name\":\"Test group\"" + projects + "}")
+                            .body("{\"id\":42,\"name\":\"Test group\"}")
                             .build());
                 })
                 .build();
         when(endpoints.clientFor(origin)).thenReturn(client);
         when(identityProviders.findId(IdentityProviderType.GITLAB, origin)).thenReturn(Optional.of(5L));
-        User owner = new User();
-        owner.setId(7L);
-        when(userRepository.findByLoginAndProviderId("test-group", 5L))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(owner));
+        when(userRepository.findByLoginAndProviderId("test-group", 5L)).thenReturn(Optional.empty());
+        WorkspaceProvisioningService service = serviceWith(endpoints, origin, "test-group");
 
-        serviceWith(endpoints, origin, "test-group").bootstrapDefaultGitLabPatWorkspace();
-        verify(workspaceService)
-                .createWorkspace(anyString(), anyString(), eq("test-group"), eq(AccountType.ORG), eq(7L));
+        assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("has no user identity");
 
-        verify(userRepository)
-                .upsertUser(
-                        eq(42L),
-                        eq(5L),
-                        eq("test-group"),
-                        eq("Test group"),
-                        any(),
-                        any(),
-                        eq("BOT"),
-                        any(),
-                        any(),
-                        any());
+        verify(userRepository, never()).freeLoginConflicts(anyString(), anyLong(), anyLong());
+        verify(userRepository, never())
+                .upsertUser(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
+    }
+
+    @Test
+    void shouldRefuseABootstrapTokenOfAnErasedPersonBeforeItFreesALogin() throws Exception {
+        try (MockWebServer gitlab = new MockWebServer()) {
+            gitlab.start();
+            String origin = "http://127.0.0.1:" + gitlab.getPort();
+            MockEnvironment environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", origin);
+            environment.setActiveProfiles("e2e");
+            WorkspaceProvisioningService service = serviceWith(
+                    new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of())),
+                    origin,
+                    "course");
+            gitlab.enqueue(new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"id\":90001,\"username\":\"ab12cde\",\"name\":\"Student\"}")
+                    .build());
+            when(identityProviders.findId(IdentityProviderType.GITLAB, origin)).thenReturn(Optional.of(5L));
+            when(userRepository.findByLoginAndProviderId("course", 5L)).thenReturn(Optional.empty());
+            when(erased.erased(5L, 90001L)).thenReturn(true);
+
+            assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("whose data was erased");
+
+            verify(userRepository, never()).freeLoginConflicts(anyString(), anyLong(), anyLong());
+            verify(userRepository, never())
+                    .upsertUser(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+            verify(workspaceService, never())
+                    .createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
+        }
+    }
+
+    @Test
+    void shouldRefuseToReuseAnErasedPersonsRowThatHoldsTheBootstrapLogin() {
+        when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
+                .thenReturn(Optional.of(100L));
+        User holder = new User();
+        holder.setId(11L);
+        holder.setNativeId(4711L);
+        when(userRepository.findByLoginAndProviderId("aet-org", 100L)).thenReturn(Optional.of(holder));
+        when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(false);
+        when(erased.erased(100L, 4711L)).thenReturn(true);
+
+        assertThatThrownBy(provisioningService::bootstrapDefaultPatWorkspace)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("whose data was erased");
+
+        verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
     }
 
     private WorkspaceProvisioningService serviceWith(ScmServerEndpointPolicy endpoints, String origin, String group) {
@@ -458,14 +505,18 @@ class WorkspaceProvisioningServiceTest {
         });
         Workspace created = new Workspace();
         created.setId(91L);
-        when(workspaceService.createWorkspace(anyString(), anyString(), eq(group), eq(AccountType.ORG), eq(7L)))
+        lenient()
+                .when(workspaceService.createWorkspace(
+                        anyString(), anyString(), eq(group), eq(AccountType.ORG), eq(7L)))
                 .thenAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isTrue();
                     return created;
                 });
-        when(workspaceRepository.findByIdForUpdate(91L)).thenReturn(Optional.of(created));
-        when(workspaceRepository.save(any(Workspace.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(workspaceRepository.findByIdForUpdate(91L)).thenReturn(Optional.of(created));
+        lenient()
+                .when(workspaceRepository.save(any(Workspace.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         var settings = new WorkspaceProperties(
                 false,
                 null,
@@ -480,6 +531,7 @@ class WorkspaceProvisioningServiceTest {
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
+                erased,
                 identityProviders,
                 sourceNamespaces,
                 memberships(),

@@ -1,0 +1,233 @@
+package de.tum.cit.aet.hephaestus.integration.scm.domain.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The database refuses an erased person's SCM profile and memberships on every write path (#6185): the {@code "user"}
+ * row keeps its tombstone, and a membership row is skipped. The writers check first, so these are the backstops.
+ */
+class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private RepositoryCollaboratorRepository collaborators;
+
+    @Autowired
+    private GitHubUserProcessor userProcessor;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long provider;
+
+    @BeforeEach
+    void gitHub() {
+        provider = Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
+    }
+
+    @Test
+    void shouldKeepTheTombstoneWhenASyncInsertsOrUpdatesAnErasedPersonsRow() {
+        long existingNativeId = nativeId();
+        long existingId = insertUser(existingNativeId, "existing-" + UUID.randomUUID());
+        long newNativeId = nativeId();
+        erase(existingNativeId);
+        erase(newNativeId);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            upsert(existingNativeId, "existing-again-" + UUID.randomUUID());
+            upsert(newNativeId, "new-" + UUID.randomUUID());
+        });
+
+        assertThat(tombstoned(existingId)).as("an update keeps the existing row's tombstone").isTrue();
+        long newId = users.findByNativeIdAndProviderId(newNativeId, provider)
+                .map(User::getId)
+                .orElseThrow();
+        assertThat(tombstoned(newId)).as("an insert gets the tombstone of its own id").isTrue();
+    }
+
+    @Test
+    void shouldSkipAnErasedPersonsMembershipInAJpaSaveAndCostOnlyThatTransaction() {
+        long repositoryId = insertRepository();
+        long erasedNativeId = nativeId();
+        long erasedUserId = insertUser(erasedNativeId, "erased-member-" + UUID.randomUUID());
+        long otherUserId = insertUser(nativeId(), "other-member-" + UUID.randomUUID());
+        erase(erasedNativeId);
+
+        // A writer whose check ran before the erasure committed: its save reaches the database.
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> saveCollaborator(repositoryId, erasedUserId)))
+                .hasStackTraceContaining("row count");
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> saveCollaborator(repositoryId, otherUserId));
+
+        assertThat(collaboratorRows(repositoryId, erasedUserId)).isZero();
+        assertThat(collaboratorRows(repositoryId, otherUserId)).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldSeeARestrictionThatCommitsWhileTheWritingStatementRuns() throws Exception {
+        long firstNativeId = nativeId();
+        long secondNativeId = nativeId();
+        String prefix = "statement-" + UUID.randomUUID() + "-";
+        var writerPid = new AtomicInteger();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            // One statement writes two rows; it sleeps before the second, while the erasure commits.
+            var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                jdbc.update(
+                        """
+                        INSERT INTO "user"(native_id,provider_id,login,type)
+                        SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
+                        FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
+                        CROSS JOIN LATERAL pg_sleep(CASE WHEN v.ord = 2 THEN 3 ELSE 0 END)
+                        """,
+                        provider,
+                        prefix,
+                        firstNativeId,
+                        secondNativeId);
+            }));
+            await().atMost(Duration.ofSeconds(10)).until(() -> sleeping(writerPid.get()));
+            erase(secondNativeId);
+            writer.get(20, TimeUnit.SECONDS);
+        }
+
+        long firstId = users.findByNativeIdAndProviderId(firstNativeId, provider)
+                .map(User::getId)
+                .orElseThrow();
+        long secondId = users.findByNativeIdAndProviderId(secondNativeId, provider)
+                .map(User::getId)
+                .orElseThrow();
+        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, firstId))
+                .isEqualTo(prefix + firstNativeId);
+        assertThat(tombstoned(secondId))
+                .as("the check reads the restriction that committed after the statement began")
+                .isTrue();
+    }
+
+    @Test
+    void shouldNeverRenameAnotherPersonForAnErasedPersonsStaleLogin() {
+        String login = "held-" + UUID.randomUUID();
+        long holderId = insertUser(nativeId(), login);
+        long erasedNativeId = nativeId();
+        erase(erasedNativeId);
+
+        // A stale payload names the erased person with the login another person holds now.
+        var stored = userProcessor.findOrCreate(
+                new GitHubUserDTO(erasedNativeId, null, login, null, null, "Erased Person", null), provider);
+
+        assertThat(stored).isNull();
+        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, holderId))
+                .isEqualTo(login);
+        assertThat(users.findByNativeIdAndProviderId(erasedNativeId, provider)).isEmpty();
+    }
+
+    private void upsert(long nativeId, String login) {
+        users.upsertUser(
+                nativeId,
+                provider,
+                login,
+                "Erased Person",
+                "https://avatars.example.com/erased",
+                "https://github.com/" + login,
+                User.Type.USER.name(),
+                "erased@example.com",
+                null,
+                null);
+    }
+
+    private void saveCollaborator(long repositoryId, long userId) {
+        collaborators.saveAndFlush(new RepositoryCollaborator(
+                repositories.findById(repositoryId).orElseThrow(),
+                users.findById(userId).orElseThrow(),
+                RepositoryCollaborator.Permission.WRITE));
+    }
+
+    private boolean tombstoned(long userId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
+                FROM "user" WHERE id=?
+                """, Boolean.class, userId));
+    }
+
+    private long collaboratorRows(long repositoryId, long userId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM repository_collaborator WHERE repository_id=? AND user_id=?",
+                Long.class,
+                repositoryId,
+                userId));
+    }
+
+    private boolean sleeping(int pid) {
+        return pid != 0
+                && Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=? AND wait_event='PgSleep')",
+                        Boolean.class,
+                        pid));
+    }
+
+    private long insertUser(long nativeId, String login) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                Long.class,
+                nativeId,
+                provider,
+                login));
+    }
+
+    private long insertRepository() {
+        String name = "erased-writes-" + UUID.randomUUID();
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                  html_url,pushed_at,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                """, Long.class, nativeId(), provider, "erased/" + name));
+    }
+
+    /** The permanent control an admitted erasure installs, without the erasure's own steps. */
+    private void erase(long nativeId) {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                provider,
+                Long.toString(nativeId));
+    }
+
+    private static long nativeId() {
+        return ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+    }
+}

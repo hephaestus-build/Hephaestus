@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.Gi
 import de.tum.cit.aet.hephaestus.workspace.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspace.exception.WorkspaceLifecycleViolationException;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -30,6 +32,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OrganizationService organizationService;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @ParameterizedTest
     @EnumSource(GitHubInstallationAccountKind.class)
@@ -95,6 +100,44 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         workspace.getId(), accountId(formerLoginOwner)))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldGiveAnErasedPersonsInstallationNoHumanOwnerAndKeepTheirTombstone() {
+        long providerId = Objects.requireNonNull(ensureGitHubProvider().getId());
+        User erasedOwner = persistUser("erased-installer-" + UUID.randomUUID());
+        jdbc.update(
+                "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
+                erasedOwner.getId());
+        databaseTestUtils.erase(providerId, Long.toString(erasedOwner.getNativeId()), null);
+        // A person who holds the login the installation names now: an erased owner's stale login must not rename them.
+        String installedLogin = "installed-" + UUID.randomUUID();
+        User loginHolder = persistUser(installedLogin);
+
+        Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
+                998893L,
+                erasedOwner.getNativeId(),
+                installedLogin,
+                GitHubInstallationAccountKind.USER,
+                "https://avatars.example.com/erased",
+                RepositorySelection.ALL);
+
+        assertNotNull(workspace);
+        assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
+                .as("no human owner")
+                .noneMatch(member -> member.getRole() == Membership.WorkspaceRole.OWNER);
+        assertThat(jdbc.queryForObject(
+                        """
+                        SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
+                        FROM "user" WHERE id=?
+                        """,
+                        Boolean.class,
+                        erasedOwner.getId()))
+                .isTrue();
+        assertThat(userRepository.findById(Objects.requireNonNull(loginHolder.getId())))
+                .get()
+                .extracting(User::getLogin)
+                .isEqualTo(installedLogin);
     }
 
     @Test

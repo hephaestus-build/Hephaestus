@@ -3,10 +3,14 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -15,17 +19,20 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
+import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.organization.dto.GitHubOrganizationEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -36,6 +43,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -54,6 +62,9 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
 
     @Autowired
     private GitHubUserProcessor userProcessor;
+
+    @Autowired
+    private ErasedScmPeople erased;
 
     @Autowired
     private IdentityProviderLookup identityProviders;
@@ -97,19 +108,24 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     void setUp() {
         databaseTestUtils.cleanDatabase();
         setupTestData();
-        handler = new GitHubOrganizationMessageHandler(
+        handler = handler(membershipListener);
+        githubReportsMembership("member");
+    }
+
+    private GitHubOrganizationMessageHandler handler(OrganizationMembershipListener listener) {
+        return new GitHubOrganizationMessageHandler(
                 organizationProcessor,
                 userProcessor,
+                erased,
                 identityProviders,
                 membershipRepository,
                 organizationRepository,
                 userRepository,
-                membershipListener,
+                listener,
                 scopeIdResolver,
                 accessReader,
                 deserializer,
                 transactionTemplate);
-        githubReportsMembership("member");
     }
 
     /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
@@ -308,6 +324,38 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldRemoveAnErasedMembersStoredMembershipAndSignalTheRemovalWhenGitHubStillListsThem() throws Exception {
+        GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
+        handler.dispatchEvent(added);
+        long organizationId = required(testOrganization.getId());
+        long nativeUserId = required(required(required(added.membership()).user()).id());
+        User member = userRepository
+                .findByNativeIdAndProviderId(nativeUserId, githubProviderId())
+                .orElseThrow();
+        long otherUserId = required(userRepository
+                .save(TestUserFactory.createUser(nativeUserId + 1, "other-member", githubProvider))
+                .getId());
+        membershipRepository.upsertMembership(organizationId, otherUserId, OrganizationMemberRole.MEMBER);
+        assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
+                .containsExactlyInAnyOrder(member.getId(), otherUserId);
+        databaseTestUtils.erase(githubProviderId(), Long.toString(nativeUserId), null);
+        var listener = mock(OrganizationMembershipListener.class, delegatesTo(membershipListener));
+
+        // GitHub still lists the erased person; the delivery must neither store nor fail.
+        handler(listener).dispatchEvent(loadPayload("organization.member_added"));
+
+        assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
+                .as("a targeted delete of the erased person's row only")
+                .containsExactly(otherUserId);
+        var removal = ArgumentCaptor.forClass(MembershipChangedEvent.class);
+        verify(listener).onMemberRemoved(removal.capture());
+        assertThat(removal.getValue().userId()).isEqualTo(member.getId());
+        assertThat(removal.getValue().organizationId()).isEqualTo(organizationId);
+        assertThat(removal.getValue().role()).isNull();
+        verify(listener, never()).onMemberAdded(any());
     }
 
     @Test

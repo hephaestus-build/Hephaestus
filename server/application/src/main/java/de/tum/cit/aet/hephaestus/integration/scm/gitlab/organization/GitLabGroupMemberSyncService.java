@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -76,6 +77,7 @@ public class GitLabGroupMemberSyncService {
     private final OrganizationRepository organizationRepository;
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final GitLabWorkspaceLinkService workspaceLinkService;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabProperties gitLabProperties;
@@ -89,6 +91,7 @@ public class GitLabGroupMemberSyncService {
             OrganizationRepository organizationRepository,
             OrganizationMembershipRepository organizationMembershipRepository,
             UserRepository userRepository,
+            ErasedScmPeople erased,
             GitLabWorkspaceLinkService workspaceLinkService,
             WorkspaceActorSelector actorSelector,
             GitLabProperties gitLabProperties,
@@ -99,6 +102,7 @@ public class GitLabGroupMemberSyncService {
         this.organizationRepository = organizationRepository;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.userRepository = userRepository;
+        this.erased = erased;
         this.workspaceLinkService = workspaceLinkService;
         this.actorSelector = actorSelector;
         this.gitLabProperties = gitLabProperties;
@@ -266,9 +270,13 @@ public class GitLabGroupMemberSyncService {
             } while (pageCount < MAX_PAGINATION_PAGES);
 
             Map<Long, OrganizationMemberRole> syncedRoles = new HashMap<>();
+            Set<Long> kept = new HashSet<>();
             boolean complete = syncCompletedNormally && everyMemberIdentified;
             if (complete) {
                 for (ListedMember listed : listedByNativeId.values()) {
+                    // An erased person is resolved and excluded: no profile, no membership, and the listing stays
+                    // complete, so stale removal deletes a membership that a sync stored again (#6185).
+                    if (erased.erased(providerId, listed.nativeId())) continue;
                     Long userId = upsertUser(listed.user(), providerId);
                     if (userId == null) {
                         complete = false;
@@ -284,9 +292,14 @@ public class GitLabGroupMemberSyncService {
                     if (!workspaceLinkService.mayWriteGroup(scopeId, organization)) {
                         return false;
                     }
-                    syncedRoles.forEach((userId, role) ->
-                            organizationMembershipRepository.upsertMembership(organization.getId(), userId, role));
-                    removeStaleMemberships(organization, syncedRoles.keySet());
+                    // A row the database refused for an erasure is not kept, so stale removal deletes a stored one.
+                    kept.clear();
+                    syncedRoles.forEach((userId, role) -> {
+                        if (organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0) {
+                            kept.add(userId);
+                        }
+                    });
+                    removeStaleMemberships(organization, kept);
                     return true;
                 }));
             }
@@ -310,11 +323,11 @@ public class GitLabGroupMemberSyncService {
                     "Synced group memberships: scopeId={}, groupPath={}, memberCount={}, pages={}, complete={}",
                     scopeId,
                     safeGroupPath,
-                    syncedRoles.size(),
+                    kept.size(),
                     pageCount + 1,
                     complete);
 
-            return complete ? syncedRoles.size() : -1;
+            return complete ? kept.size() : -1;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("Interrupted during group membership sync: groupPath={}", safeGroupPath);

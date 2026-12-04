@@ -199,7 +199,8 @@ public class AccountProvisioningService {
             if (intent == null || intent.linkingAccountId() == null) {
                 throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
             }
-            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject));
+            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject))
+                    .requireAccountId();
             requireActiveAccountForWrite(intent.linkingAccountId());
             if (sourceId != intent.linkingAccountId()) {
                 people.absorbUnclaimed(new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));

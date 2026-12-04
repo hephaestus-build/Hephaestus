@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.Install
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -69,6 +70,7 @@ public class GitHubOrganizationSyncService {
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubOrganizationProcessor organizationProcessor;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
@@ -80,6 +82,7 @@ public class GitHubOrganizationSyncService {
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubOrganizationProcessor organizationProcessor,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             OrganizationMembershipRepository organizationMembershipRepository,
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
@@ -88,6 +91,7 @@ public class GitHubOrganizationSyncService {
         this.graphQlClientProvider = graphQlClientProvider;
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
@@ -393,14 +397,16 @@ public class GitHubOrganizationSyncService {
             User user = userProcessor.ensureExists(
                     userDTO, Objects.requireNonNull(organization.getProvider().getId()));
 
-            if (user != null) {
-                syncedUserIds.add(user.getId());
-
+            // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
+            if (user != null && !erased.erased(user)) {
                 // Get role from edge
                 OrganizationMemberRole role = mapRole(edge.getRole());
 
-                // Upsert membership
-                organizationMembershipRepository.upsertMembership(organization.getId(), user.getId(), role);
+                // A row the database refused for an erasure is neither kept nor counted.
+                if (organizationMembershipRepository.upsertMembership(organization.getId(), user.getId(), role) == 0) {
+                    continue;
+                }
+                syncedUserIds.add(user.getId());
                 memberCount++;
                 log.debug(
                         "Synced organization membership: orgId={}, userId={}, role={}",

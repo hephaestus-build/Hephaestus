@@ -17,6 +17,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
@@ -72,6 +73,11 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Privacy change pending",
                 "The change is in effect. Try again after we can store the recovery record.");
+    }
+
+    @ExceptionHandler(HumanAccountRefusedException.class)
+    ProblemDetail handleHumanAccountRefused(HumanAccountRefusedException exception) {
+        return problem(HttpStatus.CONFLICT, "Identity unavailable", exception.refusal().message());
     }
 
     @ExceptionHandler(InvalidInputException.class)

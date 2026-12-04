@@ -24,6 +24,10 @@ public interface OrganizationMembershipRepository
 
     Optional<OrganizationMembership> findByOrganizationIdAndUserId(Long organizationId, Long userId);
 
+    /**
+     * Stores the membership and returns the row count: 0 when the database refused the row because an erasure
+     * restricts the person (#6185).
+     */
     @Modifying
     @Transactional
     @Query(value = """
@@ -32,7 +36,7 @@ public interface OrganizationMembershipRepository
         ON CONFLICT (organization_id, user_id)
         DO UPDATE SET role = EXCLUDED.role
         """, nativeQuery = true)
-    void upsertMembership(
+    int upsertMembership(
             @Param("orgId") Long organizationId,
             @Param("userId") Long userId,
             @Param("role") OrganizationMemberRole role);

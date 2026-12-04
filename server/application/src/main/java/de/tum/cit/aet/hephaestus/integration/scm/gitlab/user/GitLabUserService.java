@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -58,16 +59,19 @@ public class GitLabUserService {
             @Nullable Boolean bot) {}
 
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final GitLabProperties gitLabProperties;
     private final ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider;
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
 
     public GitLabUserService(
             UserRepository userRepository,
+            ErasedScmPeople erased,
             GitLabProperties gitLabProperties,
             ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider,
             ObjectProvider<GitLabGraphQlResponseHandler> responseHandler) {
         this.userRepository = userRepository;
+        this.erased = erased;
         this.gitLabProperties = gitLabProperties;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -211,6 +215,10 @@ public class GitLabUserService {
             return null;
         }
 
+        // An erased person's row keeps its tombstone, and their stale login must not rename another person's row
+        // (#6185).
+        if (erased.erased(providerId, nativeId))
+            return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
         String username = lookup.username();
         if (userRepository.tryAcquireLoginLock(username, providerId)) {
             userRepository.freeLoginConflicts(username, nativeId, providerId);
