@@ -16,6 +16,10 @@ CREATE TABLE public.reply_coverage (
 );
 CREATE INDEX idx_reply_coverage_delivery ON public.reply_coverage (workspace_id, delivery_key);
 CREATE INDEX idx_reply_coverage_request ON public.reply_coverage (account_id, request_id);
+ALTER TABLE public.reply_coverage ENABLE ROW LEVEL SECURITY;
+CREATE POLICY reply_coverage_owner ON public.reply_coverage TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[

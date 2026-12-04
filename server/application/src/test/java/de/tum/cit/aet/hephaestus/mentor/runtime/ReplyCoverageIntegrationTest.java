@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.transaction.BeforeTransaction;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -151,6 +152,20 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldTheRequestLockWhenRecordingThePost() {
+        var source = source("000001");
+        insertCoverage(source);
+
+        coverage.markPosted(workspace, KEY, TS);
+
+        assertThat(owner.queryForList("""
+            SELECT id FROM mentor_request WHERE account_id = ? AND owner_kind = 'PERSONAL' AND id = ?
+            FOR UPDATE SKIP LOCKED
+            """, UUID.class, source.accountId(), source.requestId()))
+                .isEmpty();
+    }
+
+    @Test
     void shouldLeaveCoverageInAnotherWorkspaceUntouched() {
         var source = source("000001");
         coverage.cover(workspace, KEY, List.of(source));
@@ -159,6 +174,20 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(rows(source, source))
                 .singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("post_ts", null));
+    }
+
+    @Test
+    void shouldShowCoverageOnlyToItsOwner() {
+        var source = source("000001");
+        insertCoverage(source);
+        assertThat(rows(source, source)).hasSize(1);
+
+        var otherOwner = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        otherOwner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        otherOwner.executeWithoutResult(status -> {
+            owners.ofJob(ACCOUNT + 1);
+            assertThat(rows(source, source)).isEmpty();
+        });
     }
 
     @Test
@@ -233,6 +262,14 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
             SELECT delivery_key, post_ts FROM reply_coverage
             WHERE workspace_id = ? AND source_key IN (?, ?) ORDER BY source_key
             """, workspace, first.sourceKey(), last.sourceKey());
+    }
+
+    private void insertCoverage(Source source) {
+        assertThat(owner.update("""
+            INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key)
+            VALUES (?, ?, ?, ?, ?)
+            """, workspace, source.sourceKey(), source.accountId(), source.requestId(), KEY))
+                .isOne();
     }
 
     private Source source(String micros) {

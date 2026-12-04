@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -54,19 +55,22 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
         """, nativeQuery = true)
     Optional<String> findKey(@Param("workspaceId") long workspaceId, @Param("sourceKey") String sourceKey);
 
+    @Query(value = """
+        SELECT source_key FROM reply_coverage WHERE workspace_id = :workspaceId AND delivery_key = :deliveryKey
+        """, nativeQuery = true)
+    List<String> findSourceKeys(@Param("workspaceId") long workspaceId, @Param("deliveryKey") String deliveryKey);
+
     @Modifying
     @Query(value = """
-        WITH locked AS MATERIALIZED (
-            SELECT source_key FROM reply_coverage
-            WHERE workspace_id = :workspaceId AND delivery_key = :deliveryKey
-            ORDER BY source_key COLLATE "C" FOR UPDATE
-        )
-        UPDATE reply_coverage c SET post_ts = :postTs FROM locked
-        WHERE c.workspace_id = :workspaceId AND c.source_key = locked.source_key
+        UPDATE reply_coverage SET post_ts = :postTs
+        WHERE workspace_id = :workspaceId AND source_key = :sourceKey AND delivery_key = :deliveryKey
+          AND request_id = :requestId
         """, nativeQuery = true)
     void markPosted(
             @Param("workspaceId") long workspaceId,
+            @Param("sourceKey") String sourceKey,
             @Param("deliveryKey") String deliveryKey,
+            @Param("requestId") UUID requestId,
             @Param("postTs") String postTs);
 
     @Modifying

@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -43,7 +44,14 @@ class ReplyCoverageStore implements ReplyCoverage {
 
     @Override
     public void markPosted(long workspaceId, String deliveryKey, String postTs) {
-        rows.markPosted(workspaceId, deliveryKey, postTs);
+        Map<String, UUID> locked = new LinkedHashMap<>();
+        for (String sourceKey :
+                rows.findSourceKeys(workspaceId, deliveryKey).stream().sorted().toList()) {
+            rows.lockCoveredRequest(workspaceId, sourceKey, deliveryKey)
+                    .ifPresent(requestId -> locked.put(sourceKey, requestId));
+        }
+        locked.forEach(
+                (sourceKey, requestId) -> rows.markPosted(workspaceId, sourceKey, deliveryKey, requestId, postTs));
     }
 
     @Override
