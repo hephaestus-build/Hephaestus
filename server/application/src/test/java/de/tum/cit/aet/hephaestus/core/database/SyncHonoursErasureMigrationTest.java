@@ -1,0 +1,242 @@
+package de.tum.cit.aet.hephaestus.core.database;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import java.sql.DriverManager;
+import java.util.Map;
+import java.util.UUID;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.LiquibaseException;
+import liquibase.resource.ClassLoaderResourceAccessor;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+/**
+ * The two data corrections of #6185. Before it, an erasure wrote its restriction only on the provider row it named,
+ * and a provider sync could store an erased person's login, profile and memberships again.
+ */
+@Tag("database")
+class SyncHonoursErasureMigrationTest {
+    private static final String CHANGELOG = "20261204151702-fix-sync-honours-erasure-restriction.xml";
+    private static final long NAMED = 998_101;
+    private static final long ALIAS = 998_102;
+    private static final long OTHER_ORIGIN = 998_103;
+    private static final long GITHUB = 998_104;
+    private static final long ERASED_USER = 998_201;
+    private static final long KEPT_USER = 998_202;
+    private static final long ORGANIZATION = 998_301;
+    private static final long TEAM = 998_302;
+    private static final long REPOSITORY = 998_303;
+
+    @Test
+    void shouldCopyEachRestrictionWithItsRequestToEveryEquivalentProviderRowOnly() throws Exception {
+        var database = database("alias");
+        UUID request = UUID.randomUUID();
+        seed(database, jdbc -> {
+            provider(jdbc, NAMED, "GITLAB", "https://gitlab.alias.example.test");
+            provider(jdbc, ALIAS, "GITLAB", "HTTPS://GITLAB.ALIAS.EXAMPLE.TEST:443/");
+            provider(jdbc, OTHER_ORIGIN, "GITLAB", "https://gitlab.alias.example.test:8443");
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)"
+                            + " VALUES (?,?,'42','','ERASED',?)",
+                    UUID.randomUUID(),
+                    NAMED,
+                    request);
+        });
+
+        migrate(database);
+
+        assertThat(PracticeMigrationFixture.column(database, restrictionRequest(ALIAS)))
+                .as("the alias carries the restriction and the request that owns it")
+                .containsExactly(request.toString());
+        assertThat(PracticeMigrationFixture.column(database, restrictionRequest(NAMED)))
+                .containsExactly(request.toString());
+        assertThat(PracticeMigrationFixture.column(database, restrictionRequest(OTHER_ORIGIN)))
+                .as("another origin is another provider")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldTombstoneARestoredErasedPersonDeleteTheirMembershipsAndLeaveARealLoginAlone() throws Exception {
+        var database = database("tombstone");
+        seed(database, jdbc -> {
+            provider(jdbc, GITHUB, "GITHUB", "https://github.tombstone.example.test");
+            user(jdbc, ERASED_USER, 4242, "restored-login", "Restored Name", "restored@example.com");
+            // A real login that looks like the old tombstone form.
+            user(jdbc, KEPT_USER, 4343, "erased-42", "Real Person", "real@example.com");
+            restrict(jdbc, 4242);
+            var seeder = new SchemaRowSeeder(jdbc);
+            seeder.insert(
+                    "organization",
+                    Map.of("id", ORGANIZATION, "provider_id", GITHUB, "native_id", 77_001L, "login", "tombstone-org"));
+            seeder.insert(
+                    "team",
+                    Map.of(
+                            "id",
+                            TEAM,
+                            "provider_id",
+                            GITHUB,
+                            "native_id",
+                            77_002L,
+                            "name",
+                            "team",
+                            "slug",
+                            "team",
+                            "privacy",
+                            "VISIBLE"));
+            seeder.insert(
+                    "repository",
+                    Map.of(
+                            "id",
+                            REPOSITORY,
+                            "provider_id",
+                            GITHUB,
+                            "native_id",
+                            77_003L,
+                            "name",
+                            "repo",
+                            "name_with_owner",
+                            "tombstone-org/repo",
+                            "visibility",
+                            "PUBLIC"));
+            for (long user : new long[] {ERASED_USER, KEPT_USER}) {
+                jdbc.update(
+                        "INSERT INTO organization_membership(organization_id,user_id,role) VALUES (?,?,'MEMBER')",
+                        ORGANIZATION,
+                        user);
+                jdbc.update("INSERT INTO team_membership(team_id,user_id,role) VALUES (?,?,'MEMBER')", TEAM, user);
+                jdbc.update(
+                        "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                        REPOSITORY,
+                        user);
+            }
+        });
+
+        migrate(database);
+
+        assertThat(PracticeMigrationFixture.column(database, profile(ERASED_USER)))
+                .as("the tombstone, and an empty profile")
+                .containsExactly("erased:" + ERASED_USER + "||||");
+        assertThat(PracticeMigrationFixture.column(database, memberships(ERASED_USER)))
+                .as("the three roster rows are deleted")
+                .containsExactly("0");
+        assertThat(PracticeMigrationFixture.column(database, profile(KEPT_USER)))
+                .as("a person who is not erased keeps a real login of the old tombstone form")
+                .containsExactly(
+                        "erased-42|Real Person|real@example.com|https://avatars.example.com/4343"
+                                + "|https://github.com/erased-42");
+        assertThat(PracticeMigrationFixture.column(database, memberships(KEPT_USER)))
+                .containsExactly("3");
+    }
+
+    @Test
+    void shouldHaltBeforeTheTombstoneCorrectionWhenAnotherRowHoldsTheTombstoneLogin() throws Exception {
+        var database = database("collision");
+        seed(database, jdbc -> {
+            provider(jdbc, GITHUB, "GITHUB", "https://github.collision.example.test");
+            user(jdbc, ERASED_USER, 4242, "restored-login", "Restored Name", "restored@example.com");
+            user(jdbc, KEPT_USER, 4343, "erased:" + ERASED_USER, null, null);
+            restrict(jdbc, 4242);
+        });
+
+        assertThatThrownBy(() -> migrate(database)).isInstanceOf(LiquibaseException.class);
+
+        assertThat(PracticeMigrationFixture.column(database, profile(ERASED_USER)))
+                .as("nothing is rewritten")
+                .containsExactly("restored-login|Restored Name|restored@example.com|https://avatars.example.com/4242"
+                        + "|https://github.com/restored-login");
+        assertThat(PracticeMigrationFixture.column(
+                        database,
+                        "SELECT count(*) FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG
+                                + "' AND id='1796397422039-5'"))
+                .containsExactly("0");
+    }
+
+    private interface Seed {
+        void into(JdbcTemplate jdbc);
+    }
+
+    /** Seeds rows as an older release left them: before the triggers exist and with foreign keys unchecked. */
+    private static void seed(TestDatabase database, Seed seed) throws Exception {
+        try (var connection =
+                DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password())) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            jdbc.execute("SET session_replication_role = 'replica'");
+            seed.into(jdbc);
+        }
+    }
+
+    private static void provider(JdbcTemplate jdbc, long id, String type, String serverUrl) {
+        new SchemaRowSeeder(jdbc).insert("identity_provider", Map.of("id", id, "type", type, "server_url", serverUrl));
+    }
+
+    private static void user(
+            JdbcTemplate jdbc, long id, long nativeId, String login, @Nullable String name, @Nullable String email) {
+        jdbc.update(
+                "INSERT INTO \"user\"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)"
+                        + " VALUES (?,?,?,?,?,?,?,?,'USER')",
+                id,
+                nativeId,
+                GITHUB,
+                login,
+                name,
+                email,
+                "https://avatars.example.com/" + nativeId,
+                "https://github.com/" + login);
+    }
+
+    private static void restrict(JdbcTemplate jdbc, long nativeId) {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                GITHUB,
+                Long.toString(nativeId));
+    }
+
+    private static String restrictionRequest(long provider) {
+        return "SELECT active_request_id::text FROM identity_restriction WHERE provider_id=" + provider
+                + " AND provider_user_key='42' AND team_key='' AND kind='ERASED'";
+    }
+
+    private static String profile(long user) {
+        return "SELECT concat_ws('|',login,coalesce(name,''),coalesce(email,''),avatar_url,html_url)"
+                + " FROM \"user\" WHERE id=" + user;
+    }
+
+    private static String memberships(long user) {
+        return "SELECT (SELECT count(*) FROM organization_membership WHERE user_id=" + user
+                + ") + (SELECT count(*) FROM team_membership WHERE user_id=" + user
+                + ") + (SELECT count(*) FROM repository_collaborator WHERE user_id=" + user + ")";
+    }
+
+    private static TestDatabase database(String name) throws Exception {
+        var database = PostgreSQLTestContainer.createDatabase(
+                "sync_erasure_" + name + "_" + UUID.randomUUID().toString().replace("-", ""));
+        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        return database;
+    }
+
+    private static void migrate(TestDatabase database) throws Exception {
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        "db/changelog/next/" + CHANGELOG,
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            liquibase.update(new Contexts("prod"), new LabelExpression());
+        }
+    }
+}
