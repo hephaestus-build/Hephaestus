@@ -25,24 +25,28 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(propagation = Propagation.MANDATORY)
 public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, WorkspacePurgeContributor {
     private final MentorSourceRepository sources;
     private final MentorPlaceRepository places;
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void eraseSlackRows(long workspaceId) {
         sources.eraseSlack(workspaceId);
         places.erase(workspaceId, true);
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void deleteWorkspaceData(Long workspaceId) {
         sources.eraseWorkspace(workspaceId);
         places.erase(workspaceId, false);
     }
 
-    /** After the Slack content eraser (-200) and before the practices purge (-100), which deletes the reviews. */
+    /**
+     * After the Slack content eraser (-200) and before the practices purge (-100), which deletes the reviews. Only the
+     * erasers need the purge transaction, so the purge order can be read without one.
+     */
     @Override
     public int getOrder() {
         return -150;
