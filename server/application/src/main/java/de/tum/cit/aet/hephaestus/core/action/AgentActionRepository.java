@@ -291,7 +291,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Counts blocked work-copy lanes across the instance without names or content")
     @Query(value = """
         WITH uncertain AS (SELECT id, workspace_id, lane_key, ended_at FROM agent_action
-            WHERE\s\
+            WHERE \
         """ + UNRESOLVED_WORK_WRITE + """
         )
         SELECT COUNT(DISTINCT u.lane_key) AS lanes,
