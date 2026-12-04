@@ -1010,7 +1010,11 @@ void test("a push plan shows uncommitted changes and the checks they add", async
 	}
 });
 
-void test("a push plan reports a migration's order as checked at push, and never reads the queue", async () => {
+void test("a push plan reports a migration's order as checked at push, and never reads the queue", async (t) => {
+	if (process.platform === "win32") {
+		t.skip("Windows cannot run the POSIX shell stub as gh, so the control call is never recorded");
+		return;
+	}
 	const f = await fixture();
 	try {
 		f.git("tag", "base");

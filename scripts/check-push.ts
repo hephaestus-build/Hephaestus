@@ -20,7 +20,7 @@ import {
 } from "./check-changelog-immutability.ts";
 import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
-import { repositoryCli } from "./lib/process.ts";
+import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 import { PUSH_CHECK_ENV, pushStaticTasks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
 import { orderProblem, readQueue } from "./reorder-migrations.ts";
@@ -364,6 +364,7 @@ export function pushPlan(base: string, cwd = process.cwd()): PushPlan {
 			return execFileSync("git", args, {
 				cwd,
 				encoding: "utf8",
+				maxBuffer: CAPTURE_LIMIT_BYTES,
 				stdio: ["ignore", "pipe", "ignore"],
 			}).trim();
 		} catch {
