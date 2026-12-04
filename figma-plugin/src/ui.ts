@@ -239,7 +239,8 @@ function renderPairing(state: PairingState) {
 	const { kind } = state;
 	if (kind === "CONNECTED") {
 		const { account, team, workspace } = state.grant;
-		pairingStatus.textContent = `Connected as ${account.name} to ${team.name} in ${workspace.name}`;
+		// The grant lives only in this panel's memory, so closing the plugin ends the connection.
+		pairingStatus.textContent = `Connected as ${account.name} to ${team.name} in ${workspace.name}. Closing the plugin disconnects it.`;
 	} else {
 		pairingStatus.textContent = PAIRING_TEXT[kind];
 	}
