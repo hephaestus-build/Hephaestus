@@ -48,7 +48,7 @@ final class MentorSlackRetraction {
 
     /**
      * Deletes the post that the original effect made on this route: at its receipt, or else where readback finds its
-     * marker. It reads neither the asker nor the question, which may both be gone, and shows nobody anything, so it
+     * delivery key. It reads neither the asker nor the question, which may both be gone, and shows nobody anything, so it
      * proves no readers.
      */
     ActionResult retract(ActionAttempt attempt, MentorEffectProof proof, ObservationTarget target) {
@@ -87,7 +87,7 @@ final class MentorSlackRetraction {
             if (attempt.writeStarted() || ts == null) {
                 SlackMessageService.Matches found;
                 try {
-                    found = bound.readPost(retract.originalMarker(), MentorSlackWire.READBACK_PAGES);
+                    found = bound.readPost(retract.originalKey(), MentorSlackWire.READBACK_PAGES);
                 } catch (SlackSendException unavailable) {
                     return wire.unreadable(attempt, deadline, unavailable);
                 }

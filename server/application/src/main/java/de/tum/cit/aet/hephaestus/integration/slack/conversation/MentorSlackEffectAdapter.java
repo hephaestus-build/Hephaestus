@@ -232,10 +232,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             ProviderObservation observed,
             Proof.Allowed allowed) {
         var intent = allowed.intent();
-        if (intent.marker().isBlank()) return MentorSlackWire.unconfirmed();
+        if (intent.key().isBlank()) return MentorSlackWire.unconfirmed();
 
         try {
-            var found = bound.readPost(intent.marker(), MentorSlackWire.READBACK_PAGES);
+            var found = bound.readPost(intent.key(), MentorSlackWire.READBACK_PAGES);
             if (found.more()) return MentorSlackWire.unconfirmed();
             if (found.ts().size() == 1) return new ActionResult.Done(found.ts().getFirst());
             if (!found.ts().isEmpty()) return MentorSlackWire.unconfirmed();
@@ -256,8 +256,27 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         return write(
                 attempt,
                 wire.fence(attempt, proof, observed, allowed),
-                admit -> bound.post(rendered.blocks(), rendered.fallback(), intent.marker(), admit)
+                admit -> bound.post(rendered.blocks(), rendered.fallback(), delivery(intent), admit)
                         .ts());
+    }
+
+    /**
+     * What the post tells a restore. An answer and a failure close the question that this request answers; the covered
+     * list is that one message until the conversation core freezes a larger batch.
+     */
+    private static SlackMessageService.Delivery delivery(EffectIntent intent) {
+        var kind =
+                switch (intent.kind()) {
+                    case ANSWER -> SlackMessageService.Delivery.Kind.ANSWER;
+                    case RECEIPT -> SlackMessageService.Delivery.Kind.RECEIPT;
+                    case CONTINUATION -> SlackMessageService.Delivery.Kind.CONTINUATION;
+                    case TERMINAL_FAILURE -> SlackMessageService.Delivery.Kind.FAILURE;
+                    case RETENTION_NOTICE, UNPROMPTED_NOTICE -> SlackMessageService.Delivery.Kind.NOTIFY;
+                    case RETRACT -> throw new IllegalStateException("A retraction posts nothing");
+                };
+        boolean closes = intent.kind() == EffectKind.ANSWER || intent.kind() == EffectKind.TERMINAL_FAILURE;
+        return new SlackMessageService.Delivery(
+                kind, intent.key(), closes ? List.of(intent.route().sourceTs()) : List.of());
     }
 
     /**

@@ -149,9 +149,9 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         }
         SlackMessageService.BoundRoute bound = mock();
         when(bound.observesAskerInDm()).thenReturn(true);
-        when(bound.readPost(marker, 3))
+        when(bound.readPost(key, 3))
                 .thenReturn(new SlackMessageService.Matches(List.of(), ending == Ending.UNCONFIRMED));
-        when(bound.post(anyList(), anyString(), anyString(), any())).thenAnswer(call -> {
+        when(bound.post(anyList(), anyString(), any(SlackMessageService.Delivery.class), any())).thenAnswer(call -> {
             boolean admitted = call.<BooleanSupplier>getArgument(3).getAsBoolean();
             if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
             if (ending == Ending.EXPIRED) throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
@@ -171,7 +171,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                             case REFUSED_BY_THE_PROOF -> new EffectOutcome.Refused("STOPPED");
                             case REFUSED_BY_SLACK -> new EffectOutcome.Refused("REJECTED");
                         });
-        verify(bound, times(ending == Ending.UNCONFIRMED ? 0 : 1)).post(anyList(), anyString(), anyString(), any());
+        verify(bound, times(ending == Ending.UNCONFIRMED ? 0 : 1)).post(anyList(), anyString(), any(SlackMessageService.Delivery.class), any());
         verify(bound).readPost(anyString(), anyInt());
     }
 
@@ -238,7 +238,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                         "marker-" + ref.effectId()),
                 new RenderProjection.Retract(
                         new EffectRef(UUID.randomUUID()),
-                        "original-marker",
+                        "original-key",
                         removal == Removal.UNCONFIRMED ? null : ts,
                         RetractReason.QUESTION_DELETED));
         UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -261,7 +261,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
             when(runtime.check(any(), any())).thenReturn(allowed);
         }
         SlackMessageService.BoundRoute bound = mock();
-        when(bound.readPost("original-marker", 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
+        when(bound.readPost("original-key", 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
         doAnswer(call -> {
                     boolean admitted = call.<BooleanSupplier>getArgument(1).getAsBoolean();
                     if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");

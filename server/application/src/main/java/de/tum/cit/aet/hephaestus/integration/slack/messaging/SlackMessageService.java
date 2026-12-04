@@ -42,6 +42,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -208,10 +209,54 @@ public class SlackMessageService implements AutoCloseable {
                 .map(bot -> new BoundRoute(target, bot));
     }
 
+    /**
+     * What a post says about itself in its message metadata, so that a restore finds it again: what it is, the delivery
+     * key of its effect, and the source messages it closes. Only an answer and a failure close messages.
+     */
+    public record Delivery(Kind kind, String key, List<String> covers) {
+        /** Closes at most this many source messages (ADR 0120 decision 7). */
+        static final int MAX_COVERS = 10;
+
+        /** The posts of a mentor effect. The wire value is the kind's name in lower case. */
+        public enum Kind {
+            ANSWER("answer", true),
+            RECEIPT("receipt", false),
+            CONTINUATION("continuation", false),
+            FAILURE("failure", true),
+            NOTIFY("notify", false);
+
+            private final String wire;
+            private final boolean closes;
+
+            Kind(String wire, boolean closes) {
+                this.wire = wire;
+                this.closes = closes;
+            }
+        }
+
+        public Delivery {
+            Objects.requireNonNull(kind, "kind");
+            if (key.isBlank()) throw new IllegalArgumentException("A delivery has a key");
+            covers = List.copyOf(covers);
+            if (kind.closes ? covers.isEmpty() || covers.size() > MAX_COVERS : !covers.isEmpty()) {
+                throw new IllegalArgumentException(kind + " covers " + covers.size() + " messages");
+            }
+        }
+
+        Map<String, Object> payload() {
+            var payload = new LinkedHashMap<String, Object>();
+            payload.put("v", 1);
+            payload.put("kind", kind.wire);
+            payload.put("key", key);
+            if (kind.closes) payload.put("covers", covers);
+            return payload;
+        }
+    }
+
     /** Provider operations on the exact route with the same bound credential for observation, readback and write. */
     @OutboundEgressGateway
     public final class BoundRoute {
-        private static final String EVENT_TYPE = "mentor_effect";
+        private static final String EVENT_TYPE = "hephaestus_delivery";
         private final Route target;
         private final BoundBot bot;
 
@@ -271,13 +316,13 @@ public class SlackMessageService implements AutoCloseable {
             return request.build();
         }
 
-        public Posted post(List<LayoutBlock> blocks, String text, String marker, BooleanSupplier admit) {
+        public Posted post(List<LayoutBlock> blocks, String text, Delivery delivery, BooleanSupplier admit) {
             if (!egressGuard.deliveryAllowed("slack.write")) {
                 throw new SlackSendException(target.workspaceId(), target.channelId(), "silent_mode_engaged");
             }
             var metadata = Message.Metadata.builder()
                     .eventType(EVENT_TYPE)
-                    .eventPayload(Map.of("marker", marker))
+                    .eventPayload(delivery.payload())
                     .build();
             long workspace = target.workspaceId();
             String channel = target.channelId();
@@ -320,7 +365,8 @@ public class SlackMessageService implements AutoCloseable {
             }
         }
 
-        public Matches readPost(String marker, int maxPages) {
+        /** The posts that carry this delivery key; a restore reads the same key from the same metadata. */
+        public Matches readPost(String deliveryKey, int maxPages) {
             return readMatches(
                     message -> {
                         Message.Metadata metadata = message.getMetadata();
@@ -342,9 +388,9 @@ public class SlackMessageService implements AutoCloseable {
                         }
                         if (!EVENT_TYPE.equals(metadata.getEventType())) return Candidate.IGNORE;
                         var payload = metadata.getEventPayload();
-                        if (payload == null || !(payload.get("marker") instanceof String value))
+                        if (payload == null || !(payload.get("key") instanceof String value))
                             return Candidate.INCOMPLETE;
-                        if (!marker.equals(value)) return Candidate.IGNORE;
+                        if (!deliveryKey.equals(value)) return Candidate.IGNORE;
                         return bot.userId().equals(message.getUser())
                                         && exactParent(message)
                                         && SlackTs.compare(message.getTs(), target.sourceTs()) > 0

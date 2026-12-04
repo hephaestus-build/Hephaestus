@@ -33,6 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
@@ -581,14 +582,23 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         case "/api/chat.postMessage" -> {
                             posts.incrementAndGet();
                             assertThat(bodyOf(request))
-                                    .contains("channel=D1", "thread_ts=90.000001", "mentor_effect", "opaque");
+                                    .contains(
+                                            "channel=D1",
+                                            "thread_ts=90.000001",
+                                            "\"event_type\":\"hephaestus_delivery\"",
+                                            "\"v\":1",
+                                            "\"kind\":\"answer\"",
+                                            "\"key\":\"opaque\"",
+                                            "\"covers\":[\"100.000001\"]")
+                                    .doesNotContain("mentor_effect");
                             yield json("{\"ok\":true,\"ts\":\"110.000001\"}");
                         }
                         case "/api/conversations.replies" -> {
                             assertThat(bodyOf(request)).contains("channel=D1", "ts=90.000001", "oldest=100.000001");
                             yield json("""
                                     {"ok":true,"messages":[{"ts":"110.000001","user":"UBOT","thread_ts":"90.000001",
-                                    "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}}]}
+                                    "metadata":{"event_type":"hephaestus_delivery","event_payload":
+                                    {"v":1,"kind":"answer","key":"opaque","covers":["100.000001"]}}}]}
                                     """);
                         }
                         default -> new MockResponse.Builder().code(400).build();
@@ -598,7 +608,12 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.start();
             try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
                 var route = bind(local, "90.000001");
-                assertThatThrownBy(() -> route.post(List.of(), "fixed notice", "opaque", () -> true))
+                assertThatThrownBy(() -> route.post(
+                                List.of(),
+                                "fixed notice",
+                                new SlackMessageService.Delivery(
+                                        SlackMessageService.Delivery.Kind.ANSWER, "opaque", List.of("100.000001")),
+                                () -> true))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 error -> assertThat(error.slackError()).isEqualTo("invalid_receipt"));
@@ -641,7 +656,94 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return json("""
                             {"ok":true,"has_more":false,"messages":[{"user":"UBOT",
-                            "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}}]}
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
+                            """);
+                }
+            });
+            api.start();
+            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+                assertThat(bind(local, null).readPost("opaque", 1))
+                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
+            }
+        }
+    }
+
+    @Test
+    void shouldNameEachKindOnTheWireAndListCoversOnlyWhereItCloses() {
+        var kinds = SlackMessageService.Delivery.Kind.values();
+        var wire = List.of("answer", "receipt", "continuation", "failure", "notify");
+        for (int i = 0; i < kinds.length; i++) {
+            var covers = kinds[i] == SlackMessageService.Delivery.Kind.ANSWER
+                            || kinds[i] == SlackMessageService.Delivery.Kind.FAILURE
+                    ? List.of("100.000001")
+                    : List.<String>of();
+            var payload = new SlackMessageService.Delivery(kinds[i], "k", covers).payload();
+            assertThat(payload).containsEntry("v", 1).containsEntry("kind", wire.get(i)).containsEntry("key", "k");
+            assertThat(payload.containsKey("covers")).isEqualTo(!covers.isEmpty());
+        }
+        assertThat(kinds).hasSize(wire.size());
+    }
+
+    @Test
+    void shouldCloseQuestionsOnlyWithAnAnswerOrAFailure() {
+        var eleven = IntStream.rangeClosed(1, 11)
+                .mapToObj(i -> "100.00000" + i)
+                .toList();
+        for (var closing : List.of(
+                SlackMessageService.Delivery.Kind.ANSWER, SlackMessageService.Delivery.Kind.FAILURE)) {
+            assertThatThrownBy(() -> new SlackMessageService.Delivery(closing, "k", List.of()))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new SlackMessageService.Delivery(closing, "k", eleven))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(new SlackMessageService.Delivery(closing, "k", List.of("100.000001")))
+                    .isNotNull();
+        }
+        for (var open : List.of(
+                SlackMessageService.Delivery.Kind.RECEIPT,
+                SlackMessageService.Delivery.Kind.CONTINUATION,
+                SlackMessageService.Delivery.Kind.NOTIFY)) {
+            assertThatThrownBy(() -> new SlackMessageService.Delivery(open, "k", List.of("100.000001")))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(new SlackMessageService.Delivery(open, "k", List.of())).isNotNull();
+        }
+        assertThatThrownBy(() -> new SlackMessageService.Delivery(SlackMessageService.Delivery.Kind.RECEIPT, " ", List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldFindOnlyTheDeliveryOfTheKeyAndLeaveAKeylessOneUnconfirmed() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
+                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
+                    return json("""
+                            {"ok":true,"has_more":false,"messages":[
+                            {"ts":"110.000001","user":"UBOT",
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"other"}}},
+                            {"ts":"111.000001","user":"UBOT",
+                            "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}},
+                            {"ts":"112.000001","user":"UBOT",
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
+                            """);
+                }
+            });
+            api.start();
+            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+                assertThat(bind(local, null).readPost("opaque", 1))
+                        .isEqualTo(new SlackMessageService.Matches(List.of("112.000001"), false));
+            }
+        }
+        try (MockWebServer api = new MockWebServer()) {
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
+                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
+                    return json("""
+                            {"ok":true,"has_more":false,"messages":[{"ts":"110.000001","user":"UBOT",
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt"}}}]}
                             """);
                 }
             });
