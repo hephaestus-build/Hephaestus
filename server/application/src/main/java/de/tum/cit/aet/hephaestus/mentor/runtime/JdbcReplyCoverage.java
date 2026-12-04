@@ -2,15 +2,17 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.sql.Connection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,46 +22,40 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 class JdbcReplyCoverage implements ReplyCoverage {
-    private final JdbcTemplate jdbc;
+    private final ReplyCoverageRepository rows;
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
 
     @Override
     public Cover cover(long workspaceId, String deliveryKey, List<Source> sources) {
         if (sources.size() > 10) throw new IllegalArgumentException("An answer covers at most 10 sources");
         var sorted =
                 sources.stream().sorted(Comparator.comparing(Source::sourceKey)).toList();
-        return Objects.requireNonNull(jdbc.execute((ConnectionCallback<Cover>) connection -> {
-            // A conflict rolls back this batch without rolling back the caller's work.
-            var beforeCover = connection.setSavepoint();
-            Map<String, String> conflicts = new LinkedHashMap<>();
-            for (Source source : sorted) {
-                String key = insertOrLock(workspaceId, deliveryKey, null, source);
-                if (key != null && !deliveryKey.equals(key)) conflicts.put(source.sourceKey(), key);
-            }
+        var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
+        // A native query can flush the caller's changes. Flush them before the batch savepoint.
+        session.flush();
+        var beforeCover = session.doReturningWork(Connection::setSavepoint);
+        Map<String, String> conflicts = new LinkedHashMap<>();
+        for (Source source : sorted) {
+            String key = insertOrLock(workspaceId, deliveryKey, null, source);
+            if (key != null && !deliveryKey.equals(key)) conflicts.put(source.sourceKey(), key);
+        }
+        session.doWork(connection -> {
             if (!conflicts.isEmpty()) connection.rollback(beforeCover);
             connection.releaseSavepoint(beforeCover);
-            return conflicts.isEmpty() ? new Covered() : new AlreadyAnswered(Map.copyOf(conflicts));
-        }));
+        });
+        return conflicts.isEmpty() ? new Covered() : new AlreadyAnswered(Map.copyOf(conflicts));
     }
 
     @Override
     public void markPosted(long workspaceId, String deliveryKey, String postTs) {
-        jdbc.update("""
-            WITH locked AS MATERIALIZED (
-                SELECT source_key FROM reply_coverage
-                WHERE workspace_id = ? AND delivery_key = ?
-                ORDER BY source_key COLLATE "C" FOR UPDATE
-            )
-            UPDATE reply_coverage c SET post_ts = ? FROM locked
-            WHERE c.workspace_id = ? AND c.source_key = locked.source_key
-            """, workspaceId, deliveryKey, postTs, workspaceId);
+        rows.markPosted(workspaceId, deliveryKey, postTs);
     }
 
     @Override
     public boolean uncover(long workspaceId, String sourceKey, String deliveryKey) {
-        return jdbc.update("""
-            DELETE FROM reply_coverage
-            WHERE workspace_id = ? AND source_key = ? AND delivery_key = ? AND post_ts IS NULL
-            """, workspaceId, sourceKey, deliveryKey) == 1;
+        return rows.uncover(workspaceId, sourceKey, deliveryKey) == 1;
     }
 
     @Override
@@ -67,9 +63,7 @@ class JdbcReplyCoverage implements ReplyCoverage {
         String key = insertOrLock(workspaceId, deliveryKey, postTs, source);
         if (key == null) return Recovery.RESTORED;
         if (!deliveryKey.equals(key)) return Recovery.CONFLICT;
-        jdbc.update("""
-            UPDATE reply_coverage SET post_ts = ? WHERE workspace_id = ? AND source_key = ?
-            """, postTs, workspaceId, source.sourceKey());
+        rows.updatePost(workspaceId, source.sourceKey(), postTs);
         return Recovery.ALREADY;
     }
 
@@ -77,11 +71,7 @@ class JdbcReplyCoverage implements ReplyCoverage {
     private @Nullable String insertOrLock(
             long workspaceId, String deliveryKey, @Nullable String postTs, Source source) {
         while (true) {
-            if (jdbc.update(
-                            """
-                            INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
-                            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (workspace_id, source_key) DO NOTHING
-                            """,
+            if (rows.insert(
                             workspaceId,
                             source.sourceKey(),
                             source.accountId(),
@@ -89,11 +79,8 @@ class JdbcReplyCoverage implements ReplyCoverage {
                             deliveryKey,
                             postTs)
                     == 1) return null;
-            var keys = jdbc.queryForList("""
-                SELECT delivery_key FROM reply_coverage
-                WHERE workspace_id = ? AND source_key = ? FOR UPDATE
-                """, String.class, workspaceId, source.sourceKey());
-            if (!keys.isEmpty()) return keys.getFirst();
+            var key = rows.lockKey(workspaceId, source.sourceKey());
+            if (key.isPresent()) return key.get();
             // An unposted row can be uncovered between the conflict and the locking read.
         }
     }

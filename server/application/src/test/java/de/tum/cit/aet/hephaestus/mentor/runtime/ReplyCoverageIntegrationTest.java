@@ -68,12 +68,16 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
         var first = source("000002");
         var second = source("000003");
         coverage.cover(workspace, OTHER, List.of(first, second));
+        String displayName = "Renamed before the coverage attempt";
+        workspaces.findById(workspace).orElseThrow().setDisplayName(displayName);
 
         assertThat(coverage.cover(workspace, KEY, List.of(second, free, first)))
                 .isEqualTo(
                         new ReplyCoverage.AlreadyAnswered(Map.of(first.sourceKey(), OTHER, second.sourceKey(), OTHER)));
         assertThat(rows(free, free)).isEmpty();
         assertThat(rows(first, second)).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT display_name FROM workspace WHERE id = ?", String.class, workspace))
+                .isEqualTo(displayName);
     }
 
     @Test
