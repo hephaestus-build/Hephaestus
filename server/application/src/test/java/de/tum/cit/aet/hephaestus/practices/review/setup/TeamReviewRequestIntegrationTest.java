@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
@@ -105,6 +106,9 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService practiceVersions;
 
     @Autowired
+    private PracticeRepository practices;
+
+    @Autowired
     private ReviewPracticeRepository reviewPractices;
 
     @Autowired
@@ -120,6 +124,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     private UUID setup;
     private long alice;
     private long bob;
+    private long practiceId;
 
     @BeforeEach
     void setUp() {
@@ -135,7 +140,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 workspace());
         alice = member();
         bob = member();
-        setup = offered(team, practice());
+        practiceId = practice();
+        setup = offered(team, practiceId);
     }
 
     @Test
@@ -209,6 +215,22 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(second).isNotIn(failed, retry);
         assertThat(requested(bob, version)).isEqualTo(second);
         assertThat(reviewsOf(version)).hasSize(3);
+    }
+
+    @Test
+    void shouldKeepTheKeyOfARunningReviewWhenAnOlderReviewOfTheVersionEndsLate() {
+        var version = submit(alice);
+        UUID older = requested(alice, version);
+        changePractice();
+        UUID current = requested(bob, version);
+        assertThat(current).isNotEqualTo(older);
+
+        // The review made with the old practice version fails late: it must not move the key of the running one.
+        end(older, "FAILED");
+
+        assertThat(requested(alice, version)).isEqualTo(current);
+        assertThat(requested(bob, version)).isEqualTo(current);
+        assertThat(reviewsOf(version)).containsExactly(older, current);
     }
 
     @Test
@@ -462,6 +484,14 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
+    }
+
+    /** A new current version of the offered practice: the setup now reviews with other practice versions. */
+    private void changePractice() {
+        transactions.executeWithoutResult(status -> practiceVersions.append(
+                practices.findById(practiceId).orElseThrow(),
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.teamBoard(), "Return every cup"),
+                course.account().getId()));
     }
 
     private long practice() {

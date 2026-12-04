@@ -88,7 +88,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
                 .filter(id -> expectedSetupId == null || id.equals(expectedSetupId))
                 .orElseThrow(TeamReviewRequestService::notFound);
         String practiceVersions = String.join(",", setups.findPracticeVersions(workspaceId, setupId));
-        long retries = setups.countRetriable(workspaceId, setupId, versionId.toString());
+        long retries = setups.countRetriable(workspaceId, setupId, versionId.toString(), practiceVersions);
         return new Checked(setupId, SetupReviewRequest.teamKey(setupId, versionId, practiceVersions, retries));
     }
 
