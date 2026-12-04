@@ -105,7 +105,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, problem_id, prior_problem_id,
                   comparison, recorded_at)
-                SELECT gen_random_uuid(), n.workspace_id, n.result_id, p.result_id, p.id, 'UNCHANGED', now()
+                SELECT gen_random_uuid(), n.workspace_id, n.result_id, p.result_id, n.id, p.id, 'UNCHANGED', now()
                 FROM problem n JOIN problem p ON p.result_id = ? WHERE n.result_id = ?
                 """, first, second);
     }

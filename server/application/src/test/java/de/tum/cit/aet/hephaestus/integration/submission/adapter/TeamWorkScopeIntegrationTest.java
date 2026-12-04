@@ -183,9 +183,9 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepTeamReadsWithinTheirProjectExceptForTodaysWorkspaceAdminAccess(ReadRoute route) throws IOException {
         var reviewA = reviewed(a);
         var reviewB = reviewed(b);
-        String pathA = route.path(a.team(), reviewA.review(), reviewA.baseline());
-        String pathB = route.path(b.team(), reviewB.review(), reviewB.baseline());
-        String missing = route.path(UUID.randomUUID(), UUID.randomUUID(), reviewB.baseline());
+        String pathA = route.path(a.team(), reviewA.review());
+        String pathB = route.path(b.team(), reviewB.review());
+        String missing = route.path(UUID.randomUUID(), UUID.randomUUID());
 
         assertRead(route, get(workspace, a.member(), pathA), reviewA);
         assertRead(route, get(workspace, b.member(), pathB), reviewB);
@@ -203,28 +203,18 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldShowNoComparisonWhenTheBaselineIsForAnotherTeam() throws IOException {
+    void shouldCompareEachTeamReviewWithTheBaselineOfItsOwnTeam() throws IOException {
         var reviewA = reviewed(a);
         var reviewB = reviewed(b);
         assertRead(
                 ReadRoute.COMPARE,
-                get(workspace, a.member(), ReadRoute.COMPARE.path(a.team(), reviewA.review(), reviewA.baseline())),
+                get(workspace, a.member(), ReadRoute.COMPARE.path(a.team(), reviewA.review())),
                 reviewA);
         assertRead(
                 ReadRoute.COMPARE,
-                get(workspace, b.member(), ReadRoute.COMPARE.path(b.team(), reviewB.review(), reviewB.baseline())),
+                get(workspace, b.member(), ReadRoute.COMPARE.path(b.team(), reviewB.review())),
                 reviewB);
-
-        for (UUID baseline : List.of(reviewB.baseline(), UUID.randomUUID())) {
-            get(workspace, a.member(), ReadRoute.COMPARE.path(a.team(), reviewA.review(), baseline))
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.comparison")
-                    .isEqualTo("NOT_COMPARABLE")
-                    .jsonPath("$.problems")
-                    .isEmpty();
-        }
+        assertThat(reviewA.baseline()).isNotEqualTo(reviewB.baseline());
     }
 
     @Test
@@ -247,12 +237,12 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         COMPARE,
         COVERAGE;
 
-        String path(UUID team, UUID review, UUID baseline) {
+        String path(UUID team, UUID review) {
             return switch (this) {
                 case LIST -> "/team-projects/" + team + "/reviews";
                 case DETAIL -> "/reviews/" + review;
                 case RESULTS -> "/reviews/" + review + "/results";
-                case COMPARE -> "/reviews/" + review + "/compare?baseline=" + baseline;
+                case COMPARE -> "/reviews/" + review + "/compare";
                 case COVERAGE -> "/team-projects/" + team + "/reviews/" + review + "/coverage";
             };
         }
@@ -281,6 +271,8 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             case COMPARE ->
                 body.jsonPath("$.comparison")
                         .isEqualTo("COMPARABLE")
+                        .jsonPath("$.baselineReviewId")
+                        .isEqualTo(reviewed.baseline().toString())
                         .jsonPath("$.problems[0].problem.resultId")
                         .isEqualTo(reviewed.result().toString());
             case COVERAGE ->
