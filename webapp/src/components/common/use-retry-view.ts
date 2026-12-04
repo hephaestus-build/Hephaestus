@@ -5,7 +5,10 @@ interface ReadFailure {
 	waitForRetry: () => Promise<unknown>;
 }
 
-/** Keep the view and its error until the reads that Retry starts have all answered. */
+/**
+ * Keep the view and its error until the reads that Retry starts have all answered. The view holds
+ * reads only: pass a save, a sync or any other action around it, so its state stays live.
+ */
 export function useRetryView<TView, TFailure extends ReadFailure>(
 	scope: string | undefined,
 	view: TView,

@@ -140,12 +140,14 @@ function ScmIntegrationPage() {
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
+	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
+	const { triggeringType, isCancelling, onSync, onBackfill, onCancel, ...headerReads } = header;
 	const { view: shownHeader, failure: headerRetry } = useRetryView(
 		slug,
 		{
 			connectionId,
 			label,
-			header,
+			header: headerReads,
 			isAppInstallationWorkspace,
 			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
 		},
@@ -194,6 +196,11 @@ function ScmIntegrationPage() {
 					) : undefined
 				}
 				{...shownHeader.header}
+				triggeringType={triggeringType}
+				isCancelling={isCancelling}
+				onSync={onSync}
+				onBackfill={onBackfill}
+				onCancel={onCancel}
 				pending={headerRetry?.pending ?? false}
 				onRetry={headerRetry?.onRetry}
 				syncRun={shownHeader.syncRun}

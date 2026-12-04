@@ -1815,6 +1815,49 @@ describe("source-control sync receipt", () => {
 		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
 	});
 
+	it("clears a failed cancel while the sync status Retry is held", async () => {
+		const { state } = serveScmRun();
+		const cancelAnswer = deferred();
+		server.use(
+			http.patch(`${scmSyncApi}/jobs/:jobId`, async () => {
+				await cancelAnswer.promise;
+				return failed(503);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const user = userEvent.setup();
+		await startScmRun(user);
+		state.job = runningReceiptJob;
+		await refreshScmRun(queryClient);
+		await screen.findByText("Sync in progress");
+		await user.click(screen.getByRole("button", { name: "Cancel sync" }));
+		await screen.findByRole("button", { name: "Canceling…" });
+
+		state.statusUnavailable = true;
+		await refreshScmRun(queryClient);
+		await screen.findByText("Details could not load. Status unconfirmed.");
+		const statusAnswer = deferred();
+		server.use(
+			http.get(scmSyncApi, async () => {
+				await statusAnswer.promise;
+				return failed(503);
+			}),
+		);
+		try {
+			await user.click(screen.getByRole("button", { name: "Retry" }));
+			const retrying = await screen.findByRole("button", { name: "Retrying…" });
+
+			// The Retry holds what the reads showed; the cancel's answer still reaches the header.
+			cancelAnswer.resolve();
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Canceling…" })).toBeNull());
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retrying);
+			expect(document.activeElement).toBe(retrying);
+		} finally {
+			cancelAnswer.resolve();
+			statusAnswer.resolve();
+		}
+	});
+
 	it("announces both server outcomes of cancel once and keeps focus through each change", async () => {
 		for (const [status, result] of [
 			["SUCCEEDED", "Succeeded"],
