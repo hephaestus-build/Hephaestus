@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
@@ -45,7 +46,7 @@ public class FeedbackSendQueue {
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
     private final ConfigAuditPort audit;
-    private final FeedbackBasisRepository basis;
+    private final Optional<WorkRestoreTarget> restoreTargets;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
@@ -126,12 +127,12 @@ public class FeedbackSendQueue {
             return RestoreScope.NotNeeded.INSTANCE;
 
         Long item = row.getItemId();
+        // An unresolved target uses a local key and the epoch, so no provider read can satisfy its check.
         if (item == null) return new RestoreScope.Target("feedback:" + row.getId(), Instant.EPOCH);
-        // A missing mirror or creation time cannot prove the target is newer than the barrier.
-        return basis.findRestoreTarget(row.getWorkspaceId(), item)
+        return restoreTargets
+                .flatMap(resolver -> resolver.restoreTarget(row.getWorkspaceId(), item))
                 .map(target -> new RestoreScope.Target(
-                        target.getProviderTarget(),
-                        Objects.requireNonNullElse(target.getTargetCreatedAt(), Instant.EPOCH)))
+                        target.providerTarget(), Objects.requireNonNullElse(target.targetCreatedAt(), Instant.EPOCH)))
                 .orElseGet(() -> new RestoreScope.Target("item:" + item, Instant.EPOCH));
     }
 

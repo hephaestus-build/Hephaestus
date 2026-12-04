@@ -122,23 +122,6 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         """, nativeQuery = true)
     List<ItemRow> findItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
-    @Query(value = """
-            SELECT COALESCE(g.issue_type || ':' || g.provider_id || ':' || g.native_id, 'item:' || i.id) AS providerTarget,
-                   g.created_at AS targetCreatedAt
-              FROM item i LEFT JOIN issue g ON g.id = i.source_id AND (
-                    (i.kind = 'scm.pull_request' AND g.issue_type = 'PULL_REQUEST')
-                 OR (i.kind = 'scm.issue' AND g.issue_type = 'ISSUE'))
-             WHERE i.workspace_id = :workspaceId AND i.id = :itemId
-            """, nativeQuery = true)
-    Optional<RestoreTargetRow> findRestoreTarget(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
-
-    interface RestoreTargetRow {
-        String getProviderTarget();
-
-        @Nullable
-        Instant getTargetCreatedAt();
-    }
-
     interface ItemRow {
         long getId();
 

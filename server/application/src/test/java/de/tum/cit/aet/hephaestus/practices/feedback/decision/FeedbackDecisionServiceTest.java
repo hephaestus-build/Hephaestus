@@ -82,7 +82,7 @@ class FeedbackDecisionServiceTest {
                     copies,
                     mock(FeedbackVisibilityService.class),
                     mock(ConfigAuditPort.class),
-                    basis),
+                    Optional.empty()),
             publication);
     Feedback row;
 
