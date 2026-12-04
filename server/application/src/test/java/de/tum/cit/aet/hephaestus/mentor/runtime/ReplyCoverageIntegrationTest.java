@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -166,7 +167,7 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(rows(source, source)).isEmpty();
     }
 
-    private List<Map<String, Object>> rows(Source first, Source last) {
+    private List<Map<String, @Nullable Object>> rows(Source first, Source last) {
         return jdbc.queryForList("""
             SELECT delivery_key, post_ts FROM reply_coverage
             WHERE workspace_id = ? AND source_key IN (?, ?) ORDER BY source_key
