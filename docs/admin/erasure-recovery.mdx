@@ -107,7 +107,6 @@ Rules for these kinds:
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
-  An expired token cannot sign in or renew, so recovery leaves it as the backup holds it.
   For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
