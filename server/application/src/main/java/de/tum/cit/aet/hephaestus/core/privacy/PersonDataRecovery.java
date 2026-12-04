@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -78,6 +79,7 @@ final class PersonDataRecovery implements SmartLifecycle {
     private final RecoveryResearchSteps researchSteps;
     private final RecoveryJournal journal;
     private final RestoredPersonErasures erasures;
+    private final List<RestrictedRowRepair> repairs;
     private final String manifestPath;
     private boolean running;
 
@@ -92,6 +94,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             RecoveryResearchSteps researchSteps,
             RecoveryJournal journal,
             RestoredPersonErasures erasures,
+            List<RestrictedRowRepair> repairs,
             PersonDataRecoveryProperties properties) {
         this.service = service;
         this.resolver = resolver;
@@ -103,6 +106,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.researchSteps = researchSteps;
         this.journal = journal;
         this.erasures = erasures;
+        this.repairs = List.copyOf(repairs);
         this.manifestPath = properties.recoveryManifest();
     }
 
@@ -218,6 +222,10 @@ final class PersonDataRecovery implements SmartLifecycle {
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();
+            // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing reads
+            // it before every repair removed it (#6185).
+            int reerased = 0;
+            for (var repair : repairs) reerased += repair.repairAll();
             journal.recordReplayed(replays, manifest.restorePoint());
             running = true;
             log.atInfo()
@@ -234,6 +242,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
+                    .addKeyValue("person_data.recovery.identities.reerased", reerased)
                     .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
                     // A stop that a fact of an earlier release cannot restore: an operator stops the project by hand.
                     .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)

@@ -128,6 +128,13 @@
       "sourceType": "de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler"
     },
     {
+      "name": "hephaestus.privacy.restricted-sweep.cron",
+      "type": "java.lang.String",
+      "description": "Cron expression for the sweep that removes the GitHub or GitLab profile and memberships that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
+      "defaultValue": "0 */15 * * * *",
+      "sourceType": "de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep"
+    },
+    {
       "name": "hephaestus.integration.slack.signing-secret",
       "type": "java.lang.String",
       "description": "Signing secret of the Slack app, which verifies inbound Events API and interactivity requests. Required when the Slack integration is on, or the server does not start.",

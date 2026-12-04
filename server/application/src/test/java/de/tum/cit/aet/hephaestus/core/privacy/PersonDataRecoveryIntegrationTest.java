@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -91,6 +93,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -267,6 +270,43 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM instance_settings WHERE id = 1 AND restored_at IS NOT NULL", Long.class))
                 .isZero();
+    }
+
+    @Test
+    void shouldSweepTheScmDataASyncStoredAgainForAnErasedPersonBeforeProcessingStarts() throws Exception {
+        long provider = Objects.requireNonNull(IdentityProviderFixtures.gitHub(
+                        beans.getBean(IdentityProviderRepository.class))
+                .getId());
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        long userId = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
+                RETURNING id
+                """,
+                Long.class,
+                nativeId,
+                provider,
+                "restored-" + nativeId));
+        // The restore holds the profile that a sync stored again after the person's erasure.
+        databaseTestUtils.erase(provider, Long.toString(nativeId), null);
+        Path manifest = manifest(
+                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
+        var processing = new AtomicBoolean();
+        var tombstonedAtStart = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.registerBean(
+                    "observeRestoredProfile",
+                    Runnable.class,
+                    () -> () -> tombstonedAtStart.set(Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL"
+                                    + " FROM \"user\" WHERE id=?",
+                            Boolean.class,
+                            userId))));
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+        assertThat(tombstonedAtStart).as("the sweep ran before processing started").isTrue();
     }
 
     @ParameterizedTest
@@ -3310,6 +3350,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         .toList();
                             }
                         },
+                        beans.getBeanProvider(RestrictedRowRepair.class).orderedStream().toList(),
                         new PersonDataRecoveryProperties(manifest.toString())));
         context.registerBean("processing", SmartLifecycle.class, () -> new SmartLifecycle() {
             @Override

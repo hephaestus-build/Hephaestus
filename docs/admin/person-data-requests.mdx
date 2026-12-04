@@ -131,6 +131,18 @@ For the other developer's reviews, erasure removes the captured inputs and the h
 After the erasure, Hephaestus stops processing the person's exact provider identities.
 The [personal-data map](./dsms/personal-data-map.mdx) gives what each store keeps.
 
+A GitHub or GitLab sync cannot store the person's profile or memberships again after the erasure is admitted.
+One case remains: a sync that began before the admission and finishes after it.
+A write racing the admission is readable for at most one sweep interval (15 minutes) after it commits, then removed.
+This also holds while the erasure is still running or stopped.
+The alert `HephaestusPersonDataReerased` reports each such repair ([Alert rules](./alert-rules)).
+
+To prevent the race instead of repairing it, provider syncs must take the erasure locks in one order.
+[Issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190) tracks that change.
+Until then, one more limit applies.
+A GitHub installation or a personal access token setup can wait for a lock timeout.
+This happens when the erasure of its owner starts at the same moment.
+
 For Outline, erasure takes the person off each document: as its creator, its last editor and its collaborator.
 A document is the team's work, so its title and body stay.
 While the request runs, Hephaestus reads no document that still names the person. After that, it reads the document without the person.

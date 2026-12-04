@@ -10,6 +10,11 @@ public final class ScmMetrics {
     public static final String COMMIT_IDENTITY_RESOLUTIONS = "commit.identity.resolutions";
     public static final String COMMIT_IDENTITY_LINK_CHANGES = "commit.identity.link.changes";
     public static final String COMMIT_IDENTITY_PENDING = "commit.identity.pending";
+    /** Erased identities whose restored mirror profile or memberships the restricted-identity sweep removed. */
+    public static final String PERSON_DATA_REERASED = "person.data.reerased";
+    /** Seconds since the restricted-identity sweep last finished a pass. */
+    public static final String PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS =
+            "person.data.restricted.sweep.last.success.seconds";
 
     private ScmMetrics() {}
 }
