@@ -29,6 +29,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -41,6 +42,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var uncertain = leaveNoteUncertain();
 
         withdraw();
+        assertThat(Boolean.TRUE.equals(new TransactionTemplate(transactionManager)
+                        .execute(status -> sendQueue.awaitingWriteProof(
+                                sends.findById(feedbackId).orElseThrow()))))
+                .isTrue();
         sender.send(workspace.getId(), feedbackId);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
 

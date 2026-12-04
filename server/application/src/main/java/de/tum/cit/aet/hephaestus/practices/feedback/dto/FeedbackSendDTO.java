@@ -21,9 +21,12 @@ public record FeedbackSendDTO(
         String lastError,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
 
-    public static FeedbackSendDTO from(FeedbackSend send) {
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        boolean awaitingWriteProof) {
+
+    public static FeedbackSendDTO from(FeedbackSend send, boolean awaitingWriteProof) {
         return new FeedbackSendDTO(
                 send.getFeedbackId(),
                 send.getAction(),
@@ -32,6 +35,7 @@ public record FeedbackSendDTO(
                 send.getNextAttemptAt(),
                 send.getLastError(),
                 send.getCreatedAt(),
-                send.getUpdatedAt());
+                send.getUpdatedAt(),
+                awaitingWriteProof);
     }
 }

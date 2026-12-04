@@ -84,7 +84,7 @@ A lane head is an action with no executing action in its lane.
 An admitted action also waits for an earlier action of its lane that has not started.
 On a work target, a later post or edit also waits when an earlier write is uncertain.
 The readback that can settle that write can run ahead of pending posts and edits.
-Corrections on another feedback use their own lane.
+Corrections and repair readbacks use the feedback lane `feedback:<feedback id>`.
 A reclaim does not wait, so a lane whose holder crashed does not stall.
 This holds for a kind that the replica knows (see [Rows from a newer build](#rows-from-a-newer-build)).
 The unique index `ux_agent_action_lane_executing` allows one executing action per lane, also when two replicas claim at the same moment.
@@ -169,7 +169,7 @@ A feedback owns the actions whose idempotency keys start with `feedback:<feedbac
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
 A new send cancels only pending sends of that feedback.
 A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
-**Check delivery** takes priority over pending work on the target and can replace a correction that waits for the proof.
+**Check delivery** is available in the feedback drawer when a queued removal still waits for proof of its own write. The check replaces that removal, runs ahead of pending posts and edits, and queues the removal again after proof.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.

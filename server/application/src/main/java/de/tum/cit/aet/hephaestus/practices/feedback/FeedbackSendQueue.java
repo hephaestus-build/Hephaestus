@@ -255,7 +255,8 @@ public class FeedbackSendQueue {
                 .count();
         if (row.getDestination() != FeedbackDestination.ON_WORK
                 || unknown == 0
-                || send.filter(s -> blocksRecheck(workspaceId, feedbackId, s)).isPresent())
+                || send.filter(s -> s.getState() != FeedbackSendState.DONE && !awaitingWriteProof(s))
+                        .isPresent())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "No copy of this feedback has unknown visibility to recheck.");
         boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
@@ -276,12 +277,11 @@ public class FeedbackSendQueue {
                 new FeedbackDeliveryRecheckSnapshot(action, FeedbackSendState.PENDING, 0, unknown, withdrawn)));
     }
 
-    private boolean blocksRecheck(long workspaceId, UUID feedbackId, FeedbackSend send) {
-        if (send.getState() == FeedbackSendState.DONE) return false;
-        // The readback replaces the pending correction. Its end schedules the correction after proof.
-        return send.getState() != FeedbackSendState.PENDING
-                || (send.getAction() != FeedbackSendAction.RETRACT && send.getAction() != FeedbackSendAction.READBACK)
-                || actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
-                        .isEmpty();
+    /** A pending correction can be replaced by a readback when its own write is uncertain. */
+    boolean awaitingWriteProof(FeedbackSend send) {
+        return send.getState() == FeedbackSendState.PENDING
+                && (send.getAction() == FeedbackSendAction.RETRACT || send.getAction() == FeedbackSendAction.READBACK)
+                && actions.unresolvedWithKeyPrefix(send.getWorkspaceId(), ownerPrefix(send.getFeedbackId()))
+                        .isPresent();
     }
 }
