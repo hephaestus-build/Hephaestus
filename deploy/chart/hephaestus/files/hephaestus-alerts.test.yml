@@ -3143,7 +3143,7 @@ tests:
         alertname: HephaestusFeedbackReadbackUnknown
         exp_alerts: []
 
-  - name: a work-copy lane alerts after six hours without proof
+  - name: a due post or edit alerts behind a write uncertain for more than six hours
     interval: 1m
     input_series:
       - series: 'action_work_copy_oldest_blocked_seconds{job="hephaestus",instance="server:9090"}'
@@ -3158,7 +3158,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: A copy on the work has waited more than six hours for proof of an earlier write
+              summary: A due copy on the work waits for proof of a write that ended more than six hours ago
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a thread change that no attempt confirmed fires, confirmed and handed-over changes do not

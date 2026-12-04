@@ -41,15 +41,20 @@ class GitLabWorkMarkerReaderTest {
                         Mono.just(gitLabIssuePage(Map.of("hasPreviousPage", true, "startCursor", "older"), List.of())))
                 .thenReturn(Mono.just(gitLabIssuePage(
                         Map.of("hasPreviousPage", false),
-                        List.of(Map.of(
-                                "id",
-                                "gid://gitlab/Note/7",
-                                "author",
-                                Map.of("id", "gid://gitlab/User/17"),
-                                "discussion",
-                                Map.of("id", "gid://gitlab/Discussion/1"),
-                                "body",
-                                "body")))));
+                        List.of(
+                                Map.of(
+                                        "id", "gid://gitlab/Note/6",
+                                        "author", Map.of("id", "gid://gitlab/User/18"),
+                                        "body", "other author's body"),
+                                Map.of(
+                                        "id",
+                                        "gid://gitlab/Note/7",
+                                        "author",
+                                        Map.of("id", "gid://gitlab/User/17"),
+                                        "discussion",
+                                        Map.of("id", "gid://gitlab/Discussion/1"),
+                                        "body",
+                                        "body")))));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         when(gitlab.forRestoreRead(credential)).thenReturn(client);
         var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabWebClients.class));
@@ -57,8 +62,11 @@ class GitLabWorkMarkerReaderTest {
         reader.read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
 
         assertThat(parts)
-                .containsExactly(new WorkMarkerReader.NativePart(
-                        "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false));
+                .containsExactly(
+                        new WorkMarkerReader.NativePart(
+                                "gid://gitlab/Note/6", null, "other author's body", false, false),
+                        new WorkMarkerReader.NativePart(
+                                "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false));
         verify(request).variable("before", "older");
         verify(request, times(2)).execute();
     }

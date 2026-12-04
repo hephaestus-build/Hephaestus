@@ -26,6 +26,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 @Tag("unit")
 class ScmDeliveryMarkersTest {
@@ -85,37 +87,45 @@ class ScmDeliveryMarkersTest {
                 .hasMessage("incomplete-page");
     }
 
-    @Test
-    void readsOnlyTheMonitoredRepositoryOnTheActiveProviderInstance() {
-        var config = mock(ConnectionConfig.GitLabConfig.class);
-        when(config.serverUrl()).thenReturn("https://gitlab.example.com");
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void ignoresOtherAuthorsMarkersAndReadsOnlyTheBoundProvider(IntegrationKind kind) {
+        String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
+        var github = mock(ConnectionConfig.GitHubAppConfig.class);
+        var gitlab = mock(ConnectionConfig.GitLabConfig.class);
+        when(github.serverUrl()).thenReturn(origin);
+        when(gitlab.serverUrl()).thenReturn(origin);
+        ConnectionConfig config = kind == IntegrationKind.GITHUB ? github : gitlab;
         var credential = mock(ActiveScm.class);
-        when(credential.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(credential.kind()).thenReturn(kind);
         when(credential.config()).thenReturn(config);
         var connections = mock(ActiveScmConnections.class);
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
         when(connections.isCurrent(42L, credential)).thenReturn(true);
         var providers = mock(IdentityProviderLookup.class);
-        when(providers.findId(IdentityProviderType.GITLAB, "https://gitlab.example.com"))
-                .thenReturn(Optional.of(17L));
+        when(providers.findId(IdentityProviderType.from(kind), origin)).thenReturn(Optional.of(17L));
         var repositories = mock(RepositoryRepository.class);
         when(repositories.findMonitoredPaths(42L, 123L, 17L)).thenReturn(List.of("group/project"));
         var adapter = mock(WorkMarkerReader.class);
-        when(adapter.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(adapter.kind()).thenReturn(kind);
         doAnswer(call -> {
                     Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(2);
-                    collect.accept(new WorkMarkerReader.NativePart(
-                            "n1", "discussion", DeliveryKeys.workMarker(LANE, 12, KEY, "line-1"), true, false));
+                    String marker = DeliveryKeys.workMarker(LANE, 12, KEY, "line-1");
+                    collect.accept(new WorkMarkerReader.NativePart("foreign", "thread", marker, false, false));
+                    collect.accept(new WorkMarkerReader.NativePart("n1", "thread", marker, true, false));
                     return null;
                 })
                 .when(adapter)
                 .read(eq(credential), eq(new WorkMarkerReader.Target("group/project", 123L, 31, false)), any());
         var reader = new ScmDeliveryMarkers(repositories, connections, providers, List.of(adapter));
 
-        assertThat(reader.read(42L, new DeliveryMarkers.WorkItem("gitlab:123#31")))
-                .isEqualTo(new DeliveryMarkers.Complete(List.of(new DeliveryMarkers.Marker(
-                        KEY, "n1", "discussion", LANE, 12, "line-1", null, List.of(), false))));
-        assertThat(reader.read(42L, new DeliveryMarkers.WorkItem("gitlab:124#31")))
+        String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";
+        assertThat(reader.read(42L, new DeliveryMarkers.WorkItem(provider + ":123#31")))
+                .isEqualTo(new DeliveryMarkers.Complete(List.of(
+                        new DeliveryMarkers.Marker(KEY, "n1", "thread", LANE, 12, "line-1", null, List.of(), false))));
+        assertThat(reader.read(42L, new DeliveryMarkers.WorkItem(provider + ":124#31")))
                 .isEqualTo(new DeliveryMarkers.Incomplete("no-binding"));
     }
 

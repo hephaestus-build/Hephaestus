@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
@@ -25,6 +26,7 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,6 +34,103 @@ import org.springframework.web.server.ResponseStatusException;
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     private PeopleRegistryService people;
+
+    @Test
+    void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
+        prepare(true);
+        var uncertain = leaveNoteUncertain();
+
+        withdraw();
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+
+        store.recheck(workspace.getId(), feedbackId, developerId);
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldWithdrawAnotherFeedbackWhileTheTargetHasAnUncertainWrite() {
+        prepare(true);
+        var uncertainFeedback = feedbackId;
+        var uncertain = leaveNoteUncertain();
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitHubProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        people.ensureHuman(identity, "Another author");
+        developerId = people.claim(identity);
+        var other = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var posted = summary(other, FeedbackCopyState.POSTED);
+        provider.physical.put(posted.getId(), "Previously posted");
+        feedbackId = other.getId();
+
+        withdraw();
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(resolution(uncertain)).isNull();
+        assertThat(sends.findById(uncertainFeedback).orElseThrow().getLastError())
+                .isEqualTo("Provider visibility is unknown.");
+    }
+
+    @Test
+    void shouldSendPlannedSiblingsOnlyAfterTheRecheckHasSettled() {
+        prepare(true);
+        var owner = claimSend(feedbackId);
+        var summary = children().getFirst();
+        assertThat(transactions.fence(workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of()))
+                .isTrue();
+        provider.physical.put(summary.getId(), current().getBody());
+        finishSend(feedbackId, owner, true);
+
+        store.recheck(workspace.getId(), feedbackId, developerId);
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.PLANNED);
+        assertThat(provider.noteCreates).isZero();
+
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.noteCreates).isOne();
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    private UUID leaveNoteUncertain() {
+        long workspaceId = workspace.getId();
+        var owner = claimSend(feedbackId);
+        var summary = children().getFirst();
+        var note = children().get(1);
+        assertThat(transactions.fence(
+                        workspaceId, feedbackId, owner, List.of(summary.getId(), note.getId()), List.of()))
+                .isTrue();
+        provider.physical.put(summary.getId(), current().getBody());
+        provider.physical.put(note.getId(), "Cover the failure case.");
+        transactions.receipt(
+                workspaceId,
+                feedbackId,
+                owner,
+                List.of(new CopyReceipt(
+                        summary.getId(),
+                        CopyDisposition.POSTED,
+                        summary.getId().toString(),
+                        "https://example.test/summary",
+                        true,
+                        null)));
+        finishSend(feedbackId, owner, true);
+        return owner.id();
+    }
+
+    private @Nullable String resolution(UUID actionId) {
+        return jdbc.queryForObject(
+                "SELECT uncertainty_resolution FROM agent_action WHERE id = ?", String.class, actionId);
+    }
 
     @Test
     void shouldRetryOnTheClaimedLaneWhenTheOldKeyIsRetained() {

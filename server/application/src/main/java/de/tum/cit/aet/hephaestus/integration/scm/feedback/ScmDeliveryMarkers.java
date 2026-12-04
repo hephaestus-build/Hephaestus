@@ -101,9 +101,10 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
     }
 
     private static void add(WorkMarkerReader.NativePart part, List<Marker> markers) {
+        if (!part.own()) return;
         var parsed = DeliveryKeys.trailingWorkMarkers(part.body());
         if (parsed.isEmpty()) return;
-        if (!part.own() || parsed.size() > 1) throw new ReadFailure("unverified-marker");
+        if (parsed.size() > 1) throw new ReadFailure("unverified-marker");
         var marker = parsed.getFirst();
         boolean anchored = marker.part().startsWith("line-") || marker.part().startsWith("file-");
         markers.add(new Marker(

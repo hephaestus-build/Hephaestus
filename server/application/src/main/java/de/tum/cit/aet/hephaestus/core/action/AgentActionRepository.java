@@ -45,23 +45,28 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """;
 
     String LANE_AVAILABLE = """
-            NOT EXISTS (
-              SELECT 1 FROM agent_action b
-              WHERE b.lane_key = candidate.lane_key AND b.id <> candidate.id
-                AND (b.state = 'EXECUTING'
-                  OR (candidate.state = 'ADMITTED' AND b.id < candidate.id AND (
-                    (b.state IN ('PROPOSED', 'ADMITTED') AND NOT EXISTS (
-                      SELECT 1 FROM agent_action proof
-                       WHERE proof.workspace_id = candidate.workspace_id AND proof.lane_key = candidate.lane_key
-                         AND proof.id::text = candidate.payload->>'reconciles'
-                         AND proof.state = 'UNCERTAIN' AND proof.write_started_at IS NOT NULL
-                         AND proof.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
-                         AND proof.uncertainty_resolution IS NULL))
-                    OR (b.state = 'UNCERTAIN' AND b.write_started_at IS NOT NULL
-                      AND b.uncertainty_resolution IS NULL AND starts_with(b.lane_key, 'work-target:')
-                      AND b.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
-                      AND b.id::text IS DISTINCT FROM candidate.payload->>'reconciles')))))
-            """;
+        NOT EXISTS (
+          SELECT 1 FROM agent_action b
+          WHERE b.lane_key = candidate.lane_key AND b.id <> candidate.id
+            AND (b.state = 'EXECUTING'
+              OR (candidate.state = 'ADMITTED' AND b.id < candidate.id AND (
+                (b.state IN ('PROPOSED', 'ADMITTED') AND NOT EXISTS (
+                  SELECT 1 FROM agent_action proof
+                   WHERE proof.workspace_id = candidate.workspace_id AND proof.lane_key = candidate.lane_key
+                     AND proof.id::text = candidate.payload->>'reconciles'
+                     AND proof.state = 'UNCERTAIN' AND proof.write_started_at IS NOT NULL
+                     AND proof.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+                     AND proof.uncertainty_resolution IS NULL))
+                OR (b.state = 'UNCERTAIN' AND b.write_started_at IS NOT NULL
+                  AND b.uncertainty_resolution IS NULL AND starts_with(b.lane_key, 'work-target:')
+                  AND b.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+                  AND b.id::text IS DISTINCT FROM candidate.payload->>'reconciles')))))
+        AND NOT EXISTS (
+          SELECT 1 FROM agent_action blocked
+          WHERE candidate.kind = 'RETRACT_FEEDBACK' AND blocked.workspace_id = candidate.workspace_id
+            AND blocked.id = CAST(candidate.payload->>'waitsForProofOf' AS uuid)
+            AND blocked.state = 'UNCERTAIN' AND blocked.uncertainty_resolution IS NULL)
+        """;
 
     String CLAIMED = """
             SELECT a.id AS "id", a.workspace_id AS "workspaceId", a.kind AS "kind", a.idempotency_key AS "idempotencyKey",
@@ -285,9 +290,20 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     @WorkspaceAgnostic("Counts blocked work-copy lanes across the instance without names or content")
     @Query(value = """
-            SELECT COUNT(DISTINCT lane_key) AS lanes,
-              COALESCE(FLOOR(EXTRACT(EPOCH FROM clock_timestamp() - MIN(ended_at))), 0)::bigint AS "oldestBlockedSeconds"
-            FROM agent_action WHERE\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
+        WITH uncertain AS (SELECT id, workspace_id, lane_key, ended_at FROM agent_action
+            WHERE\s\
+        """ + UNRESOLVED_WORK_WRITE + """
+        )
+        SELECT COUNT(DISTINCT u.lane_key) AS lanes,
+          COALESCE(FLOOR(EXTRACT(EPOCH FROM clock_timestamp() - MIN(u.ended_at))), 0)::bigint AS "oldestBlockedSeconds"
+        FROM uncertain u WHERE EXISTS (
+            SELECT 1 FROM agent_action waiting
+            WHERE waiting.workspace_id = u.workspace_id AND waiting.lane_key = u.lane_key
+              AND waiting.id > u.id AND waiting.state = 'ADMITTED' AND waiting.next_attempt_at <= clock_timestamp()
+              AND (waiting.expires_at IS NULL OR waiting.expires_at > clock_timestamp())
+              AND waiting.restore_outcome IS DISTINCT FROM 'PENDING'
+              AND waiting.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK') AND jsonb_exists(waiting.payload, 'copyLane'))
+        """, nativeQuery = true)
     Optional<BlockedWorkLanes> blockedWorkLanes();
 
     @Modifying

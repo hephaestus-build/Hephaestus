@@ -30,8 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The sends of each feedback to its work, as actions in the outbox. Sends to the same target share one execution
- * lane. A feedback owns the actions whose idempotency keys name it. Each caller holds the feedback row lock.
+ * The sends of each feedback to its work, as actions in the outbox. Posts and edits to the same target share an
+ * execution lane. A feedback owns the actions whose idempotency keys name it. Each caller holds the feedback row lock.
  */
 @Service
 @ConditionalOnServerRole
@@ -121,7 +121,7 @@ public class FeedbackSendQueue {
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
-        next(row, action, null);
+        next(row, posting(row, action), null);
     }
 
     private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
@@ -132,8 +132,10 @@ public class FeedbackSendQueue {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         String ownerPrefix = ownerPrefix(feedbackId);
-        String outboxLane =
-                target.map(value -> "work-target:" + workspaceId + ":" + value).orElseGet(() -> lane(feedbackId));
+        String outboxLane = action == FeedbackSendAction.RETRACT || action == FeedbackSendAction.READBACK
+                ? lane(feedbackId)
+                : target.map(value -> "work-target:" + workspaceId + ":" + value)
+                        .orElseGet(() -> lane(feedbackId));
         actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
@@ -143,6 +145,9 @@ public class FeedbackSendQueue {
             if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
                 actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
                         .ifPresent(id -> payload.put("reconciles", id.toString()));
+            if (action == FeedbackSendAction.RETRACT)
+                actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
+                        .ifPresent(id -> payload.put("waitsForProofOf", id.toString()));
             String idempotencyKey = ownerPrefix + TimeOrderedIds.next() + ":" + action.name();
             actions.enqueue(ActionRequest.keyedByIdempotency(
                     kindOf(action),
@@ -208,7 +213,7 @@ public class FeedbackSendQueue {
         };
     }
 
-    /** The feedback's lane when its provider target is gone. */
+    /** The feedback's lane for corrections, provider reads, and sends whose target is unavailable. */
     static String lane(UUID feedbackId) {
         return PREFIX + feedbackId;
     }
@@ -249,20 +254,34 @@ public class FeedbackSendQueue {
                         && c.getReadback() != FeedbackCopyReadback.ABSENT)
                 .count();
         if (row.getDestination() != FeedbackDestination.ON_WORK
-                || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
-                || unknown == 0)
+                || unknown == 0
+                || send.filter(s -> blocksRecheck(workspaceId, feedbackId, s)).isPresent())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "No copy of this feedback has unknown visibility to recheck.");
         boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
         var prior = send.map(FeedbackSend::getAction).orElse(FeedbackSendAction.POST);
         int attempts = send.map(FeedbackSend::getAttempts).orElse(0);
-        enqueue(row, FeedbackSendAction.POST, null);
+        var action = posting(row, FeedbackSendAction.POST);
+        enqueue(row, action, null);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
                 feedbackId,
                 workspaceId,
-                new FeedbackDeliveryRecheckSnapshot(prior, FeedbackSendState.DONE, attempts, unknown, withdrawn),
                 new FeedbackDeliveryRecheckSnapshot(
-                        FeedbackSendAction.POST, FeedbackSendState.PENDING, 0, unknown, withdrawn)));
+                        prior,
+                        send.map(FeedbackSend::getState).orElse(FeedbackSendState.DONE),
+                        attempts,
+                        unknown,
+                        withdrawn),
+                new FeedbackDeliveryRecheckSnapshot(action, FeedbackSendState.PENDING, 0, unknown, withdrawn)));
+    }
+
+    private boolean blocksRecheck(long workspaceId, UUID feedbackId, FeedbackSend send) {
+        if (send.getState() == FeedbackSendState.DONE) return false;
+        // The readback replaces the pending correction. Its end schedules the correction after proof.
+        return send.getState() != FeedbackSendState.PENDING
+                || (send.getAction() != FeedbackSendAction.RETRACT && send.getAction() != FeedbackSendAction.READBACK)
+                || actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                        .isEmpty();
     }
 }

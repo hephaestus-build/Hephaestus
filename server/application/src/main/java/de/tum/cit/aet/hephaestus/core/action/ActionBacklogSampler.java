@@ -77,10 +77,10 @@ public class ActionBacklogSampler {
                 .description("Outbox backlog passes that failed; the gauges kept their last values")
                 .register(meters);
         Gauge.builder(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES, blockedWorkLanes, AtomicLong::get)
-                .description("Target lanes held by an uncertain work-copy action")
+                .description("Target lanes with a due post or edit held by an uncertain write")
                 .register(meters);
         Gauge.builder(CoreMetrics.ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS, oldestBlockedWork, AtomicLong::get)
-                .description("Seconds since the oldest unreconciled work-copy action became uncertain")
+                .description("Seconds since the oldest uncertain write that holds a due post or edit")
                 .register(meters);
     }
 
