@@ -109,12 +109,6 @@ public class WorkspaceSlugService {
         reservations.reserve(erasedNamespaces.slugToken(slug));
     }
 
-    /** Reserves a slug only as its keyed token, in the caller's transaction, so {@link #isReserved} answers true. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void reserveAsToken(String slug) {
-        reservations.reserve(erasedNamespaces.slugToken(slug));
-    }
-
     /** The slug that a name normalizes to, before a suffix that avoids a collision. */
     public String label(String name) {
         String normalized = Objects.requireNonNull(normalize(name)).replaceAll("[^a-z0-9-]", "-");

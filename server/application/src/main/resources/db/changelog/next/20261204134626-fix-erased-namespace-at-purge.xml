@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796391986429-1" author="hephaestus">
+        <createTable tableName="workspace_namespace_erasure_connection">
+            <column name="connection_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="workspace_namespace_erasure_connectionPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="workspace_namespace_erasure_connectionPK"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796391986429-2" author="hephaestus">
+        <addColumn tableName="workspace">
+            <column name="namespace_erased_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796391986429-3" author="hephaestus">
+        <addColumn tableName="workspace">
+            <column name="namespace_erasure_pending_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796391986429-4" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="workspace_id" baseTableName="workspace_namespace_erasure_connection" constraintName="sfk_workspace_namespace_erasure_connection_workspace" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" onDelete="CASCADE" referencedTableName="workspace" validate="true"/>
+    </changeSet>
+    <changeSet id="1796391986429-5" author="hephaestus">
+        <createIndex indexName="idx_workspace_namespace_erasure_connection_workspace" tableName="workspace_namespace_erasure_connection">
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796391986429-unfinished-installation-steps" author="hephaestus">
+        <comment>An installation step that ran before this release left a live personal workspace with no record for its later purge (#6172). Every person erasure that is not complete runs that step once more. The change set removes the step's receipt, and the rows and count that a Resume carried, so the step runs over its whole selection. It names each frozen connection's workspace in its key while the connection still exists, because the step now keys rows by connection and workspace. Every role is stopped for this upgrade, so no pass of the previous release runs beside it.</comment>
+        <sql>UPDATE person_data_request r
+SET selections_json = jsonb_set(
+        (r.selections_json::jsonb #- '{installation_account,unerased}') #- '{installation_account,erasedBefore}',
+        '{installation_account,rows}',
+        COALESCE((
+            SELECT jsonb_agg(
+                       CASE WHEN k.value->'columns'->'workspace_id' IS NOT NULL OR c.id IS NULL THEN k.value
+                            ELSE jsonb_set(k.value, '{columns,workspace_id}', to_jsonb(c.workspace_id::text))
+                       END ORDER BY k.ordinality)
+            FROM jsonb_array_elements(r.selections_json::jsonb->'installation_account'->'rows') WITH ORDINALITY AS k(value, ordinality)
+            LEFT JOIN connection c ON c.id = (k.value->'columns'->>'id')::bigint), '[]'::jsonb))::text,
+    completed_json = (r.completed_json::jsonb - 'installation_account')::text
+WHERE r.state &lt;&gt; 'COMPLETE'
+  AND r.selections_json IS NOT NULL
+  AND r.selections_json::jsonb->'installation_account' IS NOT NULL;</sql>
+        <rollback>
+            <stop>The removed receipts and carried rows cannot be told apart from a request that never ran its installation step. Restore the database backup taken before this upgrade to bring them back.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

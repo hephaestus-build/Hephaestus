@@ -518,24 +518,26 @@ This is the same kind of data as the `owner/name` path of a repository.
 Person export lists the connections of these workspaces under `installation_account`.
 
 While the workspace exists, person erasure keeps the login, because the workspace still uses it.
-An uninstall of the app and a workspace purge also keep it.
+An uninstall of the app keeps it too.
 The purged workspace keeps its row, so that nobody else can take its slug.
 
 Person erasure removes the login from a purged workspace:
 
-- The slug, the account login and the connection names become `erased-<id>`.
+- If the workspace is purged when the erasure runs, the erasure removes the login at once.
+- If the workspace still exists, the erasure records the workspace with the ids of the selected connections.
+  The purge of the workspace then removes the login, also after the erasure is complete.
+  The record holds only these ids, and the purge deletes it.
+- The slug and the account login become `erased-<id>`.
   If that name is taken, or is a form of the person's login such as `erased_<id>`, they become `erased-<id>-<n>`.
-- The display name becomes `Erased workspace`.
+- The display name becomes `Erased workspace`, and the selected connections are named `Erased connection`.
 - The connection settings lose the login.
 - The old slug stays reserved, so that nobody else can take it.
   For this, Hephaestus keeps a keyed hash of the slug, never the slug itself.
-  It keeps the same for the slug that the login names.
-  If another workspace uses that slug now, the slug stays the name of that workspace.
-  A form of the person's login that is one of the names above, such as `erased_<id>`, stays reserved the same way.
+  It keeps the same for the slug that the login names, unless another workspace uses that slug now.
+- The workspace records when its login was removed, so it is never renamed twice.
 
 Erasure needs the system key, which the `prod` profile always has.
-If the person asks for the login to go, purge their personal workspace first, then request the erasure.
-A purge after the erasure keeps the login, because the erasure no longer knows the person's account.
+An erasure that completed before Hephaestus recorded workspaces for their purge does not remove the login at a later purge.
 A slug that the workspace had for an earlier login of the account stays reserved as it was written.
 
 The hash key is a random value that Hephaestus stores sealed with the system key (`HEPHAESTUS_SECURITY_ENCRYPTION_KEY`).

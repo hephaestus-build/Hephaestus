@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.DefersSelectedRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
@@ -75,16 +74,9 @@ final class PersonDataSelectionRebuild {
             if (store.selectionMustStayUnchanged()
                     && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
-                // A step that defers selected rows erased only some of them. It keeps its receipt until the selection
-                // grows, as on main, and then runs again over its whole selection.
-                if (store instanceof DefersSelectedRows) {
-                    if (receipt == null || rows.size() > before.rows().size()) erased.clear();
-                } else if (receipt == null) erased.removeAll(before.unerased());
+                if (receipt == null) erased.removeAll(before.unerased());
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
-                // A deferring step counts every selected row again, so it carries no earlier count.
-                erasedBefore = store instanceof DefersSelectedRows
-                        ? 0
-                        : receipt == null ? before.erasedBefore() : receipt.count();
+                erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
                 if (!unerased.isEmpty()) receipts.remove(store.store());
             }
             merged.put(

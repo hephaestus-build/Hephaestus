@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceReservation;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -58,14 +56,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final WorkspaceNamespaceReservation namespaceReservations;
-    private final WorkspaceSlugService workspaceSlugs;
+    private final ErasedNamespaces namespaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
-                new InstallationAccountPersonDataStore(jdbc, mapper, namespaceReservations, workspaceSlugs),
+                new InstallationAccountPersonDataStore(jdbc, mapper, namespaces),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
