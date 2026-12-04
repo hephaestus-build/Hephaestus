@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -26,7 +27,7 @@ import reactor.core.publisher.Mono;
 @Tag("unit")
 class GitLabWorkMarkerReaderTest {
     @Test
-    void readsGitLabIssueNotesFromAnOlderDiscussionPage() {
+    void readsOlderIssueNotesAndRequiresKnownAuthorsAndViewer() {
         var credential = mock(ActiveScm.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
@@ -54,12 +55,17 @@ class GitLabWorkMarkerReaderTest {
                                         "discussion",
                                         Map.of("id", "gid://gitlab/Discussion/1"),
                                         "body",
-                                        "body")))));
+                                        "body")))))
+                .thenReturn(Mono.just(gitLabIssuePage(
+                        Map.of("hasPreviousPage", false),
+                        List.of(Map.of("id", "gid://gitlab/Note/8", "body", "ordinary note")))))
+                .thenReturn(Mono.just(gitLabIssuePage(Map.of(), Map.of("hasPreviousPage", false), List.of())));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         when(gitlab.forRestoreRead(credential)).thenReturn(client);
         var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabWebClients.class));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
-        reader.read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
+        var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
+        reader.read(credential, target, parts::add);
 
         assertThat(parts)
                 .containsExactly(
@@ -69,13 +75,24 @@ class GitLabWorkMarkerReaderTest {
                                 "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false));
         verify(request).variable("before", "older");
         verify(request, times(2)).execute();
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("incomplete-page");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("incomplete-page");
     }
 
     private static ClientGraphQlResponse gitLabIssuePage(Map<String, ?> pageInfo, List<Map<String, ?>> nodes) {
+        return gitLabIssuePage(Map.of("id", "gid://gitlab/User/17"), pageInfo, nodes);
+    }
+
+    private static ClientGraphQlResponse gitLabIssuePage(
+            Map<String, ?> viewer, Map<String, ?> pageInfo, List<Map<String, ?>> nodes) {
         return GraphQlResponses.of(
                 Map.of(
                         "currentUser",
-                        Map.of("id", "gid://gitlab/User/17"),
+                        viewer,
                         "project",
                         Map.of(
                                 "id",

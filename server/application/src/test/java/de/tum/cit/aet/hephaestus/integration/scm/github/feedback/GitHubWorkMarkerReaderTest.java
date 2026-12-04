@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -40,17 +41,23 @@ class GitHubWorkMarkerReaderTest {
                         Map.of("id", "comment-1", "body", "foreign", "viewerDidAuthor", false))))
                 .thenReturn(Mono.just(issuePage(
                         Map.of("hasNextPage", false),
-                        Map.of("id", "comment-2", "body", "own", "viewerDidAuthor", true))));
+                        Map.of("id", "comment-2", "body", "own", "viewerDidAuthor", true))))
+                .thenReturn(Mono.just(issuePage(
+                        Map.of("hasNextPage", false), Map.of("id", "comment-3", "body", "ordinary comment"))));
 
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
-        new GitHubWorkMarkerReader(github)
-                .read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
+        var reader = new GitHubWorkMarkerReader(github);
+        var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
+        reader.read(credential, target, parts::add);
 
         assertThat(parts)
                 .containsExactly(
                         new WorkMarkerReader.NativePart("comment-1", null, "foreign", false, false),
                         new WorkMarkerReader.NativePart("comment-2", null, "own", true, false));
         verify(request).variable("after", "next");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("unknown-author");
     }
 
     private static ClientGraphQlResponse issuePage(Map<String, ?> pageInfo, Map<String, ?> note) {

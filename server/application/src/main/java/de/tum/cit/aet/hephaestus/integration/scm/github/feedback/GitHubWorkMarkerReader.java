@@ -135,11 +135,8 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
     }
 
     private static void addGitHub(Map<?, ?> node, @Nullable String threadRef, Consumer<NativePart> consume) {
-        consume.accept(new NativePart(
-                string(node, "id"),
-                threadRef,
-                body(node),
-                Boolean.TRUE.equals(node.get("viewerDidAuthor")),
-                "PENDING".equals(node.get("state"))));
+        if (!(node.get("viewerDidAuthor") instanceof Boolean own)) throw new ReadFailure("unknown-author");
+        consume.accept(
+                new NativePart(string(node, "id"), threadRef, body(node), own, "PENDING".equals(node.get("state"))));
     }
 }

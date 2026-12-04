@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -91,7 +92,7 @@ class ScmDeliveryMarkersTest {
     @EnumSource(
             value = IntegrationKind.class,
             names = {"GITHUB", "GITLAB"})
-    void ignoresOtherAuthorsMarkersAndReadsOnlyTheBoundProvider(IntegrationKind kind) {
+    void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
         var github = mock(ConnectionConfig.GitHubAppConfig.class);
         var gitlab = mock(ConnectionConfig.GitLabConfig.class);
@@ -110,10 +111,12 @@ class ScmDeliveryMarkersTest {
         when(repositories.findMonitoredPaths(42L, 123L, 17L)).thenReturn(List.of("group/project"));
         var adapter = mock(WorkMarkerReader.class);
         when(adapter.kind()).thenReturn(kind);
+        var foreignBody = new AtomicReference<>("ordinary foreign comment");
         doAnswer(call -> {
                     Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(2);
                     String marker = DeliveryKeys.workMarker(LANE, 12, KEY, "line-1");
-                    collect.accept(new WorkMarkerReader.NativePart("foreign", "thread", marker, false, false));
+                    collect.accept(
+                            new WorkMarkerReader.NativePart("foreign", "thread", foreignBody.get(), false, false));
                     collect.accept(new WorkMarkerReader.NativePart("n1", "thread", marker, true, false));
                     return null;
                 })
@@ -122,11 +125,19 @@ class ScmDeliveryMarkersTest {
         var reader = new ScmDeliveryMarkers(repositories, connections, providers, List.of(adapter));
 
         String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";
-        assertThat(reader.read(42L, new DeliveryMarkers.WorkItem(provider + ":123#31")))
+        var target = new DeliveryMarkers.WorkItem(provider + ":123#31");
+        assertThat(reader.read(42L, target))
                 .isEqualTo(new DeliveryMarkers.Complete(List.of(
                         new DeliveryMarkers.Marker(KEY, "n1", "thread", LANE, 12, "line-1", null, List.of(), false))));
         assertThat(reader.read(42L, new DeliveryMarkers.WorkItem(provider + ":124#31")))
                 .isEqualTo(new DeliveryMarkers.Incomplete("no-binding"));
+
+        for (String body :
+                List.of(DeliveryKeys.workMarker(LANE, 12, KEY, "line-1"), "<!-- hephaestus:v1 malformed -->")) {
+            foreignBody.set(body);
+            assertThat(reader.read(42L, target)).isEqualTo(new DeliveryMarkers.Incomplete("unverified-marker"));
+            assertThat(reader.find(42L, target, KEY)).isEqualTo(new DeliveryMarkers.Unknown("unverified-marker"));
+        }
     }
 
     private static DeliveryMarkers.Marker marker(String nativeRef, String part) {

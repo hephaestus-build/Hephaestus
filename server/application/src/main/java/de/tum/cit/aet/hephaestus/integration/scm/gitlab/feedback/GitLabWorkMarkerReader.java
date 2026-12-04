@@ -74,7 +74,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                     if (!(notes.get("nodes") instanceof List<?> nodes)) throw new ReadFailure("incomplete-page");
                     for (var value : nodes) {
                         if (!(value instanceof Map<?, ?> node)) throw new ReadFailure("incomplete-page");
-                        boolean own = node.get("author") instanceof Map<?, ?> author && viewer.equals(author.get("id"));
+                        boolean own = viewer.equals(string(field(node, "author"), "id"));
                         String threadRef = node.get("discussion") instanceof Map<?, ?> discussion
                                         && discussion.get("id") instanceof String id
                                 ? id
