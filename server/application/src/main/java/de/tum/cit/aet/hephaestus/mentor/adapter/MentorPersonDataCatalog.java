@@ -51,6 +51,7 @@ import tools.jackson.databind.ObjectMapper;
     "mentor_attempt_basis",
     "mentor_attempt",
     "mentor_request",
+    "reply_coverage",
     "mentor_source",
     "mentor_owner"
 })
@@ -146,6 +147,18 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "producer,revision,state",
                         "id",
                         395),
+                // Request erasure cascades to coverage. This store also exports its source and post
+                // references.
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "reply_coverage",
+                        "reply_coverage",
+                        "t.account_id = :account",
+                        "workspace_id,source_key,request_id,delivery_key,post_ts",
+                        "workspace_id,source_key",
+                        "",
+                        397),
                 // A person's ordering row. A team's is mentor_team_owner, which names no person.
                 new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 396));
     }
