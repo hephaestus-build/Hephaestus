@@ -19,7 +19,7 @@ class ActionUncertainty {
         return actions.resolveUncertainty(workspaceId, id, resolution.name()) == 1;
     }
 
-    record BlockedWorkLanes(long count, long oldestSeconds) {}
+    record BlockedWorkLanes(long lanes, long oldestSeconds) {}
 
     BlockedWorkLanes blockedWorkLanes() {
         return actions.blockedWorkLanes()

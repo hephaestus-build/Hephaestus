@@ -56,10 +56,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         newSender().send(workspaceId, feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
         assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
-        String oldKey =
-                Objects.requireNonNull(jdbc.queryForObject("""
-                    SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND ended_at IS NOT NULL
-                    """, String.class, workspaceId, "feedback:" + feedbackId));
+        String oldKey = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                    SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND ended_at IS NOT NULL
+                    """, String.class, workspaceId, "feedback:" + feedbackId + ":"));
 
         people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
         assertThat(current().getDeveloperId()).isEqualTo(claimed);
@@ -79,8 +79,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         String newKey = "feedback:" + feedbackId + ":" + claimedLane + ":w1:POST";
         assertThat(oldKey).isNotEqualTo(newKey);
         assertThat(jdbc.queryForList("""
-            SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND state = 'ADMITTED'
-            """, String.class, workspaceId, "feedback:" + feedbackId))
+            SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND state = 'ADMITTED'
+            """, String.class, workspaceId, "feedback:" + feedbackId + ":"))
                 .containsExactly(newKey);
         newSender().send(workspaceId, feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
@@ -92,9 +92,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long workspaceId = workspace.getId();
         String oldKey = "feedback:" + feedbackId + ":1:POST";
         jdbc.update(
-                "DELETE FROM agent_action WHERE workspace_id = ? AND lane_key = ?",
+                "DELETE FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
                 workspaceId,
-                "feedback:" + feedbackId);
+                "feedback:" + feedbackId + ":");
         jdbc.update(
                 "DELETE FROM work_copy_generation WHERE workspace_id = ? AND account_id = ?", workspaceId, developerId);
         jdbc.update(

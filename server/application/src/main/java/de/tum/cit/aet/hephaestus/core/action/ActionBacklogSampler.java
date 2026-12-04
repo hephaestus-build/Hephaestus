@@ -102,7 +102,7 @@ public class ActionBacklogSampler {
                     count.set(counts.getOrDefault(kind, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((kind, age) -> age.set(ages.getOrDefault(kind, 0L)));
             oldestPendingCheck.set(pendingCheckAge);
-            blockedWorkLanes.set(blocked.count());
+            blockedWorkLanes.set(blocked.lanes());
             oldestBlockedWork.set(blocked.oldestSeconds());
         } catch (RuntimeException e) {
             failures.increment();

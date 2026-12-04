@@ -2,8 +2,12 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.SweepRowFailures;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,19 +23,27 @@ class FeedbackMarkRecovery {
     private final FeedbackRepository feedback;
     private final FeedbackMarkListener marks;
 
+    private final WorkspaceLookup workspaces;
+
     @Scheduled(initialDelayString = "PT5M", fixedDelayString = "PT5M")
-    void reconsider() {
-        for (long workspaceId : feedback.workspacesAwaitingMarkRestoration(FeedbackMarkListener.AWAITING_WORK))
-            reconsiderWorkspace(workspaceId);
+    @SchedulerLock(name = "feedback-mark-restoration", lockAtMostFor = "PT10M", lockAtLeastFor = "PT4M")
+    public void reconsider() {
+        for (var context : workspaces.activeContexts()) reconsiderWorkspace(context);
     }
 
-    void reconsiderWorkspace(long workspaceId) {
-        for (UUID id : feedback.awaitingMarkRestoration(workspaceId, FeedbackMarkListener.AWAITING_WORK)) {
-            try {
-                marks.reconsider(workspaceId, id);
-            } catch (RuntimeException failure) {
-                SweepRowFailures.skipUnlessTransient(log, "feedback-mark-restoration", workspaceId, id, failure);
+    void reconsiderWorkspace(WorkspaceContext context) {
+        long workspaceId = context.id();
+        WorkspaceContextHolder.setContext(context);
+        try {
+            for (UUID id : feedback.awaitingMarkRestoration(workspaceId, FeedbackMarkListener.AWAITING_WORK)) {
+                try {
+                    marks.reconsider(workspaceId, id);
+                } catch (RuntimeException failure) {
+                    SweepRowFailures.skipUnlessTransient(log, "feedback-mark-restoration", workspaceId, id, failure);
+                }
             }
+        } finally {
+            WorkspaceContextHolder.clearContext();
         }
     }
 }
