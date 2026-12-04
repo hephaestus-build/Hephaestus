@@ -73,7 +73,12 @@ public class CredentialReader {
         if (connection.getState() == IntegrationState.UNINSTALLED) {
             return Optional.empty();
         }
-        return read(connection);
+        return read(connection, true);
+    }
+
+    /** A restore read must leave credential health unchanged, including on failure. */
+    Optional<CredentialBundle> readWithoutRecording(Connection connection) {
+        return connection.getState() == IntegrationState.UNINSTALLED ? Optional.empty() : read(connection, false);
     }
 
     /** Reads a bearer token for the named installation if it is still active in this workspace. */
@@ -113,14 +118,14 @@ public class CredentialReader {
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */
     public Optional<CredentialBundle> retainedForTeardown(Connection connection) {
-        return read(connection);
+        return read(connection, true);
     }
 
-    private Optional<CredentialBundle> read(Connection connection) {
+    private Optional<CredentialBundle> read(Connection connection, boolean recordReadability) {
         byte[] ciphertext = connection.getCredentialsEncrypted();
         try {
             Optional<CredentialBundle> credentials = connection.credentials(converter);
-            if (ciphertext != null && connection.getCredentialsRotationFailedAt() != null) {
+            if (recordReadability && ciphertext != null && connection.getCredentialsRotationFailedAt() != null) {
                 Long id = connection.getId();
                 Long workspaceId = connection.getWorkspace().getId();
                 record(() -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));
@@ -130,7 +135,7 @@ public class CredentialReader {
             throw unconfiguredKey;
         } catch (EncryptionException undecryptable) {
             Long id = connection.getId();
-            if (id != null && ciphertext != null) {
+            if (recordReadability && id != null && ciphertext != null) {
                 Long workspaceId = connection.getWorkspace().getId();
                 Instant now = clock.instant();
                 record(() -> connectionRepository.markCredentialsUnreadable(id, workspaceId, ciphertext, now));

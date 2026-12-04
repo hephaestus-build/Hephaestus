@@ -254,7 +254,7 @@ class FeedbackDecisionServiceTest {
 
     @Test
     void shouldKeepAnUnsettledPostAheadOfCorrection() {
-        when(actions.newestInLane(1L, "feedback:" + id))
+        when(actions.newestWithKeyPrefix(1L, "feedback:" + id + ":"))
                 .thenReturn(Optional.of(new LaneAction(
                         UUID.randomUUID(),
                         ActionKind.DELIVER_FEEDBACK,

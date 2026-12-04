@@ -3056,7 +3056,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.READY));
 
             github.head(review.repository(), review.pullRequestNumber(), "a".repeat(40));
-            ActionTestSupport.due(jdbc, "feedback:" + feedbackId);
+            jdbc.update("""
+                    UPDATE agent_action SET next_attempt_at = now() - interval '1 second'
+                    WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND state = 'ADMITTED'
+                    """, review.workspaceId(), "feedback:" + feedbackId + ":");
             ActionTestSupport.drain(executor, jdbc);
 
             assertThat(github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber())))
@@ -3075,7 +3078,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             github.head(review.repository(), review.pullRequestNumber(), null);
             jdbc.update(
-                    "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ?", "feedback:" + feedbackId);
+                    """
+                    UPDATE agent_action SET attempts = max_attempts - 1
+                    WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                    """, review.workspaceId(), "feedback:" + feedbackId + ":");
 
             ActionTestSupport.drain(executor, jdbc);
 

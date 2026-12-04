@@ -37,7 +37,7 @@ class MonotoneCopyTest extends AbstractFeedbackDeliveryIntegrationTest {
         assertThat(jdbc.queryForObject("""
                         SELECT stop_reason FROM agent_action
                         WHERE workspace_id = ? AND lane_key = ? AND kind = 'DELIVER_FEEDBACK'
-                        """, String.class, workspace.getId(), "feedback:" + feedbackId))
+                        """, String.class, workspace.getId(), executionLane(feedbackId)))
                 .isEqualTo("SUPERSEDED");
     }
 

@@ -481,7 +481,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         List.of()))
                 .isTrue();
         finishSend(feedbackId, owner, true);
-        jdbc.update("DELETE FROM agent_action WHERE lane_key = ?", "feedback:" + feedbackId);
+        jdbc.update("DELETE FROM agent_action WHERE starts_with(idempotency_key, ?)", "feedback:" + feedbackId + ":");
         assertThat(sends.findById(feedbackId)).isEmpty();
 
         store.recheck(workspace.getId(), feedbackId, developerId);

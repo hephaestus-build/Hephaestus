@@ -30,9 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The sends of each feedback to its work, as actions in the outbox. A feedback's sends share one lane, so they run one
- * at a time and in order; the newest action of the lane is the feedback's send ({@link FeedbackSend}). Each caller
- * holds the feedback row lock.
+ * The sends of each feedback to its work, as actions in the outbox. Sends to the same target share one execution
+ * lane. A feedback owns the actions whose idempotency keys name it. Each caller holds the feedback row lock.
  */
 @Service
 @ConditionalOnServerRole
@@ -60,7 +59,7 @@ public class FeedbackSendQueue {
     }
 
     private Optional<FeedbackSend> newest(long workspaceId, UUID feedbackId) {
-        return actions.newestInLane(workspaceId, lane(feedbackId))
+        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
@@ -72,7 +71,7 @@ public class FeedbackSendQueue {
     @Transactional
     public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
         if (state == FeedbackSendState.DONE) {
-            actions.cancelPending(row.getWorkspaceId(), lane(row.getId()));
+            actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
             return;
         }
         enqueue(row, posting(row, action), null);
@@ -94,7 +93,7 @@ public class FeedbackSendQueue {
     }
 
     private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
-        var prior = actions.newestInLane(row.getWorkspaceId(), lane(row.getId()));
+        var prior = actions.newestWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
         var send = prior.map(p -> FeedbackSend.of(row.getId(), row.getWorkspaceId(), p));
         if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
                         || (action == FeedbackSendAction.RETRACT
@@ -114,14 +113,21 @@ public class FeedbackSendQueue {
     private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        String outboxLane = lane(feedbackId);
-        actions.cancelPending(workspaceId, outboxLane);
+        String ownerPrefix = ownerPrefix(feedbackId);
+        Long itemId = row.getItemId();
+        var target = itemId == null ? Optional.<String>empty() : deliveryTargets.find(workspaceId, itemId);
+        String outboxLane = target.map(value -> "work-target:" + workspaceId + ":" + value)
+                .orElseGet(() -> lane(feedbackId));
+        actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
                 && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);
         if (!writesCopy) {
-            String idempotencyKey = outboxLane + ":" + TimeOrderedIds.next() + ":" + action.name();
+            if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
+                actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
+                        .ifPresent(id -> payload.put("reconciles", id.toString()));
+            String idempotencyKey = ownerPrefix + TimeOrderedIds.next() + ":" + action.name();
             actions.enqueue(ActionRequest.keyedByIdempotency(
                     kindOf(action),
                     workspaceId,
@@ -132,10 +138,9 @@ public class FeedbackSendQueue {
                             row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action))));
             return;
         }
-        String target = deliveryTargets
-                .find(workspaceId, Objects.requireNonNull(row.getItemId()))
+        String providerTarget = target
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The work is unavailable."));
-        var delivery = new WorkCopyDelivery(workspaceId, target, row.getDeveloperId());
+        var delivery = new WorkCopyDelivery(workspaceId, providerTarget, row.getDeveloperId());
         String copyLane = delivery.lane();
         int generation = generations.next(workspaceId, row.getDeveloperId(), copyLane);
         String key = delivery.key(action, basis.findProblemIds(workspaceId, feedbackId), generation);
@@ -154,7 +159,7 @@ public class FeedbackSendQueue {
                 kindOf(action),
                 workspaceId,
                 outboxLane,
-                outboxLane + ":" + copyLane + ":w" + generation + ":" + action.name(),
+                ownerPrefix + copyLane + ":w" + generation + ":" + action.name(),
                 key,
                 payload,
                 row.getDeveloperId(),
@@ -187,9 +192,13 @@ public class FeedbackSendQueue {
         };
     }
 
-    /** The lane of a feedback's sends. */
+    /** The feedback's lane when its provider target is gone. */
     static String lane(UUID feedbackId) {
         return PREFIX + feedbackId;
+    }
+
+    private static String ownerPrefix(UUID feedbackId) {
+        return lane(feedbackId) + ":";
     }
 
     /** Reads the action suffix of a feedback send key, including keys made before delivery generations. */

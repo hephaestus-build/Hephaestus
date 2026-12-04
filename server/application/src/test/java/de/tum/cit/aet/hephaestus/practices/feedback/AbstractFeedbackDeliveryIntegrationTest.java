@@ -210,7 +210,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             ActionTestSupport.runLane(
                     executor,
                     jdbc,
-                    "feedback:" + feedbackId,
+                    executionLane(feedbackId),
                     new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions));
         }
     }
@@ -275,12 +275,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected void due() {
-        ActionTestSupport.due(jdbc, "feedback:" + feedbackId);
+        ActionTestSupport.due(jdbc, executionLane(feedbackId));
     }
 
     /** Claims the feedback's due send, as a process that then stops at any point would. */
     protected ActionAttempt claimSend(UUID id) {
-        return ActionTestSupport.claimLane(jdbc, mapper, "feedback:" + id, context)
+        return ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context)
                 .orElseThrow();
     }
 
@@ -311,7 +311,17 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** Ends the lease of the feedback's running send, as if its process stopped. */
     protected void expireClaim() {
-        ActionTestSupport.expireLease(jdbc, "feedback:" + feedbackId);
+        ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
+    }
+
+    protected String executionLane(UUID id) {
+        return jdbc.queryForList("""
+                        SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                        ORDER BY created_at DESC, id DESC LIMIT 1
+                        """, String.class, workspace.getId(), "feedback:" + id + ":")
+                .stream()
+                .findFirst()
+                .orElse("feedback:" + id);
     }
 
     /** Queues a send that is due now, as an earlier release left it. */

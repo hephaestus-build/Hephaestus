@@ -194,15 +194,13 @@ public final class ActionTestSupport {
                    SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
                        leased_until = clock_timestamp() + interval '2 minutes', updated_at = clock_timestamp()
                  WHERE c.id = (
-                   SELECT d.id FROM agent_action d
-                    WHERE d.lane_key = ?
-                      AND ((d.state = 'ADMITTED' AND d.next_attempt_at <= clock_timestamp())
-                        OR (d.state = 'EXECUTING' AND d.leased_until <= clock_timestamp()
-                            AND d.attempts < d.max_attempts))
-                      AND NOT EXISTS (SELECT 1 FROM agent_action b
-                                       WHERE b.lane_key = d.lane_key AND b.id <> d.id AND (b.state = 'EXECUTING'
-                                         OR (d.state = 'ADMITTED' AND b.id < d.id AND b.state IN ('PROPOSED', 'ADMITTED'))))
-                    ORDER BY d.id LIMIT 1)
+                   SELECT candidate.id FROM agent_action candidate
+                    WHERE candidate.lane_key = ?
+                      AND ((candidate.state = 'ADMITTED' AND candidate.next_attempt_at <= clock_timestamp())
+                        OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
+                            AND candidate.attempts < candidate.max_attempts))
+                      AND\s""" + AgentActionRepository.LANE_AVAILABLE + """
+                    ORDER BY candidate.id LIMIT 1)
                 RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.delivery_key, c.payload::text AS payload, c.attempts,
                           c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.readback_ref, c.native_recipient::text AS native_recipient
                 """,
