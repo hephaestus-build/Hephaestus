@@ -12,10 +12,8 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -88,12 +86,9 @@ class ScmDeliveryMarkersTest {
 
     @Test
     void findsTheGitLabIssueMarkerOnAnOlderDiscussionPage() {
-        var repository = new Repository();
-        repository.setNativeId(123L);
-        repository.setNameWithOwner("group/project");
-        repository.setProvider(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example"));
         var repositories = mock(RepositoryRepository.class);
-        when(repositories.findAllByWorkspaceMonitors(42L)).thenReturn(List.of(repository));
+        when(repositories.findMonitoredPaths(42L, 123L, IdentityProviderType.GITLAB))
+                .thenReturn(List.of("group/project"));
         var credential = mock(ActiveScm.class);
         when(credential.kind()).thenReturn(IntegrationKind.GITLAB);
         var connections = mock(ActiveScmConnections.class);

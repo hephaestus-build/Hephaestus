@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -129,16 +129,15 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
             if (kind == IntegrationKind.GITHUB && mergeRequest) return new Incomplete("no-binding");
             long repositoryId = Long.parseLong(address.group(2));
             int number = Integer.parseInt(address.group(4));
-            var bindings = repositories.findAllByWorkspaceMonitors(workspaceId).stream()
-                    .filter(repo -> repo.getNativeId() == repositoryId && repo.getProvider().kind() == kind)
-                    .toList();
+            var bindings = repositories.findMonitoredPaths(workspaceId, repositoryId, IdentityProviderType.from(kind));
             if (bindings.size() != 1) return new Incomplete("no-binding");
             var credential = connections.withReadOnlyToken(workspaceId)
                     .filter(connection -> connection.kind() == kind)
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var markers = new ArrayList<Marker>();
-            if (kind == IntegrationKind.GITHUB) readGitHub(credential, bindings.getFirst(), number, markers);
-            else readGitLab(credential, bindings.getFirst(), number, mergeRequest, markers);
+            if (kind == IntegrationKind.GITHUB)
+                readGitHub(credential, bindings.getFirst(), repositoryId, number, markers);
+            else readGitLab(credential, bindings.getFirst(), repositoryId, number, mergeRequest, markers);
             if (!connections.isCurrent(workspaceId, credential)) return new Incomplete("no-binding");
             return new Complete(List.copyOf(markers));
         } catch (ReadFailure failure) {
@@ -148,19 +147,20 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
         }
     }
 
-    private void readGitHub(ActiveScm credential, Repository repo, int number, List<Marker> markers) {
-        var path = repo.getNameWithOwner().split("/", -1);
+    private void readGitHub(
+            ActiveScm credential, String repositoryPath, long repositoryId, int number, List<Marker> markers) {
+        var path = repositoryPath.split("/", -1);
         if (path.length != 2) throw new ReadFailure("no-binding");
         var client = github.forRestoreRead(credential);
         var variables = Map.<String, Object>of("owner", path[0], "name", path[1], "number", number);
         String comments = GITHUB_WORK.formatted(
                 "... on Issue {" + GITHUB_COMMENTS + "} ... on PullRequest {" + GITHUB_COMMENTS + "}");
-        Map<?, ?> first = githubWork(client, comments, variables, null, repo.getNativeId());
+        Map<?, ?> first = githubWork(client, comments, variables, null, repositoryId);
         Object type = first.get("__typename");
         if (!"Issue".equals(type) && !"PullRequest".equals(type)) throw new ReadFailure("incomplete-page");
         pages(
                 after -> field(
-                        after == null ? first : githubWork(client, comments, variables, after, repo.getNativeId()),
+                        after == null ? first : githubWork(client, comments, variables, after, repositoryId),
                         "comments"),
                 "hasNextPage",
                 "endCursor",
@@ -175,7 +175,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 }
                 """);
         pages(
-                after -> field(githubWork(client, reviews, variables, after, repo.getNativeId()), "reviews"),
+                after -> field(githubWork(client, reviews, variables, after, repositoryId), "reviews"),
                 "hasNextPage",
                 "endCursor",
                 review -> addGitHub(review, null, markers));
@@ -188,7 +188,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 }
                 """);
         pages(
-                after -> field(githubWork(client, threads, variables, after, repo.getNativeId()), "reviewThreads"),
+                after -> field(githubWork(client, threads, variables, after, repositoryId), "reviewThreads"),
                 "hasNextPage",
                 "endCursor",
                 thread -> {
@@ -221,18 +221,23 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
     }
 
     private void readGitLab(
-            ActiveScm credential, Repository repository, int number, boolean mergeRequest, List<Marker> markers) {
+            ActiveScm credential,
+            String projectPath,
+            long projectId,
+            int number,
+            boolean mergeRequest,
+            List<Marker> markers) {
         var provider = gitlab.getIfAvailable();
         if (provider == null) throw new ReadFailure("no-binding");
         var client = provider.forRestoreRead(credential);
         String document = GITLAB_WORK.formatted(mergeRequest ? "mergeRequest" : "issue");
-        var variables = Map.<String, Object>of("project", repository.getNameWithOwner(), "iid", Integer.toString(number));
+        var variables = Map.<String, Object>of("project", projectPath, "iid", Integer.toString(number));
         // The noteable's flat notes connection includes the notes of its discussions and paginates across them.
         pages(
                 before -> {
                     var response = request(client, document, variables, "before", before);
                     var project = graphField(response, "project");
-                    if (!("gid://gitlab/Project/" + repository.getNativeId()).equals(project.get("id")))
+                    if (!("gid://gitlab/Project/" + projectId).equals(project.get("id")))
                         throw new ReadFailure("no-binding");
                     String viewer = string(graphField(response, "currentUser"), "id");
                     var notes = field(field(project, "target"), "notes");
@@ -251,7 +256,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 "hasPreviousPage",
                 "startCursor",
                 note -> {});
-        if (mergeRequest) readGitLabDrafts(credential, repository.getNativeId(), number, markers);
+        if (mergeRequest) readGitLabDrafts(credential, projectId, number, markers);
     }
 
     private void readGitLabDrafts(ActiveScm credential, long projectId, int number, List<Marker> markers) {
