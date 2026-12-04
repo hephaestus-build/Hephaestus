@@ -47,6 +47,11 @@ class SyncHonoursErasureMigrationTest {
             provider(jdbc, NAMED, "GITLAB", "https://gitlab.alias.example.test");
             provider(jdbc, ALIAS, "GITLAB", "HTTPS://GITLAB.ALIAS.EXAMPLE.TEST:443/");
             provider(jdbc, OTHER_ORIGIN, "GITLAB", "https://gitlab.alias.example.test:8443");
+            // The request that owns the restriction exists, so the copy on the alias satisfies the request key.
+            jdbc.update(
+                    "INSERT INTO person_data_request(id,state,counts_json,completed_json,created_at,expires_at,version)"
+                            + " VALUES (?,'ERASING','{}','{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP + INTERVAL '2 days',0)",
+                    request);
             jdbc.update(
                     "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)"
                             + " VALUES (?,?,'42','','ERASED',?)",
