@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.exception.SendingHeldException;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,6 +41,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private ActionStore store;
+
+    @Autowired
+    private AgentActionRepository repository;
 
     @Autowired
     private AgentActions actions;
@@ -70,7 +77,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         KNOWN
     }
 
-    private final class Scripted implements ActionAdapter {
+    private record ReadTarget(String target) implements RestoreFollowUp.Data {}
+
+    private final class Scripted implements ActionAdapter, RestoreFollowUp {
         private final ActionKind kind;
 
         Scripted(ActionKind kind) {
@@ -99,6 +108,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             CheckResult result = script.get(check.payload().path("n").asString());
             if (result == null) throw new IllegalStateException("provider unreadable");
             return result;
+        }
+
+        @Override
+        public void apply(ActionCheck check, RestoreFollowUp.Data data) {
+            var read = (ReadTarget) data;
+            checks.recordTargetRead(
+                    Objects.requireNonNull(check.workspaceId()), read.target(), check.barrierHeldSince());
         }
 
         @Override
@@ -289,6 +305,178 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCheckAnEarlierSourceAfterTheLiftWithoutChangingTheLift() {
+        Instant heldSince = raiseAndLift();
+        var lift = jdbc.queryForMap("SELECT lifted_at, lift_counts FROM restore_barrier WHERE id = 1");
+
+        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        script.put("found", new CheckResult.Found("already-posted"));
+        restoreChecks().runDue();
+        assertThat(row(id)).containsEntry("state", "DONE").containsEntry("readback_ref", "already-posted");
+        assertThat(jdbc.queryForMap("SELECT lifted_at, lift_counts FROM restore_barrier WHERE id = 1"))
+                .isEqualTo(lift);
+    }
+
+    @Test
+    void shouldSkipTheCheckWhenTheSourceIsAfterTheBarrier() {
+        Instant heldSince = raiseAndLift();
+
+        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.plusSeconds(1)), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldSkipTheCheckWhenTheActionHasNoScopeAfterTheLift() {
+        raiseAndLift();
+
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldSkipTheCheckWhenNoBarrierHasBeenRaised() {
+        UUID source = enqueueScoped(null, new RestoreScope.SourceTime(Instant.EPOCH), "found");
+        UUID target = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+
+        assertThat(row(source)).containsEntry("restore_outcome", null);
+        assertThat(row(target)).containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldCheckATargetWithoutARecordedRead() {
+        raiseAndLift();
+
+        UUID id = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+    }
+
+    @Test
+    void shouldSkipTheCheckWhenTheWorkspaceReadTheTargetForThisBarrier() {
+        Instant heldSince = raiseAndLift();
+        long workspaceId = workspace();
+        String target = "work:" + UUID.randomUUID();
+        transactions.executeWithoutResult(status -> checks.recordTargetRead(workspaceId, target, heldSince));
+
+        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldCheckATargetWhenItsReadBelongsToAnOlderBarrier() {
+        Instant earlier = raiseAndLift();
+        long workspaceId = workspace();
+        String target = "work:" + UUID.randomUUID();
+        transactions.executeWithoutResult(status -> checks.recordTargetRead(workspaceId, target, earlier));
+        raiseAndLift();
+
+        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+    }
+
+    @Test
+    void shouldCheckATargetWhenItsReadBelongsToAnotherWorkspace() {
+        Instant heldSince = raiseAndLift();
+        String target = "work:" + UUID.randomUUID();
+        long otherWorkspace = workspace(WORKSPACE + 1);
+        transactions.executeWithoutResult(status -> checks.recordTargetRead(otherWorkspace, target, heldSince));
+
+        UUID id = enqueueScoped(workspace(), new RestoreScope.Target(target), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+    }
+
+    @Test
+    void shouldApplyFollowUpOnlyForTheCurrentCheckToken() {
+        Instant heldSince = raiseAndLift();
+        long workspaceId = workspace();
+        String target = "work:" + UUID.randomUUID();
+        var scope = new RestoreScope.Target(target);
+        UUID id = enqueueScoped(workspaceId, scope, "target");
+        script.put("target", new CheckResult.WithFollowUp(new CheckResult.Absent(), new ReadTarget(target)));
+        var stale = claimCheck(id);
+        jdbc.update("UPDATE agent_action SET check_leased_until = now() - interval '1 second' WHERE id = ?", id);
+        var current = claimCheck(id);
+        assertThat(current.token()).isNotEqualTo(stale.token());
+
+        var runner = restoreChecks();
+        runner.run(stale);
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+        assertThat(targetRead(workspaceId, target, heldSince)).isFalse();
+
+        runner.run(current);
+
+        assertThat(row(id)).containsEntry("restore_outcome", "ABSENT");
+        assertThat(targetRead(workspaceId, target, heldSince)).isTrue();
+    }
+
+    @Test
+    void shouldEndAnUnprovableCheckImmediatelyWithItsReason() {
+        Instant heldSince = raiseAndLift();
+        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "unprovable");
+        script.put("unprovable", new CheckResult.Unprovable("history-hidden"));
+
+        restoreChecks().runDue();
+
+        assertThat(row(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "RESTORE_UNPROVEN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", "history-hidden")
+                .containsEntry("checks", 1)
+                .containsEntry("attempts", 0);
+        assertThat(ends)
+                .anyMatch(ended -> ended.id().equals(id) && ended.reason() == ActionStopReason.RESTORE_UNPROVEN);
+    }
+
+    @Test
+    void shouldLeaseACheckForTenMinutes() {
+        raiseAndLift();
+        UUID id = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+        Instant before = databaseTime("SELECT clock_timestamp()");
+
+        claimCheck(id);
+
+        Instant after = databaseTime("SELECT clock_timestamp()");
+        assertThat(databaseTime("SELECT check_leased_until FROM agent_action WHERE id = ?", id))
+                .isBetween(before.plusSeconds(600), after.plusSeconds(600));
+    }
+
+    @Test
+    void shouldReportTheOldestPendingCheckAgeAfterTheLiftEvenDuringBackoff() {
+        raiseAndLift();
+        jdbc.update("UPDATE restore_barrier SET held_since = now() - interval '7 hours' WHERE id = 1");
+        UUID old = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, max_attempts,
+                next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after)
+            SELECT ?, 'FILE_ISSUE', ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
+                   now(), held_since, 'PENDING', now() + interval '15 minutes'
+              FROM restore_barrier WHERE id = 1
+            """, old, "lane:" + old, "restore:" + old + ":KNOWN");
+        UUID recent = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+        assertThat(row(recent)).containsEntry("restore_outcome", "PENDING");
+        assertThat(barrier.isUp()).isFalse();
+
+        var meters = new SimpleMeterRegistry();
+        var sampler = new ActionBacklogSampler(repository, adapters(), meters);
+        sampler.sample();
+
+        assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)
+                        .gauge()
+                        .value())
+                .isBetween(25_200.0, 25_260.0);
+    }
+
+    @Test
     void shouldRepeatARepeatableActionOnlyAfterTheLift() {
         UUID id = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, "lane:" + UUID.randomUUID(), "edit");
         raise(List.of(id));
@@ -393,6 +581,47 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         return actions.enqueue(request(kind, lane, n));
     }
 
+    private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {
+        return actions.enqueue(
+                new ActionRequest(
+                        workspaceId == null ? ActionKind.FILE_ISSUE : ActionKind.DELIVER_FEEDBACK,
+                        workspaceId,
+                        "lane:" + UUID.randomUUID(),
+                        "restore:" + UUID.randomUUID() + ":KNOWN",
+                        payload(n),
+                        null,
+                        3,
+                        null,
+                        null),
+                scope);
+    }
+
+    private Instant raiseAndLift() {
+        raise(List.of());
+        assertThat(checks.lift()).isTrue();
+        return databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
+    }
+
+    private Instant databaseTime(String sql, Object... args) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject(sql, (rs, rowNum) -> rs.getTimestamp(1).toInstant(), args));
+    }
+
+    private RestoreCheckStore.CheckClaim claimCheck(UUID id) {
+        return checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE, admission()).stream()
+                .filter(claim -> claim.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private boolean targetRead(long workspaceId, String target, Instant heldSince) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM restore_target_read
+                     WHERE workspace_id = ? AND provider_target = ? AND barrier_held_since = ?)
+                    """, Boolean.class, workspaceId, target, Timestamp.from(heldSince)));
+    }
+
     private UUID enqueueIn(long workspaceId, ActionKind kind, String lane, String n) {
         return actions.enqueue(new ActionRequest(
                 kind, workspaceId, lane, "restore:" + UUID.randomUUID() + ":KNOWN", payload(n), null, 3, null, null));
@@ -413,18 +642,22 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private long workspace() {
-        Long existing = jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, WORKSPACE);
-        if (existing == null || existing == 0)
-            jdbc.update("""
-                    INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
-                    VALUES (?, ?, 'Restore barrier', ?, 'ORG', 'ACTIVE')
-                    """, WORKSPACE, "restore-barrier-" + WORKSPACE, "restore-barrier-" + WORKSPACE);
-        return WORKSPACE;
+        return workspace(WORKSPACE);
+    }
+
+    private long workspace(long id) {
+        Long existing = jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, id);
+        if (existing == null || existing == 0) jdbc.update("""
+            INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+            VALUES (?, ?, 'Restore barrier', ?, 'ORG', 'ACTIVE')
+            """, id, "restore-barrier-" + id, "restore-barrier-" + id);
+        return id;
     }
 
     private Map<String, @Nullable Object> row(UUID id) {
-        return jdbc.queryForMap(
-                "SELECT state, stop_reason, readback_ref, attempts, restore_outcome, checks FROM agent_action WHERE id = ?",
-                id);
+        return jdbc.queryForMap("""
+            SELECT state, stop_reason, readback_ref, attempts, restore_outcome, restore_reason, checks
+              FROM agent_action WHERE id = ?
+            """, id);
     }
 }

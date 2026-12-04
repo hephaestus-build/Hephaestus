@@ -131,6 +131,10 @@ public class AgentAction {
     @Column(name = "restore_outcome", length = 16)
     private @Nullable String restoreOutcome;
 
+    /** The reason a restore check ended as unprovable. */
+    @Column(name = "restore_reason", columnDefinition = "TEXT")
+    private @Nullable String restoreReason;
+
     /** A pending restore check is due from then on. */
     @Column(name = "check_after")
     private @Nullable Instant checkAfter;

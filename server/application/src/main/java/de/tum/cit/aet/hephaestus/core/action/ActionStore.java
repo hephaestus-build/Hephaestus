@@ -104,8 +104,8 @@ class ActionStore {
 
     /** Adds the action in the caller's transaction, or returns the one already enqueued under its key. */
     @Transactional
-    public UUID enqueue(ActionRequest request) {
-        return add(request, Duration.ZERO)
+    public UUID enqueue(ActionRequest request, @Nullable RestoreScope scope) {
+        return add(request, Duration.ZERO, scope)
                 .or(() -> actions.findIdByIdempotencyKey(request.idempotencyKey()))
                 .orElseThrow(() -> new IllegalStateException("An action under this key is being enqueued"));
     }
@@ -113,10 +113,10 @@ class ActionStore {
     /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */
     @Transactional
     public Optional<UUID> insert(ActionRequest request, Duration delay) {
-        return add(request, delay);
+        return add(request, delay, null);
     }
 
-    private Optional<UUID> add(ActionRequest request, Duration delay) {
+    private Optional<UUID> add(ActionRequest request, Duration delay, @Nullable RestoreScope scope) {
         return actions.insertAdmitted(
                         TimeOrderedIds.next(),
                         request.workspaceId(),
@@ -129,7 +129,9 @@ class ActionStore {
                         request.maxAttempts(),
                         request.expiresAt(),
                         delay.toSeconds(),
-                        RestoreBarrier.CHECK)
+                        RestoreBarrier.CHECK,
+                        scope instanceof RestoreScope.SourceTime source ? source.instant() : null,
+                        scope instanceof RestoreScope.Target target ? target.providerTarget() : null)
                 .map(id -> {
                     queued(request, id);
                     return id;

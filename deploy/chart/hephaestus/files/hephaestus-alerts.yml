@@ -728,7 +728,14 @@ groups:
         annotations:
           summary: An outbox action has waited for more than 15 minutes since it became due
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The outbox gauges keep their last values while the sampler fails, so the alert above sees an old backlog.
+      - alert: HephaestusRestoreBarrierHeld
+        expr: max(restore_check_oldest_pending_seconds{job="hephaestus"}) > 21600
+        labels:
+          severity: warning
+        annotations:
+          summary: A restore check has been pending for more than six hours
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The outbox gauges keep their last values while the sampler fails, so the alerts above can see an old backlog.
       - alert: HephaestusOutboxUnsampled
         expr: sum(increase(action_backlog_sampler_failures_total{job="hephaestus"}[15m])) > 10
         labels:

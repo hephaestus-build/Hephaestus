@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796385937000-1" author="hephaestus">
+        <comment>Record which provider targets a workspace checked for a restore and why a check ended as unprovable.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            CREATE TABLE restore_target_read (
+              workspace_id BIGINT NOT NULL,
+              provider_target TEXT NOT NULL,
+              barrier_held_since TIMESTAMP WITH TIME ZONE NOT NULL,
+              read_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              CONSTRAINT pk_restore_target_read PRIMARY KEY (workspace_id, provider_target, barrier_held_since),
+              CONSTRAINT sfk_restore_target_read_workspace FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE CASCADE
+            );
+            ALTER TABLE agent_action ADD COLUMN restore_reason TEXT;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE agent_action DROP COLUMN restore_reason;
+                DROP TABLE restore_target_read;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

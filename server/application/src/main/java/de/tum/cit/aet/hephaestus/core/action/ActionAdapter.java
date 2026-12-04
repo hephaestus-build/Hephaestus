@@ -33,10 +33,9 @@ public interface ActionAdapter {
     }
 
     /**
-     * Reads back the effect of an action that was live when a restore engaged the barrier, for a
-     * {@link RestoreTreatment#CHECK} kind. It runs with no transaction active, holds no fence and calls no provider write:
-     * the barrier refuses one. Only a complete read may return {@link CheckResult.Absent}. It may store where a target
-     * moved in its domain row, and returns {@link CheckResult.Located} then.
+     * Reads back the effect of a {@link RestoreTreatment#CHECK} action. It runs with no transaction active,
+     * holds no fence and makes no writes. Only a complete read may return {@link CheckResult.Absent}.
+     * Return {@link CheckResult.WithFollowUp} when the settle must record data from the read.
      */
     default CheckResult check(ActionCheck check) {
         return new CheckResult.Unknown();

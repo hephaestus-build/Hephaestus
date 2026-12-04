@@ -118,7 +118,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                 b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,
                 CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END
                 FROM (SELECT 1) one
-                LEFT JOIN restore_barrier b ON b.held_since IS NOT NULL AND b.lifted_at IS NULL AND :kind IN (:check)
+                LEFT JOIN restore_barrier b ON b.held_since IS NOT NULL AND :kind IN (:check)
+                  AND (b.lifted_at IS NULL
+                    OR CAST(:sourceTime AS timestamptz) < b.held_since
+                    OR (CAST(:providerTarget AS text) IS NOT NULL AND NOT EXISTS (
+                      SELECT 1 FROM restore_target_read r
+                       WHERE r.workspace_id = CAST(:workspaceId AS bigint)
+                         AND r.provider_target = CAST(:providerTarget AS text)
+                         AND r.barrier_held_since = b.held_since)))
               ON CONFLICT (idempotency_key) DO NOTHING
               RETURNING id)
             SELECT id FROM inserted
@@ -135,7 +142,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("maxAttempts") int maxAttempts,
             @Param("expiresAt") @Nullable Instant expiresAt,
             @Param("delay") long delaySeconds,
-            @Param("check") Collection<String> checkKinds);
+            @Param("check") Collection<String> checkKinds,
+            @Param("sourceTime") @Nullable Instant sourceTime,
+            @Param("providerTarget") @Nullable String providerTarget);
 
     /**
      * Takes one admitted action under a new lease when it is due and heads its lane: the caller that
@@ -296,6 +305,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
              GROUP BY kind, state
             """, nativeQuery = true)
     List<BacklogRow> backlog(@Param("decodable") String decodable);
+
+    /** A check starts waiting at the later of the barrier's raise and the action's admission. */
+    @WorkspaceAgnostic("Samples the pending restore checks of the whole instance")
+    @Query(value = """
+        SELECT COALESCE(CAST(EXTRACT(EPOCH FROM
+                   clock_timestamp() - MIN(GREATEST(restore_barrier_at, created_at))) AS bigint), 0)
+          FROM agent_action WHERE restore_outcome = 'PENDING'
+        """, nativeQuery = true)
+    long oldestPendingCheckSeconds();
 
     /**
      * Takes up to {@code limit} due lane heads: an admitted action whose time has come, or one whose lease expired.
