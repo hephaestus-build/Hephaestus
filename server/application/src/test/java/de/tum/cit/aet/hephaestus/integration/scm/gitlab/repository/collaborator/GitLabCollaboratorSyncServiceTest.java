@@ -116,13 +116,13 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new RepositoryCollaborator(project, user(22L, "former"), RepositoryCollaborator.Permission.WRITE));
         GitLabUserService users = mock(GitLabUserService.class);
         // Only the named member resolves; a user derived from the invitation would stop the sync unresolved.
-        when(users.findOrCreateListedUser(any(GitLabUserLookup.class), eq(10L)))
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L)))
                 .thenAnswer(invocation -> "student"
                                 .equals(invocation
                                         .<GitLabUserLookup>getArgument(0)
                                         .username())
-                        ? new GitLabUserService.ListedUser.Stored(student)
-                        : new GitLabUserService.ListedUser.Unresolved());
+                        ? student
+                        : null);
         when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page("""
                 {"user":null,"accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
                 """, STUDENT)));

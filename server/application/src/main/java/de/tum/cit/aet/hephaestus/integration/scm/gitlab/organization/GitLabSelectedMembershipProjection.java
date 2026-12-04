@@ -196,16 +196,15 @@ public class GitLabSelectedMembershipProjection {
         }
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
-            var resolved = userService.findOrCreateListedUser(person, snapshot.providerId());
             // An erased person is left out before anyone is granted: everyone else still applies, and a grant the
             // person still holds departs (#6185).
-            if (resolved instanceof GitLabUserService.ListedUser.Erased) continue;
-            if (!(resolved instanceof GitLabUserService.ListedUser.Stored stored)) {
+            if (userService.isErased(person, snapshot.providerId())) continue;
+            User user = userService.findOrCreateUser(person, snapshot.providerId());
+            if (user == null) {
                 // The listing is incomplete without this person. The other mirror rows stored so far stay.
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);
                 return Outcome.UNKNOWN;
             }
-            User user = stored.user();
             // A project or subgroup grant administers nothing here; only the connected group's roster does.
             desired.put(
                     user.getId(),

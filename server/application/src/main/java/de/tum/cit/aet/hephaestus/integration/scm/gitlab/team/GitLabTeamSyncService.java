@@ -544,16 +544,15 @@ public class GitLabTeamSyncService {
 
             Set<Long> syncedMemberIds = new HashSet<>();
             for (ListedMember listed : listedByNativeId.values()) {
-                var resolved = gitLabUserService.findOrCreateListedUser(listed.lookup(), providerId);
                 // An erased person is resolved and excluded: no membership, the listing stays complete, and stale
                 // removal deletes a membership that a sync stored again (#6185).
-                if (resolved instanceof GitLabUserService.ListedUser.Erased) continue;
-                if (!(resolved instanceof GitLabUserService.ListedUser.Stored stored)) {
+                if (gitLabUserService.isErased(listed.lookup(), providerId)) continue;
+                User user = gitLabUserService.findOrCreateUser(listed.lookup(), providerId);
+                if (user == null) {
                     status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
                     return new MemberSync(0, false);
                 }
-                User user = stored.user();
                 syncedMemberIds.add(user.getId());
                 applyMembership(team, user, Objects.requireNonNull(listed.role()), existingMemberships);
             }
