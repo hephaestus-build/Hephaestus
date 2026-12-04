@@ -3077,8 +3077,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             github.head(review.repository(), review.pullRequestNumber(), null);
-            jdbc.update(
-                    """
+            jdbc.update("""
                     UPDATE agent_action SET attempts = max_attempts - 1
                     WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
                     """, review.workspaceId(), "feedback:" + feedbackId + ":");

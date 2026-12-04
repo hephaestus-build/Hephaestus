@@ -198,7 +198,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                  AND candidate.restore_outcome IS DISTINCT FROM 'PENDING'
                  AND candidate.next_attempt_at <= clock_timestamp()
                  AND (candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp())
-                 AND\s""" + LANE_AVAILABLE + """
+                 AND\s""" + LANE_AVAILABLE
+                    + """
               RETURNING candidate.*)
             """ + CLAIMED
                     + " FROM a",
@@ -429,7 +430,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                        AND (candidate.write_started_at IS NULL OR candidate.kind NOT IN (:atMostOnce))
                        AND (candidate.write_started_at IS NOT NULL OR candidate.expires_at IS NULL
                          OR candidate.expires_at > clock_timestamp())))
-                 AND\s""" + LANE_AVAILABLE + """
+                 AND\s""" + LANE_AVAILABLE
+                    + """
                ORDER BY candidate.next_attempt_at, candidate.id
                LIMIT :limit
                FOR UPDATE OF candidate SKIP LOCKED),

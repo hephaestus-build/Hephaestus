@@ -43,7 +43,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     @Transactional(readOnly = true)
     public List<WorkspaceContext> activeContexts() {
-        return active().stream()
+        return workspaces.findByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM).stream()
                 .map(workspace -> WorkspaceContext.fromWorkspace(workspace, null, null))
                 .toList();
     }

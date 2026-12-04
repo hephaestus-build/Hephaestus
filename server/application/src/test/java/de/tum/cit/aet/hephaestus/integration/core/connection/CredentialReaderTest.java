@@ -97,7 +97,8 @@ class CredentialReaderTest extends BaseUnitTest {
         connection.setCredentials(TOKEN, converter);
         ReflectionTestUtils.setField(connection, "credentialsRotationFailedAt", NOW);
 
-        assertThat(readerWith(converter, recorder).readWithoutRecording(connection)).contains(TOKEN);
+        assertThat(readerWith(converter, recorder).readWithoutRecording(connection))
+                .contains(TOKEN);
         assertThatThrownBy(() -> readerWith(new CredentialBundleConverter(KEY_B), recorder)
                         .readWithoutRecording(connection))
                 .isInstanceOf(CredentialUnreadableException.class);

@@ -40,7 +40,8 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
 
     @BeforeEach
     void createWorkspace() {
-        workspace = Objects.requireNonNull(workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+        workspace = Objects.requireNonNull(workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace(
                         "lane-" + UUID.randomUUID().toString().substring(0, 8)))
                 .getId());
         lane = "work-target:" + workspace + ":github:123#31";
@@ -70,16 +71,17 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         UUID newer = enqueue(null);
 
         assertThat(actions.resolveUncertainty(workspace, uncertain, proof)).isTrue();
-        var laterProof = proof == UncertaintyResolution.ABSENT ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT;
+        var laterProof =
+                proof == UncertaintyResolution.ABSENT ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT;
         assertThat(actions.resolveUncertainty(workspace, uncertain, laterProof)).isFalse();
         assertThat(jdbc.sql("""
                 SELECT state, stop_reason, uncertainty_resolution
                 FROM agent_action WHERE workspace_id = :workspace AND id = :id
                 """)
-                .param("workspace", workspace)
-                .param("id", uncertain)
-                .query()
-                .singleRow())
+                        .param("workspace", workspace)
+                        .param("id", uncertain)
+                        .query()
+                        .singleRow())
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("stop_reason", "WRITE_UNCONFIRMED")
                 .containsEntry("uncertainty_resolution", proof.name());
@@ -91,8 +93,10 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         UUID older = enqueue(null);
         UUID newer = enqueue(null);
         var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
-        assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true)).isTrue();
-        assertThat(store.settle(older, claim.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ignored -> {}))
+        assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
+                .isTrue();
+        assertThat(store.settle(
+                        older, claim.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ignored -> {}))
                 .isPresent();
 
         assertThat(store.claim(newer, LEASE, ADMISSION)).isPresent();
@@ -101,9 +105,13 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     private UUID timeout() {
         UUID older = enqueue(null);
         var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
-        assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true)).isTrue();
+        assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
+                .isTrue();
         assertThat(store.settle(
-                        older, claim.epoch(), new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {}))
+                        older,
+                        claim.epoch(),
+                        new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
+                        ignored -> {}))
                 .isPresent();
         return older;
     }

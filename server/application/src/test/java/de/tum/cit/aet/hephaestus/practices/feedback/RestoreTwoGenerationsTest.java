@@ -75,7 +75,10 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackDeliveryIntegrationTest 
 
         for (var marker : read.markers()) {
             generations.raiseFloor(
-                    workspaceId, developerId, Objects.requireNonNull(marker.lane()), Objects.requireNonNull(marker.gen()));
+                    workspaceId,
+                    developerId,
+                    Objects.requireNonNull(marker.lane()),
+                    Objects.requireNonNull(marker.gen()));
         }
 
         assertThat(jdbc.queryForObject("""
@@ -83,7 +86,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackDeliveryIntegrationTest 
                 """, Integer.class, workspaceId, source.lane()))
                 .isEqualTo(2);
         prepare(false);
-        var posted = DeliveryKeys.workMarkerOf(Objects.requireNonNull(children().getFirst().getWriteMarker()))
+        var posted = DeliveryKeys.workMarkerOf(
+                        Objects.requireNonNull(children().getFirst().getWriteMarker()))
                 .orElseThrow();
         assertThat(posted.gen()).isEqualTo(3);
     }

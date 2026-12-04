@@ -129,7 +129,8 @@ public class GitLabGraphQlClientProvider {
         if (!(credential.config() instanceof ConnectionConfig.GitLabConfig config) || credential.bearer() == null)
             throw new IllegalStateException("GitLab connection has no token");
         return clientFactory.withBearerToken(
-                baseClient, tokenService.serverUrlOf(config.serverUrl()) + GITLAB_GRAPHQL_PATH,
+                baseClient,
+                tokenService.serverUrlOf(config.serverUrl()) + GITLAB_GRAPHQL_PATH,
                 credential.bearer().token());
     }
 

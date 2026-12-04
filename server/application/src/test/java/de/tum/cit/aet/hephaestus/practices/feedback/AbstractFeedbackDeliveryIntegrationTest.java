@@ -318,8 +318,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return jdbc.queryForList("""
                         SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
                         ORDER BY created_at DESC, id DESC LIMIT 1
-                        """, String.class, workspace.getId(), "feedback:" + id + ":")
-                .stream()
+                        """, String.class, workspace.getId(), "feedback:" + id + ":").stream()
                 .findFirst()
                 .orElse("feedback:" + id);
     }

@@ -48,7 +48,8 @@ class WorkCopyUncertaintyMigrationTest {
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var statements = connection.createStatement()) {
             assertThatExceptionOfType(SQLException.class)
-                    .isThrownBy(() -> statements.executeUpdate(update("uncertainty_resolution = 'FOUND', attempts = 2")))
+                    .isThrownBy(
+                            () -> statements.executeUpdate(update("uncertainty_resolution = 'FOUND', attempts = 2")))
                     .satisfies(failure -> assertThat(failure.getSQLState()).isEqualTo("55000"));
             assertThat(statements.executeUpdate(update("uncertainty_resolution = 'FOUND'")))
                     .isEqualTo(1);
@@ -62,7 +63,8 @@ class WorkCopyUncertaintyMigrationTest {
             assertThat(PracticeMigrationFixture.column(owner, """
                     SELECT state || ':' || stop_reason || ':' || uncertainty_resolution || ':' || attempts
                     FROM agent_action WHERE idempotency_key = 'proof-action'
-                    """)).containsExactly("UNCERTAIN:WRITE_UNCONFIRMED:FOUND:1");
+                    """))
+                    .containsExactly("UNCERTAIN:WRITE_UNCONFIRMED:FOUND:1");
         }
     }
 
