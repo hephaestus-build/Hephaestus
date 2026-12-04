@@ -207,4 +207,37 @@ describe("connected editors on the settings page", () => {
 			ROUTE_RENDER_WAIT,
 		);
 	});
+
+	it("keeps its Retry pending until the list reads again, and a second press reads nothing", async () => {
+		server.use(
+			http.get("*/user/host-grants", () =>
+				HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+			),
+		);
+		renderRouteAt("/settings");
+		await screen.findByText(
+			"We could not load your connected editors",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		let reads = 0;
+		const held = deferred();
+		server.use(
+			http.get("*/user/host-grants", async () => {
+				reads += 1;
+				await held.promise;
+				return HttpResponse.json(grants);
+			}),
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		const retrying = await screen.findByRole("button", { name: "Retrying…" });
+		expect(retrying.getAttribute("aria-disabled")).toBe("true");
+		fireEvent.click(retrying);
+		expect(reads).toBe(1);
+
+		held.resolve();
+		const list = await editorsList();
+		expect(within(list).getAllByRole("listitem")).toHaveLength(grants.length);
+	});
 });

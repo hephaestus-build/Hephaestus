@@ -719,9 +719,8 @@ function useHostGrantsState(): HostGrantsSectionProps["state"] {
 	const revokingIds = usePendingMutationIds(HOST_GRANT_REVOKE_KEY, (variables) =>
 		pathString(variables, "grantId"),
 	);
-	const retry = () => {
-		void hostGrantsQuery.refetch();
-	};
+	// Pending while the failed read reads again; a press then starts nothing.
+	const retry = readRetry(hostGrantsQuery);
 	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
 	if (hostGrantsQuery.data !== undefined) {
 		return {
@@ -730,12 +729,12 @@ function useHostGrantsState(): HostGrantsSectionProps["state"] {
 			revokingIds,
 			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
 			refreshError: hostGrantsQuery.isError
-				? { error: hostGrantsQuery.error, onRetry: retry }
+				? { error: hostGrantsQuery.error, ...retry }
 				: undefined,
 		};
 	}
 	if (hostGrantsQuery.isError) {
-		return { status: "error", error: hostGrantsQuery.error, onRetry: retry };
+		return { status: "error", error: hostGrantsQuery.error, ...retry };
 	}
 	return { status: "loading" };
 }

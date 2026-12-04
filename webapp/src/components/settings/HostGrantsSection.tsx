@@ -19,7 +19,7 @@ export type HostGrantsState =
 			revokingIds: ReadonlySet<string>;
 			onRevoke: (grantId: string) => void;
 			/** A later read failed: the list shown is the last one that loaded, and it may be out of date. */
-			refreshError?: { error: unknown; onRetry: () => void };
+			refreshError?: { error: unknown; pending: boolean; onRetry: () => void };
 	  };
 
 export interface HostGrantsSectionProps {
@@ -134,6 +134,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 				<QueryErrorAlert
 					error={refreshError.error}
 					title="We could not refresh your connected editors"
+					pending={refreshError.pending}
 					onRetry={refreshError.onRetry}
 				/>
 			)}

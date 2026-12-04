@@ -155,7 +155,7 @@ export const RefreshFailed = meta.story({
 			grants,
 			revokingIds: new Set<string>(),
 			onRevoke,
-			refreshError: { error: new Error("Network error"), onRetry: fn() },
+			refreshError: { error: new Error("Network error"), pending: false, onRetry: fn() },
 		},
 	},
 	play: async ({ canvas }) => {
