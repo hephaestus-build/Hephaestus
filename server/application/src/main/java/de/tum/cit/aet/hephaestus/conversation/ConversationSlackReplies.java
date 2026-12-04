@@ -87,9 +87,9 @@ public class ConversationSlackReplies {
 
     /** Creates one digest note; the executor can carry it out immediately. */
     @Transactional
-    public Optional<UUID> digest(long workspaceId, long accountId, UUID digestId, Instant oldestEntryAt) {
+    public Optional<UUID> digest(long workspaceId, long accountId, UUID digestId, Instant windowStart) {
         return actions.enqueueNew(
-                request(workspaceId, accountId, digestKey(digestId), new Payload(digestId, null), oldestEntryAt),
+                request(workspaceId, accountId, digestKey(digestId), new Payload(digestId, null), windowStart),
                 Duration.ZERO);
     }
 

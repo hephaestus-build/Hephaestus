@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.weeklydigest;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,15 +18,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record WeeklyDigestPayload(
-        WeeklyDigestWindow window,
-        List<UUID> feedbackIds,
-        List<WeeklyDigestChangeKey> changeKeys,
-        @Nullable Instant oldestEntryAt) {
-
-    public WeeklyDigestPayload(
-            WeeklyDigestWindow window, List<UUID> feedbackIds, List<WeeklyDigestChangeKey> changeKeys) {
-        this(window, feedbackIds, changeKeys, null);
-    }
+        WeeklyDigestWindow window, List<UUID> feedbackIds, List<WeeklyDigestChangeKey> changeKeys) {
 
     public ObjectNode toJson(ObjectMapper mapper) {
         return mapper.valueToTree(this);

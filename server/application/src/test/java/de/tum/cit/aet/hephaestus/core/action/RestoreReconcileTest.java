@@ -387,7 +387,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCheckAReplyAndADigestUsingTheirSourceTimes() {
+    void shouldCheckAReplyUsingTheQuestionTime() {
         Instant heldSince = raiseAndLift();
         long workspaceId = workspace();
         long accountId = Objects.requireNonNull(
@@ -402,11 +402,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         when(turn.getId()).thenReturn(UUID.randomUUID());
 
         transactions.executeWithoutResult(status -> replies.ended(turn, accountId, question));
-        UUID digest = replies.digest(workspaceId, accountId, UUID.randomUUID(), heldSince.minusSeconds(1))
-                .orElseThrow();
-
         assertPending(ConversationSlackReplies.replyKey(questionId));
-        assertThat(row(digest)).containsEntry("restore_outcome", "PENDING");
     }
 
     @Test

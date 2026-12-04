@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestPayload;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +31,7 @@ public class WeeklyDigestNotes {
      * @param conversationId the developer's main conversation, which holds the digest
      * @param accountId the developer whose conversation it is
      * @param weekDays the week's days, such as "5–11 October"
+     * @param windowStart the lower bound of every entry in the digest window
      */
     public record Note(
             UUID entryId,
@@ -39,7 +39,7 @@ public class WeeklyDigestNotes {
             long accountId,
             String weekDays,
             Instant writtenAt,
-            Instant oldestEntryAt) {}
+            Instant windowStart) {}
 
     /** The note of a digest entry; empty for any other entry, or a digest that was erased. */
     @Transactional(readOnly = true)
@@ -64,8 +64,7 @@ public class WeeklyDigestNotes {
                     conversation.getAccountId(),
                     payload.window().days(),
                     entry.getCreatedAt(),
-                    Objects.requireNonNullElse(
-                            payload.oldestEntryAt(), payload.window().start()));
+                    payload.window().start());
         });
     }
 }

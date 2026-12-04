@@ -120,7 +120,7 @@ public class SlackWeeklyDigestPointer implements WeeklyDigestTransport {
         }
         notes.note(event.workspaceId(), event.entryId())
                 .ifPresent(note ->
-                        replies.digest(event.workspaceId(), note.accountId(), event.entryId(), note.oldestEntryAt()));
+                        replies.digest(event.workspaceId(), note.accountId(), event.entryId(), note.windowStart()));
     }
 
     /**
