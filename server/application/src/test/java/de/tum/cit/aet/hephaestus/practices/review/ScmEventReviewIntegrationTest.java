@@ -5655,7 +5655,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     null,
                     source.retain(item, prepared.version(), FoundBy.WEBHOOK)))));
             jdbc.update(
-                    "UPDATE item_event SET decided_at = now() - interval '3 minutes' WHERE workspace_id=? AND id IN"
+                    "UPDATE item_event SET decided_at = now() - interval '31 minutes' WHERE workspace_id=? AND id IN"
                             + " (?,?)",
                     item.workspaceId(),
                     older.getId(),
