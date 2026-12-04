@@ -6320,6 +6320,15 @@ export type Review = {
 };
 
 /**
+ * An element of the submitted version that an observation cites.
+ */
+export type ReviewAnchor = {
+	elementId: string;
+	snapshotId: string;
+	versionId: string;
+};
+
+/**
  * Who reads a review. A team review names its team project; no other audience names one.
  */
 export type ReviewAudience = {
@@ -6979,6 +6988,7 @@ export type ReviewRequestStatus = string;
 
 export type ReviewResult = {
 	acceptedAt: string | null;
+	anchors: Array<ReviewAnchor>;
 	/**
 	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */

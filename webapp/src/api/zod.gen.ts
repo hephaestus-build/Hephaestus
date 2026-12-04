@@ -3917,6 +3917,15 @@ export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD
 
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
+/**
+ * An element of the submitted version that an observation cites.
+ */
+export const zReviewAnchor = z.object({
+	elementId: z.string(),
+	snapshotId: z.uuid(),
+	versionId: z.uuid(),
+});
+
 export const zReviewAudienceKind = z.enum(["OPERATIONAL", "TEAM", "PERSONAL"]);
 
 /**
@@ -6391,6 +6400,7 @@ export const zReviewComparison = z.object({
 
 export const zReviewResult = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	anchors: z.array(zReviewAnchor),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
 	feedback: zReviewFeedbackCounts,

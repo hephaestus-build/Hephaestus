@@ -1884,6 +1884,8 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 					severity: problem.severity,
 					summary: problem.summary,
 				})),
+		// The fixtures review repository work, whose citations name no team element.
+		anchors: [],
 		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
 	};
 }

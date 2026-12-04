@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -64,7 +64,7 @@ public class ReviewResultQueryService {
     private final ResultMarkService marks;
     private final ReviewResultListRepository listRows;
     private final TeamContentReader teamContent;
-    private final SubmittedVersions submittedVersions;
+    private final SubmittedSnapshots snapshots;
 
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
         var content = teamContent.read(workspaceId);
@@ -159,7 +159,7 @@ public class ReviewResultQueryService {
 
     private Map<UUID, List<ReviewAnchorDTO>> anchors(long workspaceId, List<Result> content, Set<UUID> permitted) {
         Map<UUID, List<CitedElement>> byResult = new HashMap<>();
-        Set<SubmittedVersions.SnapshotRef> refs = new HashSet<>();
+        Set<SubmittedSnapshots.SnapshotRef> refs = new HashSet<>();
         for (var result : content) {
             if (!permitted.contains(result.getId())) continue;
             var elements = result.citations().stream()
@@ -173,7 +173,7 @@ public class ReviewResultQueryService {
         }
         if (refs.isEmpty()) return Map.of();
 
-        var snapshotIds = submittedVersions.snapshotIds(workspaceId, refs);
+        var snapshotIds = snapshots.ids(workspaceId, refs);
         return byResult.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
@@ -201,14 +201,14 @@ public class ReviewResultQueryService {
         try {
             var id = UUID.fromString(versionId);
             return id.toString().equals(versionId)
-                    ? new CitedElement(new SubmittedVersions.SnapshotRef(id, key.asString()), element.asString())
+                    ? new CitedElement(new SubmittedSnapshots.SnapshotRef(id, key.asString()), element.asString())
                     : null;
         } catch (IllegalArgumentException notAVersionId) {
             return null;
         }
     }
 
-    private record CitedElement(SubmittedVersions.SnapshotRef snapshot, String elementId) {}
+    private record CitedElement(SubmittedSnapshots.SnapshotRef snapshot, String elementId) {}
 
     private static ReviewFeedbackCountsDTO feedbackCounts(
             List<ReviewResultListRepository.FeedbackCount> rows, boolean member) {

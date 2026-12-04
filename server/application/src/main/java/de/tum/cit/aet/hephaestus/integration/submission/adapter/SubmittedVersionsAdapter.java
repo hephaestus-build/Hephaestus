@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.VersionItem;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SubmittedVersionsAdapter implements SubmittedVersions {
+class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots {
     private final TeamItemVersionRepository versions;
 
     @Override
@@ -72,7 +73,7 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<SnapshotRef, UUID> snapshotIds(long workspaceId, Collection<SnapshotRef> refs) {
+    public Map<SnapshotRef, UUID> ids(long workspaceId, Collection<SnapshotRef> refs) {
         if (refs.isEmpty()) return Map.of();
         return only(
                 refs,
