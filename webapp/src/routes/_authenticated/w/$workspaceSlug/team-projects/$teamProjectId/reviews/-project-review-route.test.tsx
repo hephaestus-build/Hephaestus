@@ -1,18 +1,12 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type {
-	ReviewComparison,
-	ReviewDetail,
-	ReviewFileCoverage,
-	ReviewResult,
-	ReviewSummary,
-	Workspace,
-} from "@/api/types.gen";
+import type { ReviewDetail, ReviewResult, ReviewSummary, Workspace } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
@@ -22,10 +16,7 @@ const SECOND = "9e000000-0000-4000-8000-000000000002";
 const OPEN = "9e000000-0000-4000-8000-000000000003";
 const PAGE = `/w/acme/team-projects/${TEAM}/reviews`;
 
-beforeAll(
-	async () => loadRouteCode(PAGE, `${PAGE}/${SECOND}`, `${PAGE}/${SECOND}/coverage`),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => loadRouteCode(PAGE, `${PAGE}/${SECOND}`), ROUTE_RENDER_WAIT.timeout);
 
 const NO_COUNTS = {
 	awaitingApproval: 0,
@@ -95,9 +86,7 @@ function detail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
 }
 
 const first = summary(FIRST, 1, "2026-11-30T10:00:00Z");
-const second = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
-	change: { baselineReviewId: FIRST, evidence: "SAME", setup: "SAME", version: "CHANGED" },
-});
+const second = summary(SECOND, 2, "2026-12-02T10:00:00Z");
 const open = summary(OPEN, 3, null);
 
 const observation = {
@@ -126,42 +115,6 @@ const observation = {
 	summary: "The map names one persona of two.",
 	unverifiableReason: null,
 } satisfies Wire<ReviewResult>;
-
-const comparison = {
-	baselineReviewId: FIRST,
-	reviewId: SECOND,
-	comparison: "COMPARABLE",
-	problems: [
-		{
-			state: "ABSENT",
-			priorProblemId: null,
-			problem: {
-				acceptedAt: null,
-				capturedAt: null,
-				currentness: "CURRENT",
-				disagreedAt: null,
-				endLine: null,
-				evidenceHidden: false,
-				group: null,
-				id: "0c000000-0000-4000-8000-000000000009",
-				item: first.item,
-				markedIncorrectAt: null,
-				path: null,
-				practiceName: "Back each pain point with evidence",
-				practiceSlug: "evidence",
-				recordedAt: "2026-11-30T10:00:00Z",
-				resultId: "0b000000-0000-4000-8000-000000000009",
-				reviewId: FIRST,
-				severity: "MINOR",
-				side: null,
-				sourceKind: null,
-				startLine: null,
-				summary: "The checkout pain point cites no source.",
-				unverifiableReason: null,
-			},
-		},
-	],
-} satisfies Wire<ReviewComparison>;
 
 const workspace = (teamMentorEnabled: boolean) =>
 	({
@@ -212,13 +165,27 @@ beforeEach(() => {
 			const review = [first, second, open].find(({ id }) => id === params.reviewId);
 			return review === undefined ? notFound() : HttpResponse.json(detail(review));
 		}),
-		http.get(`${REVIEW}/results`, () => HttpResponse.json({ content: [observation] })),
-		http.get(`${REVIEW}/compare`, ({ request }) => {
-			reads.push(`compare ${new URL(request.url).searchParams.get("baseline") ?? ""}`);
-			return HttpResponse.json(comparison);
+		http.get(`${REVIEW}/results`, ({ params }) => {
+			reads.push(`results ${String(params.reviewId)}`);
+			return HttpResponse.json({ content: [observation] });
 		}),
 	);
 });
+
+function mockHistoryPages(
+	firstPage: Wire<ReviewSummary>[],
+	nextPage: Promise<Wire<ReviewSummary>[]>,
+) {
+	server.use(
+		http.get(REVIEWS, async ({ request }) => {
+			if (new URL(request.url).searchParams.get("cursor") === "next") {
+				reads.push("next page");
+				return HttpResponse.json({ content: await nextPage });
+			}
+			return HttpResponse.json({ content: firstPage, nextCursor: "next" });
+		}),
+	);
+}
 
 describe("the project review page", () => {
 	it("opens the newest sealed review and drops the open one", async () => {
@@ -238,25 +205,42 @@ describe("the project review page", () => {
 		).toStrictEqual(["Journey map, version 2", "Journey map, version 1"]);
 	});
 
-	it("shows the observations as text in main, and what changed since the review's own baseline", async () => {
+	it("opens a sealed review on the next page when the first page holds only open reviews", async () => {
+		mockHistoryPages([open], Promise.resolve([second]));
+		const { router } = renderRouteAtWithRouter(PAGE);
+
+		await screen.findByRole(
+			"heading",
+			{ level: 1, name: "Journey map, version 2" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(router.state.location.pathname).toBe(`${PAGE}/${SECOND}`);
+	});
+
+	it("waits for the next page before listing the team's sealed reviews", async () => {
+		const nextPage = deferred<Wire<ReviewSummary>[]>();
+		mockHistoryPages([open, second], nextPage.promise);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		try {
+			await waitFor(() => expect(reads).toContain("next page"), ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
+		} finally {
+			nextPage.resolve([first]);
+		}
+		const sidebar = screen.getByRole("navigation", { name: "Project reviews" });
+		await within(sidebar).findByRole("link", { name: "Journey map, version 1" }, ROUTE_RENDER_WAIT);
+	});
+
+	it("shows the observations as text in main", async () => {
 		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
 		const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await within(main).findByText("The caregiver has no lane.", {}, ROUTE_RENDER_WAIT);
 		within(main).getByText("The map names one persona of two.");
-		await within(main).findByText("The checkout pain point cites no source.");
-		within(main).getByText(/No longer found/u);
-		expect(reads).toContain(`compare ${FIRST}`);
 		expect(
-			within(main).getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
-		).toBe(`${PAGE}/${SECOND}/coverage`);
-	});
-
-	it("compares nothing for the first review of the work", async () => {
-		renderRouteAtWithRouter(`${PAGE}/${FIRST}`);
-
-		await screen.findByText(/first review of this work/u, {}, ROUTE_RENDER_WAIT);
-		expect(reads.some((read) => read.startsWith("compare"))).toBe(false);
+			within(main).queryByRole("heading", { name: "What changed since the last review" }),
+		).toBeNull();
 	});
 
 	it("reads every state other than SHOWN as unavailable, with no observations read", async () => {
@@ -294,31 +278,6 @@ describe("the project review page", () => {
 
 		await screen.findByRole("heading", { name: "No reviews yet" }, ROUTE_RENDER_WAIT);
 	});
-
-	it("opens the coverage of the review, scoped to its team project", async () => {
-		let asked = "";
-		server.use(
-			http.get(`${REVIEWS}/:reviewId/coverage`, ({ request }) => {
-				asked = new URL(request.url).pathname;
-				return HttpResponse.json({
-					reviewId: SECOND,
-					status: "COMPLETED",
-					contentState: "SHOWN",
-					practices: [],
-					files: [],
-					fileCount: 0,
-					truncated: false,
-					excluded: [],
-					excludedCount: 0,
-					excludedTruncated: false,
-				} satisfies ReviewFileCoverage);
-			}),
-		);
-		renderRouteAtWithRouter(`${PAGE}/${SECOND}/coverage`);
-
-		await screen.findByText("No files in this review", {}, ROUTE_RENDER_WAIT);
-		expect(asked).toMatch(new RegExp(`/team-projects/${TEAM}/reviews/${SECOND}/coverage$`, "u"));
-	});
 });
 
 const elsewhere = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
@@ -327,7 +286,7 @@ const elsewhere = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
 const mentoringOff = () =>
 	server.use(http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspace(false))));
 
-/** Each cause shows the same view, and none reaches the comparison. */
+/** Each cause shows the same view. */
 interface NotFoundCase {
 	cause: string;
 	path: string;
@@ -338,11 +297,6 @@ interface NotFoundCase {
 const BEFORE_ANY_READ: NotFoundCase[] = [
 	{ cause: "team mentoring is off, on a review", path: `${PAGE}/${SECOND}`, setup: mentoringOff },
 	{ cause: "team mentoring is off, on the list", path: PAGE, setup: mentoringOff },
-	{
-		cause: "team mentoring is off, on the coverage",
-		path: `${PAGE}/${SECOND}/coverage`,
-		setup: mentoringOff,
-	},
 	{ cause: "the id is not a review id", path: `${PAGE}/not-a-review`, setup: () => undefined },
 	{
 		cause: "the team project id is not an id",
@@ -369,11 +323,6 @@ const AFTER_A_READ: NotFoundCase[] = [
 		setup: () => server.use(http.get(REVIEW, () => HttpResponse.json(detail(elsewhere)))),
 	},
 	{ cause: "the review is open", path: `${PAGE}/${OPEN}`, setup: () => undefined },
-	{
-		cause: "the reader may not read the coverage",
-		path: `${PAGE}/${SECOND}/coverage`,
-		setup: () => server.use(http.get(`${REVIEWS}/:reviewId/coverage`, notFound)),
-	},
 ];
 
 async function openNotFound({ path, setup }: NotFoundCase) {
@@ -395,6 +344,5 @@ describe("the one not-found view", () => {
 		const { text } = await openNotFound(notFoundCase);
 
 		expect(text).not.toMatch(/Journey map|caregiver/u);
-		expect(reads.some((read) => read.startsWith("compare"))).toBe(false);
 	});
 });

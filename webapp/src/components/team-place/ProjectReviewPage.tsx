@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
@@ -10,7 +9,6 @@ import { Section } from "@/components/layout/Section";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatNumber } from "@/lib/numbers";
 
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
@@ -23,31 +21,14 @@ export interface ProjectObservation {
 	problems: readonly { id: string; summary: string }[];
 }
 
-/** A problem that is new, changed or no longer found since the last review of the same work. */
-export interface ProjectProblemChange {
-	problemId: string;
-	change: "NEW" | "UPDATED" | "ABSENT";
-	practiceName: string;
-	summary: string;
-}
-
 /** `gone`: the work that the review read ended, so its observations are no longer shown. */
 export type ProjectObservationsState =
 	| PanelState<{ observations: readonly ProjectObservation[]; more: boolean }>
 	| { status: "gone" };
 
-/** `first`: the work has no earlier review. `not-comparable`: the two reviews cannot be compared, for no cause shown. */
-export type ProjectChangesState =
-	| PanelState<{ changes: readonly ProjectProblemChange[]; unchanged: number }>
-	| { status: "first" }
-	| { status: "not-comparable" };
-
 export type ProjectReviewState = PanelState<{
 	review: TeamThreadData;
 	observations: ProjectObservationsState;
-	changes: ProjectChangesState;
-	/** Opens which parts of the work this review covered. */
-	coverageLink: ReactElement;
 }>;
 
 export interface ProjectReviewPageProps {
@@ -58,16 +39,7 @@ export interface ProjectReviewPageProps {
 	reviewLink: (thread: TeamThreadData) => ReactElement;
 }
 
-const CHANGE_LABEL = {
-	NEW: "New",
-	UPDATED: "Changed",
-	ABSENT: "No longer found",
-} as const satisfies Record<ProjectProblemChange["change"], string>;
-
-/**
- * The project review page: one sealed review of a team's work, with its observations and what changed since the last
- * review. The team's other reviews are beside it.
- */
+/** One sealed review of a team's work and its observations, with the team's other reviews beside it. */
 export function ProjectReviewPage({ state, reviews, reviewLink }: ProjectReviewPageProps) {
 	return (
 		<StandardPageSurface>
@@ -117,17 +89,9 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 				</div>
 			</div>
 			{review.contentState === "SHOWN" ? (
-				<>
-					<p className="text-sm">
-						<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
-					</p>
-					<Section title="Observations">
-						<Observations state={state.observations} />
-					</Section>
-					<Section title="What changed since the last review">
-						<Changes state={state.changes} />
-					</Section>
-				</>
+				<Section title="Observations">
+					<Observations state={state.observations} />
+				</Section>
 			) : (
 				<Alert>
 					<AlertDescription>
@@ -196,66 +160,6 @@ function Observations({ state }: { state: ProjectObservationsState }) {
 							This review has more observations than this page shows.
 						</p>
 					)}
-				</>
-			);
-		}
-	}
-}
-
-function Changes({ state }: { state: ProjectChangesState }) {
-	switch (state.status) {
-		case "loading": {
-			return <Skeleton aria-hidden className="h-16 w-full" />;
-		}
-		case "error": {
-			return (
-				<QueryErrorAlert
-					error={state.error}
-					title="Changes could not load"
-					onRetry={state.onRetry}
-				/>
-			);
-		}
-		case "first": {
-			return (
-				<p className="text-sm text-muted-foreground">
-					This is the first review of this work, so there is nothing to compare yet.
-				</p>
-			);
-		}
-		case "not-comparable": {
-			return (
-				<p className="text-sm text-muted-foreground">
-					This review cannot be compared with the last one.
-				</p>
-			);
-		}
-		case "ready": {
-			const unchanged =
-				state.unchanged === 0
-					? undefined
-					: `${formatNumber(state.unchanged)} ${state.unchanged === 1 ? "problem is" : "problems are"} unchanged since the last review.`;
-			if (state.changes.length === 0) {
-				return (
-					<p className="text-sm text-muted-foreground">
-						No problem is new, changed or no longer found since the last review.
-						{unchanged !== undefined && ` ${unchanged}`}
-					</p>
-				);
-			}
-			return (
-				<>
-					<ul className="flex flex-col gap-2 text-sm">
-						{state.changes.map((change) => (
-							<li key={`${change.change}-${change.problemId}`} className="flex flex-col">
-								<span className="font-medium">
-									{CHANGE_LABEL[change.change]}: <bdi>{change.practiceName}</bdi>
-								</span>
-								<span dir="auto">{change.summary}</span>
-							</li>
-						))}
-					</ul>
-					{unchanged !== undefined && <p className="text-sm text-muted-foreground">{unchanged}</p>}
 				</>
 			);
 		}

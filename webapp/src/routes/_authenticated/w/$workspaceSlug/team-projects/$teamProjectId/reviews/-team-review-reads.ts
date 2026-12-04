@@ -1,15 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import type { ReviewComparison, ReviewDetail, ReviewResult, ReviewSummary } from "@/api/types.gen";
-import type {
-	ProjectChangesState,
-	ProjectObservation,
-} from "@/components/team-place/ProjectReviewPage";
+import {
+	getWorkspaceOptions,
+	listTeamReviewsInfiniteOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { ReviewDetail, ReviewResult, ReviewSummary } from "@/api/types.gen";
+import { type PanelState, panelState } from "@/components/common/panel-state";
+import type { ProjectObservation } from "@/components/team-place/ProjectReviewPage";
 import type { TeamThreadData } from "@/components/team-place/team-threads";
+import type { TeamThreadListState } from "@/components/team-place/TeamThreadList";
 import { problemStatusOf } from "@/lib/problem-detail";
+import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
+import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
-/** One page holds a January team's reviews and a review's observations: the server's largest page. */
+/** The largest page the server accepts. */
 export const TEAM_REVIEW_PAGE_SIZE = 100;
 
 /** The ids in these addresses are UUIDs. Anything else is an unknown review, with no read sent. */
@@ -49,6 +53,30 @@ export function useTeamMentorGate(workspaceSlug: string) {
 		: ({ status: "off" } as const);
 }
 
+type TeamReviewHistory = PanelState<{ reviews: ReviewSummary[] }>;
+
+export function useTeamReviewHistory(
+	workspaceSlug: string,
+	teamProjectId: string,
+	enabled: boolean,
+): TeamReviewHistory {
+	const path = { workspaceSlug, teamProjectId };
+	const history = useInfiniteQuery({
+		...listTeamReviewsInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
+		enabled,
+		initialPageParam: { path, query: { cursor: undefined } },
+		getNextPageParam: nextCursorOf,
+	});
+	const { hasNextPage, isFetching, isError, fetchNextPage } = history;
+	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
+
+	return panelState(history, (data): TeamReviewHistory =>
+		hasNextPage
+			? { status: "loading" }
+			: { status: "ready", reviews: loadedPages(data).flatMap((page) => page.content) },
+	);
+}
+
 /**
  * A sealed review of the team's work as the page names it, or undefined for an open review. The wire content state
  * is an open string (SHOWN, HIDDEN, UNAVAILABLE, and later more): only SHOWN shows content, and every other value
@@ -67,10 +95,24 @@ export function teamThread(review: ReviewSummary | ReviewDetail): TeamThreadData
 }
 
 /** The team's sealed reviews, the latest seal first. Open reviews are dropped. */
-export function sealedThreads(reviews: readonly ReviewSummary[]): TeamThreadData[] {
+function sealedThreads(reviews: readonly ReviewSummary[]): TeamThreadData[] {
 	return reviews
 		.flatMap((review) => teamThread(review) ?? [])
 		.sort((a, b) => b.sealedAt.getTime() - a.sealedAt.getTime());
+}
+
+export function teamReviewListState(history: TeamReviewHistory): TeamThreadListState {
+	switch (history.status) {
+		case "loading": {
+			return { status: "loading", rows: 3 };
+		}
+		case "error": {
+			return history;
+		}
+		case "ready": {
+			return { status: "ready", threads: sealedThreads(history.reviews) };
+		}
+	}
 }
 
 export function projectObservation(result: ReviewResult): ProjectObservation {
@@ -79,31 +121,5 @@ export function projectObservation(result: ReviewResult): ProjectObservation {
 		practiceName: result.practiceName,
 		summary: result.summary,
 		problems: result.problems.map(({ id, summary }) => ({ id, summary })),
-	};
-}
-
-/** What changed since the baseline. Any comparison other than COMPARABLE shows no problem, and never why. */
-export function projectChanges(comparison: ReviewComparison): ProjectChangesState {
-	if (comparison.comparison === "FIRST_SCAN") {
-		return { status: "first" };
-	}
-	if (comparison.comparison !== "COMPARABLE") {
-		return { status: "not-comparable" };
-	}
-	return {
-		status: "ready",
-		changes: comparison.problems.flatMap(({ state, problem }) =>
-			state === "UNCHANGED"
-				? []
-				: [
-						{
-							problemId: problem.id,
-							change: state,
-							practiceName: problem.practiceName,
-							summary: problem.summary,
-						},
-					],
-		),
-		unchanged: comparison.problems.filter(({ state }) => state === "UNCHANGED").length,
 	};
 }

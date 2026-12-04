@@ -4,7 +4,6 @@ import preview from "#.storybook/preview";
 import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
 import {
 	type ProjectObservation,
-	type ProjectProblemChange,
 	ProjectReviewPage,
 	type ProjectReviewState,
 } from "./ProjectReviewPage";
@@ -29,27 +28,10 @@ const OBSERVATIONS: ProjectObservation[] = [
 	},
 ];
 
-const CHANGES: ProjectProblemChange[] = [
-	{
-		problemId: "p1000000-0000-4000-8000-000000000001",
-		change: "NEW",
-		practiceName: "Name the people the journey serves",
-		summary: "The caregiver from the brief has no lane.",
-	},
-	{
-		problemId: "p0900000-0000-4000-8000-000000000003",
-		change: "ABSENT",
-		practiceName: "Back each pain point with evidence",
-		summary: "The checkout pain point cites no source.",
-	},
-];
-
 const READY: ProjectReviewState = {
 	status: "ready",
 	review: LATER_REVIEW_THREAD,
 	observations: { status: "ready", observations: OBSERVATIONS, more: false },
-	changes: { status: "ready", changes: CHANGES, unchanged: 1 },
-	coverageLink: <a href="#coverage" />,
 };
 
 const meta = preview.meta({
@@ -63,7 +45,7 @@ const meta = preview.meta({
 	},
 });
 
-/** The newest review: its observations as text, what changed since the last review, and the other reviews beside it. */
+/** The newest review shows its observations as text, with the other reviews beside it. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
@@ -72,28 +54,7 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li" }),
 		).toBeVisible();
-		await expect(canvas.getByText(/No longer found/u)).toBeVisible();
-		await expect(canvas.getByText("1 problem is unchanged since the last review.")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "See what this review covered" })).toBeVisible();
 		await expect(canvas.queryByText(/\b(?:Met|Not met|Critical|Major)\b|agreed/u)).toBeNull();
-	},
-});
-
-/** The first review of the work has nothing to compare with. */
-export const FirstReview = meta.story({
-	args: { state: { ...READY, review: REVIEW_THREAD, changes: { status: "first" } } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/first review of this work/u)).toBeVisible();
-	},
-});
-
-/** Two reviews that cannot be compared say so, and never why. */
-export const NotComparable = meta.story({
-	args: { state: { ...READY, changes: { status: "not-comparable" } } },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("This review cannot be compared with the last one."),
-		).toBeVisible();
 	},
 });
 
@@ -106,7 +67,6 @@ export const VersionUnavailable = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Version 1" })).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Observations" })).toBeNull();
-		await expect(canvas.queryByRole("link", { name: "See what this review covered" })).toBeNull();
 	},
 });
 
@@ -124,12 +84,10 @@ export const Empty = meta.story({
 		state: {
 			...READY,
 			observations: { status: "ready", observations: [], more: false },
-			changes: { status: "ready", changes: [], unchanged: 0 },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This review recorded no observations.")).toBeVisible();
-		await expect(canvas.getByText(/No problem is new, changed or no longer found/u)).toBeVisible();
 	},
 });
 
@@ -140,10 +98,10 @@ export const Loading = meta.story({
 	},
 });
 
-/** The review loaded, and its observations and changes are still on their way. */
+/** The review loaded, and its observations are still loading. */
 export const SectionsLoading = meta.story({
 	args: {
-		state: { ...READY, observations: { status: "loading" }, changes: { status: "loading" } },
+		state: { ...READY, observations: { status: "loading" } },
 	},
 	play: async ({ canvas }) => {
 		await expect(
@@ -176,6 +134,5 @@ export const SectionError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Observations could not load")).toBeVisible();
-		await expect(canvas.getByText(/No longer found/u)).toBeVisible();
 	},
 });

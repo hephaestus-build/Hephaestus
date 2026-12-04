@@ -1,9 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 
-import { listTeamReviewsOptions } from "@/api/@tanstack/react-query.gen";
 import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
@@ -13,8 +10,8 @@ import { pageHead } from "@/lib/page-title";
 import {
 	isNotFound,
 	isUuid,
-	sealedThreads,
-	TEAM_REVIEW_PAGE_SIZE,
+	teamReviewListState,
+	useTeamReviewHistory,
 	useTeamMentorGate,
 } from "./-team-review-reads";
 
@@ -30,24 +27,19 @@ function ProjectReviewsRoute() {
 	const { workspaceSlug, teamProjectId } = Route.useParams();
 	const gate = useTeamMentorGate(workspaceSlug);
 	const valid = isUuid(teamProjectId);
-	const reviews = useQuery({
-		...listTeamReviewsOptions({
-			path: { workspaceSlug, teamProjectId },
-			query: { size: TEAM_REVIEW_PAGE_SIZE },
-		}),
-		enabled: valid && gate.status === "on",
-	});
+	const history = useTeamReviewHistory(workspaceSlug, teamProjectId, valid && gate.status === "on");
 
-	if (!valid || gate.status === "off" || (reviews.isError && isNotFound(reviews.error))) {
+	if (
+		!valid ||
+		gate.status === "off" ||
+		(history.status === "error" && isNotFound(history.error))
+	) {
 		return <PageError cause="not-found" />;
 	}
 	if (gate.status === "error") {
 		return <PageError cause="failed" onRetry={gate.onRetry} />;
 	}
-	const state = panelState(reviews, (page) => ({
-		status: "ready" as const,
-		threads: sealedThreads(page.content),
-	}));
+	const state = teamReviewListState(history);
 	const [newest] = state.status === "ready" ? state.threads : [];
 	if (newest !== undefined) {
 		return (
@@ -63,7 +55,7 @@ function ProjectReviewsRoute() {
 			<PageLayout>
 				<PageHeader title="Project reviews" />
 				<TeamThreadList
-					state={state.status === "loading" ? { status: "loading", rows: 3 } : state}
+					state={state}
 					threadLink={(thread) => (
 						<Link
 							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
