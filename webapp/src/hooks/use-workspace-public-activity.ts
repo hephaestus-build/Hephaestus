@@ -142,6 +142,11 @@ export function useWorkspacePublicActivity({
 		workspaceStatus !== undefined
 			? publicationPolicy.data.allowed && workspaceStatus === "ACTIVE" && current.data.enabled
 			: undefined);
+	// A save in flight is not a read, so a held view always shows the save as it is now.
+	const savePending =
+		update.isPending && update.variables.path.workspaceSlug === workspaceSlug
+			? update.variables.change
+			: undefined;
 	let state: WorkspacePublicActivityState;
 	let failure;
 	if (current.data !== undefined && publication !== undefined) {
@@ -153,10 +158,7 @@ export function useWorkspacePublicActivity({
 			allowSearchEngines: current.data.allowSearchEngines,
 			contributorsWithoutAccount: current.data.contributorsWithoutAccount,
 			live: publication,
-			pending:
-				update.isPending && update.variables.path.workspaceSlug === workspaceSlug
-					? update.variables.change
-					: undefined,
+			pending: savePending,
 		};
 	} else {
 		failure = combineReadFailures(
@@ -167,7 +169,10 @@ export function useWorkspacePublicActivity({
 	}
 	const { view, failure: retry } = useRetryView(workspaceSlug, state, failure);
 	return {
-		state: view.status === "ready" ? { ...view, refreshFailure: retry } : (retry ?? view),
+		state:
+			view.status === "ready"
+				? { ...view, pending: savePending, refreshFailure: retry }
+				: (retry ?? view),
 		onEnabledChange: (publicActivityEnabled: boolean) =>
 			change("enabled", { publicActivityEnabled }),
 		onSearchEnginesChange: (allowSearchEngines: boolean) =>

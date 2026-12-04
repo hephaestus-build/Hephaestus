@@ -1494,6 +1494,54 @@ describe("instance administrator workspace settings", () => {
 		expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
 	});
 
+	it("keeps a save pending while the refresh Retry holds the settings", async () => {
+		serveTarget();
+		serveRead("*/admin/settings/public-activity", { status: 200, body: { allowed: true } });
+		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
+		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
+		const writes: UpdateWorkspacePublicActivityRequest[] = [];
+		const saved = deferred();
+		server.use(
+			http.patch<PathParams, UpdateWorkspacePublicActivityRequest>(
+				"*/workspaces/tutors/public-activity",
+				async ({ request }) => {
+					writes.push(await request.json());
+					await saved.promise;
+					return HttpResponse.json({ ...body, allowSearchEngines: true });
+				},
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const section = within(
+			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
+		);
+		await section.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
+
+		settings.answer = { status: 503 };
+		await reread(
+			queryClient,
+			getWorkspacePublicActivitySettingsQueryKey({ path: { workspaceSlug: "tutors" } }),
+		);
+		await section.findByText("These settings may be out of date");
+		const held = deferred();
+		settings.hold = held.promise;
+		const user = userEvent.setup();
+		try {
+			await user.click(section.getByRole("button", { name: "Retry" }));
+			await section.findByRole("button", { name: "Retrying…" });
+
+			const searchEngines = section.getByRole("switch", { name: "Allow search engines" });
+			await user.click(searchEngines);
+			await waitFor(() => expect(writes).toHaveLength(1));
+			await user.click(searchEngines);
+			// The held view still shows the save in flight, so a second press sends nothing.
+			expect(writes).toStrictEqual([{ allowSearchEngines: true }]);
+		} finally {
+			saved.resolve();
+			held.resolve();
+		}
+	});
+
 	it("withdraws refused instance publication policy instead of showing cached public status", async () => {
 		serveTarget();
 		const policy = serveRead("*/admin/settings/public-activity", {
