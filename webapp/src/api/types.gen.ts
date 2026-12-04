@@ -1635,6 +1635,21 @@ export type CreateFeedbackDecisionRequest = {
 };
 
 /**
+ * An editor host's request to pair with a member's team project
+ */
+export type CreateHostPairingRequest = {
+	/**
+	 * The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)
+	 */
+	codeChallenge: string;
+	/**
+	 * Only S256
+	 */
+	codeChallengeMethod: "S256";
+	hostKind: HostKind;
+};
+
+/**
  * Create an instance LLM provider connection
  */
 export type CreateLlmConnectionRequest = {
@@ -2946,6 +2961,54 @@ export type HostGrantWorkspace = {
 };
 
 export type HostKind = "FIGJAM" | "FIGMA_DESIGN" | "APOLLON";
+
+/**
+ * A new pairing request. The host shows the code; a member types it in Hephaestus
+ */
+export type HostPairing = {
+	expiresAt: Date;
+	pairingId: string;
+	/**
+	 * 8 characters; the host may show it as two groups of four
+	 */
+	userCode: string;
+};
+
+/**
+ * The code that the member picked, and the one team project the editor may act for
+ */
+export type HostPairingApprovalRequest = {
+	teamId: string;
+	/**
+	 * One of the request's three codes
+	 */
+	userCode: string;
+};
+
+/**
+ * A pending pairing request, as the approval page shows it
+ */
+export type HostPairingRequest = {
+	/**
+	 * Three codes in display order: the one that the editor shows and two others. The member picks the one that their editor shows.
+	 */
+	codeChoices: Array<string>;
+	createdAt: Date;
+	expiresAt: Date;
+	hostKind: HostKind;
+	pairingId: string;
+	/**
+	 * The member's current team projects, in active workspaces
+	 */
+	teams: Array<HostPairingTeam>;
+};
+
+export type HostPairingTeam = {
+	teamId: string;
+	teamName: string;
+	workspaceName: string;
+	workspaceSlug: string;
+};
 
 export type Identity = {
 	providerId: number;
@@ -14121,6 +14184,44 @@ export type DisconnectHostGrantResponses = {
 export type DisconnectHostGrantResponse =
 	DisconnectHostGrantResponses[keyof DisconnectHostGrantResponses];
 
+export type CreateHostPairingData = {
+	body: CreateHostPairingRequest;
+	path?: never;
+	query?: never;
+	url: "/host/pairings";
+};
+
+export type CreateHostPairingErrors = {
+	/**
+	 * The host kind, the code challenge or its method is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Too many pairing requests from this address; Retry-After says when to try again
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateHostPairingError = CreateHostPairingErrors[keyof CreateHostPairingErrors];
+
+export type CreateHostPairingResponses = {
+	/**
+	 * Created
+	 */
+	201: HostPairing;
+};
+
+export type CreateHostPairingResponse =
+	CreateHostPairingResponses[keyof CreateHostPairingResponses];
+
 export type ListIdentityProvidersData = {
 	body?: never;
 	path?: never;
@@ -15504,6 +15605,93 @@ export type RevokeHostGrantResponses = {
 };
 
 export type RevokeHostGrantResponse = RevokeHostGrantResponses[keyof RevokeHostGrantResponses];
+
+export type GetHostPairingData = {
+	body?: never;
+	path: {
+		pairingId: string;
+	};
+	query?: never;
+	url: "/user/host-pairings/{pairingId}";
+};
+
+export type GetHostPairingErrors = {
+	/**
+	 * No pending request has this id (pairing-unavailable)
+	 */
+	404: ProblemDetail;
+	/**
+	 * Too many requests; Retry-After says when to try again
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostPairingError = GetHostPairingErrors[keyof GetHostPairingErrors];
+
+export type GetHostPairingResponses = {
+	/**
+	 * The pending request, its three codes and the caller's current team projects
+	 */
+	200: HostPairingRequest;
+};
+
+export type GetHostPairingResponse = GetHostPairingResponses[keyof GetHostPairingResponses];
+
+export type RefuseHostPairingData = {
+	body?: never;
+	path: {
+		pairingId: string;
+	};
+	query?: never;
+	url: "/user/host-pairings/{pairingId}/refusal";
+};
+
+export type RefuseHostPairingErrors = {
+	/**
+	 * The caller's account is not active (account-not-active)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No pending request has this id or the caller's session ended (pairing-unavailable)
+	 */
+	404: ProblemDetail;
+	/**
+	 * The caller's account is busy (concurrent-modification). Try again.
+	 */
+	409: ProblemDetail;
+	/**
+	 * Too many requests; Retry-After says when to try again
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RefuseHostPairingError = RefuseHostPairingErrors[keyof RefuseHostPairingErrors];
+
+export type RefuseHostPairingResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type RefuseHostPairingResponse =
+	RefuseHostPairingResponses[keyof RefuseHostPairingResponses];
 
 export type ListLinkedIdentitiesData = {
 	body?: never;
@@ -18985,6 +19173,58 @@ export type UpdateFeaturesResponses = {
 };
 
 export type UpdateFeaturesResponse = UpdateFeaturesResponses[keyof UpdateFeaturesResponses];
+
+export type ApproveHostPairingData = {
+	body: HostPairingApprovalRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		pairingId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval";
+};
+
+export type ApproveHostPairingErrors = {
+	/**
+	 * The caller's account is not active (account-not-active)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No pending request has this id and code, the workspace is not active, or the caller is not a current member of the team (pairing-unavailable). A wrong pick also ends the request.
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change of the caller's account was in progress (concurrent-modification); try again
+	 */
+	409: ProblemDetail;
+	/**
+	 * Too many wrong picks (attempt-limit), or too many requests; Retry-After says when to try again
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ApproveHostPairingError = ApproveHostPairingErrors[keyof ApproveHostPairingErrors];
+
+export type ApproveHostPairingResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type ApproveHostPairingResponse =
+	ApproveHostPairingResponses[keyof ApproveHostPairingResponses];
 
 export type ListConsumerDeadLettersData = {
 	body?: never;
