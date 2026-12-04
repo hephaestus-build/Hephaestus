@@ -490,7 +490,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId())
                     .orElseThrow();
             assertThat(basis.getBasisVersion()).isEqualTo(2);
-            assertThat(basis.getPayload().path("copies")).hasSize(1);
+            assertThat(basis.getCopies()).hasSize(1);
 
             var remaining = new TreeMap<>(continuation.retainedInputs(job));
             assertThat(remaining.keySet()).contains(RECORD, CHANGE_RECORD).noneMatch(path -> path.startsWith("repos/"));
