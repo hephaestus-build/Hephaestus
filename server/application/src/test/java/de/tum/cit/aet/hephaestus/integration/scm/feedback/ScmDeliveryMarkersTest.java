@@ -105,9 +105,8 @@ class ScmDeliveryMarkersTest {
         when(request.variables(Map.<String, @Nullable Object>of("project", "group/project", "iid", "31")))
                 .thenReturn(request);
         when(request.execute())
-                .thenReturn(
-                        Mono.just(gitLabIssuePage(Map.of("hasPreviousPage", true, "startCursor", "older"), List.of())),
-                        Mono.just(gitLabIssuePage(
+                .thenReturn(Mono.just(gitLabIssuePage(Map.of("hasPreviousPage", true, "startCursor", "older"), List.of())))
+                .thenReturn(Mono.just(gitLabIssuePage(
                                 Map.of("hasPreviousPage", false),
                                 List.of(Map.of(
                                         "id", "gid://gitlab/Note/7",
