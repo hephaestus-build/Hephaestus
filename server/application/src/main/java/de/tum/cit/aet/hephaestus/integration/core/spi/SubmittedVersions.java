@@ -29,6 +29,9 @@ public interface SubmittedVersions {
      */
     Map<Ref, Integer> numbers(long workspaceId, Collection<Ref> versions);
 
+    /** The ids of the named snapshots stored in the workspace, in any version state. Unknown snapshots are absent. */
+    Map<SnapshotRef, UUID> snapshotIds(long workspaceId, Collection<SnapshotRef> refs);
+
     /**
      * The state of {@code version}, with its row share-locked until the caller's transaction ends. A withdrawal, an
      * erasure or a removal beside it waits for that end, or committed before and is read here. Only an expiry date
@@ -69,6 +72,9 @@ public interface SubmittedVersions {
             }
         }
     }
+
+    /** A capture's snapshot key within its submitted version. */
+    record SnapshotRef(UUID versionId, String snapshotKey) {}
 
     enum State {
         AVAILABLE,

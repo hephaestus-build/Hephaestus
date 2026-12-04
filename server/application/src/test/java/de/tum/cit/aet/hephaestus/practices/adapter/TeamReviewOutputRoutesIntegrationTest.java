@@ -30,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The observations and the comparison of a team review on its member routes (ADR 0167 decision 3; REVIEWS-CONTRACT
@@ -67,8 +68,12 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TeamReviewObservations observations;
 
+    @Autowired
+    private JsonMapper json;
+
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
+    private long board;
     private long item;
     private long a;
     private long c;
@@ -89,7 +94,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         c = account();
         team = teams.team(course);
         join(a, JOINED);
-        long board = teams.teamItem(course, team, "team.board");
+        board = teams.teamItem(course, team, "team.board");
         item = teams.item(course, "team.board", board);
         v1 = teams.version(course, board, a);
         v2 = teams.version(course, board, a);
@@ -118,6 +123,32 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(notFound(results(c, secondReview)))
                 .as("C is no member of the team")
                 .isEqualTo(notFound(results(c, UUID.randomUUID())));
+    }
+
+    @Test
+    void shouldReadDistinctAnchorsInCitationOrderThroughTheMemberRouteAndThePort() {
+        var fixture = anchoredObservation(true);
+
+        var row = memberResult(fixture);
+        assertThat(row.path("summary").asString()).isEqualTo("Recorded result");
+        assertThat(row.path("anchors")).isEqualTo(json.valueToTree(fixture.anchors()));
+
+        var observed = portObservation(fixture);
+        assertThat(observed.summary()).isEqualTo("Recorded result");
+        assertThat(observed.anchors()).containsExactlyElementsOf(fixture.anchors());
+    }
+
+    @Test
+    void shouldWithholdAnchorsAlongWithTheSummaryWhenTheSourcesMayNotBeUsed() {
+        var fixture = anchoredObservation(false);
+
+        var row = memberResult(fixture);
+        assertThat(row.path("summary").isNull()).isTrue();
+        assertThat(row.path("anchors")).isEqualTo(json.createArrayNode());
+
+        var observed = portObservation(fixture);
+        assertThat(observed.summary()).isNull();
+        assertThat(observed.anchors()).isEmpty();
     }
 
     /** The port that a host reads through (H1d), with the route's guard and answers. */
@@ -320,6 +351,64 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(comparison.path("comparison").asString()).isEqualTo("NOT_COMPARABLE");
         assertThat(comparison.path("problems").size()).isZero();
     }
+
+    private AnchoredObservation anchoredObservation(boolean completeCustody) {
+        var capture = teams.capturedBoard(course, board, a);
+        UUID version = capture.versionId();
+        String sticky = citation(version, "team.work.elements", "board", "sticky");
+        String note = citation(version, "team.work.supporting", "notes", "note");
+        String unresolved = citation(version, "team.work.supporting", "unknown", "note");
+        String evidence = """
+                {"citations":[%s,%s,%s,{"sourceKind":"team.work.elements"},%s,
+                  {"sourceKind":"team.work.elements","anchor":{
+                    "versionId":"not-a-version","snapshotKey":"board","elementId":"sticky"}}]}
+                """.formatted(sticky, unresolved, note, sticky);
+        UUID result = teams.resultWithEvidence(scenario, team, item, version, SECOND, evidence);
+        UUID review = reviewOf(result);
+        close(review, SECOND);
+        pair(review, result, "JUDGED");
+        jdbc.update("""
+                UPDATE review_item
+                SET detail = jsonb_set(detail, '{custody}', jsonb_build_object(
+                  'complete', CAST(? AS boolean), 'refused', false, 'repositoryIds', '[]'::jsonb,
+                  'sourceJobIds', '[]'::jsonb))
+                WHERE workspace_id = ? AND review_id = ? AND result_id = ?
+                """, completeCustody, id(), review, result);
+        return new AnchoredObservation(
+                result,
+                review,
+                List.of(
+                        new TeamReviewObservations.Anchor(version, capture.boardSnapshotId(), "sticky"),
+                        new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")));
+    }
+
+    private static String citation(UUID version, String sourceKind, String snapshotKey, String elementId) {
+        return """
+                {"sourceKind":"%s","anchor":{"versionId":"%s","snapshotKey":"%s","elementId":"%s",
+                  "kind":"note","labelAtCapture":"Cups"}}
+                """.formatted(sourceKind, version, snapshotKey, elementId);
+    }
+
+    private JsonNode memberResult(AnchoredObservation fixture) {
+        var page = Objects.requireNonNull(results(a, fixture.reviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        for (var row : page.path("content"))
+            if (row.path("id").asString().equals(fixture.resultId().toString())) return row;
+        throw new AssertionError("Missing observation " + fixture.resultId());
+    }
+
+    private TeamReviewObservations.Observation portObservation(AnchoredObservation fixture) {
+        return observations.read(id(), fixture.reviewId(), a, null, 3).orElseThrow().observations().stream()
+                .filter(row -> row.observationId().equals(fixture.resultId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private record AnchoredObservation(UUID resultId, UUID reviewId, List<TeamReviewObservations.Anchor> anchors) {}
 
     private WebTestClient.ResponseSpec results(long reader, UUID review) {
         return results(course, reader, review);

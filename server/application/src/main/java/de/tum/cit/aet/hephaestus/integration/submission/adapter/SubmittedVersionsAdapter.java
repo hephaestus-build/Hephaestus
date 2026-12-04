@@ -70,12 +70,34 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
                         .map(row -> Map.entry(new Ref(row.getItemId(), row.getVersionId()), row.getNumber())));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<SnapshotRef, UUID> snapshotIds(long workspaceId, Collection<SnapshotRef> refs) {
+        if (refs.isEmpty()) return Map.of();
+        return only(
+                refs,
+                versions
+                        .findSnapshotIds(
+                                workspaceId,
+                                refs.stream()
+                                        .map(SnapshotRef::versionId)
+                                        .distinct()
+                                        .toList(),
+                                refs.stream()
+                                        .map(SnapshotRef::snapshotKey)
+                                        .distinct()
+                                        .toList())
+                        .stream()
+                        .map(row -> Map.entry(
+                                new SnapshotRef(row.getVersionId(), row.getSnapshotKey()), row.getSnapshotId())));
+    }
+
     private static List<UUID> versionIds(Collection<Ref> refs) {
         return refs.stream().map(Ref::versionId).distinct().toList();
     }
 
-    /** The rows whose version belongs to the item that the caller named: a version of another item is absent. */
-    private static <T> Map<Ref, T> only(Collection<Ref> refs, Stream<Map.Entry<Ref, T>> rows) {
+    /** Keeps only the pairs the caller named, since the query selects on each part of the key separately. */
+    private static <K, V> Map<K, V> only(Collection<K> refs, Stream<Map.Entry<K, V>> rows) {
         var wanted = Set.copyOf(refs);
         return rows.filter(row -> wanted.contains(row.getKey()))
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
