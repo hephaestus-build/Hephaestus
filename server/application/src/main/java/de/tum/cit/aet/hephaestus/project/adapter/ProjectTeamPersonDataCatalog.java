@@ -21,6 +21,10 @@ import tools.jackson.databind.ObjectMapper;
  * stay with their teams, and their notes are gone by then. A decision is the team's record: it keeps its note and
  * loses its author.
  *
+ * <p>For rows that link a provider identifier to a team, export and erasure use the account in each applied row.
+ * Before any code writes these rows, export and erasure must also reach pending rows through the account's stored
+ * identifier and login provider.
+ *
  * <p>Each store takes the workspace rows of the person's rows first, so it cannot deadlock with a workspace purge.
  *
  * <p>These stores are live: a row written between the preview and the request goes too. The memberships go after the

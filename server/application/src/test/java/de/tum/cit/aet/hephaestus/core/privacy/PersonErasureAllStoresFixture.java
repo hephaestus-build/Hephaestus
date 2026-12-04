@@ -917,6 +917,28 @@ final class PersonErasureAllStoresFixture {
                 person.account(),
                 "joined_at",
                 now);
+        String registrationId = "team-erasure-" + UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
+                                       client_secret, scopes, enabled, seeded_from_env)
+            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
+            """, registrationId, "https://example.invalid/" + registrationId);
+        row(
+                "project_team_assignment",
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "provider_registration_id",
+                registrationId,
+                "identifier",
+                CANARY,
+                "created_at",
+                now,
+                "applied_at",
+                now,
+                "applied_account_id",
+                person.account());
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
                         + " RETURNING id",

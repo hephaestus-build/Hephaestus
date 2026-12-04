@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -75,11 +76,11 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    void shouldExportAndEraseAssignmentsOfAccountBeforeIdentity() {
+    void shouldExportAndEraseOnlyAppliedRowsBeforeIdentityErasure() {
         long subject = account();
         UUID applied = insert(course, provider, IDENTIFIER, subject, true);
-        UUID appliedElsewhere = insert(otherCourse, provider, IDENTIFIER, subject, true);
-        UUID pending = insert(course, provider, "sample-002", null, false);
+        UUID appliedElsewhere = insert(otherCourse, provider, "sample-002", subject, true);
+        UUID pending = insert(otherCourse, provider, IDENTIFIER, null, false);
 
         var store = store(STORE);
         assertThat(store.getOrder())
@@ -88,6 +89,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         var scope = new PersonScope(subject, List.of(), List.of());
         var selection = store.select(scope);
         assertThat(selection.rows())
+                .as("only applied rows enter the preview")
                 .extracting(RowKey::columns)
                 .containsExactlyInAnyOrder(
                         Map.of("id", applied.toString(), "workspace_id", Long.toString(course.workspace())),
@@ -109,10 +111,12 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
                                     "created_at",
                                     "applied_at");
                     assertThat(row.path("provider_registration_id").asString()).isEqualTo(provider);
-                    assertThat(row.path("identifier").asString()).isEqualTo(IDENTIFIER);
                 })
-                .extracting(row -> row.path("id").asString())
-                .containsExactlyInAnyOrder(applied.toString(), appliedElsewhere.toString());
+                .extracting(
+                        row -> row.path("id").asString(),
+                        row -> row.path("identifier").asString())
+                .containsExactlyInAnyOrder(
+                        tuple(applied.toString(), IDENTIFIER), tuple(appliedElsewhere.toString(), "sample-002"));
 
         var admin = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
         admin.setAppRole(Account.AppRole.APP_ADMIN);
@@ -126,7 +130,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         assertThat(receipts).containsEntry(STORE, 2L);
         assertThat(exists(applied)).isFalse();
         assertThat(exists(appliedElsewhere)).isFalse();
-        assertThat(exists(pending)).isTrue();
+        assertThat(exists(pending)).as("the pending row has no applied account").isTrue();
     }
 
     @Test
