@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.action.RestoreCheckStore;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -35,6 +38,9 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     private IssueRepository issues;
 
     @Autowired
+    private ItemIndexService itemIndex;
+
+    @Autowired
     private WorkRestoreTarget targets;
 
     @Autowired
@@ -44,7 +50,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     @CsvSource({"GITHUB, true, github:5151#23", "GITLAB, true, gitlab:5151!23", "GITLAB, false, gitlab:5151#23"})
     void shouldSkipALaterCopyWhenTheCanonicalTargetWasRead(
             IdentityProviderType providerKind, boolean pullRequest, String providerTarget) {
-        mirrorWork(providerKind, pullRequest);
+        createReviewOn(mirrorWork(providerKind, pullRequest));
         var target = targets.restoreTarget(workspace.getId(), itemId).orElseThrow();
         assertThat(target.providerTarget()).isEqualTo(providerTarget);
         assertThat(target.targetCreatedAt()).isEqualTo(AT);
@@ -83,7 +89,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
                 """, String.class, workspace.getId(), key);
     }
 
-    private void mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
+    private long mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
         var provider = providerKind == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
         connectActivitySource(workspace, provider);
         var repository = new Repository();
@@ -107,11 +113,15 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         work.setState(Issue.State.OPEN);
         work.setCommentsCount(0);
         work.setCreatedAt(AT);
-        jdbc.update(
-                "UPDATE item SET kind = ?, source_id = ? WHERE workspace_id = ? AND id = ?",
-                pullRequest ? "scm.pull_request" : "scm.issue",
-                issues.saveAndFlush(work).getId(),
-                workspace.getId(),
-                itemId);
+        var storedWork = issues.saveAndFlush(work);
+        var holder = itemIndex.upsert(new ItemRegistration(
+                workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null, null));
+        return itemIndex.upsert(new ItemRegistration(
+                        workspace.getId(),
+                        pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
+                        storedWork.getId(),
+                        holder.itemId(),
+                        null))
+                .itemId();
     }
 }
