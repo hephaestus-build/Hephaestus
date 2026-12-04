@@ -19,7 +19,7 @@ function sendSelection() {
 
 const preview = createPreviewer();
 
-/** The node types an instructor can give the relaunch button (PLUGIN-DESIGN § 1). */
+/** The node types that can hold the relaunch button (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
 // Opening the panel, also from a relaunch button, reads only counts. It captures and sends nothing. With nothing
@@ -27,7 +27,7 @@ const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 const position = panelPosition();
 figma.showUI(__html__, {
 	width: 320,
-	height: 380,
+	height: 430,
 	title: "Hephaestus",
 	...(position === undefined ? {} : { position }),
 });
@@ -37,6 +37,17 @@ sendSelection();
 figma.ui.on("message", (value: unknown) => {
 	const message = parseUiMessage(value);
 	if (message === undefined) {
+		return;
+	}
+	if (message.type === "pairing-load") {
+		send({
+			type: "pairing-session",
+			hostKind: figma.editorType === "figjam" ? "FIGJAM" : "FIGMA_DESIGN",
+		});
+		return;
+	}
+	if (message.type === "pairing-open") {
+		figma.openExternal(`${HEPHAESTUS_PLUGIN_ORIGIN}/pair?request=${message.pairingId}`);
 		return;
 	}
 	if (message.type === "preview") {

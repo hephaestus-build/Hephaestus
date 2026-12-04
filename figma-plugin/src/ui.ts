@@ -1,4 +1,8 @@
+import { createPairing, redeemPairing } from "./host-api.ts";
 import type { MainMessage, PreviewRequest } from "./messages.ts";
+import type { HostKind } from "./pairing-data.ts";
+import { createPairingFlow, type PairingState } from "./pairing-flow.ts";
+import { createCodePair, formatUserCode } from "./pairing.ts";
 import { previewOf, type PreviewRow } from "./preview.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
@@ -213,18 +217,94 @@ for (const [id, enabled] of [
 	});
 }
 
-globalThis.addEventListener("message", (event: MessageEvent<{ pluginMessage?: MainMessage }>) => {
-	const message = event.data.pluginMessage;
-	if (message?.type === "selection") {
-		selection.textContent = selectionText(message.summary);
-		// A result or a preview of the previous selection would read as one of this one.
-		relaunchStatus.textContent = "";
-		preview.hidden = true;
-		excluded.clear();
-		headers.clear();
-	} else if (message?.type === "relaunch") {
-		relaunchStatus.textContent = RELAUNCH_TEXT[message.result];
-	} else if (message?.type === "preview") {
-		showPreview(message.result);
+const pairingStatus = byId("pairing-status", HTMLParagraphElement);
+const pairingCode = byId("pairing-code", HTMLElement);
+const requestReview = byId("request-review", HTMLButtonElement);
+const reopenPairing = byId("pairing-reopen", HTMLButtonElement);
+const cancelPairing = byId("pairing-cancel", HTMLButtonElement);
+
+const PAIRING_TEXT = {
+	IDLE: "",
+	CREATING: "Starting your request…",
+	CREATE_FAILED: "Could not start your request. Try again.",
+	RATE_LIMITED: "Too many requests. Wait a moment, then try again.",
+	NO_WEB_CRYPTO: "This Figma version cannot connect: it lacks Web Crypto.",
+	WAITING: "Your browser opened Hephaestus. Pick this code there, then choose your team project.",
+	ENDED: "This request ended in the browser. Request review again.",
+	EXPIRED: "This request expired. Request review again.",
+	FAILED: "Could not connect to Hephaestus. Request review again.",
+} satisfies Record<Exclude<PairingState["kind"], "CONNECTED">, string>;
+
+function renderPairing(state: PairingState) {
+	const { kind } = state;
+	if (kind === "CONNECTED") {
+		const { account, team, workspace } = state.grant;
+		pairingStatus.textContent = `Connected as ${account.name} to ${team.name} in ${workspace.name}`;
+	} else {
+		pairingStatus.textContent = PAIRING_TEXT[kind];
+	}
+	pairingCode.textContent = kind === "WAITING" ? formatUserCode(state.pending.userCode) : "";
+	requestReview.hidden = kind === "WAITING" || kind === "CONNECTED" || kind === "NO_WEB_CRYPTO";
+	requestReview.disabled = kind === "CREATING" || kind === "RATE_LIMITED";
+	if (kind === "CREATE_FAILED" || kind === "RATE_LIMITED") {
+		requestReview.textContent = "Retry";
+	} else if (kind === "ENDED" || kind === "EXPIRED" || kind === "FAILED") {
+		requestReview.textContent = "Request review again";
+	} else {
+		requestReview.textContent = "Request review";
+	}
+	reopenPairing.hidden = kind !== "WAITING";
+	cancelPairing.hidden = reopenPairing.hidden;
+}
+
+const pairing = createPairingFlow({
+	codePair: async () => createCodePair(globalThis.crypto),
+	create: createPairing,
+	redeem: redeemPairing,
+	now: Date.now,
+	schedule(run, delay) {
+		const timer = setTimeout(() => {
+			void run();
+		}, delay);
+		return () => clearTimeout(timer);
+	},
+	open(pairingId) {
+		parent.postMessage({ pluginMessage: { type: "pairing-open", pairingId } }, "*");
+	},
+	render: renderPairing,
+});
+let hostKind: HostKind | undefined;
+requestReview.addEventListener("click", () => {
+	if (hostKind !== undefined) {
+		void pairing.start(hostKind);
 	}
 });
+reopenPairing.addEventListener("click", () => pairing.reopen());
+cancelPairing.addEventListener("click", () => pairing.cancel());
+
+globalThis.addEventListener(
+	"message",
+	(event: MessageEvent<{ pluginMessage?: MainMessage } | null>) => {
+		if (event.source !== parent) {
+			return;
+		}
+		const message = event.data?.pluginMessage;
+		if (message?.type === "selection") {
+			selection.textContent = selectionText(message.summary);
+			// A result or a preview of the previous selection would read as one of this one.
+			relaunchStatus.textContent = "";
+			preview.hidden = true;
+			excluded.clear();
+			headers.clear();
+		} else if (message?.type === "pairing-session" && hostKind === undefined) {
+			hostKind = message.hostKind;
+			renderPairing({ kind: "IDLE" });
+		} else if (message?.type === "relaunch") {
+			relaunchStatus.textContent = RELAUNCH_TEXT[message.result];
+		} else if (message?.type === "preview") {
+			showPreview(message.result);
+		}
+	},
+);
+
+parent.postMessage({ pluginMessage: { type: "pairing-load" } }, "*");

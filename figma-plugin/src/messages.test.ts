@@ -54,3 +54,18 @@ await test("parseUiMessage: ignores anything else, including an extra field", ()
 		assert.equal(parseUiMessage(value), undefined);
 	}
 });
+
+await test("parseUiMessage: pairing commands only accept their declared fields", () => {
+	const pairingId = "12345678-1234-1234-1234-123456789abc";
+	for (const request of [{ type: "pairing-load" }, { type: "pairing-open", pairingId }]) {
+		assert.deepEqual(parseUiMessage(request), request);
+	}
+	for (const request of [
+		{ type: "pairing-load", unexpected: true },
+		{ type: "pairing-open", pairingId, origin: "https://example.test" },
+		{ type: "pairing-open", pairingId: 123 },
+		{ type: "pairing-open", pairingId: "x".repeat(129) },
+	]) {
+		assert.equal(parseUiMessage(request), undefined);
+	}
+});

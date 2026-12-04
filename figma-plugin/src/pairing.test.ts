@@ -31,17 +31,31 @@ await test("pollStep: 409 pairing-pending waits the interval, 404 ends, 200 is t
 		kind: "WAIT",
 		afterMs: POLL_INTERVAL_MS,
 	});
-	assert.deepEqual(pollStep(404, undefined, null), { kind: "ENDED" });
+	assert.deepEqual(pollStep(404, `${PROBLEM}pairing-unavailable`, null), { kind: "ENDED" });
 	assert.deepEqual(pollStep(200, undefined, null), { kind: "GRANTED" });
 });
 
 await test("pollStep: 429 waits as Retry-After says, never sooner than every 5 seconds", () => {
-	assert.deepEqual(pollStep(429, undefined, "30"), { kind: "WAIT", afterMs: 30_000 });
-	assert.deepEqual(pollStep(429, undefined, "1"), { kind: "WAIT", afterMs: POLL_INTERVAL_MS });
-	assert.deepEqual(pollStep(429, undefined, "Wed, 02 Dec 2026 12:00:00 GMT"), {
+	assert.deepEqual(pollStep(429, `${PROBLEM}rate-limited`, "30"), {
+		kind: "WAIT",
+		afterMs: 30_000,
+	});
+	assert.deepEqual(pollStep(429, `${PROBLEM}rate-limited`, "1"), {
 		kind: "WAIT",
 		afterMs: POLL_INTERVAL_MS,
 	});
+	assert.deepEqual(
+		pollStep(
+			429,
+			`${PROBLEM}rate-limited`,
+			"Wed, 02 Dec 2026 12:00:00 GMT",
+			Date.parse("2026-12-02T11:59:30Z"),
+		),
+		{
+			kind: "WAIT",
+			afterMs: 30_000,
+		},
+	);
 });
 
 await test("pollStep: an answer the contract does not name stops the polling", () => {
@@ -49,6 +63,8 @@ await test("pollStep: an answer the contract does not name stops the polling", (
 		[409, `${PROBLEM}pairing-unavailable`],
 		[409, "about:blank"],
 		[400, undefined],
+		[404, undefined],
+		[429, "about:blank"],
 		[500, undefined],
 	] as const) {
 		assert.deepEqual(pollStep(status, reason, null), { kind: "FAILED" });

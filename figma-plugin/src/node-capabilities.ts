@@ -35,7 +35,7 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 export type RelaunchWrite = "WRITTEN" | "UNSUPPORTED" | "REFUSED";
 
 /**
- * Adds or removes the one relaunch command, **Review with Hephaestus**, on an instructor's act. The node holds only
+ * Adds or removes the one relaunch command, **Review with Hephaestus**, when a person sets up the file. The node holds only
  * the command name: no description, team, token or review.
  */
 export function setReviewRelaunch(node: CapabilityNode, enabled: boolean): RelaunchWrite {

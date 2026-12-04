@@ -9,6 +9,8 @@
 			p { margin: 0 0 8px; }
 			.quiet { color: #6b6b6b; }
 			details { margin-top: 16px; }
+			#pairing-status:empty, #pairing-code:empty { display: none; }
+			#pairing-code { display: block; font-size: 24px; font-weight: 600; margin-bottom: 4px; }
 			button { font: inherit; margin: 4px 4px 4px 0; }
 			#preview ul { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
 			#preview li { white-space: pre-line; overflow-wrap: anywhere; padding: 2px 0; }
@@ -20,7 +22,14 @@
 	<body>
 		<h1>Hephaestus</h1>
 		<p id="selection" role="status" aria-live="polite"></p>
-		<p class="quiet">Nothing leaves this file until you choose Request review.</p>
+		<p class="quiet">Nothing is sent from this file until you choose Submit. To connect, approve Hephaestus in your browser.</p>
+		<div aria-live="polite" aria-atomic="true">
+			<p id="pairing-status"></p>
+			<code id="pairing-code"></code>
+		</div>
+		<button id="request-review" type="button" disabled>Request review</button>
+		<button id="pairing-reopen" type="button" hidden>Open the page again</button>
+		<button id="pairing-cancel" type="button" hidden>Cancel</button>
 		<button id="preview-show" type="button">Preview</button>
 		<section id="preview" aria-labelledby="preview-heading" hidden>
 			<h2 id="preview-heading">What would be sent</h2>
@@ -30,7 +39,7 @@
 			<ul id="preview-notes" class="quiet"></ul>
 		</section>
 		<details>
-			<summary>For instructors: a button on this section</summary>
+			<summary>To set up this file: a button on this section</summary>
 			<p class="quiet">It adds a “Review with Hephaestus” button to the selected section, frame or table. The node holds only that button.</p>
 			<button id="relaunch-add" type="button">Add the button</button>
 			<button id="relaunch-remove" type="button">Remove the button</button>

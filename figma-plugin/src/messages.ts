@@ -1,18 +1,24 @@
 import type { RelaunchWrite } from "./node-capabilities.ts";
+import { isPairingId, type HostKind } from "./pairing-data.ts";
 import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
 export type MainMessage =
 	| { type: "selection"; summary: SelectionSummary }
+	| { type: "pairing-session"; hostKind: HostKind }
 	| { type: "relaunch"; result: RelaunchWrite | "NOT_ONE_TAGGABLE_NODE" }
 	| {
 			type: "preview";
 			result: ({ kind: "DOCUMENT" } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
 	  };
 
-/** What the panel asks the main thread. Only an explicit press in the panel sends one. */
-export type UiMessage = { type: "relaunch"; enabled: boolean } | PreviewRequest;
+/** What the panel asks the main thread. */
+export type UiMessage =
+	| { type: "relaunch"; enabled: boolean }
+	| { type: "pairing-load" }
+	| { type: "pairing-open"; pairingId: string }
+	| PreviewRequest;
 
 /** The member's choices in the preview: elements left out, and tables whose first row or column holds headers. */
 export interface PreviewRequest {
@@ -82,6 +88,17 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 		return parsePreview(value);
 	}
 	const keys = Object.keys(value).length;
+	if (value.type === "pairing-load" && keys === 1) {
+		return { type: "pairing-load" };
+	}
+	if (
+		value.type === "pairing-open" &&
+		keys === 2 &&
+		"pairingId" in value &&
+		isPairingId(value.pairingId)
+	) {
+		return { type: "pairing-open", pairingId: value.pairingId };
+	}
 	if (
 		value.type === "relaunch" &&
 		"enabled" in value &&

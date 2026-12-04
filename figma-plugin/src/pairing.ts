@@ -25,7 +25,7 @@ export async function createCodePair(webCrypto: Crypto | undefined): Promise<Cod
 	return { verifier, challenge: base64Url(new Uint8Array(digest)) };
 }
 
-/** The server sends 8 characters; the member reads and types them as `BCDF-GHJK`. */
+/** The server sends 8 characters; the member reads them as `BCDF-GHJK`. */
 export function formatUserCode(code: string): string {
 	return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
@@ -42,10 +42,11 @@ export type PollStep =
 	/** An answer the contract does not name. The panel stops rather than ask again in a loop. */
 	| { kind: "FAILED" };
 
-/** `Retry-After` in seconds, never sooner than the poll interval. An HTTP date or a missing header waits the interval. */
-function waitFor(retryAfter: string | null): number {
-	const seconds = retryAfter === null ? Number.NaN : Number(retryAfter);
-	return Number.isFinite(seconds) ? Math.max(POLL_INTERVAL_MS, seconds * 1000) : POLL_INTERVAL_MS;
+/** An HTTP delay or date, with at least the poll interval. */
+function waitFor(retryAfter: string | null, now: number): number {
+	const header = retryAfter?.trim() ?? "";
+	const delay = /^\d+$/u.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+	return Number.isFinite(delay) ? Math.max(POLL_INTERVAL_MS, delay) : POLL_INTERVAL_MS;
 }
 
 /** The slug of a problem's `type` URI, the only code a client branches on (api-error-handling.mdx). */
@@ -64,6 +65,7 @@ export function pollStep(
 	status: number,
 	problemType: string | undefined,
 	retryAfter: string | null,
+	now = Date.now(),
 ): PollStep {
 	if (status === 200) {
 		return { kind: "GRANTED" };
@@ -71,10 +73,12 @@ export function pollStep(
 	if (status === 409 && WAIT_TYPES.has(problemSlug(problemType))) {
 		return { kind: "WAIT", afterMs: POLL_INTERVAL_MS };
 	}
-	if (status === 429) {
-		return { kind: "WAIT", afterMs: waitFor(retryAfter) };
+	if (status === 429 && problemSlug(problemType) === "rate-limited") {
+		return { kind: "WAIT", afterMs: waitFor(retryAfter, now) };
 	}
-	return status === 404 ? { kind: "ENDED" } : { kind: "FAILED" };
+	return status === 404 && problemSlug(problemType) === "pairing-unavailable"
+		? { kind: "ENDED" }
+		: { kind: "FAILED" };
 }
 
 /** Whether a wait of `afterMs` from `now` still ends before the request does; after that, no answer can come. */

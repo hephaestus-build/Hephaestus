@@ -9,10 +9,16 @@ const root = import.meta.dirname;
 const dist = path.join(root, "dist");
 // Figma's main-thread sandbox runs ES2017 reliably; the panel is a browser frame, held to the same target for one rule.
 const target = "es2017";
+const configuredOrigin = process.env.HEPHAESTUS_PLUGIN_ORIGIN ?? "https://hephaestus.build";
+if (!/^(?:https:\/\/[^/?#@\s\\]+|http:\/\/localhost:\d+)\/?$/u.test(configuredOrigin)) {
+	throw new Error("HEPHAESTUS_PLUGIN_ORIGIN must be an HTTPS origin or http://localhost:<port>.");
+}
+const { origin } = new URL(configuredOrigin);
 
 async function bundle(entry: string, name: string): Promise<string> {
 	const result = await build({
 		configFile: false,
+		define: { HEPHAESTUS_PLUGIN_ORIGIN: JSON.stringify(origin) },
 		root,
 		logLevel: "warn",
 		build: {
