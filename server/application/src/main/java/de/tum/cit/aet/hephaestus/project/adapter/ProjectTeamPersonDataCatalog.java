@@ -21,15 +21,15 @@ import tools.jackson.databind.ObjectMapper;
  * stay with their teams, and their notes are gone by then. A decision is the team's record: it keeps its note and
  * loses its author.
  *
- * <p>Both stores take the workspace rows of the person's rows first, so neither can deadlock with a workspace purge.
+ * <p>Each store takes the workspace rows of the person's rows first, so it cannot deadlock with a workspace purge.
  *
- * <p>Both stores are live: a row written between the preview and the request goes too. The memberships go after the
+ * <p>These stores are live: a row written between the preview and the request goes too. The memberships go after the
  * person's submitted versions, and before the workspace memberships, whose delete would take them first.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"project_team_member", "team_decision"})
+@PersonDataStores({"project_team_member", "project_team_assignment", "team_decision"})
 public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -41,6 +41,13 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
         return List.of(
                 new HeldStore(
                         "project_team_member", "t.account_id=:account", "id,workspace_id,team_id,joined_at", "", -134),
+                new HeldStore(
+                        "project_team_assignment",
+                        // After LF-IDENTITY lands, also match the account's stored identifier under the same provider.
+                        "t.applied_account_id=:account",
+                        "id,workspace_id,team_id,provider_registration_id,identifier,created_at,applied_at",
+                        "",
+                        -133),
                 new HeldStore(
                         "team_decision",
                         "t.decided_by=:account",

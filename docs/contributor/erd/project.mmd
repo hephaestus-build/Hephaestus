@@ -41,6 +41,17 @@ erDiagram
         UUID request_key
     }
 
+    ProjectTeamAssignment {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        VARCHAR(64) provider_registration_id FK,UK "NOT NULL"
+        VARCHAR(64) identifier UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ applied_at
+        BIGINT applied_account_id FK
+    }
+
     ProjectTeamJoinLink {
         UUID team_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -80,6 +91,7 @@ erDiagram
     }
 
     Account["Account · Core"]
+    LoginProvider["LoginProvider · Core"]
     Membership["Membership · Workspace (Tenancy)"]
     Workspace["Workspace · Workspace (Tenancy)"]
 
@@ -93,6 +105,10 @@ erDiagram
     ProjectTeam ||--o{ HostGrant : has
     Account ||--o{ HostPairing : has
     Workspace ||--o{ ProjectTeam : has
+    Account ||--o{ ProjectTeamAssignment : has
+    LoginProvider ||--o{ ProjectTeamAssignment : references
+    ProjectTeam ||--o{ ProjectTeamAssignment : has
+    Workspace ||--o{ ProjectTeamAssignment : has
     Membership ||--o{ ProjectTeamMember : belongs_to
     ProjectTeam ||--o{ ProjectTeamMember : belongs_to
     ProjectTeam ||--o{ ProjectTeamRepository : has
@@ -106,5 +122,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class LoginProvider referenceEntity
     class Membership referenceEntity
     class Workspace referenceEntity
