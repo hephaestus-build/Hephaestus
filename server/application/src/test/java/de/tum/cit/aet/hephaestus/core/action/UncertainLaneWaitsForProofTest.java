@@ -58,7 +58,8 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
         var claim = store.claim(recheck, LEASE, ADMISSION).orElseThrow();
         assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
-        store.settle(recheck, claim.epoch(), new ActionResult.Done(null), ignored -> {});
+        assertThat(store.settle(recheck, claim.epoch(), new ActionResult.Done(null), ignored -> {}))
+                .isPresent();
         assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
     }
 
@@ -91,7 +92,8 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         UUID newer = enqueue(null);
         var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true)).isTrue();
-        store.settle(older, claim.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ignored -> {});
+        assertThat(store.settle(older, claim.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ignored -> {}))
+                .isPresent();
 
         assertThat(store.claim(newer, LEASE, ADMISSION)).isPresent();
     }
@@ -100,7 +102,9 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         UUID older = enqueue(null);
         var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true)).isTrue();
-        store.settle(older, claim.epoch(), new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {});
+        assertThat(store.settle(
+                        older, claim.epoch(), new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {}))
+                .isPresent();
         return older;
     }
 

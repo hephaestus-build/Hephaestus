@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -101,7 +102,8 @@ class ScmDeliveryMarkersTest {
             assertThat(call.<String>getArgument(0)).contains("target: issue(iid: $iid)");
             return request;
         });
-        when(request.variables(Map.of("project", "group/project", "iid", "31"))).thenReturn(request);
+        when(request.variables(Map.<String, @Nullable Object>of("project", "group/project", "iid", "31")))
+                .thenReturn(request);
         when(request.execute())
                 .thenReturn(
                         Mono.just(gitLabIssuePage(Map.of("hasPreviousPage", true, "startCursor", "older"), List.of())),

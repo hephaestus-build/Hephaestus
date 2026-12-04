@@ -68,21 +68,6 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 }
             }
             """;
-    private static final String GITLAB_WORK = """
-            query WorkDeliveryMarkerPage($project: ID!, $iid: String!, $before: String) {
-                currentUser { id }
-                project(fullPath: $project) {
-                    id
-                    target: %s(iid: $iid) {
-                        notes(last: 100, before: $before) {
-                            pageInfo { hasPreviousPage startCursor }
-                            nodes { id body discussion { id } author { id } }
-                        }
-                    }
-                }
-            }
-            """;
-
     private final RepositoryRepository repositories;
     private final ActiveScmConnections connections;
     private final GitHubGraphQlClientProvider github;
@@ -152,7 +137,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
         var path = repositoryPath.split("/", -1);
         if (path.length != 2) throw new ReadFailure("no-binding");
         var client = github.forRestoreRead(credential);
-        var variables = Map.<String, Object>of("owner", path[0], "name", path[1], "number", number);
+        var variables = Map.<String, @Nullable Object>of("owner", path[0], "name", path[1], "number", number);
         String comments = GITHUB_WORK.formatted(
                 "... on Issue {" + GITHUB_COMMENTS + "} ... on PullRequest {" + GITHUB_COMMENTS + "}");
         Map<?, ?> first = githubWork(client, comments, variables, null, repositoryId);
@@ -195,7 +180,12 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                     String threadRef = string(thread, "id");
                     pages(
                             after -> graphField(
-                                    request(client, GITHUB_REVIEW_COMMENTS, Map.of("thread", threadRef), "after", after),
+                                    request(
+                                            client,
+                                            GITHUB_REVIEW_COMMENTS,
+                                            Map.<String, @Nullable Object>of("thread", threadRef),
+                                            "after",
+                                            after),
                                     "node.comments"),
                             "hasNextPage",
                             "endCursor",
@@ -204,7 +194,11 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
     }
 
     private static Map<?, ?> githubWork(
-            GraphQlClient client, String document, Map<String, Object> variables, @Nullable String after, long nativeId) {
+            GraphQlClient client,
+            String document,
+            Map<String, @Nullable Object> variables,
+            @Nullable String after,
+            long nativeId) {
         var root = graphField(request(client, document, variables, "after", after), "repository");
         if (!Long.toString(nativeId).equals(String.valueOf(root.get("databaseId")))) throw new ReadFailure("no-binding");
         return field(root, "target");
@@ -230,8 +224,21 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
         var provider = gitlab.getIfAvailable();
         if (provider == null) throw new ReadFailure("no-binding");
         var client = provider.forRestoreRead(credential);
-        String document = GITLAB_WORK.formatted(mergeRequest ? "mergeRequest" : "issue");
-        var variables = Map.<String, Object>of("project", projectPath, "iid", Integer.toString(number));
+        String document = """
+                query WorkDeliveryMarkerPage($project: ID!, $iid: String!, $before: String) {
+                    currentUser { id }
+                    project(fullPath: $project) {
+                        id
+                        target: %s(iid: $iid) {
+                            notes(last: 100, before: $before) {
+                                pageInfo { hasPreviousPage startCursor }
+                                nodes { id body discussion { id } author { id } }
+                            }
+                        }
+                    }
+                }
+                """.formatted(mergeRequest ? "mergeRequest" : "issue");
+        var variables = Map.<String, @Nullable Object>of("project", projectPath, "iid", Integer.toString(number));
         // The noteable's flat notes connection includes the notes of its discussions and paginates across them.
         pages(
                 before -> {
@@ -309,13 +316,18 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 consume.accept(node);
             }
             if (Boolean.FALSE.equals(info.get(hasMore))) return;
-            if (!Boolean.TRUE.equals(info.get(hasMore)) || !visited.add(cursor = string(info, cursorField)))
-                throw new ReadFailure("incomplete-page");
+            if (!Boolean.TRUE.equals(info.get(hasMore))) throw new ReadFailure("incomplete-page");
+            cursor = string(info, cursorField);
+            if (!visited.add(cursor)) throw new ReadFailure("incomplete-page");
         }
     }
 
     private static ClientGraphQlResponse request(
-            GraphQlClient client, String document, Map<String, Object> variables, String cursorField, @Nullable String cursor) {
+            GraphQlClient client,
+            String document,
+            Map<String, @Nullable Object> variables,
+            String cursorField,
+            @Nullable String cursor) {
         var request = client.document(document).variables(variables);
         if (cursor != null) request.variable(cursorField, cursor);
         var response = request.execute().block(REQUEST_TIMEOUT);
