@@ -32,6 +32,7 @@ public class ActionBacklogSampler {
     private static final ActionState[] OPEN = {ActionState.PROPOSED, ActionState.ADMITTED, ActionState.EXECUTING};
 
     private final AgentActionRepository actions;
+    private final ActionUncertainty uncertainty;
     private final ActionAdmission admission;
     private final Map<ActionKind, Map<ActionState, AtomicLong>> backlog = new EnumMap<>(ActionKind.class);
     private final Map<ActionKind, AtomicLong> oldestDue = new EnumMap<>(ActionKind.class);
@@ -40,8 +41,13 @@ public class ActionBacklogSampler {
     private final AtomicLong oldestBlockedWork = new AtomicLong();
     private final Counter failures;
 
-    ActionBacklogSampler(AgentActionRepository actions, List<ActionAdapter> adapters, MeterRegistry meters) {
+    ActionBacklogSampler(
+            AgentActionRepository actions,
+            ActionUncertainty uncertainty,
+            List<ActionAdapter> adapters,
+            MeterRegistry meters) {
         this.actions = actions;
+        this.uncertainty = uncertainty;
         this.admission = ActionAdmission.of(adapters);
         // Every series exists from the start, so an alert on a backlog that is still empty has a series to read.
         for (ActionKind kind : ActionKind.values()) {
@@ -90,15 +96,14 @@ public class ActionBacklogSampler {
                 ages.merge(kind, row.getOldestDueSeconds(), Math::max);
             }
             long pendingCheckAge = actions.oldestPendingCheckSeconds();
-            var blocked = actions.blockedWorkLanes();
+            var blocked = uncertainty.blockedWorkLanes();
             // Published only after the whole pass read, so no scrape sees a half-written outbox.
             backlog.forEach((kind, states) -> states.forEach((state, count) ->
                     count.set(counts.getOrDefault(kind, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((kind, age) -> age.set(ages.getOrDefault(kind, 0L)));
             oldestPendingCheck.set(pendingCheckAge);
-            blockedWorkLanes.set(blocked.map(AgentActionRepository.BlockedWorkLanes::getLanes).orElse(0L));
-            oldestBlockedWork.set(
-                    blocked.map(AgentActionRepository.BlockedWorkLanes::getOldestBlockedSeconds).orElse(0L));
+            blockedWorkLanes.set(blocked.count());
+            oldestBlockedWork.set(blocked.oldestSeconds());
         } catch (RuntimeException e) {
             failures.increment();
             log.atWarn()

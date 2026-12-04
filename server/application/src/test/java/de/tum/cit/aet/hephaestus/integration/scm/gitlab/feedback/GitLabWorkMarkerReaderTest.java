@@ -1,0 +1,79 @@
+package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.WorkMarkerReader;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import reactor.core.publisher.Mono;
+
+@Tag("unit")
+class GitLabWorkMarkerReaderTest {
+    @Test
+    void readsGitLabIssueNotesFromAnOlderDiscussionPage() {
+        var credential = mock(ActiveScm.class);
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(GraphQlClient.RequestSpec.class);
+        when(client.document(anyString())).thenAnswer(call -> {
+            assertThat(call.<String>getArgument(0)).contains("target: issue(iid: $iid)");
+            return request;
+        });
+        when(request.variables(Map.<String, @Nullable Object>of("project", "group/project", "iid", "31")))
+                .thenReturn(request);
+        when(request.execute())
+                .thenReturn(
+                        Mono.just(gitLabIssuePage(Map.of("hasPreviousPage", true, "startCursor", "older"), List.of())))
+                .thenReturn(Mono.just(gitLabIssuePage(
+                        Map.of("hasPreviousPage", false),
+                        List.of(Map.of(
+                                "id",
+                                "gid://gitlab/Note/7",
+                                "author",
+                                Map.of("id", "gid://gitlab/User/17"),
+                                "discussion",
+                                Map.of("id", "gid://gitlab/Discussion/1"),
+                                "body",
+                                "body")))));
+        var gitlab = mock(GitLabGraphQlClientProvider.class);
+        when(gitlab.forRestoreRead(credential)).thenReturn(client);
+        var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabWebClients.class));
+        var parts = new ArrayList<WorkMarkerReader.NativePart>();
+        reader.read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
+
+        assertThat(parts)
+                .containsExactly(new WorkMarkerReader.NativePart(
+                        "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false));
+        verify(request).variable("before", "older");
+        verify(request, times(2)).execute();
+    }
+
+    private static ClientGraphQlResponse gitLabIssuePage(Map<String, ?> pageInfo, List<Map<String, ?>> nodes) {
+        return GraphQlResponses.of(
+                Map.of(
+                        "currentUser",
+                        Map.of("id", "gid://gitlab/User/17"),
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/123",
+                                "target",
+                                Map.of("notes", Map.of("pageInfo", pageInfo, "nodes", nodes)))),
+                List.of());
+    }
+}

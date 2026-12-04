@@ -20,7 +20,8 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     private final String decodable = ActionAdmission.of(adapters).json();
     // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
     // state, for the meter's lifetime, as the Spring singleton does.
-    private final ActionBacklogSampler sampler = new ActionBacklogSampler(repository, adapters, meters);
+    private final ActionBacklogSampler sampler =
+            new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters, meters);
 
     @Test
     void shouldStartWithAnEmptyBacklogForEveryKindAndOpenState() {
@@ -66,8 +67,14 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
         sampler.sample();
 
-        assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES).gauge().value()).isEqualTo(2);
-        assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS).gauge().value()).isEqualTo(21601);
+        assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)
+                        .gauge()
+                        .value())
+                .isEqualTo(2);
+        assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS)
+                        .gauge()
+                        .value())
+                .isEqualTo(21601);
     }
 
     private double backlog(ActionKind kind, String state) {

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AgentActions {
     private final ActionStore store;
+    private final ActionUncertainty uncertainty;
 
     /**
      * Enqueues the effect in the caller's transaction, if there is one, so it exists exactly when the caller's change
@@ -87,13 +88,13 @@ public class AgentActions {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix) {
-        return store.unresolvedWithKeyPrefix(workspaceId, prefix);
+        return uncertainty.unresolvedWithKeyPrefix(workspaceId, prefix);
     }
 
     /** Records proof or an explicit reconciliation without changing the original outcome. */
     @Transactional
     public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
-        return store.resolveUncertainty(workspaceId, id, resolution);
+        return uncertainty.resolveUncertainty(workspaceId, id, resolution);
     }
 
     /** Cancels the lane's actions that have not started, in the caller's transaction. Their adapter is not told. */
