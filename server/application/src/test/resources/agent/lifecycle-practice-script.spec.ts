@@ -1048,6 +1048,44 @@ void test("a captured issue without a URL remains a target with unknown location
 	assert.equal(result.leads[1]?.facts?.title, undefined);
 });
 
+void test("reviewer comments can be reviewed without a captured diff", async () => {
+	const result = await review("engaging-with-inline-review-comments", {
+		item: metadata,
+		inputs: atMerge,
+		change: null,
+		context: {
+			"comments.json": [
+				{
+					thread: 10,
+					path: "src/cart.ts",
+					line: 4,
+					body: "Can you explain this branch?",
+					author: "reviewer",
+					created_at: "2026-04-13T14:00:00Z",
+				},
+				{
+					thread: 10,
+					path: "src/cart.ts",
+					line: 4,
+					body: "It handles empty carts.",
+					author: "ada",
+					created_at: "2026-04-13T14:01:00Z",
+				},
+			],
+			"general_comments.json": { comments: [] },
+			"review_threads.json": { threads: [], reviewDecisions: [] },
+		},
+	});
+
+	assert.equal(result.facts?.reviewerComments, 1);
+	assert.equal(result.facts?.withAuthorReply, 1);
+	assert.equal(result.leads.length, 1);
+	assert.equal(result.leads[0]?.facts?.authorReplied, true);
+	assert.equal(result.leads[0]?.facts?.fileInChange, undefined);
+	assert.equal(result.leads[0]?.facts?.changeNearLine, undefined);
+	assert.match(result.directions?.join("\n") ?? "", /pinned diff was not captured/u);
+});
+
 void test("every reviewer comment is one lead with the reply, the thread and the later commits beside it", async () => {
 	const result = await review("engaging-with-inline-review-comments", {
 		item: metadata,
