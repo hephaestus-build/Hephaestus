@@ -4,9 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
@@ -24,20 +32,27 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueue;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +86,9 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
 
     @Autowired
     private WorkspaceModelAssignmentRepository bindings;
@@ -113,6 +131,24 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewModelBindings reviewModels;
+
+    @Autowired
+    private ReviewService reviews;
+
+    @Autowired
+    private ReviewQueue queue;
+
+    @Autowired
+    private ReviewAssignmentQuery assignments;
+
+    @Autowired
+    private ReviewJobRepository jobs;
+
+    @Autowired
+    private ReviewMemberAiPolicy aiPolicy;
+
+    @Autowired
+    private MemberAiRoutingAdapter routing;
 
     @Autowired
     private TeamReviewRequests teamReviewRequests;
@@ -434,6 +470,54 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         List<@Nullable Long> nobody = Collections.singletonList(null);
         assertThat(frozen.models()).isEqualTo(reviewModels.models(workspace(), nobody));
         assertThat(frozen.models().getFirst().model()).isNotNull();
+    }
+
+    @Test
+    void shouldQueueTheTeamsReviewForItsModelWhenAMemberRequestsASubmittedVersion() {
+        directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY);
+        directory.setAiChoice(bob, AiChoice.NO_AI);
+        var version = submit(alice);
+        priceTheReviewModel();
+
+        UUID review = requested(alice, version);
+
+        // What the agent runtime's listener does before the request commits: queue the review's job. The review of a
+        // team board must queue, not fail for want of an owner that says whose work the board is.
+        transactions.executeWithoutResult(status -> {
+            var snapshot = reviews.find(workspace(), review).orElseThrow();
+            long item = snapshot.item().itemId();
+            queue.enqueue(snapshot, item, assignments.executable(workspace(), review, item));
+        });
+
+        var job = jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(review, workspace())
+                .getFirst();
+        Optional<WorkspaceModelAssignment> bound = transactions.execute(status -> aiPolicy.binding(job));
+        assertThat(Objects.requireNonNull(bound))
+                .isPresent()
+                .get()
+                .isEqualTo(routing.binding(workspace(), ModelPurpose.PRACTICE_REVIEW, null)
+                        .orElseThrow());
+    }
+
+    /** A queued review is admitted at the price of its instance model, so the bound model needs an open price row. */
+    private void priceTheReviewModel() {
+        transactions.executeWithoutResult(status -> {
+            var model = Objects.requireNonNull(bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
+                            workspace(), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
+                    .orElseThrow()
+                    .getInstanceModel());
+            if (prices.findByModelIdAndEffectiveToIsNull(Objects.requireNonNull(model.getId()))
+                    .isPresent()) return;
+            var price = new LlmModelPrice();
+            price.setModel(model);
+            price.setPricingMode(PricingMode.PRICED);
+            price.setPer1mInputUsd(BigDecimal.ONE);
+            price.setPer1mOutputUsd(BigDecimal.ONE);
+            price.setPer1mCacheReadUsd(BigDecimal.ONE);
+            price.setPer1mCacheWriteUsd(BigDecimal.ONE);
+            price.setEffectiveFrom(Instant.now());
+            prices.save(price);
+        });
     }
 
     private UUID requested(long account, Submitted version) {
