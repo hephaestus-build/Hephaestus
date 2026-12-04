@@ -28,6 +28,7 @@ export interface PairingTeam {
 
 /** The pending request that the editor opened this page for. */
 export interface PairingRequestView {
+	pairingId: string;
 	hostKind: HostKind;
 	createdAt: Date;
 	expiresAt: Date;
@@ -142,12 +143,13 @@ function Step({ state }: PairingApprovalPageProps) {
 			);
 		}
 		case "request": {
-			return <RequestStep {...state} />;
+			// A new request starts with nothing chosen: a code picked for the last one never reaches this one.
+			return <RequestStep key={state.request.pairingId} {...state} />;
 		}
 		case "approved": {
 			return (
-				<Notice title={`Connected to ${state.teamName}`}>
-					{`Return to the ${HOST_KIND_LABELS[state.hostKind]}: it shows the connection within a few seconds. For the next 60 minutes, it can submit work to ${state.teamName} and show the team’s reviews. To end it sooner, revoke it in Settings, under Connected editors.`}
+				<Notice title={`Request approved for ${state.teamName}`}>
+					{`Return to the ${HOST_KIND_LABELS[state.hostKind]}. It connects when it picks up the approval. For 60 minutes, it can then submit work to ${state.teamName} and show the team’s reviews. To end it sooner, revoke it in Settings, under Connected editors.`}
 				</Notice>
 			);
 		}
@@ -176,9 +178,10 @@ function refusalNotice(
 			};
 		}
 		case "PAIRING_UNAVAILABLE": {
+			// One answer covers a wrong code, an ended request and a team project the member cannot use.
 			return {
-				title: "This request is no longer open",
-				text: "A code that the editor does not show ends the request, and so does leaving that team project. Start again in the editor.",
+				title: "This request could not be answered",
+				text: "Start again in the editor.",
 			};
 		}
 		case "ATTEMPT_LIMIT": {
@@ -208,7 +211,7 @@ function RequestStep({
 	);
 	const team = request.teams.find((candidate) => candidate.teamId === teamId);
 	const expired = now >= request.expiresAt.getTime();
-	// A wrong code or a left team ends the request on the server: nothing on this page can answer it now.
+	// After that one answer the page cannot tell whether the request is still open, so it offers nothing more.
 	const ended = expired || refusal?.reason === "PAIRING_UNAVAILABLE";
 	const busy = pending !== undefined;
 	const host = HOST_KIND_LABELS[request.hostKind];

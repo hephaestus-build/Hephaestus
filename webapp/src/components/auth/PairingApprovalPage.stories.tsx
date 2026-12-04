@@ -21,6 +21,7 @@ const birch = {
 };
 
 const request: PairingRequestView = {
+	pairingId: "4b8f0c1e-0000-4000-8000-000000000001",
 	hostKind: "FIGJAM",
 	createdAt: minutesBefore(1),
 	expiresAt: minutesAfter(4),
@@ -58,6 +59,39 @@ export const Request = meta.story({
 	},
 });
 
+/** A different request starts again with no code chosen: a code from the last one is never sent. */
+export const NextRequest = meta.story({
+	args: { state: { ...ready, request: { ...request, teams: [maple] } } },
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<PairingApprovalPage
+					{...args}
+					state={
+						updated && args.state.step === "request"
+							? {
+									...args.state,
+									request: {
+										...args.state.request,
+										pairingId: "4b8f0c1e-0000-4000-8000-000000000002",
+										codeChoices: ["CDFGHJKL", "MNPQRSTV", "WXZBCDFG"],
+									},
+								}
+							: args.state
+					}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("radio", { name: "BCDF-GHJK" }));
+		await expect(canvas.getByRole("button", { name: "Approve" })).toBeEnabled();
+		await userEvent.click(canvas.getByRole("button", { name: "Apply update" }));
+		await expect(canvas.getByRole("radio", { name: "CDFG-HJKL" })).not.toBeChecked();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+	},
+});
+
 /** With one team project, it is chosen already; the code is never chosen for the member. */
 export const OneTeam = meta.story({
 	args: { state: { ...ready, request: { ...request, hostKind: "FIGMA_DESIGN", teams: [maple] } } },
@@ -73,12 +107,13 @@ export const OneTeam = meta.story({
 /** A member in no team project can only decline, and learns where a team comes from. */
 export const NoTeam = meta.story({
 	args: { state: { ...ready, request: { ...request, teams: [] } } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(
 			canvas.getByText(/Ask a workspace admin for the team project’s join link\./u),
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Decline" })).toBeEnabled();
+		await userEvent.click(canvas.getByRole("button", { name: "Decline" }));
+		await expect(onRefuse).toHaveBeenCalled();
 	},
 });
 
@@ -128,13 +163,18 @@ export const AccountNotActive = meta.story({
 	},
 });
 
-/** 404 after an answer: a wrong code or a left team project ended the request, so nothing is offered. */
+/**
+ * 404 after an answer: the code did not match, the request ended, or the member cannot use that team
+ * project. The server gives one answer for all of them, so the page offers nothing more.
+ */
 export const PairingUnavailable = meta.story({
 	args: { state: { ...ready, refusal: { reason: "PAIRING_UNAVAILABLE" } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This request is no longer open")).toBeVisible();
+		await expect(canvas.getByText("This request could not be answered")).toBeVisible();
+		await expect(canvas.queryByText(/ends the request/u)).toBeNull();
 		await expect(canvas.queryByRole("radio", { name: "Team Maple" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Decline" })).toBeNull();
 	},
 });
 
@@ -179,10 +219,14 @@ export const Loading = meta.story({
 });
 
 /** Error: the request could not be read. */
+const onRetry = fn();
+
 export const LoadError = meta.story({
-	args: { state: { step: "error", error: new Error("Network error"), onRetry: fn() } },
-	play: async ({ canvas }) => {
+	args: { state: { step: "error", error: new Error("Network error"), onRetry } },
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load this request")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /retry|try again/iu }));
+		await expect(onRetry).toHaveBeenCalled();
 	},
 });
 
@@ -202,12 +246,13 @@ export const Unavailable = meta.story({
 	},
 });
 
-/** Approved: the member returns to the editor, and learns where to end the connection. */
+/** Approved: the page says what the browser knows, and the editor connects when it picks up the approval. */
 export const Approved = meta.story({
 	args: { state: { step: "approved", hostKind: "FIGJAM", teamName: "Team Maple" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Connected to Team Maple")).toHaveFocus();
+		await expect(canvas.getByText("Request approved for Team Maple")).toHaveFocus();
 		await expect(canvas.getByText(/Return to the Figma plugin in FigJam/u)).toBeVisible();
+		await expect(canvas.queryByText(/within a few seconds/u)).toBeNull();
 		await expect(canvas.getByText(/under Connected editors/u)).toBeVisible();
 	},
 });
