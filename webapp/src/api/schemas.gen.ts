@@ -4953,6 +4953,9 @@ export const FeedbackSendSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		awaitingWriteProof: {
+			type: "boolean",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -4979,6 +4982,7 @@ export const FeedbackSendSchema = {
 	required: [
 		"action",
 		"attemptCount",
+		"awaitingWriteProof",
 		"createdAt",
 		"feedbackId",
 		"lastError",

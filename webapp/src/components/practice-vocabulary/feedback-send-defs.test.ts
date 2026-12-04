@@ -14,7 +14,7 @@ function unknownWrite({
 	destination = "ON_WORK",
 }: {
 	copy?: Partial<FeedbackCopy>;
-	send?: Partial<FeedbackSend> & { awaitingWriteProof?: boolean };
+	send?: Partial<FeedbackSend>;
 	destination?: ReviewFeedbackDetail["destination"];
 } = {}): Checked {
 	return {
@@ -63,10 +63,10 @@ describe("deliveryCheck", () => {
 	});
 
 	it("does not interrupt a queued retraction that is free to run", () => {
-		const send = { action: "RETRACT", state: "PENDING" } as const;
-		expect(deliveryCheck(unknownWrite({ send }))).toBeUndefined();
 		expect(
-			deliveryCheck(unknownWrite({ send: { ...send, awaitingWriteProof: false } })),
+			deliveryCheck(
+				unknownWrite({ send: { action: "RETRACT", state: "PENDING", awaitingWriteProof: false } }),
+			),
 		).toBeUndefined();
 	});
 

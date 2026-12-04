@@ -97,6 +97,7 @@ function withdrawnFromWork(
 			{
 				feedbackId: longFeedbackDetail.id,
 				action: "RETRACT",
+				awaitingWriteProof: false,
 				createdAt: WITHDRAWN_AT,
 				updatedAt: WITHDRAWN_AT,
 				nextAttemptAt: WITHDRAWN_AT,
@@ -146,12 +147,10 @@ const UNKNOWN_ON_WORK_NOW =
  * means it was withdrawn. The summary stays posted if the retraction still waits for proof.
  */
 function partlyUnknownOnWork(
-	send: Pick<FeedbackSend, "action" | "state" | "attemptCount"> & {
-		awaitingWriteProof?: boolean;
-	},
+	send: Pick<FeedbackSend, "action" | "state" | "attemptCount" | "awaitingWriteProof">,
 ): ReviewFeedbackDetail {
 	const withdrawn = send.action === "RETRACT";
-	const summaryRetracted = withdrawn && send.awaitingWriteProof !== true;
+	const summaryRetracted = withdrawn && !send.awaitingWriteProof;
 	const copies = longFeedbackDetail.copies.map((copy): FeedbackCopy =>
 		copy.kind === "SUMMARY"
 			? {
@@ -725,7 +724,14 @@ export const WithdrawalInProgress = meta.story({
  */
 export const WithdrawnPartlyRetractedUnknownWrite = meta.story({
 	args: {
-		feedback: ready(partlyUnknownOnWork({ action: "RETRACT", state: "DONE", attemptCount: 8 })),
+		feedback: ready(
+			partlyUnknownOnWork({
+				action: "RETRACT",
+				state: "DONE",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
+		),
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -746,7 +752,12 @@ export const WithdrawnPartlyRetractedUnknownWrite = meta.story({
 	},
 });
 
-const partlyRetracted = partlyUnknownOnWork({ action: "RETRACT", state: "DONE", attemptCount: 8 });
+const partlyRetracted = partlyUnknownOnWork({
+	action: "RETRACT",
+	state: "DONE",
+	attemptCount: 8,
+	awaitingWriteProof: false,
+});
 
 /**
  * The retraction settled with the summary's removal unacknowledged and the notes unknown, so both
@@ -795,7 +806,12 @@ export const RetryingWithdrawalWhileUnknown = meta.story({
 export const WithdrawnPartlyRetractedRemovalInProgress = meta.story({
 	args: {
 		feedback: ready(
-			partlyUnknownOnWork({ action: "RETRACT", state: "UNCERTAIN", attemptCount: 3 }),
+			partlyUnknownOnWork({
+				action: "RETRACT",
+				state: "UNCERTAIN",
+				attemptCount: 3,
+				awaitingWriteProof: false,
+			}),
 		),
 	},
 	play: async () => {
@@ -937,7 +953,14 @@ export const WithdrawUnconfirmedComment = meta.story({
 /** Withdrawing a package with a posted summary and unknown notes says what happens to each. */
 export const WithdrawPartlyPostedUnconfirmed = meta.story({
 	args: {
-		feedback: ready(partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 })),
+		feedback: ready(
+			partlyUnknownOnWork({
+				action: "POST",
+				state: "DONE",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
+		),
 	},
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ userEvent }) => {
@@ -1060,7 +1083,12 @@ export const DeliveryCheckInProgress = meta.story({
 export const PartlyDeliveredCheckAvailable = meta.story({
 	args: {
 		feedback: ready({
-			...partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 }),
+			...partlyUnknownOnWork({
+				action: "POST",
+				state: "DONE",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
 			disagreedAt: null,
 			answer: null,
 		}),
@@ -1080,7 +1108,12 @@ export const PartlyDeliveredCheckAvailable = meta.story({
 export const PartlyDeliveredCheckInProgress = meta.story({
 	args: {
 		feedback: ready({
-			...partlyUnknownOnWork({ action: "POST", state: "PENDING", attemptCount: 8 }),
+			...partlyUnknownOnWork({
+				action: "POST",
+				state: "PENDING",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
 			disagreedAt: null,
 			answer: null,
 		}),

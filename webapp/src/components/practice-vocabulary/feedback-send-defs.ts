@@ -102,10 +102,7 @@ export function deliveryCheck(
 	}
 	if (
 		send.state === "DONE" ||
-		(send.state === "PENDING" &&
-			send.action === "RETRACT" &&
-			"awaitingWriteProof" in send &&
-			send.awaitingWriteProof === true)
+		(send.state === "PENDING" && send.action === "RETRACT" && send.awaitingWriteProof)
 	) {
 		return "available";
 	}

@@ -23,8 +23,7 @@ public record FeedbackSendDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
 
-        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-        boolean awaitingWriteProof) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean awaitingWriteProof) {
 
     public static FeedbackSendDTO from(FeedbackSend send, boolean awaitingWriteProof) {
         return new FeedbackSendDTO(

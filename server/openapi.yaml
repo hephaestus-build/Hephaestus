@@ -23896,6 +23896,8 @@ components:
         attemptCount:
           type: integer
           format: int32
+        awaitingWriteProof:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -23917,6 +23919,7 @@ components:
       required:
       - action
       - attemptCount
+      - awaitingWriteProof
       - createdAt
       - feedbackId
       - lastError

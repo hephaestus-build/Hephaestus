@@ -2081,6 +2081,7 @@ function sendsOf(spec: FeedbackSpec, copies: readonly FeedbackCopy[]): FeedbackS
 		feedbackId: spec.id,
 		createdAt,
 		nextAttemptAt: new Date(createdAt.getTime() + 10 * MINUTE),
+		awaitingWriteProof: false,
 		lastError: null,
 	};
 	const has = (state: FeedbackCopy["state"]) => copies.some((copy) => copy.state === state);
