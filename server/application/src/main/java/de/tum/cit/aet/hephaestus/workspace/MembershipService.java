@@ -62,22 +62,17 @@ public class MembershipService {
     private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
 
     public long accountIdForUser(long scmUserId) {
-        return humanFor(requireHuman(scmUserId)).requireAccountId();
-    }
-
-    private GitProviderRegistry.ActorProfile requireHuman(long scmUserId) {
-        return providers
+        var actor = providers
                 .actor(scmUserId)
                 .filter(GitProviderRegistry.ActorProfile::human)
                 .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
+        return humanFor(actor).requireAccountId();
     }
 
     private HumanAccount humanFor(GitProviderRegistry.ActorProfile actor) {
-        return people.getObject().ensureHuman(identityOf(actor), actor.displayName());
-    }
-
-    private static PersonIdentity identityOf(GitProviderRegistry.ActorProfile actor) {
-        return new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        return people.getObject()
+                .ensureHuman(
+                        new PersonIdentity(actor.providerId(), actor.providerUserKey(), null), actor.displayName());
     }
 
     /**
@@ -95,29 +90,24 @@ public class MembershipService {
                     inserted += memberships.insertIfAbsent(
                             workspace.getId(), ensured.accountId(), Membership.WorkspaceRole.MEMBER.name(), false);
                 case HumanAccount.Refused refused -> {
-                    // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one.
-                    if (refused.reason() != HumanAccount.Refusal.DISABLED) endRefusedGrant(workspace, refused);
+                    // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. An
+                    // owner keeps the role, as everywhere in provider sync: the erasure's own membership step removes
+                    // an erased owner's membership.
+                    Long accountId = refused.existingAccountId();
+                    if (refused.reason() == HumanAccount.Refusal.DISABLED || accountId == null) continue;
+                    lockForMembershipChange(workspace.getId());
+                    memberships
+                            .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                            .filter(member -> member.getLeftAt() == null
+                                    && member.getRole() != Membership.WorkspaceRole.OWNER)
+                            .ifPresent(member -> {
+                                member.departByProvider(clock.instant());
+                                recordProviderDeparture(member);
+                            });
                 }
             }
         }
         return inserted;
-    }
-
-    /**
-     * Ends the provider grant of a person who takes no account now. An owner keeps the role, as everywhere in provider
-     * sync: the erasure's own membership step removes an erased owner's membership.
-     */
-    private void endRefusedGrant(Workspace workspace, HumanAccount.Refused refused) {
-        Long accountId = refused.existingAccountId();
-        if (accountId == null) return;
-        lockForMembershipChange(workspace.getId());
-        memberships
-                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                .filter(member -> member.getLeftAt() == null && member.getRole() != Membership.WorkspaceRole.OWNER)
-                .ifPresent(member -> {
-                    member.departByProvider(clock.instant());
-                    recordProviderDeparture(member);
-                });
     }
 
     public void syncWorkspaceMembers(Workspace workspace, Map<Long, Membership.WorkspaceRole> providerRoles) {
@@ -174,10 +164,14 @@ public class MembershipService {
      */
     public void applyProviderGrant(Workspace workspace, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
         lockForMembershipChange(workspace.getId());
-        var actor = requireHuman(scmUserId);
+        var actor = providers
+                .actor(scmUserId)
+                .filter(GitProviderRegistry.ActorProfile::human)
+                .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
         Optional<Long> account;
         if (role == null) {
-            account = people.getObject().findHuman(identityOf(actor));
+            account = people.getObject()
+                    .findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
         } else {
             switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured -> account = Optional.of(ensured.accountId());

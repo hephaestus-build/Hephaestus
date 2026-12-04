@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -83,7 +81,6 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 mock(GitLabTeamProcessor.class),
                 mock(GitLabUserService.class),
-                mock(ErasedScmPeople.class),
                 workspaceLinkService,
                 new GitLabProperties(
                         "https://gitlab.com",
@@ -132,12 +129,11 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         User formerMember = user(2L);
         team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
         team.addMembership(new TeamMembership(team, formerMember, TeamMembership.Role.MEMBER));
-        when(collaboratorRepository.findByOrgLoginAndPermissions(
+        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
                         TEAM_PATH,
                         PROVIDER_ID,
                         List.of(RepositoryCollaborator.Permission.WRITE, RepositoryCollaborator.Permission.TRIAGE)))
-                .thenReturn(List.of(new RepositoryCollaborator(
-                        new Repository(), student, RepositoryCollaborator.Permission.WRITE)));
+                .thenReturn(List.of(student));
 
         var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
@@ -151,7 +147,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     void shouldRemoveNobodyWhenTheCollaboratorSourceCannotBeRead() {
         User student = user(1L);
         team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
-        when(collaboratorRepository.findByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
+        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
                 .thenThrow(new DataAccessResourceFailureException("collaborators unavailable"));
 
         assertThatThrownBy(() -> service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID))

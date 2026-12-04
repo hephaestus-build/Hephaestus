@@ -142,7 +142,8 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         }
 
         // Ensure user exists via processor
-        User user = userProcessor.ensureExists(memberDto, Objects.requireNonNull(context.providerId()));
+        long providerId = Objects.requireNonNull(context.providerId());
+        User user = userProcessor.ensureExists(memberDto, providerId);
         if (user == null) {
             log.warn("Skipped member event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
             return;
@@ -151,7 +152,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         Repository repository = Objects.requireNonNull(context.repository());
 
         // An erased person gets no relation; a stored one is removed (#6185).
-        if (current.role() != null && !erased.erased(user)) {
+        if (current.role() != null && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
             handleCollaboratorAdded(repository, user, current.role());
         } else {
             handleCollaboratorRemoved(repository, user);

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.permission.TeamRepositoryPermission;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -80,7 +79,6 @@ public class GitLabTeamSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabTeamProcessor teamProcessor;
     private final GitLabUserService gitLabUserService;
-    private final ErasedScmPeople erased;
     private final GitLabWorkspaceLinkService workspaceLinkService;
     private final GitLabProperties gitLabProperties;
     private final RepositoryCollaboratorRepository collaboratorRepository;
@@ -95,7 +93,6 @@ public class GitLabTeamSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabTeamProcessor teamProcessor,
             GitLabUserService gitLabUserService,
-            ErasedScmPeople erased,
             GitLabWorkspaceLinkService workspaceLinkService,
             GitLabProperties gitLabProperties,
             RepositoryCollaboratorRepository collaboratorRepository,
@@ -108,7 +105,6 @@ public class GitLabTeamSyncService {
         this.responseHandler = responseHandler;
         this.teamProcessor = teamProcessor;
         this.gitLabUserService = gitLabUserService;
-        this.erased = erased;
         this.workspaceLinkService = workspaceLinkService;
         this.gitLabProperties = gitLabProperties;
         this.collaboratorRepository = collaboratorRepository;
@@ -548,15 +544,16 @@ public class GitLabTeamSyncService {
 
             Set<Long> syncedMemberIds = new HashSet<>();
             for (ListedMember listed : listedByNativeId.values()) {
+                var resolved = gitLabUserService.findOrCreateListedUser(listed.lookup(), providerId);
                 // An erased person is resolved and excluded: no membership, the listing stays complete, and stale
                 // removal deletes a membership that a sync stored again (#6185).
-                if (erased.erased(providerId, listed.nativeId())) continue;
-                User user = gitLabUserService.findOrCreateUser(listed.lookup(), providerId);
-                if (user == null) {
+                if (resolved instanceof GitLabUserService.ListedUser.Erased) continue;
+                if (!(resolved instanceof GitLabUserService.ListedUser.Stored stored)) {
                     status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
                     return new MemberSync(0, false);
                 }
+                User user = stored.user();
                 syncedMemberIds.add(user.getId());
                 applyMembership(team, user, Objects.requireNonNull(listed.role()), existingMemberships);
             }
@@ -565,11 +562,10 @@ public class GitLabTeamSyncService {
             // dropping them as stale. Collaborator rows change only from the owning scope's
             // complete project listing, so a failed collaborator sync leaves its last complete
             // answer in place rather than an empty one.
-            for (RepositoryCollaborator collaborator : collaboratorRepository.findByOrgLoginAndPermissions(
+            for (User collaborator : collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
                     groupFullPath, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
-                if (erased.erased(collaborator.getUser())) continue;
-                if (syncedMemberIds.add(collaborator.getUser().getId())) {
-                    applyMembership(team, collaborator.getUser(), TeamMembership.Role.MEMBER, existingMemberships);
+                if (syncedMemberIds.add(collaborator.getId())) {
+                    applyMembership(team, collaborator, TeamMembership.Role.MEMBER, existingMemberships);
                 }
             }
             removeStaleTeamMemberships(team, syncedMemberIds);

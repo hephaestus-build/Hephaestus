@@ -4,9 +4,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelectionSnapshots.Capture;
@@ -79,7 +77,6 @@ public class GitLabSelectedMembershipProjection {
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
     private final GitLabUserService userService;
-    private final ErasedScmPeople erased;
     private final MembershipService membershipService;
     private final TransactionTemplate transactionTemplate;
     private final GitLabSelectionSnapshots snapshots;
@@ -91,7 +88,6 @@ public class GitLabSelectedMembershipProjection {
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
             GitLabUserService userService,
-            ErasedScmPeople erased,
             MembershipService membershipService,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
@@ -101,7 +97,6 @@ public class GitLabSelectedMembershipProjection {
         this.collaboratorSync = collaboratorSync;
         this.teamSync = teamSync;
         this.userService = userService;
-        this.erased = erased;
         this.membershipService = membershipService;
         this.transactionTemplate = transactionTemplate;
         this.snapshots = snapshots;
@@ -201,15 +196,16 @@ public class GitLabSelectedMembershipProjection {
         }
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
+            var resolved = userService.findOrCreateListedUser(person, snapshot.providerId());
             // An erased person is left out before anyone is granted: everyone else still applies, and a grant the
             // person still holds departs (#6185).
-            if (isErased(person, snapshot.providerId())) continue;
-            User user = userService.findOrCreateUser(person, snapshot.providerId());
-            if (user == null) {
+            if (resolved instanceof GitLabUserService.ListedUser.Erased) continue;
+            if (!(resolved instanceof GitLabUserService.ListedUser.Stored stored)) {
                 // The listing is incomplete without this person. The other mirror rows stored so far stay.
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);
                 return Outcome.UNKNOWN;
             }
+            User user = stored.user();
             // A project or subgroup grant administers nothing here; only the connected group's roster does.
             desired.put(
                     user.getId(),
@@ -220,16 +216,5 @@ public class GitLabSelectedMembershipProjection {
         membershipService.syncWorkspaceMembers(workspace, desired);
         log.info("Synced selected workspace members: workspaceId={}, memberCount={}", workspaceId, desired.size());
         return Outcome.APPLIED;
-    }
-
-    private boolean isErased(GitLabUserLookup person, long providerId) {
-        String globalId = person.globalId();
-        if (globalId == null) return false;
-        try {
-            return erased.erased(providerId, GitLabSyncConstants.extractNumericId(globalId));
-        } catch (IllegalArgumentException unreadable) {
-            // An unreadable person resolves to no mirror row below, which leaves the listing incomplete.
-            return false;
-        }
     }
 }

@@ -476,11 +476,11 @@ public class GitHubTeamSyncService {
 
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            User user = userProcessor.ensureExists(
-                    userDTO, Objects.requireNonNull(team.getProvider().getId()));
+            long providerId = Objects.requireNonNull(team.getProvider().getId());
+            User user = userProcessor.ensureExists(userDTO, providerId);
 
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
-            if (user != null && !erased.erased(user)) {
+            if (user != null && !erased.erased(providerId, Objects.requireNonNull(userDTO.getDatabaseId()))) {
                 syncedMemberIds.add(user.getId());
 
                 TeamMembership existingMembership = existingMemberships.get(user.getId());

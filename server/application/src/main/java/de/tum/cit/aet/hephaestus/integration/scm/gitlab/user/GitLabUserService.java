@@ -202,24 +202,57 @@ public class GitLabUserService {
         return upsertLookup(lookup, providerId);
     }
 
-    private @Nullable User upsertLookup(GitLabUserLookup lookup, Long providerId) {
-        if (lookup == null || lookup.globalId() == null || lookup.username() == null) {
-            return null;
-        }
+    /** What a roster listing names: a person whose row it may store, an erased person, or nobody it can read. */
+    public sealed interface ListedUser {
+        /** The person's stored mirror row. */
+        record Stored(User user) implements ListedUser {}
 
-        long nativeId;
-        try {
-            nativeId = GitLabSyncConstants.extractNumericId(lookup.globalId());
-        } catch (IllegalArgumentException e) {
-            log.warn("Skipped user resolution: reason=invalidGlobalId, gid={}", lookup.globalId());
-            return null;
-        }
+        /** An erased person: resolved, and left out of every roster without a profile write (#6185). */
+        record Erased() implements ListedUser {}
 
+        /** The listing does not say who this is, or the row could not be stored: the listing is incomplete. */
+        record Unresolved() implements ListedUser {}
+    }
+
+    /**
+     * Resolves one person a roster listing names. Unlike {@link #findOrCreateUser(GitLabUserLookup, Long)}, an erased
+     * person is an outcome of their own, so a listing stays complete without them and stale removal ends what they
+     * held.
+     */
+    @Transactional
+    public ListedUser findOrCreateListedUser(GitLabUserLookup lookup, Long providerId) {
+        Long nativeId = nativeId(lookup);
+        if (nativeId == null) return new ListedUser.Unresolved();
+        if (erased.erased(providerId, nativeId)) return new ListedUser.Erased();
+        User user = store(lookup, nativeId, providerId);
+        return user == null ? new ListedUser.Unresolved() : new ListedUser.Stored(user);
+    }
+
+    private @Nullable User upsertLookup(@Nullable GitLabUserLookup lookup, Long providerId) {
+        Long nativeId = nativeId(lookup);
+        if (nativeId == null) return null;
         // An erased person's row keeps its tombstone, and their stale login must not rename another person's row
         // (#6185).
         if (erased.erased(providerId, nativeId))
             return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
-        String username = lookup.username();
+        return store(Objects.requireNonNull(lookup), nativeId, providerId);
+    }
+
+    /** The native ID a lookup names, or null when it names no readable user. */
+    private static @Nullable Long nativeId(@Nullable GitLabUserLookup lookup) {
+        if (lookup == null || lookup.globalId() == null || lookup.username() == null) {
+            return null;
+        }
+        try {
+            return GitLabSyncConstants.extractNumericId(lookup.globalId());
+        } catch (IllegalArgumentException e) {
+            log.warn("Skipped user resolution: reason=invalidGlobalId, gid={}", lookup.globalId());
+            return null;
+        }
+    }
+
+    private @Nullable User store(GitLabUserLookup lookup, long nativeId, Long providerId) {
+        String username = Objects.requireNonNull(lookup.username());
         if (userRepository.tryAcquireLoginLock(username, providerId)) {
             userRepository.freeLoginConflicts(username, nativeId, providerId);
         }

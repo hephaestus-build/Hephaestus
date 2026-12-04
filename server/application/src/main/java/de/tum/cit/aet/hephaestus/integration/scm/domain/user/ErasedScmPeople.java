@@ -18,9 +18,4 @@ public class ErasedScmPeople {
     public boolean erased(long providerId, long nativeId) {
         return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
     }
-
-    public boolean erased(User user) {
-        Long providerId = user.getProvider().getId();
-        return providerId != null && erased(providerId, user.getNativeId());
-    }
 }

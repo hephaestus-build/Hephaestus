@@ -403,7 +403,6 @@ de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamProcessor -> de.
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team x32
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x4
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x3
-de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator x2
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team x30
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership x6
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.team.permission.TeamRepositoryPermission x3

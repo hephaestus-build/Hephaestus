@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import java.util.TreeSet;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
 import liquibase.database.jvm.JdbcConnection;
@@ -22,12 +23,18 @@ public class RestrictionAliasBackfillChange implements CustomTaskChange {
             throw new CustomChangeException("Restriction aliases require a JDBC database");
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection.getUnderlyingConnection(), true));
         try {
+            // Each alias of a restricted provider row inherits every restriction of its equivalent rows.
+            var aliases = new TreeSet<Long>();
             for (long provider : jdbc.query(
-                    "SELECT DISTINCT p.id FROM identity_provider p JOIN identity_provider q ON q.type = p.type"
-                            + " AND q.id <> p.id JOIN identity_restriction r ON r.provider_id = q.id ORDER BY p.id",
+                    "SELECT DISTINCT provider_id FROM identity_restriction ORDER BY provider_id",
                     (rs, row) -> rs.getLong(1))) {
-                IdentityRestrictionService.inheritProviderControls(jdbc, provider);
+                try {
+                    aliases.addAll(IdentityRestrictionService.equivalentProviders(jdbc, provider));
+                } catch (IllegalStateException noOrigin) {
+                    // A provider row without a valid origin is equivalent to no other row: it has no alias to fill.
+                }
             }
+            for (long alias : aliases) IdentityRestrictionService.inheritProviderControls(jdbc, alias);
         } catch (RuntimeException exception) {
             throw new CustomChangeException("Restriction aliases could not be copied", exception);
         }

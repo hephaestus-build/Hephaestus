@@ -394,11 +394,11 @@ public class GitHubOrganizationSyncService {
 
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            User user = userProcessor.ensureExists(
-                    userDTO, Objects.requireNonNull(organization.getProvider().getId()));
+            long providerId = Objects.requireNonNull(organization.getProvider().getId());
+            User user = userProcessor.ensureExists(userDTO, providerId);
 
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
-            if (user != null && !erased.erased(user)) {
+            if (user != null && !erased.erased(providerId, Objects.requireNonNull(userDTO.getDatabaseId()))) {
                 // Get role from edge
                 OrganizationMemberRole role = mapRole(edge.getRole());
 

@@ -290,7 +290,7 @@ public class GitHubCollaboratorSyncService {
         for (FetchedCollaborator entry : fetched) {
             User user = userProcessor.findOrCreate(entry.user(), providerId);
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
-            if (user == null || erased.erased(user)) {
+            if (user == null || erased.erased(providerId, Objects.requireNonNull(entry.user().getDatabaseId()))) {
                 continue;
             }
             upsertCollaborator(repository, user, entry.permission());

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.dto.GitHubMembershipEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -171,7 +172,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         }
 
         // An erased person gets no membership; a stored one is removed (#6185).
-        if (current.role() != null && !erased.erased(user)) {
+        if (current.role() != null && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
             storeMembership(team, user, current.role());
         } else {
             handleMemberRemoved(team, user);

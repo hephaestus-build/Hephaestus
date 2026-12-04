@@ -3,13 +3,13 @@
     <changeSet id="1796397422039-1" author="hephaestus">
         <comment>The one check whether an exact provider identity is erased (#6185). Every equivalent provider row carries the restriction, so an exact match is complete.</comment>
         <sql splitStatements="false"><![CDATA[
-CREATE FUNCTION public.person_identity_erased(provider bigint, subject text, team text) RETURNS boolean
+CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, team text) RETURNS boolean
     LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
 AS $$
     SELECT EXISTS (
         SELECT 1 FROM public.identity_restriction r
         JOIN public.identity_provider p ON p.id = r.provider_id
-        WHERE r.kind = 'ERASED' AND r.provider_id = provider AND r.provider_user_key = subject
+        WHERE r.kind = 'ERASED' AND r.provider_id = provider AND r.provider_user_key = user_key
           AND (r.team_key = COALESCE(team, '') OR (p.type = 'OUTLINE' AND r.team_key = '')))
 $$;
         ]]></sql>

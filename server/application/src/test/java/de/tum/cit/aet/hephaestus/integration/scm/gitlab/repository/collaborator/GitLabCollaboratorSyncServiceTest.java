@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -88,7 +87,6 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 mock(GitLabGraphQlResponseHandler.class),
                 mock(GitLabUserService.class),
-                mock(ErasedScmPeople.class),
                 mock(GitLabProperties.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 workspaceLinkService,
@@ -118,13 +116,13 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new RepositoryCollaborator(project, user(22L, "former"), RepositoryCollaborator.Permission.WRITE));
         GitLabUserService users = mock(GitLabUserService.class);
         // Only the named member resolves; a user derived from the invitation would stop the sync unresolved.
-        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L)))
+        when(users.findOrCreateListedUser(any(GitLabUserLookup.class), eq(10L)))
                 .thenAnswer(invocation -> "student"
                                 .equals(invocation
                                         .<GitLabUserLookup>getArgument(0)
                                         .username())
-                        ? student
-                        : null);
+                        ? new GitLabUserService.ListedUser.Stored(student)
+                        : new GitLabUserService.ListedUser.Unresolved());
         when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page("""
                 {"user":null,"accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
                 """, STUDENT)));
@@ -173,7 +171,6 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 users,
-                mock(ErasedScmPeople.class),
                 new GitLabProperties(
                         "https://gitlab.example.test",
                         Duration.ofSeconds(30),

@@ -195,12 +195,13 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
             }
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
-            if (erased.erased(user) || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
+            boolean erasedPerson = erased.erased(providerId, Objects.requireNonNull(userDto.getDatabaseId()));
+            if (erasedPerson || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
                 // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
                 membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
                 log.info("Removed organization membership: reason=erased, orgId={}, userId={}", organizationId, userId);
                 membershipListener.onMemberRemoved(
-                        new MembershipChangedEvent(organizationId, orgDto.login(), userId, user.getLogin(), null));
+                        new MembershipChangedEvent(organizationId, orgDto.login(), userId, userDto.login(), null));
                 return;
             }
             log.info(

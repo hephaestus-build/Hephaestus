@@ -46,7 +46,6 @@ class GitLabTeamSyncServiceCanonicalReadTest {
                 mock(),
                 mock(),
                 mock(),
-                mock(),
                 properties,
                 mock(),
                 mock(),

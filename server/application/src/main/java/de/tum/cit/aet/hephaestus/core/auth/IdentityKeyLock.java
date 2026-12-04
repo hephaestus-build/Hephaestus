@@ -22,13 +22,17 @@ class IdentityKeyLock {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdAndLock(List<PersonIdentity> identities) {
-        if (!tryHoldAndLock(identities))
+        if (!holdAndLockAdmitted(identities))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This identity is being erased.");
     }
 
     /** Like {@link #holdAndLock}, but a restricted identity is a {@code false} result, not an exception. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryHoldAndLock(List<PersonIdentity> identities) {
+        return holdAndLockAdmitted(identities);
+    }
+
+    private boolean holdAndLockAdmitted(List<PersonIdentity> identities) {
         if (!writeFence.holdForWrite(identities)) return false;
         identityRepository.lockOwnership(
                 identities.stream().map(PersonIdentity::providerId).toArray(Long[]::new),

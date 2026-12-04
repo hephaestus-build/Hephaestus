@@ -313,7 +313,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 responseHandler,
                 new GitLabTeamProcessor(teams),
                 gitLabUserService,
-                erased,
                 workspaceLinkService,
                 gitLabProperties,
                 collaborators,
@@ -324,7 +323,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 clients,
                 responseHandler,
                 gitLabUserService,
-                erased,
                 gitLabProperties,
                 transactionTemplate,
                 workspaceLinkService,
@@ -340,7 +338,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 gitLabUserService,
-                erased,
                 membershipService,
                 transactionTemplate,
                 snapshots);

@@ -69,6 +69,9 @@ public class IdentityRestrictionService
     }
 
     static void inheritProviderControls(JdbcOperations jdbc, long providerId) {
+        // A registered provider row needs an exact origin, so its controls can be compared with its aliases.
+        if (instance(jdbc, providerId).origin().isEmpty())
+            throw new IllegalStateException("Provider controls require an exact valid origin");
         for (long alias : equivalentProviders(jdbc, providerId)) {
             jdbc.update("""
                 INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)
@@ -82,21 +85,11 @@ public class IdentityRestrictionService
     /**
      * The other provider rows of the same type whose namespace equals this row's, in ID order. A restriction exists on
      * each of them, so an exact match on {@code provider_id} finds it whichever alias a writer or reader holds (#6185).
+     * A row with no valid origin is equivalent to no other row.
      */
     public static List<Long> equivalentProviders(JdbcOperations jdbc, long providerId) {
-        var instance = jdbc.query(
-                "SELECT type,server_url FROM identity_provider WHERE id=?",
-                (rs, row) -> {
-                    String type = Objects.requireNonNull(rs.getString(1));
-                    return new ProviderInstance(
-                            type,
-                            ProviderNamespace.of(type, rs.getString(2))
-                                    .orElseThrow(() -> new IllegalStateException(
-                                            "Provider controls require" + " an exact valid" + " origin")));
-                },
-                providerId);
-        if (instance.size() != 1) throw new IllegalStateException("The exact provider namespace does not exist");
-        var target = instance.getFirst();
+        var target = instance(jdbc, providerId);
+        if (target.origin().isEmpty()) return List.of();
         return jdbc
                 .query(
                         "SELECT id,server_url FROM identity_provider WHERE type=? AND id<>? ORDER BY id",
@@ -105,12 +98,24 @@ public class IdentityRestrictionService
                         target.type(),
                         providerId)
                 .stream()
-                .filter(alias -> alias.origin().filter(target.origin()::equals).isPresent())
+                .filter(alias -> alias.origin().isPresent() && alias.origin().equals(target.origin()))
                 .map(ProviderAlias::id)
                 .toList();
     }
 
-    private record ProviderInstance(String type, String origin) {}
+    private static ProviderInstance instance(JdbcOperations jdbc, long providerId) {
+        var instance = jdbc.query(
+                "SELECT type,server_url FROM identity_provider WHERE id=?",
+                (rs, row) -> {
+                    String type = Objects.requireNonNull(rs.getString(1));
+                    return new ProviderInstance(type, ProviderNamespace.of(type, rs.getString(2)));
+                },
+                providerId);
+        if (instance.size() != 1) throw new IllegalStateException("The exact provider namespace does not exist");
+        return instance.getFirst();
+    }
+
+    private record ProviderInstance(String type, Optional<String> origin) {}
 
     private record ProviderAlias(long id, Optional<String> origin) {}
 

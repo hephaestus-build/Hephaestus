@@ -40,7 +40,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         // Each refusal is a result, never an exception: thrown here, it would mark the caller's whole transaction
         // rollback-only, and a roster reconciliation would lose every other person's grant with it (#6185).
         if (!identityKeys.tryHoldAndLock(List.of(identity)))
-            return new HumanAccount.Refused(Refusal.ERASED, findHuman(identity).orElse(null));
+            return new HumanAccount.Refused(Refusal.ERASED, owner(identity).orElse(null));
         var existing = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey());
         if (!existing.isEmpty()) {
             var row = existing.getFirst();
@@ -68,6 +68,10 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Override
     @Transactional
     public Optional<Long> findHuman(PersonIdentity identity) {
+        return owner(identity);
+    }
+
+    private Optional<Long> owner(PersonIdentity identity) {
         return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
                 .findFirst()
                 .flatMap(row -> identities.findOwnerId(row.getId()));
