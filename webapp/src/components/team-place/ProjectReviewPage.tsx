@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 
+import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
@@ -23,12 +24,14 @@ export interface ProjectObservation {
 
 /** `gone`: the work that the review read ended, so its observations are no longer shown. */
 export type ProjectObservationsState =
-	| PanelState<{ observations: readonly ProjectObservation[]; more: boolean }>
+	| PanelState<{ observations: readonly ProjectObservation[] }>
 	| { status: "gone" };
 
 export type ProjectReviewState = PanelState<{
 	review: TeamThreadData;
 	observations: ProjectObservationsState;
+	/** Opens which parts of the work this review covered. */
+	coverageLink: ReactElement;
 }>;
 
 export interface ProjectReviewPageProps {
@@ -89,9 +92,14 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 				</div>
 			</div>
 			{review.contentState === "SHOWN" ? (
-				<Section title="Observations">
-					<Observations state={state.observations} />
-				</Section>
+				<>
+					<p className="text-sm">
+						<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
+					</p>
+					<Section title="Observations">
+						<Observations state={state.observations} />
+					</Section>
+				</>
 			) : (
 				<Alert>
 					<AlertDescription>
@@ -127,40 +135,33 @@ function Observations({ state }: { state: ProjectObservationsState }) {
 				);
 			}
 			return (
-				<>
-					<ul className="flex flex-col gap-4">
-						{state.observations.map((observation) => (
-							<li
-								key={observation.id}
-								id={`observation-${observation.id}`}
-								className="flex flex-col gap-1"
-							>
-								<h3 className="font-medium" dir="auto">
-									{observation.practiceName}
-								</h3>
-								{observation.summary !== null && (
-									<p className="text-sm whitespace-pre-line" dir="auto">
-										{observation.summary}
-									</p>
-								)}
-								{observation.problems.length > 0 && (
-									<ul className="list-disc ps-5 text-sm">
-										{observation.problems.map((problem) => (
-											<li key={problem.id} dir="auto">
-												{problem.summary}
-											</li>
-										))}
-									</ul>
-								)}
-							</li>
-						))}
-					</ul>
-					{state.more && (
-						<p className="text-sm text-muted-foreground">
-							This review has more observations than this page shows.
-						</p>
-					)}
-				</>
+				<ul className="flex flex-col gap-4">
+					{state.observations.map((observation) => (
+						<li
+							key={observation.id}
+							id={`observation-${observation.id}`}
+							className="flex flex-col gap-1"
+						>
+							<h3 className="font-medium" dir="auto">
+								{observation.practiceName}
+							</h3>
+							{observation.summary !== null && (
+								<p className="text-sm whitespace-pre-line" dir="auto">
+									{observation.summary}
+								</p>
+							)}
+							{observation.problems.length > 0 && (
+								<ul className="list-disc ps-5 text-sm">
+									{observation.problems.map((problem) => (
+										<li key={problem.id} dir="auto">
+											{problem.summary}
+										</li>
+									))}
+								</ul>
+							)}
+						</li>
+					))}
+				</ul>
 			);
 		}
 	}

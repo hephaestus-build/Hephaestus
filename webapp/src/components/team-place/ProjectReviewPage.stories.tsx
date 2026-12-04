@@ -31,7 +31,8 @@ const OBSERVATIONS: ProjectObservation[] = [
 const READY: ProjectReviewState = {
 	status: "ready",
 	review: LATER_REVIEW_THREAD,
-	observations: { status: "ready", observations: OBSERVATIONS, more: false },
+	observations: { status: "ready", observations: OBSERVATIONS },
+	coverageLink: <a href="#coverage" />,
 };
 
 const meta = preview.meta({
@@ -54,6 +55,9 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li" }),
 		).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "See what this review covered" }),
+		).toHaveAttribute("href", "#coverage");
 		await expect(canvas.queryByText(/\b(?:Met|Not met|Critical|Major)\b|agreed/u)).toBeNull();
 	},
 });
@@ -83,7 +87,7 @@ export const Empty = meta.story({
 	args: {
 		state: {
 			...READY,
-			observations: { status: "ready", observations: [], more: false },
+			observations: { status: "ready", observations: [] },
 		},
 	},
 	play: async ({ canvas }) => {

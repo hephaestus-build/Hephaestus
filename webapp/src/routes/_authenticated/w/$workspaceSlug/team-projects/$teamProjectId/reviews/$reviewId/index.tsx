@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import {
 	getTeamReviewOptions,
-	listTeamReviewResultsOptions,
+	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
@@ -14,6 +15,8 @@ import {
 } from "@/components/team-place/ProjectReviewPage";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
+import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
+import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
 import {
 	isNotFound,
@@ -34,7 +37,9 @@ export const Route = createFileRoute(
 });
 
 function ProjectReviewRoute() {
-	const { workspaceSlug, teamProjectId, reviewId } = Route.useParams();
+	const params = Route.useParams();
+	const { workspaceSlug, teamProjectId, reviewId } = params;
+	const hash = useLocation({ select: (location) => location.hash });
 	const gate = useTeamMentorGate(workspaceSlug);
 	const valid = isUuid(teamProjectId) && isUuid(reviewId);
 	const enabled = valid && gate.status === "on";
@@ -45,14 +50,40 @@ function ProjectReviewRoute() {
 	// The review read is not scoped to the team project, so the address must name the review's own team.
 	const ofThisTeam = detail.data?.audience.teamProjectId === teamProjectId.toLowerCase();
 	const shown = enabled && ofThisTeam && thread?.contentState === "SHOWN";
-	const results = useQuery({
-		...listTeamReviewResultsOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
+	const results = useInfiniteQuery({
+		...listTeamReviewResultsInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
 		enabled: shown,
+		initialPageParam: { path, query: { cursor: undefined } },
+		getNextPageParam: nextCursorOf,
 	});
+	const { hasNextPage, isFetching, isError, fetchNextPage } = results;
+	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
+
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||
 		[detail, results].some((query) => query.isError && isNotFound(query.error));
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
+	const observations: ProjectObservationsState =
+		results.isError && problemStatusOf(results.error) === 410
+			? { status: "gone" }
+			: panelState(results, (data): ProjectObservationsState =>
+					hasNextPage
+						? { status: "loading" }
+						: {
+								status: "ready",
+								observations: loadedPages(data).flatMap((page) =>
+									page.content.map(projectObservation),
+								),
+							},
+				);
+	const hasObservationAnchors = shown && !refused && observations.status === "ready";
+	useEffect(() => {
+		// The router's first scroll can run before the observation's page arrives.
+		if (hasObservationAnchors && hash.startsWith("observation-")) {
+			document.getElementById(hash)?.scrollIntoView();
+		}
+	}, [hasObservationAnchors, hash]);
+
 	if (!valid || gate.status === "off" || refused || unnamed) {
 		return <PageError cause="not-found" />;
 	}
@@ -60,14 +91,6 @@ function ProjectReviewRoute() {
 		return <PageError cause="failed" onRetry={gate.onRetry} />;
 	}
 
-	const observations: ProjectObservationsState =
-		results.isError && problemStatusOf(results.error) === 410
-			? { status: "gone" }
-			: panelState(results, (page) => ({
-					status: "ready" as const,
-					observations: page.content.map(projectObservation),
-					more: page.nextCursor !== undefined,
-				}));
 	const state: ProjectReviewState =
 		thread === undefined
 			? panelState(detail, () => ({ status: "loading" as const }))
@@ -75,6 +98,12 @@ function ProjectReviewRoute() {
 					status: "ready",
 					review: thread,
 					observations,
+					coverageLink: (
+						<Link
+							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage"
+							params={params}
+						/>
+					),
 				};
 
 	return (
