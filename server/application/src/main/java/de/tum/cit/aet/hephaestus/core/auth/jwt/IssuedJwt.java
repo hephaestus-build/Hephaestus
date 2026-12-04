@@ -14,7 +14,9 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
@@ -32,8 +34,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A token an installed-client session issued carries its {@code session_id} and the hash of the
  * refresh secret issued with it. Those rows outlive their access-token expiry for as long as the session
- * row exists, so any refresh secret or JTI the session ever handed out still resolves its family: a
- * replayed old secret revokes the live session, and revoking a stale session-list entry ends it.
+ * row exists, so any refresh secret the session ever handed out still resolves its family: a replayed
+ * old secret revokes the live session. The session list and its sign-out name the session by its id.
  *
  * <p>A refreshed browser token keeps its predecessor link after first use so a racing logout can end the chain. Every
  * token of one browser sign-in carries the same {@code browser_session_id}, which outlives the cleanup of the chain's first
@@ -101,8 +103,9 @@ public class IssuedJwt {
     /**
      * The browser sign-in this token belongs to: the jti of its first token, copied to every successor. Null for an
      * installed-client token, which has {@code session_id} instead. The database sets it on insert (trigger
-     * {@code trg_issued_jwt_browser_session}), so a token that the previous release mints during a rollout has it too.
+     * {@code trg_issued_jwt_browser_session}), its only writer.
      */
+    @Generated(event = EventType.INSERT)
     @Column(name = "browser_session_id", columnDefinition = "uuid", insertable = false, updatable = false)
     @Nullable
     private UUID browserSessionId;

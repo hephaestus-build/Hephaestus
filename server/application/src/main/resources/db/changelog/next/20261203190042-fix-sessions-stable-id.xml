@@ -4,7 +4,7 @@
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'issued_jwt' AND column_name = 'browser_session_id'</sqlCheck>
         </preConditions>
-        <comment>A browser sign-in keeps one id while its tokens rotate, so the session list and its sign-out name the same session after a refresh. The database sets the id on every insert, also for a token that the previous release mints during the rollout: a new sign-in takes its own jti, and a successor takes its predecessor's id. Existing browser rows take the oldest surviving ancestor of their chain. Liquibase can commit this change set before it records it, so a rerun finds the column and marks it ran.</comment>
+        <comment>A browser sign-in keeps one id while its tokens rotate, so the session list and its sign-out name the same session after a refresh. The database sets the id on every insert, so no writer can leave it out: a new sign-in takes its own jti, and a successor takes its predecessor's id. Existing browser rows take the oldest surviving ancestor of their chain. Liquibase can commit this change set before it records it, so a rerun finds the column and marks it ran.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.issued_jwt ADD COLUMN browser_session_id UUID;

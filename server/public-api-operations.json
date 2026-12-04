@@ -64,7 +64,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/sessions/{jti}",
+		"operation": "DELETE /user/sessions/{sessionId}",
 		"access": "internal"
 	},
 	{

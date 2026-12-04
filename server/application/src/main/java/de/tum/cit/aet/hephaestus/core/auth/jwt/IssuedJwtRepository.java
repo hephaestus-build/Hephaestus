@@ -195,6 +195,13 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
             @Param("now") Instant now,
             @Param("reason") IssuedJwt.RevokedReason reason);
 
+    /** The browser session id of one of the account's browser tokens. */
+    @Query("""
+        SELECT j.browserSessionId FROM IssuedJwt j
+         WHERE j.accountId = :accountId AND j.jti = :jti AND j.sessionId IS NULL
+        """)
+    Optional<UUID> findBrowserSessionId(@Param("accountId") Long accountId, @Param("jti") UUID jti);
+
     /** Whether the account signed in a browser session with this id. Its rows stay until the cleanup removes them. */
     boolean existsByAccountIdAndBrowserSessionId(Long accountId, UUID browserSessionId);
 

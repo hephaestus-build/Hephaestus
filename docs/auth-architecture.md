@@ -136,7 +136,7 @@ sequenceDiagram
   cookie, refuse requests that carry it, bound their bodies by pattern and answer `no-store`. The cookie
   `/auth/refresh` refuses `sid` tokens; `/auth/logout` with a `sid` bearer ends the client session.
 - **Visible and revocable.** The session list shows a client session once, as its client kind, with its
-  latest JTI; revoking any JTI of the family ends the session. Cleanup removes expired handoffs and
+  `session_id`. A sign-out by that id ends the session and every token of its family. Cleanup removes expired handoffs and
   sessions past their deadline or revoked for a day, with their token rows.
 
 ## MCP clients
@@ -227,8 +227,7 @@ The browser then still holds a valid token, so the session continues.
   records `ACCOUNT_INACTIVE`. They do not raise a rotation-reuse warning.
 - **Every token of one browser sign-in carries the same `issued_jwt.browser_session_id`.** A new
   sign-in takes its own JTI, and a successor takes its predecessor's id. A `BEFORE INSERT` trigger
-  (`trg_issued_jwt_browser_session`) sets it, so a token that the previous release mints during a rollout
-  has it too. The id outlives the daily cleanup of the chain's first token, which ends the predecessor
+  (`trg_issued_jwt_browser_session`) is its only writer, so no insert can leave it out. The id outlives the daily cleanup of the chain's first token, which ends the predecessor
   walk. Installed-client tokens leave it null and keep `session_id`.
 - **The session list names each session by an id that does not change while its tokens rotate:**
   `session_id` for an installed client, and `browser_session_id` for a browser. It shows one browser once

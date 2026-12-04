@@ -104,8 +104,9 @@ Rules for these kinds:
   Without either time, recovery uses the recovery point as the copy cutoff.
   If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.
 - `SLACK_MESSAGE_CHANGED`: a stored Slack message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
-- `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `TOKEN` or `MCP_GRANT`.
-  For `SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `tokenId` or `grantId`.
+- `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
+  For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
+  `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database.
   For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
