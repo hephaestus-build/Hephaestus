@@ -336,6 +336,16 @@ export type AllowPublic = {
 	allowPublic: boolean;
 };
 
+/**
+ * Your answer to the choices. An item left out is declined; leaving out every item is Not now.
+ */
+export type AnswerFirstAgreementRequest = {
+	/**
+	 * Accepts the weekly reflection at this schedule
+	 */
+	weeklyReflection?: ReflectionSchedule;
+};
+
 export type ApplicabilityClauseKind = "CHANGED_PATH" | "DIFF_CONTAINS" | "HAS_ITEMS" | "MERGED";
 
 export type AppliesWhen = {
@@ -2575,6 +2585,30 @@ export type FilingRepositoryCheck =
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
+
+/**
+ * Whether you saved or declined the choices that the conversation offers once
+ */
+export type FirstAgreement = {
+	/**
+	 * When you last saved or declined the choices. Absent until then: the conversation offers them only while it is absent, and Our work opens them at any time.
+	 */
+	answeredAt?: string;
+};
+
+/**
+ * What one answer saved, all in one transaction.
+ */
+export type FirstAgreementAnswer = {
+	/**
+	 * When you answered
+	 */
+	answeredAt: string;
+	/**
+	 * The weekly reflection, when you accepted it: the new one, or the one that was already running. A save of the choices never adds a weekly reflection while one is running.
+	 */
+	weeklyReflection?: CheckIn;
+};
 
 export type FirstLoginConsent = {
 	noticeVersion: string;
@@ -5929,6 +5963,15 @@ export type RecordResearchRemovals = {
 
 export type RecoverPasskeyRequest = {
 	code: string;
+};
+
+/**
+ * When an accepted weekly reflection comes.
+ */
+export type ReflectionSchedule = {
+	localTime: string;
+	timeZone: string;
+	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
 };
 
 /**
@@ -15132,6 +15175,67 @@ export type GetUserFeaturesResponses = {
 };
 
 export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
+
+export type GetFirstAgreementData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/first-agreement";
+};
+
+export type GetFirstAgreementErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFirstAgreementError = GetFirstAgreementErrors[keyof GetFirstAgreementErrors];
+
+export type GetFirstAgreementResponses = {
+	/**
+	 * OK
+	 */
+	200: FirstAgreement;
+};
+
+export type GetFirstAgreementResponse =
+	GetFirstAgreementResponses[keyof GetFirstAgreementResponses];
+
+export type AnswerFirstAgreementData = {
+	body: AnswerFirstAgreementRequest;
+	path?: never;
+	query?: never;
+	url: "/user/first-agreement";
+};
+
+export type AnswerFirstAgreementErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AnswerFirstAgreementError =
+	AnswerFirstAgreementErrors[keyof AnswerFirstAgreementErrors];
+
+export type AnswerFirstAgreementResponses = {
+	/**
+	 * OK
+	 */
+	200: FirstAgreementAnswer;
+};
+
+export type AnswerFirstAgreementResponse =
+	AnswerFirstAgreementResponses[keyof AnswerFirstAgreementResponses];
 
 export type ListHostGrantsData = {
 	body?: never;

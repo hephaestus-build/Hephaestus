@@ -90,6 +90,7 @@ public class AccountPurger {
         account.setAiChoice(null);
         account.setAiChoiceAt(null);
         account.setAiPersonalScopeAt(null);
+        account.setFirstAgreementAnsweredAt(null);
         account.setFeedbackDeliveryEnabled(false);
         account.setPublicActivityVisible(false);
         account.setTimeZone(null);

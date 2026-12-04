@@ -750,6 +750,18 @@ export const AllowPublicSchema = {
 	required: ["allowPublic"],
 } as const;
 
+export const AnswerFirstAgreementRequestSchema = {
+	type: "object",
+	description:
+		"Your answer to the choices. An item left out is declined; leaving out every item is Not now.",
+	properties: {
+		weeklyReflection: {
+			$ref: "#/components/schemas/ReflectionSchedule",
+			description: "Accepts the weekly reflection at this schedule",
+		},
+	},
+} as const;
+
 export const ApplicabilityClauseKindSchema = {
 	type: "string",
 	enum: ["CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS", "MERGED"],
@@ -5060,6 +5072,37 @@ export const FilingReportStateSchema = {
 export const FilingRepositoryCheckSchema = {
 	type: "string",
 	enum: ["UNSET", "INSTALLED", "MISSING", "NOT_PRIVATE", "NOT_PUBLIC", "DIFFERENT_OWNER"],
+} as const;
+
+export const FirstAgreementSchema = {
+	type: "object",
+	description: "Whether you saved or declined the choices that the conversation offers once",
+	properties: {
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When you last saved or declined the choices. Absent until then: the conversation offers them only while it is absent, and Our work opens them at any time.",
+		},
+	},
+} as const;
+
+export const FirstAgreementAnswerSchema = {
+	type: "object",
+	description: "What one answer saved, all in one transaction.",
+	properties: {
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+			description: "When you answered",
+		},
+		weeklyReflection: {
+			$ref: "#/components/schemas/CheckIn",
+			description:
+				"The weekly reflection, when you accepted it: the new one, or the one that was already running. A save of the choices never adds a weekly reflection while one is running.",
+		},
+	},
+	required: ["answeredAt"],
 } as const;
 
 export const FirstLoginConsentSchema = {
@@ -12076,6 +12119,27 @@ export const RecoverPasskeyRequestSchema = {
 		},
 	},
 	required: ["code"],
+} as const;
+
+export const ReflectionScheduleSchema = {
+	type: "object",
+	description: "When an accepted weekly reflection comes.",
+	properties: {
+		localTime: {
+			type: "string",
+			example: "16:00",
+			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+		},
+		timeZone: {
+			type: "string",
+			example: "Europe/Berlin",
+		},
+		weekday: {
+			type: "string",
+			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+		},
+	},
+	required: ["localTime", "timeZone", "weekday"],
 } as const;
 
 export const RegisterOutlineCollectionRequestSchema = {

@@ -94,6 +94,25 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(deliveries(other)).isEmpty();
     }
 
+    /** The account row carries when the person last answered the first agreement choices. */
+    @Test
+    void shouldCarryTheFirstAgreementAnswerInTheAccountRow() {
+        jdbc.update(
+                "UPDATE account SET first_agreement_answered_at = TIMESTAMPTZ '2026-12-03 10:00:00+00' WHERE id=?",
+                person);
+        UUID request = previewPerson();
+
+        deliver(request).isOk().expectBody(Void.class);
+
+        assertThat(download(person, request).path("stores").path("account"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("id").asString()).isEqualTo(Long.toString(person));
+                    assertThat(row.path("first_agreement_answered_at").asString())
+                            .startsWith("2026-12-03");
+                });
+    }
+
     @Test
     void shouldKeepTheFirstDeliveryWhenAnAdminDeliversTwice() {
         UUID request = previewPerson();

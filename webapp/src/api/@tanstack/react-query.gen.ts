@@ -211,6 +211,7 @@ export { adoptGitHubInstallationMutation } from "./react-query/adoptGitHubInstal
 export { adoptGroupMutation } from "./react-query/adoptGroup.gen.js";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen.js";
 export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProductFeedbackPublic.gen.js";
+export { answerFirstAgreementMutation } from "./react-query/answerFirstAgreement.gen.js";
 export { answerPublicActivityOnboardingMutation } from "./react-query/answerPublicActivityOnboarding.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
 export { assignMemberRoleMutation } from "./react-query/assignMemberRole.gen.js";
@@ -370,6 +371,10 @@ export {
 	getFeedbackModeRollupOptions,
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
+export {
+	getFirstAgreementOptions,
+	getFirstAgreementQueryKey,
+} from "./react-query/getFirstAgreement.gen.js";
 export {
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,

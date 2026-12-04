@@ -6,9 +6,12 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -29,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
-public class AccountDirectoryService implements AccountDirectory, CommittedConsentQuery {
+public class AccountDirectoryService implements AccountDirectory, CommittedConsentQuery, FirstAgreementAnswers {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 
@@ -123,6 +126,25 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         account.setTimeZone(timeZone);
         accounts.save(account);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> firstAgreementAnsweredAt(long accountId) {
+        return accounts.findById(accountId).map(Account::getFirstAgreementAnsweredAt);
+    }
+
+    @Override
+    @Transactional
+    public Instant answerFirstAgreement(long accountId) {
+        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
+        if (account.getStatus() != Account.Status.ACTIVE)
+            throw new IllegalStateException("Only an active account can answer the first agreement");
+        // PostgreSQL keeps microseconds: the moment returned is the moment stored.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        account.setFirstAgreementAnsweredAt(now);
+        accounts.save(account);
+        return now;
     }
 
     private static AccountView view(Account account) {
