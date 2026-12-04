@@ -40,8 +40,9 @@ import { hasText } from "@/lib/text";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { invalidateActivityVisibilityReads } from "@/runtime/tanstack-query/invalidate-activity-visibility-reads";
+import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
+import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -161,7 +162,8 @@ function AdminMembersContainer() {
 			const workspace = { path: { workspaceSlug: submitted } };
 			void queryClient.invalidateQueries({ queryKey: listMembershipsQueryKey(workspace) });
 			void queryClient.invalidateQueries({ queryKey: getUsersWithTeamsQueryKey(workspace) });
-			void invalidateActivityVisibilityReads(queryClient, submitted);
+			// A hidden member is data that a reader may no longer see, so no cached copy waits on the refresh.
+			void resetWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
 		},
 		onError: (error) => {
 			toast.error("We could not update visibility in workspace activity", {
