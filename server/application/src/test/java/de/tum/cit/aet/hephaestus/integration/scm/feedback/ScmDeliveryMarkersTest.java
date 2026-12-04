@@ -60,8 +60,8 @@ class ScmDeliveryMarkersTest {
     }
 
     @Test
-    void aDraftCanSetTheFloorAndDoesNotProveAPublishedWrite() {
-        var draft = new DeliveryMarkers.Marker(KEY, "draft", null, LANE, 12, "line-1", null, List.of(), true);
+    void aDraftDoesNotProveAPublishedWrite() {
+        var draft = new DeliveryMarkers.Marker(KEY, "draft", null, LANE, 2, "line-1", null, List.of(), true);
         assertThat(ScmDeliveryMarkers.lookup(new DeliveryMarkers.Complete(List.of(draft)), KEY))
                 .isEqualTo(new DeliveryMarkers.Absent());
     }
