@@ -26,7 +26,7 @@ Keep that manifest out of version control.
   The member sees that document, and Hephaestus stores exactly those bytes.
   Hidden layers, the contents of a hidden section, and images, media, embeds, stamps, widgets and drawings, are counted and left out.
   Colour, authors, comments and plugin data are never read, and a note gets no table position from where it sits.
-- The team grant lives only in the panel's memory, never in `clientStorage`, the file, plugin data or relaunch data. Closing the plugin disconnects it, and **Disconnect** ends it on the server first.
+- The team grant lives only in the panel's memory, never in `clientStorage`, the file, plugin data or relaunch data. Closing the plugin forgets it. The server ends it after 60 minutes, or when the member revokes it in Settings.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, when a person sets up the file.
 
