@@ -520,6 +520,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /user/host-pairings/{pairingId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /user/identities",
 		"access": "internal"
 	},
@@ -1487,6 +1491,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /host/pairings",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /mcp/oauth/token",
 		"access": "internal"
 	},
@@ -1520,6 +1528,10 @@
 	},
 	{
 		"operation": "POST /user/exports",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /user/host-pairings/{pairingId}/refusal",
 		"access": "internal"
 	},
 	{
@@ -1611,6 +1623,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval",
+		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays",

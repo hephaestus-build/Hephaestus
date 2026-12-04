@@ -1,6 +1,6 @@
 # ADR 0166: An editor host acts for one team project through a typed-code pairing and a team grant
 
-**Status:** Proposed
+**Status:** Superseded by [0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 

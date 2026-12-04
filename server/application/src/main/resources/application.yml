@@ -454,6 +454,14 @@ hephaestus:
             browser-reports:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_BROWSER_REPORTS_CAPACITY:30}
                 period: ${HEPHAESTUS_RATE_LIMIT_BROWSER_REPORTS_PERIOD:1m}
+            # POST /host/pairings — an editor host's pairing request, keyed by client IP, IPv6 by its /64 (ADR 0166)
+            host-pairing:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_PAIRING_CAPACITY:10}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_PAIRING_PERIOD:1m}
+            # A member's pairing page (read, approval, refusal) — keyed by account, IP fallback (ADR 0175)
+            host-code-entry:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_CAPACITY:30}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_PERIOD:1m}
 
     host-url: ${APPLICATION_HOST_URL:http://localhost:${WEBAPP_PORT:4200}}
 

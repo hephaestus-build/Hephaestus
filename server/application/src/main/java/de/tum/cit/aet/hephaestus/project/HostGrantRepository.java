@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface HostGrantRepository extends JpaRepository<HostGrant, UUID> {
 
@@ -60,6 +61,20 @@ public interface HostGrantRepository extends JpaRepository<HostGrant, UUID> {
         WHERE g.accountId = :accountId AND g.id = :grantId AND g.revokedAt IS NULL AND g.expiresAt > :at
         """)
     int revoke(@Param("accountId") long accountId, @Param("grantId") UUID grantId, @Param("at") Instant at);
+
+    /**
+     * Deletes up to {@code batch} grants that expired or were revoked before {@code before}; rows that another
+     * transaction holds wait for a later run.
+     */
+    @Modifying
+    @Transactional
+    @WorkspaceAgnostic("The expiry sweep deletes the ended grants of every workspace")
+    @Query(value = """
+        DELETE FROM host_grant WHERE id IN (
+            SELECT id FROM host_grant WHERE expires_at <= :before OR revoked_at <= :before
+            LIMIT :batch FOR UPDATE SKIP LOCKED)
+        """, nativeQuery = true)
+    int deleteEndedBefore(@Param("before") Instant before, @Param("batch") int batch);
 
     @Modifying
     @WorkspaceAgnostic(

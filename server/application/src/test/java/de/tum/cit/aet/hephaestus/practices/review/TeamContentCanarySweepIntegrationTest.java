@@ -244,6 +244,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "/user/host-grants",
                     "HostGrantDTO: the account's open editor grants, with team and workspace names."),
+            Map.entry(
+                    "/user/host-pairings/{pairingId}",
+                    "HostPairingRequestDTO: the host kind, the times, three codes and the caller's team names."),
             Map.entry("/user/identities", "IdentityViewDTO: the account's provider identities."),
             Map.entry(
                     "/user/person-data-deliveries",
@@ -857,9 +860,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             String uuid = UUID.randomUUID().toString();
             var sample = new LinkedHashMap<String, String>();
             for (String name : List.of("workspaceSlug", "slug", "practiceSlug", "groupSlug")) sample.put(name, "s");
-            for (String name :
-                    List.of("reviewId", "scanId", "resultId", "problemId", "feedbackId", "teamProjectId", "teamId"))
-                sample.put(name, uuid);
+            for (String name : List.of(
+                    "reviewId",
+                    "scanId",
+                    "resultId",
+                    "problemId",
+                    "feedbackId",
+                    "teamProjectId",
+                    "teamId",
+                    "pairingId")) sample.put(name, uuid);
             sample.put("itemId", "1");
             sample.put("id", "1");
             sample.put("id:UUID", uuid);
@@ -1030,7 +1039,16 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         long admin = instanceAdmin();
         readers.forEach((reader, account) ->
                 deliveries.put(reader, delivery(admin, account).toString()));
+        // A pending pairing request, so every reader probes the request read with an id that exists.
+        UUID pairing = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status, created_at,"
+                        + " expires_at) VALUES (?, ?, 'BCDFGHJK,LMNPQRST,VWXZBCDF', 'challenge', 'FIGJAM', 'PENDING',"
+                        + " now(), now() + interval '5 minutes')",
+                pairing,
+                (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""));
         Map<String, String> shared = new LinkedHashMap<>();
+        shared.put("pairingId", pairing.toString());
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", teamReview.toString());

@@ -17,15 +17,19 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A host's pairing request (ADR 0166). It precedes any authority: it holds no workspace, team or content, only the
- * hash of the typed code, the host's S256 challenge and, once approved, the approving account. It is deleted at
- * redemption, refusal or expiry. Only a {@link HostGrant} authorizes anything.
+ * A host's pairing request (ADR 0175). It precedes any authority: it holds no content, only the hash of the host's
+ * code, the three codes that the approval page shows, the host's S256 challenge and, once approved, the approving
+ * account and the one team project it chose. It is deleted at redemption, refusal, a wrong pick or expiry. Only a
+ * {@link HostGrant} authorizes anything.
  */
 @Entity
 @Table(
         name = "host_pairing",
         uniqueConstraints = @UniqueConstraint(name = "uk_host_pairing_code", columnNames = "code_hash"),
-        indexes = @Index(name = "idx_host_pairing_approved_account", columnList = "approved_account_id"))
+        indexes = {
+            @Index(name = "idx_host_pairing_approved_account", columnList = "approved_account_id"),
+            @Index(name = "idx_host_pairing_team", columnList = "team_id, workspace_id")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HostPairing {
@@ -61,6 +65,17 @@ public class HostPairing {
 
     @Column(name = "approved_account_id")
     private @Nullable Long approvedAccountId;
+
+    /** The workspace and team project that the approval chose; both are set exactly when the request is approved. */
+    @Column(name = "workspace_id")
+    private @Nullable Long workspaceId;
+
+    @Column(name = "team_id")
+    private @Nullable UUID teamId;
+
+    /** The codes that the approval page shows, comma-separated in display order: the host's code and two others. */
+    @Column(name = "code_choices", nullable = false, length = 26)
+    private String codeChoices;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
