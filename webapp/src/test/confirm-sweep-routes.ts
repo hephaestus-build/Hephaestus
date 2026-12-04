@@ -5,7 +5,12 @@ import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
-import { GITLAB_WORKSPACE, MCP_REQUEST } from "@/test/confirm-sweep-fixtures";
+import {
+	GITLAB_WORKSPACE,
+	MCP_REQUEST,
+	TEAM_PROJECT_ID,
+	TEAM_REVIEW_ID,
+} from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
 type RouteId = keyof FileRoutesById;
@@ -175,6 +180,8 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
+
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/activity": { url: "/w/acme/activity", heading: "Activity" },
 	"/_authenticated/w/$workspaceSlug/conversation": {
@@ -200,6 +207,14 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace": {
 		url: "/w/acme/practices-across-the-workspace",
 		heading: "Practices across the workspace",
+	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/": {
+		url: PROJECT_REVIEWS_URL,
+		heading: "Journey map, version 1",
+	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/": {
+		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
+		heading: "Journey map, version 1",
 	},
 	"/_authenticated/w/$workspaceSlug/teams/": { url: "/w/acme/teams", heading: "Teams" },
 	"/_authenticated/w/$workspaceSlug/workspace-activity": {
