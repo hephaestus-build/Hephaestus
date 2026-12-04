@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -315,7 +316,16 @@ class EvaluationIntegrationTest {
     void shouldReportAnInstanceActionWithoutAWorkspace() {
         String key = "evaluation:" + UUID.randomUUID();
         UUID id = actions.enqueue(new ActionRequest(
-                ActionKind.EMAIL, null, key, key, JsonNodeFactory.instance.objectNode(), null, 3, null, null));
+                ActionKind.EMAIL,
+                null,
+                key,
+                key,
+                JsonNodeFactory.instance.objectNode(),
+                null,
+                3,
+                null,
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
         try {
             settle(50)
                     .expectStatus()

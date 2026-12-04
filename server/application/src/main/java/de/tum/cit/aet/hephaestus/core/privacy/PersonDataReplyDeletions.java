@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
@@ -224,7 +225,8 @@ class PersonDataReplyDeletions {
                 null,
                 MAX_ATTEMPTS,
                 null,
-                null));
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
     }
 
     /**

@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -114,19 +115,24 @@ public class WeeklyDigestFacts {
                 rows(workspaceId, repository.findReachedBetween(workspaceId, accountId, window.start(), window.end()));
         List<ProfileChangeDTO> changes = changes(workspaceId, accountId, window);
         OverviewWindow week = window.overview();
-        boolean unreadFromTheWeek =
-                practicePage.unreadCreatedAt(workspaceId, accountId).stream().anyMatch(week::contains);
-        boolean feedbackStands = rows.stream().anyMatch(row -> row.withdrawnAt() == null);
-        if (!feedbackStands && changes.isEmpty() && !unreadFromTheWeek) {
+        var unread = practicePage.unreadCreatedAt(workspaceId, accountId).stream()
+                .filter(week::contains)
+                .toList();
+        var standing = rows.stream().filter(row -> row.withdrawnAt() == null).toList();
+        var oldest = Stream.of(
+                        standing.stream().map(Row::deliveredAt),
+                        changes.stream().map(ProfileChangeDTO::at),
+                        unread.stream())
+                .flatMap(times -> times)
+                .min(Comparator.naturalOrder());
+        if (oldest.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(new WeeklyDigestPayload(
                 window,
-                rows.stream()
-                        .filter(row -> row.withdrawnAt() == null)
-                        .map(row -> row.feedback().getId())
-                        .toList(),
-                changes.stream().map(WeeklyDigestChangeKey::of).distinct().toList()));
+                standing.stream().map(row -> row.feedback().getId()).toList(),
+                changes.stream().map(WeeklyDigestChangeKey::of).distinct().toList(),
+                oldest.get()));
     }
 
     /** Several digests of one developer as they read now, from what each held, in order. */

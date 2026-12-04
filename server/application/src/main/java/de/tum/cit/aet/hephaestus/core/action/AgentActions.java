@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,13 +24,7 @@ public class AgentActions {
      */
     @Transactional
     public UUID enqueue(ActionRequest request) {
-        return store.enqueue(request, null);
-    }
-
-    /** Enqueues an effect with the source or target that can require a check after a restore. */
-    @Transactional
-    public UUID enqueue(ActionRequest request, @Nullable RestoreScope scope) {
-        return store.enqueue(request, scope);
+        return store.enqueue(request);
     }
 
     /** Erases live and ended actions addressed to this exact provider identity in the workspace. */

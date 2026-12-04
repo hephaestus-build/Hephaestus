@@ -54,5 +54,7 @@ public enum FeedbackStopReason {
     /**
      * The review's seal sent the copy on its own, and its first write had not started by {@link OnWorkCopyDeadline}.
      */
-    DEADLINE_PASSED;
+    DEADLINE_PASSED,
+    /** A restore check held the copy past its deadline. */
+    RESTORE_HELD;
 }

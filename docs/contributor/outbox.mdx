@@ -227,11 +227,13 @@ While the barrier is up:
 - `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
   A write outside the outbox, such as a direct reply to a review command, is dropped, not held.
 - The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
-- An action of a `CHECK` kind that is admitted while the barrier is up waits for its check too. Other kinds wait for the lift.
 
-After the lift, a `CHECK` action with a restore scope can still need a check.
-A `SourceTime` before the latest barrier's `held_since` requires a check.
-A `Target` requires a check until its workspace records a completed read for that target and barrier in `restore_target_read`.
+Each action kind declares a restore scope rule, and every request carries the scope that rule requires.
+A `SourceTime` requires a check while the barrier is up.
+After the lift, it requires a check if it predates the latest barrier's `held_since`.
+A `Target` created before `held_since` requires a check until its workspace records a read for that target and barrier.
+`NotNeeded` means the new action needs no check.
+An action that needs a check must use the queue.
 These checks do not change the recorded lift.
 
 Each kind has one `RestoreTreatment`:
@@ -246,7 +248,8 @@ A check holds a 10-minute check lease (`check_token`, `check_leased_until`).
 It ignores lanes, spends no attempt and holds no write fence.
 A check only reads.
 An adapter can return data for its `RestoreFollowUp` to apply in the settle transaction.
-The settle applies that data after it matches the check token and locks the action.
+The settle applies that data after it matches the check token and locks the action, before the end hook.
+An incomplete check cannot return follow-up data.
 Only a complete read may return `Absent`.
 Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
 `Unprovable` ends the action at once with `RESTORE_UNPROVEN` and records its reason.
@@ -258,6 +261,7 @@ The barrier lifts when no row is `PENDING`, and it stores the count of each outc
 A row that its caller enqueued while the lift ran can commit `PENDING` after it.
 Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
 After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
+If the reaper expires an action with a restore outcome, it records `RESTORE_HELD`.
 
 ## Observe it
 

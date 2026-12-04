@@ -364,11 +364,15 @@ public class FeedbackSendTransactions {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) return;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
-        if (reason == ActionStopReason.EXPIRED
+        if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)
                 && row.get().getState() == FeedbackState.READY
                 && children.stream().allMatch(c -> c.getWriteStartedAt() == null && c.getPostedAt() == null)) {
             // Only a send that a review's seal made on its own expires: its first write never started in time.
-            store.withhold(row.get(), FeedbackStopReason.DEADLINE_PASSED);
+            store.withhold(
+                    row.get(),
+                    reason == ActionStopReason.RESTORE_HELD
+                            ? FeedbackStopReason.RESTORE_HELD
+                            : FeedbackStopReason.DEADLINE_PASSED);
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);

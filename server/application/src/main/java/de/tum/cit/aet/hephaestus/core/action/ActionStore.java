@@ -79,7 +79,6 @@ class ActionStore {
             .toList();
 
     private final AgentActionRepository actions;
-    private final RestoreBarrierRepository barrier;
     private final ObjectMapper mapper;
 
     private @Nullable EvaluationObservations evaluation;
@@ -104,8 +103,8 @@ class ActionStore {
 
     /** Adds the action in the caller's transaction, or returns the one already enqueued under its key. */
     @Transactional
-    public UUID enqueue(ActionRequest request, @Nullable RestoreScope scope) {
-        return add(request, Duration.ZERO, scope)
+    public UUID enqueue(ActionRequest request) {
+        return add(request, Duration.ZERO)
                 .or(() -> actions.findIdByIdempotencyKey(request.idempotencyKey()))
                 .orElseThrow(() -> new IllegalStateException("An action under this key is being enqueued"));
     }
@@ -113,10 +112,10 @@ class ActionStore {
     /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */
     @Transactional
     public Optional<UUID> insert(ActionRequest request, Duration delay) {
-        return add(request, delay, null);
+        return add(request, delay);
     }
 
-    private Optional<UUID> add(ActionRequest request, Duration delay, @Nullable RestoreScope scope) {
+    private Optional<UUID> add(ActionRequest request, Duration delay) {
         return actions.insertAdmitted(
                         TimeOrderedIds.next(),
                         request.workspaceId(),
@@ -129,9 +128,8 @@ class ActionStore {
                         request.maxAttempts(),
                         request.expiresAt(),
                         delay.toSeconds(),
-                        RestoreBarrier.CHECK,
-                        scope instanceof RestoreScope.SourceTime source ? source.instant() : null,
-                        scope instanceof RestoreScope.Target target ? target.providerTarget() : null)
+                        request.restoreTime(),
+                        request.restoreTarget())
                 .map(id -> {
                     queued(request, id);
                     return id;
@@ -168,14 +166,13 @@ class ActionStore {
      * holds the outbox table cannot keep the refusal waiting. The insert then holds the same lock.
      *
      * @throws MaintenanceInProgressException while a database migration runs or waits ({@link MaintenanceBarrier})
-     * @throws SendingHeldException while the restore barrier holds every send ({@link RestoreBarrier}). A barrier that a
-     *     restore raises between the two statements makes the insert take nothing; a restore runs with every server
-     *     stopped, so this cannot happen in operation.
+     * @throws SendingHeldException while the restore barrier holds sends or the request requires a restore check
      */
     @Transactional
     public Optional<Claim> start(ActionRequest request, Duration lease) {
         if (!actions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-        if (barrier.isUp()) throw new SendingHeldException();
+        if (actions.sendingHeld(request.workspaceId(), request.restoreTime(), request.restoreTarget()))
+            throw new SendingHeldException();
         return actions.insertExecuting(
                         TimeOrderedIds.next(),
                         request.workspaceId(),
@@ -187,7 +184,9 @@ class ActionStore {
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
                         request.maxAttempts(),
                         request.expiresAt(),
-                        lease.toSeconds())
+                        lease.toSeconds(),
+                        request.restoreTime(),
+                        request.restoreTarget())
                 .map(row -> {
                     queued(request, row.getId());
                     return claim(row);

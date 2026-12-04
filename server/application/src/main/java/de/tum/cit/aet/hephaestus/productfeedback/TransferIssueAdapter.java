@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
@@ -94,7 +95,8 @@ class TransferIssueAdapter implements ActionAdapter {
                 payload.accountId(),
                 MAX_ATTEMPTS,
                 null,
-                null);
+                null,
+                RestoreScope.NotNeeded.INSTANCE);
     }
 
     @Override

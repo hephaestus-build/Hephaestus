@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.core.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewEffect;
@@ -70,7 +72,8 @@ class MentorEffects {
      * person's stored Slack user on that binding: the DM is addressed to the user, so the caller needs no network call.
      * {@code key} names the decision that sends it, so a retry of that decision writes nothing new.
      */
-    record UnpromptedNotice(long account, Binding binding, String nativeUserId, String key, Instant deadline) {
+    record UnpromptedNotice(
+            long account, Binding binding, String nativeUserId, String key, Instant occurredAt, Instant deadline) {
         UnpromptedNotice {
             if (key.isBlank() || key.length() > MAX_UNPROMPTED_KEY) {
                 throw new IllegalArgumentException(
@@ -135,18 +138,20 @@ class MentorEffects {
                 request.account(),
                 nativeAsker);
         Draft draft = Draft.opened(request, route);
+        Instant sourceTime = Objects.requireNonNullElse(SlackMessageTime.toInstant(sourceTs), Instant.EPOCH);
         String notice = noticeKey(request.account(), binding.connectionId());
         boolean first = !noticed;
         if (first) {
             write(
                     draft.notice(notice, request.opened().plus(NOTICE_DEADLINE), marker(notice)),
                     noticeLane(request.account(), binding.connectionId()),
-                    Duration.ZERO);
+                    Duration.ZERO,
+                    sourceTime);
         }
         String receiptKey = receiptKey(request.id());
         NewEffect receipt = draft.effect(receiptKey, EffectKind.RECEIPT, null, request.deadline(), marker(receiptKey));
         if (!first) {
-            write(receipt, receipt.key(), RECEIPT_DELAY);
+            write(receipt, receipt.key(), RECEIPT_DELAY, sourceTime);
         } else if (effects.insert(receipt) == 1) {
             var _ = effects.suppress(receipt.id(), request.account());
         }
@@ -199,7 +204,9 @@ class MentorEffects {
                 receipt.getRouteNativeAsker());
         String key = terminalKey(request.getId());
         NewEffect terminal = Draft.settled(request, route).effect(key, kind, basis, request.getDeadline(), marker(key));
-        write(terminal, lane(account, receipt.getRouteConnection()), Duration.ZERO);
+        Instant sourceTime =
+                Objects.requireNonNullElse(SlackMessageTime.toInstant(receipt.getRouteSourceTs()), Instant.EPOCH);
+        write(terminal, lane(account, receipt.getRouteConnection()), Duration.ZERO, sourceTime);
     }
 
     /**
@@ -239,7 +246,7 @@ class MentorEffects {
         String key = unpromptedKey(notice.account(), notice.key());
         NewEffect effect = Draft.unprompted(notice.account(), route, audience, stamp)
                 .notice(key, EffectKind.UNPROMPTED_NOTICE, notice.deadline(), marker(key));
-        return write(effect, lane(notice.account(), binding.connectionId()), Duration.ZERO)
+        return write(effect, lane(notice.account(), binding.connectionId()), Duration.ZERO, notice.occurredAt())
                 ? Optional.of(effect.id())
                 : Optional.empty();
     }
@@ -264,7 +271,7 @@ class MentorEffects {
     }
 
     /** Writes the row and its outbox action, or nothing when the key is taken. Whether it wrote the row. */
-    private boolean write(NewEffect effect, String lane, Duration delay) {
+    private boolean write(NewEffect effect, String lane, Duration delay, Instant sourceTime) {
         if (effects.insert(effect) != 1) return false;
         var request = new ActionRequest(
                 ActionKind.MENTOR_EFFECT,
@@ -277,7 +284,8 @@ class MentorEffects {
                 effect.account(),
                 MAX_ATTEMPTS,
                 effect.deadline(),
-                null);
+                null,
+                new RestoreScope.SourceTime(sourceTime));
         // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
         UUID action = actions.enqueueNew(request, delay)
                 .orElseThrow(() -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));

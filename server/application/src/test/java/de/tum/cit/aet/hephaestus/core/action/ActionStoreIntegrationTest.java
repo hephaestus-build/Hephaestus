@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
+import static de.tum.cit.aet.hephaestus.core.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -98,7 +99,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null);
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH));
 
         UUID id = actions.enqueue(request);
         assertThat(actions.enqueue(request)).isEqualTo(id);
@@ -543,7 +545,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 3,
                                 expiresAt,
-                                null),
+                                null,
+                                new RestoreScope.SourceTime(Instant.EPOCH)),
                         LEASE)
                 .orElseThrow();
     }
@@ -560,7 +563,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 Instant.now().minusSeconds(1),
-                null));
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
 
         assertThat(endStale(ActionStoreIntegrationTest::ignore))
                 .filteredOn(settled -> settled.id().equals(id))
@@ -695,8 +699,17 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             String key = "role-erasure:" + UUID.randomUUID();
             var payload = JsonNodeFactory.instance.objectNode().put("kind", "ROLE_CHANGED");
             payload.putObject("event").putObject("change").put(field, accountId);
-            mentioned.add(actions.enqueue(
-                    new ActionRequest(ActionKind.EMAIL, null, key, key, payload, recipient, 3, null, null)));
+            mentioned.add(actions.enqueue(new ActionRequest(
+                    ActionKind.EMAIL,
+                    null,
+                    key,
+                    key,
+                    payload,
+                    recipient,
+                    3,
+                    null,
+                    null,
+                    RestoreScope.NotNeeded.INSTANCE)));
         }
         UUID unrelated =
                 actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), recipient, 3));
@@ -740,8 +753,17 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .putObject("change")
                 .put("actorAccountId", actor);
         String otherKey = "role-export:" + UUID.randomUUID();
-        UUID other = actions.enqueue(
-                new ActionRequest(ActionKind.EMAIL, null, otherKey, otherKey, payload, recipient, 3, null, null));
+        UUID other = actions.enqueue(new ActionRequest(
+                ActionKind.EMAIL,
+                null,
+                otherKey,
+                otherKey,
+                payload,
+                recipient,
+                3,
+                null,
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
         String ownKey = "own-export:" + UUID.randomUUID();
         UUID own = actions.enqueue(request(ownKey, ownKey, actor, 3));
         var scope = new PersonScope(actor, List.of(), List.of());
@@ -777,8 +799,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .put("accountId", recipient)
                 .put("role", "ADMIN");
         String key = "role-immutable:" + UUID.randomUUID();
-        UUID id =
-                actions.enqueue(new ActionRequest(ActionKind.EMAIL, null, key, key, payload, recipient, 3, null, null));
+        UUID id = actions.enqueue(new ActionRequest(
+                ActionKind.EMAIL, null, key, key, payload, recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE));
 
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,role}', '\"OWNER\"'::jsonb) WHERE id = ?",
@@ -968,7 +990,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 maxAttempts,
                                 expires,
-                                null),
+                                null,
+                                fixtureScope(kind)),
                         LEASE)
                 .orElseThrow();
         if (writeStarted)
@@ -1015,7 +1038,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 null,
                 maxAttempts,
                 null,
-                null);
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH));
     }
 
     private static ActionRequest request(String lane, String key, @Nullable Long subject, int maxAttempts) {
@@ -1028,6 +1052,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 subject,
                 maxAttempts,
                 null,
-                null);
+                null,
+                RestoreScope.NotNeeded.INSTANCE);
     }
 }

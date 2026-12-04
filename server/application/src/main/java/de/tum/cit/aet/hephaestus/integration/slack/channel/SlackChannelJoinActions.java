@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.channel;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
@@ -43,6 +44,7 @@ public class SlackChannelJoinActions {
                 null,
                 3,
                 null,
-                null));
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
     }
 }

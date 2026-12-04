@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -147,7 +148,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH)));
         if (connectionReplaced) {
             // The workspace's Slack connection changes after the effect was queued.
             ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
@@ -213,7 +215,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH)));
         if (connectionReplaced) {
             ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(admitted);

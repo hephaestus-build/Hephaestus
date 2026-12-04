@@ -1,10 +1,29 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
+import static de.tum.cit.aet.hephaestus.core.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.exception.SendingHeldException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentActions;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentAnnouncement;
+import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEvent;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -21,6 +40,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
@@ -44,6 +65,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActionRepository repository;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private AgentActions actions;
@@ -280,7 +304,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldCheckAnActionOfACheckedKindThatWasAdmittedWhileTheBarrierWasUp() {
         raise(List.of());
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        Instant heldSince = databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
+        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.plusSeconds(1)), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
     }
@@ -329,11 +354,174 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", null);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "FILE_ISSUE, SOURCE_TIME, false",
+        "PUBLISH_REPORT, SOURCE_TIME, false",
+        "SLACK_NOTICE, SOURCE_TIME, false",
+        "SLACK_POST, SOURCE_TIME, false",
+        "SLACK_POST, SOURCE_TIME, true",
+        "SLACK_CONSENT, SOURCE_TIME, false",
+        "MENTOR_EFFECT, SOURCE_TIME, true",
+        "DELIVER_FEEDBACK, TARGET, false",
+        "EDIT_FEEDBACK, NOT_NEEDED, false",
+        "RETRACT_FEEDBACK, NOT_NEEDED, false",
+        "RESOLVE_FEEDBACK_THREAD, NOT_NEEDED, false",
+        "SLACK_JOIN, NOT_NEEDED, false",
+        "CLEANUP_ISSUE, NOT_NEEDED, true",
+        "EMAIL, NOT_NEEDED, false",
+        "SLACK_REPLY_DELETE, NOT_NEEDED, false"
+    })
+    void shouldApplyTheDeclaredScopeToAdmissions(ActionKind kind, RestoreScopeRule rule, boolean delayed) {
+        Instant earlier = raiseAndLift().minusSeconds(1);
+        RestoreScope scope = switch (rule) {
+            case SOURCE_TIME -> new RestoreScope.SourceTime(earlier);
+            case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), earlier);
+            case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
+        };
+        ActionRequest request = scopedRequest(kind, kind.instanceLevel() ? null : workspace(), scope, "found", null);
+
+        UUID id = delayed ? actions.enqueueNew(request, LEASE).orElseThrow() : actions.enqueue(request);
+
+        assertThat(row(id)).containsEntry("restore_outcome", rule == RestoreScopeRule.NOT_NEEDED ? null : "PENDING");
+    }
+
     @Test
-    void shouldSkipTheCheckWhenTheActionHasNoScopeAfterTheLift() {
+    void shouldCheckAReplyAndADigestUsingTheirSourceTimes() {
+        Instant heldSince = raiseAndLift();
+        long workspaceId = workspace();
+        long accountId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Restore reply")).getId());
+        var replies = context.getBean(ConversationSlackReplies.class);
+        UUID questionId = UUID.randomUUID();
+        var question = mock(ConversationEntry.class);
+        when(question.getId()).thenReturn(questionId);
+        when(question.getSlackTs()).thenReturn(SlackTs.ofInstant(heldSince.minusSeconds(1)));
+        var turn = mock(ConversationTurn.class);
+        when(turn.getWorkspaceId()).thenReturn(workspaceId);
+        when(turn.getId()).thenReturn(UUID.randomUUID());
+
+        transactions.executeWithoutResult(status -> replies.ended(turn, accountId, question));
+        UUID digest = replies.digest(workspaceId, accountId, UUID.randomUUID(), heldSince.minusSeconds(1))
+                .orElseThrow();
+
+        assertPending(ConversationSlackReplies.replyKey(questionId));
+        assertThat(row(digest)).containsEntry("restore_outcome", "PENDING");
+    }
+
+    @Test
+    void shouldCheckASlackNoticeUsingTheMessageTime() {
+        Instant heldSince = raiseAndLift();
+        long workspaceId = workspace();
+        var providers = mock(GitProviderRegistry.class);
+        when(providers.resolveProviderId(anyString(), anyString())).thenReturn(1L);
+        var notices = new SlackNoticeActions(actions, mapper, providers);
+        String channel = "D" + UUID.randomUUID();
+        String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
+
+        notices.reply(workspaceId, "T1", "U1", null, new SlackNotice(channel, null, ts, "Notice", false));
+
+        assertPending("slack_notice:" + workspaceId + ":T1:" + channel + ":" + ts);
+    }
+
+    @Test
+    void shouldCheckAConsentRetryFromBeforeTheBarrierAndSkipTheChannelJoin() {
+        Instant heldSince = raiseAndLift();
+        long workspaceId = workspace();
+        UUID marker = UUID.randomUUID();
+        long requestId = marker.getLeastSignificantBits() >>> 1;
+        var events = mock(SlackChannelConsentEventRepository.class);
+        when(events.findFirstActivationTime(workspaceId, "C1", 0L)).thenReturn(heldSince.minusSeconds(1));
+        var channel = mock(SlackMonitoredChannel.class);
+        when(channel.getWorkspaceId()).thenReturn(workspaceId);
+        when(channel.getId()).thenReturn(1L);
+        when(channel.getSlackChannelId()).thenReturn("C1");
+        when(channel.getSlackTeamId()).thenReturn("T1");
+        when(channel.getConsentAnnouncementId()).thenReturn(marker);
+        var retry = mock(SlackChannelConsentEvent.class);
+        when(retry.getId()).thenReturn(requestId);
+        var consent = new SlackConsentActions(actions, events, mapper);
+        var joins = new SlackChannelJoinActions(actions, events, mapper);
+
+        consent.enqueue(channel, retry, true);
+        joins.enqueue(channel, requestId);
+
+        assertPending(SlackConsentAnnouncement.idempotencyKey(workspaceId, requestId));
+        UUID join = repository
+                .findIdByIdempotencyKey("slack_join:" + workspaceId + ":1:" + requestId)
+                .orElseThrow();
+        assertThat(row(join)).containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldStartAnIssueTransferAfterTheLift() {
+        raiseAndLift();
+        var claim = store.start(
+                        scopedRequest(
+                                ActionKind.TRANSFER_ISSUE, null, RestoreScope.NotNeeded.INSTANCE, "transfer", null),
+                        LEASE)
+                .orElseThrow();
+
+        assertThat(row(claim.id())).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldRefuseASynchronousStartWhenTheSourceNeedsACheck() {
+        Instant earlier = raiseAndLift().minusSeconds(1);
+        var request = scopedRequest(ActionKind.FILE_ISSUE, null, new RestoreScope.SourceTime(earlier), "found", null);
+
+        assertThatThrownBy(() -> store.start(request, LEASE)).isInstanceOf(SendingHeldException.class);
+        assertThat(repository.findIdByIdempotencyKey(request.idempotencyKey())).isEmpty();
+    }
+
+    @Test
+    void shouldSkipTheCheckWhenTheTargetWasCreatedAfterTheBarrier() {
+        Instant heldSince = raiseAndLift();
+        UUID id = enqueueScoped(
+                workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), heldSince.plusSeconds(1)), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+    }
+
+    @Test
+    void shouldRecordRestoreHeldWhenTheDeadlinePassesDuringTheCheck() {
+        Instant heldSince = raiseAndLift();
+        var request = scopedRequest(
+                ActionKind.DELIVER_FEEDBACK,
+                workspace(),
+                new RestoreScope.Target("work:" + UUID.randomUUID(), heldSince.minusSeconds(1)),
+                "target",
+                null);
+        UUID id = actions.enqueue(request);
+        var claim = claimCheck(id);
+        jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
+        script.put("target", new CheckResult.Absent());
+
+        restoreChecks().run(claim);
+        store.endStale(id, admission(), ends::add);
+
+        assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "RESTORE_HELD");
+    }
+
+    @Test
+    void shouldRecordNoTargetReadWhenACheckReturnsUnknown() {
+        Instant heldSince = raiseAndLift();
+        long workspaceId = workspace();
+        String target = "work:" + UUID.randomUUID();
+        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target, heldSince.minusSeconds(1)), "target");
+        script.put("target", new CheckResult.Unknown());
+
+        restoreChecks().run(claimCheck(id));
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+        assertThat(targetRead(workspaceId, target, heldSince)).isFalse();
+    }
+
+    @Test
+    void shouldSkipTheCheckWhenTheKindNeedsNoScopeAfterTheLift() {
         raiseAndLift();
 
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(ActionKind.CLEANUP_ISSUE, "lane:" + UUID.randomUUID(), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", null);
     }
@@ -341,7 +529,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldSkipTheCheckWhenNoBarrierHasBeenRaised() {
         UUID source = enqueueScoped(null, new RestoreScope.SourceTime(Instant.EPOCH), "found");
-        UUID target = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+        UUID target = enqueueScoped(
+                workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH), "found");
 
         assertThat(row(source)).containsEntry("restore_outcome", null);
         assertThat(row(target)).containsEntry("restore_outcome", null);
@@ -351,7 +540,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldCheckATargetWithoutARecordedRead() {
         raiseAndLift();
 
-        UUID id = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+        UUID id = enqueueScoped(
+                workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
     }
@@ -363,7 +553,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         String target = "work:" + UUID.randomUUID();
         transactions.executeWithoutResult(status -> checks.recordTargetRead(workspaceId, target, heldSince));
 
-        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target), "found");
+        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target, Instant.EPOCH), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", null);
     }
@@ -376,7 +566,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> checks.recordTargetRead(workspaceId, target, earlier));
         raiseAndLift();
 
-        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target), "found");
+        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target, Instant.EPOCH), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
     }
@@ -388,7 +578,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long otherWorkspace = workspace(WORKSPACE + 1);
         transactions.executeWithoutResult(status -> checks.recordTargetRead(otherWorkspace, target, heldSince));
 
-        UUID id = enqueueScoped(workspace(), new RestoreScope.Target(target), "found");
+        UUID id = enqueueScoped(workspace(), new RestoreScope.Target(target, Instant.EPOCH), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
     }
@@ -398,7 +588,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         Instant heldSince = raiseAndLift();
         long workspaceId = workspace();
         String target = "work:" + UUID.randomUUID();
-        var scope = new RestoreScope.Target(target);
+        var scope = new RestoreScope.Target(target, Instant.EPOCH);
         UUID id = enqueueScoped(workspaceId, scope, "target");
         script.put("target", new CheckResult.WithFollowUp(new CheckResult.Absent(), new ReadTarget(target)));
         var stale = claimCheck(id);
@@ -440,7 +630,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldLeaseACheckForTenMinutes() {
         raiseAndLift();
-        UUID id = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+        UUID id = enqueueScoped(
+                workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH), "found");
         Instant before = databaseTime("SELECT clock_timestamp()");
 
         claimCheck(id);
@@ -462,7 +653,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                    now(), held_since, 'PENDING', now() + interval '15 minutes'
               FROM restore_barrier WHERE id = 1
             """, old, "lane:" + old, "restore:" + old + ":KNOWN");
-        UUID recent = enqueueScoped(workspace(), new RestoreScope.Target("work:" + UUID.randomUUID()), "found");
+        UUID recent = enqueueScoped(
+                workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH), "found");
         assertThat(row(recent)).containsEntry("restore_outcome", "PENDING");
         assertThat(barrier.isUp()).isFalse();
 
@@ -503,7 +695,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH)));
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", "NOT_DECODED");
@@ -582,17 +775,26 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {
-        return actions.enqueue(
-                new ActionRequest(
-                        workspaceId == null ? ActionKind.FILE_ISSUE : ActionKind.DELIVER_FEEDBACK,
-                        workspaceId,
-                        "lane:" + UUID.randomUUID(),
-                        "restore:" + UUID.randomUUID() + ":KNOWN",
-                        payload(n),
-                        null,
-                        3,
-                        null,
-                        null),
+        return actions.enqueue(scopedRequest(
+                workspaceId == null ? ActionKind.FILE_ISSUE : ActionKind.DELIVER_FEEDBACK,
+                workspaceId,
+                scope,
+                n,
+                null));
+    }
+
+    private static ActionRequest scopedRequest(
+            ActionKind kind, @Nullable Long workspaceId, RestoreScope scope, String n, @Nullable Instant expiresAt) {
+        return new ActionRequest(
+                kind,
+                workspaceId,
+                "lane:" + UUID.randomUUID(),
+                "restore:" + UUID.randomUUID() + ":KNOWN",
+                payload(n),
+                null,
+                3,
+                expiresAt,
+                null,
                 scope);
     }
 
@@ -622,14 +824,37 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                     """, Boolean.class, workspaceId, target, Timestamp.from(heldSince)));
     }
 
+    private void assertPending(String key) {
+        assertThat(row(repository.findIdByIdempotencyKey(key).orElseThrow()))
+                .containsEntry("restore_outcome", "PENDING");
+    }
+
     private UUID enqueueIn(long workspaceId, ActionKind kind, String lane, String n) {
         return actions.enqueue(new ActionRequest(
-                kind, workspaceId, lane, "restore:" + UUID.randomUUID() + ":KNOWN", payload(n), null, 3, null, null));
+                kind,
+                workspaceId,
+                lane,
+                "restore:" + UUID.randomUUID() + ":KNOWN",
+                payload(n),
+                null,
+                3,
+                null,
+                null,
+                fixtureScope(kind)));
     }
 
     private ActionRequest request(ActionKind kind, String lane, String n) {
         return new ActionRequest(
-                kind, null, lane, "restore:" + UUID.randomUUID() + ":KNOWN", payload(n), null, 3, null, null);
+                kind,
+                null,
+                lane,
+                "restore:" + UUID.randomUUID() + ":KNOWN",
+                payload(n),
+                null,
+                3,
+                null,
+                null,
+                fixtureScope(kind));
     }
 
     private static ObjectNode payload(String n) {

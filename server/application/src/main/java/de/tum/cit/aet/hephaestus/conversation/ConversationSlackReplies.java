@@ -1,14 +1,18 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.core.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -83,9 +87,10 @@ public class ConversationSlackReplies {
 
     /** Creates one digest note; the executor can carry it out immediately. */
     @Transactional
-    public Optional<UUID> digest(long workspaceId, long accountId, UUID digestId) {
+    public Optional<UUID> digest(long workspaceId, long accountId, UUID digestId, Instant oldestEntryAt) {
         return actions.enqueueNew(
-                request(workspaceId, accountId, digestKey(digestId), new Payload(digestId, null)), Duration.ZERO);
+                request(workspaceId, accountId, digestKey(digestId), new Payload(digestId, null), oldestEntryAt),
+                Duration.ZERO);
     }
 
     /** The action of a Slack turn's question, including an action another replica already claimed. */
@@ -103,9 +108,13 @@ public class ConversationSlackReplies {
 
     /** A Slack turn ended: enqueue its complete reply in the same transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(ConversationTurn turn, long accountId, UUID questionId) {
+    public void ended(ConversationTurn turn, long accountId, ConversationEntry question) {
+        UUID questionId = question.getId();
         String key = replyKey(questionId);
-        actions.enqueue(request(turn.getWorkspaceId(), accountId, key, new Payload(questionId, turn.getId())));
+        Instant sourceTime =
+                Objects.requireNonNullElse(SlackMessageTime.toInstant(question.getSlackTs()), Instant.EPOCH);
+        actions.enqueue(
+                request(turn.getWorkspaceId(), accountId, key, new Payload(questionId, turn.getId()), sourceTime));
     }
 
     /**
@@ -142,7 +151,7 @@ public class ConversationSlackReplies {
         actions.forgetEnded(workspaceId, keys);
     }
 
-    private ActionRequest request(long workspaceId, long accountId, String key, Payload payload) {
+    private ActionRequest request(long workspaceId, long accountId, String key, Payload payload, Instant sourceTime) {
         return new ActionRequest(
                 ActionKind.SLACK_POST,
                 workspaceId,
@@ -152,6 +161,7 @@ public class ConversationSlackReplies {
                 accountId,
                 MAX_ATTEMPTS,
                 null,
-                null);
+                null,
+                new RestoreScope.SourceTime(sourceTime));
     }
 }

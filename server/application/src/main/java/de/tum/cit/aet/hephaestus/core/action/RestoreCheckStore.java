@@ -94,13 +94,13 @@ public class RestoreCheckStore {
             case CheckResult.Located located ->
                 continued(barrier.decided(claim.id(), claim.token(), "LOCATED"), followUp);
             case CheckResult.Absent absent -> continued(barrier.decided(claim.id(), claim.token(), "ABSENT"), followUp);
-            case CheckResult.Unknown unknown ->
-                continued(
-                        barrier.unknown(
-                                claim.id(),
-                                claim.token(),
-                                RestoreChecks.backoff(claim.checks()).toSeconds()),
-                        followUp);
+            case CheckResult.Unknown unknown -> {
+                barrier.unknown(
+                        claim.id(),
+                        claim.token(),
+                        RestoreChecks.backoff(claim.checks()).toSeconds());
+                yield Optional.empty();
+            }
         };
     }
 

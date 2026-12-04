@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
@@ -137,7 +138,8 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH)));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
@@ -221,7 +223,8 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(Instant.EPOCH)));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))

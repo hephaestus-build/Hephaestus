@@ -21,6 +21,8 @@ public enum ActionStopReason {
     ATTEMPTS_EXHAUSTED,
     /** It was no longer timely before an attempt started, or before an attempt that lost its lease wrote anything. */
     EXPIRED,
+    /** The deadline passed while the action was held for restore reconciliation. */
+    RESTORE_HELD,
     /** A readback proved that the effect does not exist, and nothing should create it now. */
     ABSENT,
     /** A write may have reached the provider, and the outcome is unknown. */

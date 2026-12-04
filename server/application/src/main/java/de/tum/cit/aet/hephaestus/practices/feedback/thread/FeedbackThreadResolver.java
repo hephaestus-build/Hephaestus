@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback.thread;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemLineageRecorded;
@@ -128,7 +129,8 @@ class FeedbackThreadResolver {
                 developerId,
                 MAX_ATTEMPTS,
                 null,
-                null));
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
     }
 
     /** Standing that is no longer proven withdraws a resolve that has not begun to write; a written one stays. */

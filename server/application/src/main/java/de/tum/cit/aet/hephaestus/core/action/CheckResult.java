@@ -9,7 +9,13 @@ public sealed interface CheckResult {
     sealed interface Decision extends CheckResult {}
 
     /** A decision and the data its adapter applies through {@link RestoreFollowUp} in the settle. */
-    record WithFollowUp(Decision decision, RestoreFollowUp.Data data) implements CheckResult {}
+    record WithFollowUp(Decision decision, RestoreFollowUp.Data data) implements CheckResult {
+        public WithFollowUp {
+            if (decision instanceof Unknown) {
+                throw new IllegalArgumentException("An incomplete restore check cannot carry follow-up data");
+            }
+        }
+    }
 
     /** The effect exists. The action ends {@link ActionState#DONE}, and its adapter's {@code ended} hook runs. */
     record Found(@Nullable String readbackRef) implements Decision {}
