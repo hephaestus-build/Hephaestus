@@ -2,13 +2,36 @@ package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import reactor.core.publisher.Mono;
 
 @Tag("unit")
 class ScmDeliveryMarkersTest {
@@ -61,6 +84,65 @@ class ScmDeliveryMarkersTest {
                         "endCursor",
                         node -> {}))
                 .hasMessage("incomplete-page");
+    }
+
+    @Test
+    void findsTheGitLabIssueMarkerOnAnOlderDiscussionPage() {
+        var repository = new Repository();
+        repository.setNativeId(123L);
+        repository.setNameWithOwner("group/project");
+        repository.setProvider(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example"));
+        var repositories = mock(RepositoryRepository.class);
+        when(repositories.findAllByWorkspaceMonitors(42L)).thenReturn(List.of(repository));
+        var credential = mock(ActiveScm.class);
+        when(credential.kind()).thenReturn(IntegrationKind.GITLAB);
+        var connections = mock(ActiveScmConnections.class);
+        when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
+        when(connections.isCurrent(42L, credential)).thenReturn(true);
+
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(GraphQlClient.RequestSpec.class);
+        when(client.document(anyString())).thenAnswer(call -> {
+            assertThat(call.<String>getArgument(0)).contains("target: issue(iid: $iid)");
+            return request;
+        });
+        when(request.variables(Map.of("project", "group/project", "iid", "31"))).thenReturn(request);
+        when(request.execute())
+                .thenReturn(
+                        Mono.just(gitLabIssuePage(Map.of("hasPreviousPage", true, "startCursor", "older"), List.of())),
+                        Mono.just(gitLabIssuePage(
+                                Map.of("hasPreviousPage", false),
+                                List.of(Map.of(
+                                        "id", "gid://gitlab/Note/7",
+                                        "author", Map.of("id", "gid://gitlab/User/17"),
+                                        "discussion", Map.of("id", "gid://gitlab/Discussion/1"),
+                                        "body", DeliveryKeys.workMarker(LANE, 12, KEY, "summary"))))));
+        var gitlab = mock(GitLabGraphQlClientProvider.class);
+        when(gitlab.forRestoreRead(credential)).thenReturn(client);
+        var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("gitlab", gitlab);
+        var reader = new ScmDeliveryMarkers(
+                repositories,
+                connections,
+                mock(GitHubGraphQlClientProvider.class),
+                beans.getBeanProvider(GitLabGraphQlClientProvider.class),
+                beans.getBeanProvider(GitLabWebClients.class));
+
+        assertThat(reader.find(42L, new DeliveryMarkers.WorkItem("gitlab:123#31"), KEY))
+                .isEqualTo(new DeliveryMarkers.Found("gid://gitlab/Note/7", List.of("summary")));
+        verify(request).variable("before", "older");
+        verify(request, times(2)).execute();
+    }
+
+    private static ClientGraphQlResponse gitLabIssuePage(Map<String, ?> pageInfo, List<Map<String, ?>> nodes) {
+        return GraphQlResponses.of(
+                Map.of(
+                        "currentUser", Map.of("id", "gid://gitlab/User/17"),
+                        "project",
+                        Map.of(
+                                "id", "gid://gitlab/Project/123",
+                                "target", Map.of("notes", Map.of("pageInfo", pageInfo, "nodes", nodes)))),
+                List.of());
     }
 
     private static DeliveryMarkers.Marker marker(String nativeRef, String part) {
