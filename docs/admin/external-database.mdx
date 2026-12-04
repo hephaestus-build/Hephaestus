@@ -118,8 +118,9 @@ While the database is unavailable, the server fails closed:
   Slack delivers it again, and Hephaestus asks GitHub to deliver it again.
   For GitLab and Outline, see [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again).
 - No new outbox write starts, because its record cannot commit.
-  A write that may have reached a provider before the loss is read back or ends uncertain.
-  See [Read back or send at most once](/contributor/outbox#read-back-or-send-at-most-once).
+  A write that may have reached a provider before the loss is not simply sent again.
+  It is read back, repeated only where a repeat changes nothing, or ends uncertain.
+  The outbox rules name each kind's outcome: see [Read back or send at most once](/contributor/outbox#read-back-or-send-at-most-once).
 - The leases of outbox writes and agent runs run out on the database clock.
   Then another server takes the work, and a late result of the first server changes nothing.
 - When the connection comes back, each server looks at the queued work again. A lost notification does not delay it.
