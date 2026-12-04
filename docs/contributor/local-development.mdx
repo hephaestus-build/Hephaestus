@@ -78,6 +78,8 @@ vp run format:java
 vp run format:java:check
 ```
 
+`vp run format` runs `format:java` only when the change touches a Java source, a Gradle build script, or `server/gradle/libs.versions.toml`.
+
 The repository commands are the source of truth. Optional editor integrations:
 
 - [IntelliJ](https://plugins.jetbrains.com/plugin/13180-palantir-java-format)
