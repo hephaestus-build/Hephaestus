@@ -136,6 +136,7 @@ export function readQueue(cwd: string): string[] {
 		cwd,
 		encoding: "utf8",
 		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
 	const repository = githubRepository(origin.status === 0 ? origin.stdout.trim() : "");
 	if (repository === undefined) {
@@ -266,6 +267,7 @@ function hasCommit(cwd: string, revision: string): boolean {
 			{
 				cwd,
 				env: environmentWithoutGitRepository(),
+				stdio: "ignore",
 			},
 		).status === 0
 	);
@@ -288,6 +290,7 @@ function branchBlob(cwd: string, file: string): string | undefined {
 		cwd,
 		encoding: "utf8",
 		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
 	return committed.status === 0 ? committed.stdout.trim() : git(cwd, "hash-object", "--", file)[0];
 }
@@ -394,6 +397,7 @@ function refuseFork(cwd: string): void {
 		{
 			cwd,
 			encoding: "utf8",
+			maxBuffer: CAPTURE_LIMIT_BYTES,
 		},
 	);
 	if (fork.status !== 0 || fork.stdout.trim() !== "false") {
