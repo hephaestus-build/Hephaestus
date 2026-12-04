@@ -5,6 +5,58 @@ export type ClientOptions = {
 };
 
 /**
+ * An editor host's request to pair with a member's team project
+ */
+export type CreateHostPairingRequest = {
+	/**
+	 * The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)
+	 */
+	codeChallenge: string;
+	/**
+	 * Only S256
+	 */
+	codeChallengeMethod: "S256";
+	hostKind: HostKind;
+};
+
+/**
+ * The host's team grant, which lives 60 minutes and cannot be refreshed
+ */
+export type HostGrant = {
+	expiresAt: string;
+	/**
+	 * The bearer token. Keep it in memory only.
+	 */
+	grant: string;
+	team: HostGrantTeam;
+	workspace: HostGrantWorkspace;
+};
+
+export type HostGrantTeam = {
+	id: string;
+	name: string;
+};
+
+export type HostGrantWorkspace = {
+	name: string;
+	slug: string;
+};
+
+export type HostKind = "FIGJAM" | "FIGMA_DESIGN" | "APOLLON";
+
+/**
+ * A new pairing request. The host shows the code; a member types it in Hephaestus
+ */
+export type HostPairing = {
+	expiresAt: string;
+	pairingId: string;
+	/**
+	 * 8 characters; the host may show it as two groups of four
+	 */
+	userCode: string;
+};
+
+/**
  * Text that a client can render from a message catalog
  */
 export type Label = {
@@ -109,6 +161,16 @@ export type ProblemDetail = {
  */
 export type ProblemType = string;
 
+/**
+ * The editor's proof that it created the pairing request
+ */
+export type RedeemHostPairingRequest = {
+	/**
+	 * The code verifier that the host used for the S256 challenge (RFC 7636)
+	 */
+	codeVerifier: string;
+};
+
 export type DisconnectHostGrantData = {
 	body?: never;
 	path?: never;
@@ -138,3 +200,85 @@ export type DisconnectHostGrantResponses = {
 
 export type DisconnectHostGrantResponse =
 	DisconnectHostGrantResponses[keyof DisconnectHostGrantResponses];
+
+export type CreateHostPairingData = {
+	body: CreateHostPairingRequest;
+	path?: never;
+	query?: never;
+	url: "/host/pairings";
+};
+
+export type CreateHostPairingErrors = {
+	/**
+	 * The host kind, the code challenge or its method is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Too many pairing requests from this address (rate-limited). Retry-After tells when to try again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateHostPairingError = CreateHostPairingErrors[keyof CreateHostPairingErrors];
+
+export type CreateHostPairingResponses = {
+	/**
+	 * Created
+	 */
+	201: HostPairing;
+};
+
+export type CreateHostPairingResponse =
+	CreateHostPairingResponses[keyof CreateHostPairingResponses];
+
+export type RedeemHostPairingData = {
+	body: RedeemHostPairingRequest;
+	path: {
+		pairingId: string;
+	};
+	query?: never;
+	url: "/host/pairings/{pairingId}/grant";
+};
+
+export type RedeemHostPairingErrors = {
+	/**
+	 * The pairing is unavailable
+	 */
+	404: ProblemDetail;
+	/**
+	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * Too many redemption requests from this address (rate-limited). Retry-After tells when to try again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RedeemHostPairingError = RedeemHostPairingErrors[keyof RedeemHostPairingErrors];
+
+export type RedeemHostPairingResponses = {
+	/**
+	 * The pairing was redeemed for a team grant
+	 */
+	200: HostGrant;
+};
+
+export type RedeemHostPairingResponse =
+	RedeemHostPairingResponses[keyof RedeemHostPairingResponses];

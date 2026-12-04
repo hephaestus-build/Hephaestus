@@ -9,9 +9,15 @@ import type {
 	TDataShape,
 } from "./client/index.js";
 import type {
+	CreateHostPairingData,
+	CreateHostPairingErrors,
+	CreateHostPairingResponses,
 	DisconnectHostGrantData,
 	DisconnectHostGrantErrors,
 	DisconnectHostGrantResponses,
+	RedeemHostPairingData,
+	RedeemHostPairingErrors,
+	RedeemHostPairingResponses,
 } from "./types.gen.js";
 
 export type Options<
@@ -54,4 +60,46 @@ export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
 		],
 		url: "/host/grant",
 		...options,
+	});
+
+/**
+ * Ask a member to pair this host
+ *
+ * Answers a code that lives 5 minutes. The host shows it and opens the pairing page of Hephaestus without it. The member types the code there.
+ */
+export const createHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<CreateHostPairingData, ThrowOnError>,
+): RequestResult<CreateHostPairingResponses, CreateHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateHostPairingResponses,
+		CreateHostPairingErrors,
+		ThrowOnError
+	>({
+		url: "/host/pairings",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Redeem an approved pairing for a team grant
+ *
+ * Redeems the request once. With the right verifier, try again after 5 seconds if approval is pending or the account is changing.
+ */
+export const redeemHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<RedeemHostPairingData, ThrowOnError>,
+): RequestResult<RedeemHostPairingResponses, RedeemHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RedeemHostPairingResponses,
+		RedeemHostPairingErrors,
+		ThrowOnError
+	>({
+		url: "/host/pairings/{pairingId}/grant",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
