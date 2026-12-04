@@ -85,6 +85,11 @@ public class WorkspaceSlugService {
                 && !workspaceSlugHistoryRepository.existsByOldSlug(slug);
     }
 
+    /** Whether a workspace uses this slug now, as opposed to an earlier slug that only a reservation keeps. */
+    public boolean isCurrentSlug(String slug) {
+        return workspaceRepository.existsByWorkspaceSlug(slug);
+    }
+
     /**
      * Whether a slug of either kind is reserved: as itself, or as the keyed token that an erased namespace or an ended
      * personal space keeps instead. The database cannot check the token, whose key it never holds, so every creator

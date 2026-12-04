@@ -938,6 +938,48 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
+    /**
+     * The slug that the person's login names can be another workspace's current slug. The erasure moves the
+     * reservations of the erased namespace to keyed tokens, but that slug keeps its plain reservation: it names the
+     * other workspace (#6172).
+     */
+    @Test
+    void shouldKeepThePlainReservationOfAnotherWorkspacesSlugThatTheLoginNames() {
+        Account administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        Account target = accounts.saveAndFlush(new Account("Target"));
+        long targetId = Objects.requireNonNull(target.getId());
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        users.saveAndFlush(TestUserFactory.createUser(4747L, "Owned-Name", github));
+        link(target, github, "4747", null);
+        long other = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("owned-name"))
+                .getId());
+        jdbc.update("INSERT INTO workspace_slug_reservation(slug) VALUES ('owned-name') ON CONFLICT DO NOTHING");
+        installation("owned-name-install", "Owned-Name", AccountType.USER);
+        jdbc.update("UPDATE workspace SET status='PURGED' WHERE slug='owned-name-install'");
+        UUID requestId = personData
+                .preview(administratorId, targetId, List.of())
+                .request()
+                .getId();
+
+        personData.requestErasure(requestId, administratorId, false, false);
+        personData.run(requestId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, other))
+                .isEqualTo("owned-name");
+        assertThat(jdbc.queryForList("SELECT slug FROM workspace_slug_reservation", String.class))
+                .as("the other workspace's slug keeps its plain reservation; the erased slug moved to a token")
+                .contains("owned-name", namespaceReservations.slugToken("owned-name-install"))
+                .doesNotContain("owned-name-install", namespaceReservations.slugToken("owned-name"));
+    }
+
     /** A workspace installed on a provider account with this login, and its GitHub connection. */
     private long installation(String slug, String login, AccountType type) {
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);

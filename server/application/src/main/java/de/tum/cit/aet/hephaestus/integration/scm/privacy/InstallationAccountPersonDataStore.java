@@ -100,12 +100,15 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
                 "displayName",
                 ERASED_DISPLAY_NAME);
         // The slug trigger reserves the erased slug. The current slug and the slug that the login names, which
-        // an earlier slug may have been, keep their reservations as tokens.
+        // an earlier slug may have been, keep their reservations as tokens. A slug that another workspace uses now
+        // keeps its plain reservation: it is that workspace's name, not this namespace's (#6172).
         jdbc.update(
                 "UPDATE workspace SET account_login=:erasedSlug, slug=:erasedSlug, display_name=:displayName"
                         + " WHERE id=:workspace AND status='PURGED'",
                 parameters);
         for (String reserved : new LinkedHashSet<>(List.of(namespace.slug(), slugs.label(namespace.login())))) {
+            // The workspace's own slug is the erased one by now, so a current slug is another workspace's.
+            if (slugs.isCurrentSlug(reserved)) continue;
             var reservation = Map.of("reserved", reserved, "token", reservations.slugToken(reserved));
             if (jdbc.update("DELETE FROM workspace_slug_reservation WHERE slug=:reserved", reservation) > 0) {
                 jdbc.update(
