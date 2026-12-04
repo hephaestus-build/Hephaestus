@@ -1850,6 +1850,7 @@ export const ComparisonSchema = {
 	enum: [
 		"COMPARABLE",
 		"FIRST_SCAN",
+		"FIRST_REVIEW",
 		"METHOD_CHANGED",
 		"STANDARD_CHANGED",
 		"INCOMPLETE",
@@ -13469,10 +13470,10 @@ export const ReviewChangeSchema = {
 export const ReviewComparisonSchema = {
 	type: "object",
 	description:
-		"The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and\n item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no\n longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the\n problems of the practices that compare.",
+		"The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if\n there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.\n <code>MIXED</code> carries the problems of the practices that compare.",
 	properties: {
 		baselineReviewId: {
-			type: "string",
+			type: ["string", "null"],
 			format: "uuid",
 		},
 		comparison: {

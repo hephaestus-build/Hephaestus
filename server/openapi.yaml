@@ -17810,9 +17810,9 @@ paths:
       - Team reviews
   /workspaces/{workspaceSlug}/reviews/{reviewId}/compare:
     get:
-      description: "NOT_COMPARABLE names no problem: the work that either review read\
-        \ ended, the reader may not read one of them, or the baseline is not the review's\
-        \ own."
+      description: "The server selects the baseline. FIRST_REVIEW means a closed review\
+        \ of an available submitted version has no earlier closed review of the same\
+        \ item, setup and team. NOT_COMPARABLE means the comparison is unavailable."
       operationId: compareTeamReview
       parameters:
       - description: Workspace slug
@@ -17830,19 +17830,13 @@ paths:
         schema:
           type: string
           format: uuid
-      - in: query
-        name: baseline
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewComparison"
-          description: The problem changes
+          description: The comparison state and any problem changes
         "404":
           content:
             application/problem+json:
@@ -20685,6 +20679,7 @@ components:
       enum:
       - COMPARABLE
       - FIRST_SCAN
+      - FIRST_REVIEW
       - METHOD_CHANGED
       - STANDARD_CHANGED
       - INCOMPLETE
@@ -30396,13 +30391,14 @@ components:
     ReviewComparison:
       type: object
       description: |-
-        The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and
-         item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no
-         longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the
-         problems of the practices that compare.
+        The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if
+         there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.
+         <code>MIXED</code> carries the problems of the practices that compare.
       properties:
         baselineReviewId:
-          type: string
+          type:
+          - string
+          - "null"
           format: uuid
         comparison:
           $ref: "#/components/schemas/Comparison"

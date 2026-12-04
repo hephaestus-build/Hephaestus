@@ -824,6 +824,7 @@ export type CloseResearchDisclosure = {
 export type Comparison =
 	| "COMPARABLE"
 	| "FIRST_SCAN"
+	| "FIRST_REVIEW"
 	| "METHOD_CHANGED"
 	| "STANDARD_CHANGED"
 	| "INCOMPLETE"
@@ -6422,13 +6423,12 @@ export type ReviewChange = {
 };
 
 /**
- * The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and
- * item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no
- * longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the
- * problems of the practices that compare.
+ * The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if
+ * there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.
+ * <code>MIXED</code> carries the problems of the practices that compare.
  */
 export type ReviewComparison = {
-	baselineReviewId: string;
+	baselineReviewId: string | null;
 	comparison: Comparison;
 	problems: Array<ReviewProblemChange>;
 	reviewId: string;
@@ -24830,9 +24830,7 @@ export type CompareTeamReviewData = {
 		workspaceSlug: string;
 		reviewId: string;
 	};
-	query: {
-		baseline: string;
-	};
+	query?: never;
 	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare";
 };
 
@@ -24855,7 +24853,7 @@ export type CompareTeamReviewError = CompareTeamReviewErrors[keyof CompareTeamRe
 
 export type CompareTeamReviewResponses = {
 	/**
-	 * The problem changes
+	 * The comparison state and any problem changes
 	 */
 	200: ReviewComparison;
 };

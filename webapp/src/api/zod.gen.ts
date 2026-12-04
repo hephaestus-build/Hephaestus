@@ -469,6 +469,7 @@ export const zClientTokenRequest = z.object({
 export const zComparison = z.enum([
 	"COMPARABLE",
 	"FIRST_SCAN",
+	"FIRST_REVIEW",
 	"METHOD_CHANGED",
 	"STANDARD_CHANGED",
 	"INCOMPLETE",
@@ -6377,13 +6378,12 @@ export const zReviewProblemChange = z.object({
 });
 
 /**
- * The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and
- * item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no
- * longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the
- * problems of the practices that compare.
+ * The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if
+ * there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.
+ * <code>MIXED</code> carries the problems of the practices that compare.
  */
 export const zReviewComparison = z.object({
-	baselineReviewId: z.uuid(),
+	baselineReviewId: z.uuid().nullable(),
 	comparison: zComparison,
 	problems: z.array(zReviewProblemChange),
 	reviewId: z.uuid(),
