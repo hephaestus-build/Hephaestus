@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,22 +81,51 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldSkipAnErasedPersonsMembershipInAJpaSaveAndCostOnlyThatTransaction() {
+    void shouldStoreNoSkippedMembershipAndCommitTheRestOfThatTransaction() {
         long repositoryId = insertRepository();
         long erasedNativeId = nativeId();
         long erasedUserId = insertUser(erasedNativeId, "erased-member-" + UUID.randomUUID());
         long otherUserId = insertUser(nativeId(), "other-member-" + UUID.randomUUID());
         erase(erasedNativeId);
 
-        // A writer whose check ran before the erasure committed: its save reaches the database.
-        assertThatThrownBy(() -> new TransactionTemplate(transactions)
-                        .executeWithoutResult(status -> saveCollaborator(repositoryId, erasedUserId)))
-                .hasStackTraceContaining("row count");
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> saveCollaborator(repositoryId, otherUserId));
+        // A writer whose check ran before the erasure committed: both saves reach the database in one transaction.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            saveCollaborator(repositoryId, erasedUserId);
+            saveCollaborator(repositoryId, otherUserId);
+            // Hibernate drops the 0 row count of a batched insert, so the skipped row stays managed in this session.
+            assertThat(collaborators.findById(new RepositoryCollaborator.Id(repositoryId, erasedUserId)))
+                    .as("the session still holds the entity")
+                    .isPresent();
+            assertThat(collaboratorRows(repositoryId, erasedUserId))
+                    .as("the database stored no row")
+                    .isZero();
+        });
 
         assertThat(collaboratorRows(repositoryId, erasedUserId)).isZero();
-        assertThat(collaboratorRows(repositoryId, otherUserId)).isEqualTo(1L);
+        assertThat(collaboratorRows(repositoryId, otherUserId))
+                .as("the rest of the transaction commits")
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void shouldRollBackATransactionThatChangesASkippedMembershipAgain() {
+        long repositoryId = insertRepository();
+        long erasedNativeId = nativeId();
+        long erasedUserId = insertUser(erasedNativeId, "erased-member-" + UUID.randomUUID());
+        erase(erasedNativeId);
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    saveCollaborator(repositoryId, erasedUserId);
+                    RepositoryCollaborator held = collaborators
+                            .findById(new RepositoryCollaborator.Id(repositoryId, erasedUserId))
+                            .orElseThrow();
+                    held.updatePermission(RepositoryCollaborator.Permission.ADMIN);
+                    collaborators.saveAndFlush(held);
+                }))
+                .as("an update of the row that was never stored finds no row")
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(collaboratorRows(repositoryId, erasedUserId)).isZero();
     }
 
     @Test

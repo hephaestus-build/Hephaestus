@@ -300,8 +300,18 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                     .executeWithoutResult(status -> assertThat(fence.holdForWrite(
                                     List.of(new PersonIdentity(aliasIdentity.providerId(), identity.subject(), "T2"))))
                             .isTrue());
+            assertThat(jdbc.queryForList(
+                            "SELECT team_key FROM identity_restriction WHERE provider_id=? AND provider_user_key=?",
+                            String.class,
+                            aliasIdentity.providerId(),
+                            identity.subject()))
+                    .as("the alias carries the restriction of the erased Slack team only")
+                    .containsExactly("T1");
         } finally {
             release.countDown();
+            // The erasure copied its restriction to the alias row; a Slack row other than https://slack.com must not
+            // outlive this test, or every later Slack identity resolves to it and is refused.
+            jdbc.update("DELETE FROM identity_restriction WHERE provider_id=?", aliasIdentity.providerId());
             providers.deleteById(aliasIdentity.providerId());
         }
         assertThat(providers.findById(aliasIdentity.providerId())).isEmpty();

@@ -108,6 +108,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     @Test
     void linkingNewNativeIdentityToDeletingAccountIsRejectedBeforeWriting() {
+        // The new native identity takes an unclaimed account of its own; the deleting account must not absorb it.
+        when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.lockStatusForUpdate(42L)).thenReturn(Optional.of("DELETING"));
 
         assertThatThrownBy(() -> service.resolveOrProvision(
