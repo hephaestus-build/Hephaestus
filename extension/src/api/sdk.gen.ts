@@ -70,6 +70,9 @@ import type {
 	AdminDeliverPersonDataData,
 	AdminDeliverPersonDataErrors,
 	AdminDeliverPersonDataResponses,
+	AdminEraseNamespaceData,
+	AdminEraseNamespaceErrors,
+	AdminEraseNamespaceResponses,
 	AdminErasePersonDataData,
 	AdminErasePersonDataErrors,
 	AdminErasePersonDataResponses,
@@ -2363,6 +2366,32 @@ export const adminUpdateLoginProvider = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/login-providers/{registrationId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Erase a purged personal workspace's provider login that an earlier erasure left
+ */
+export const adminEraseNamespace = <ThrowOnError extends boolean = false>(
+	options: Options<AdminEraseNamespaceData, ThrowOnError>,
+): RequestResult<AdminEraseNamespaceResponses, AdminEraseNamespaceErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AdminEraseNamespaceResponses,
+		AdminEraseNamespaceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/person-data/erased-namespaces",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

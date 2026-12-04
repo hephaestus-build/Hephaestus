@@ -196,6 +196,42 @@ Copies already posted on a provider stay there.
 **Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
 The query still lists the person, because the person stays erased.
 
+### A purged personal workspace still holds an erased person's login
+
+**Cause:** Older releases kept the login of the person's personal workspace while the workspace existed.
+An erasure from such a release did not remove the login when the workspace was purged later.
+If that workspace was purged later, its slug, account login and connection names can still hold the login.
+
+**Fix:**
+
+1. List the candidates. This query changes nothing:
+
+   ```sql
+   SELECT w.id AS workspace_id, w.account_login, w.updated_at AS purged_at,
+          c.id AS connection_id, c.kind, c.config->>'serverUrl' AS host, c.display_name
+   FROM workspace w
+   LEFT JOIN connection c ON c.workspace_id = w.id AND c.kind IN ('GITHUB', 'GITLAB')
+   WHERE w.status = 'PURGED' AND w.account_type = 'USER' AND w.namespace_erased_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM connection g
+                     WHERE g.workspace_id = w.id AND g.kind = 'GITLAB' AND g.config->>'gitlabGroupId' IS NOT NULL)
+   ORDER BY w.id, c.id;
+   ```
+
+   GitLab workspaces are not listed, because Hephaestus does not record whether a GitLab namespace is a person's or a group's ([#6184](https://github.com/hephaestus-build/Hephaestus/issues/6184)).
+2. For each workspace, make sure that the login is the login of a person whose erasure is complete.
+   A row with no connection has no evidence: check it by hand before you continue.
+3. Sign in as an instance admin.
+   For each workspace that you checked, send `POST /admin/person-data/erased-namespaces`.
+   Give the workspace id and the ids of its connections that carry the login.
+   For example: `{"workspaceId": 42, "connectionIds": [7]}`.
+   Send an empty `connectionIds` list for a workspace without such a connection.
+4. Hephaestus checks again that the workspace is purged, personal, not erased yet and not a GitLab group's.
+   If a check fails, it answers `409` and changes nothing.
+   Otherwise, it replaces the namespace as an erasure does.
+   It changes only the purged workspace and the connections that you named.
+
+**Check:** The query no longer lists the workspace.
+
 ### The erasure refuses the preview
 
 **Cause:** A provider write started, or its result changed, after the preview.

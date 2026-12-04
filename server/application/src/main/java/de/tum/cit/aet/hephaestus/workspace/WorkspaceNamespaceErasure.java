@@ -23,7 +23,7 @@ public class WorkspaceNamespaceErasure {
     private final WorkspaceSlugService slugs;
 
     /** A workspace as its namespace erasure reads it, under the row lock. */
-    public record State(long id, boolean purged, String login, String slug, boolean erased) {}
+    public record State(long id, boolean purged, boolean personal, String login, String slug, boolean erased) {}
 
     /** Locks the workspace row for the caller's transaction. Empty when the workspace is gone. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -33,6 +33,7 @@ public class WorkspaceNamespaceErasure {
                 .map(workspace -> new State(
                         workspaceId,
                         workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
+                        workspace.getAccountType() == AccountType.USER,
                         workspace.getAccountLogin(),
                         workspace.getWorkspaceSlug(),
                         workspace.getNamespaceErasedAt() != null));

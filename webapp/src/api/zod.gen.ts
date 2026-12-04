@@ -265,6 +265,7 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_DELETED",
 	"SILENT_MODE_CHANGED",
 	"OPERATOR_STATEMENT_CHANGED",
+	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_ACTIVITY_CHANGED",
 	"PUBLIC_USAGE_CHANGED",
 	"PUBLIC_USAGE_WITHDRAWN",
@@ -914,6 +915,18 @@ export const zEmailTestResponse = z.object({
 	messageId: z.string().optional(),
 	outcome: zEmailDeliveryResultOutcome,
 	to: z.string().optional(),
+});
+
+export const zErasedNamespace = z.object({
+	connectionIds: z.array(z.int()).min(0).max(100),
+	workspaceId: z.int(),
+});
+
+export const zErasedNamespaceResult = z.object({
+	erasedConnections: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zErasureRequest = z.object({

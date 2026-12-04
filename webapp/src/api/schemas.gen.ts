@@ -873,6 +873,7 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_DELETED",
 		"SILENT_MODE_CHANGED",
 		"OPERATOR_STATEMENT_CHANGED",
+		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_ACTIVITY_CHANGED",
 		"PUBLIC_USAGE_CHANGED",
 		"PUBLIC_USAGE_WITHDRAWN",
@@ -4049,6 +4050,37 @@ export const EmailTestResponseSchema = {
 		},
 	},
 	required: ["outcome"],
+} as const;
+
+export const ErasedNamespaceSchema = {
+	type: "object",
+	properties: {
+		connectionIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+			maxItems: 100,
+			minItems: 0,
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["connectionIds", "workspaceId"],
+} as const;
+
+export const ErasedNamespaceResultSchema = {
+	type: "object",
+	properties: {
+		erasedConnections: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["erasedConnections"],
 } as const;
 
 export const ErasureRequestSchema = {
