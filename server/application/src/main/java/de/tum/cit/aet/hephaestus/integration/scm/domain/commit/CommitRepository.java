@@ -79,6 +79,14 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Nullable
     Boolean nativeUserErased(@Param("commitId") long commitId, @Param("nativeUserId") long nativeUserId);
 
+    /** The provider of a stored commit's repository; null when the commit is gone. */
+    @WorkspaceAgnostic("The commit mirror reads the provider of one stored commit's repository")
+    @Query(value = """
+        SELECT r.provider_id FROM git_commit c JOIN repository r ON r.id = c.repository_id WHERE c.id = :commitId
+        """, nativeQuery = true)
+    @Nullable
+    Long providerIdOfCommit(@Param("commitId") long commitId);
+
     /** Sets {@code author_id} only where still NULL, so a concurrent resolver's write is never clobbered. */
     @WorkspaceAgnostic("Author resolution links the commits of one shared repository to the user an email resolves to")
     @Modifying

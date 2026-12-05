@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Commit processing attributes no work to an erased person again (#6189). The erasure is reproduced as it leaves the
@@ -46,6 +49,9 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private long provider;
     private long erasedUser;
@@ -206,6 +212,19 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         assertThat(erasedActors.erased(COMMIT_ID, LIVE_NATIVE_ID, null))
                 .as("restricted only on another provider")
                 .isFalse();
+    }
+
+    /** Enrichment writes commit text only under this hold, which an erasure waits for. */
+    @Test
+    void shouldHoldLiveActorsForTheTextWriteAndRefuseWhenOneIsErased() {
+        var transaction = new TransactionTemplate(transactionManager);
+
+        Boolean live = transaction.execute(status -> erasedActors.holdNoneErased(COMMIT_ID, List.of(LIVE_NATIVE_ID)));
+        Boolean withErased = transaction.execute(
+                status -> erasedActors.holdNoneErased(COMMIT_ID, List.of(LIVE_NATIVE_ID, ERASED_NATIVE_ID)));
+
+        assertThat(live).isTrue();
+        assertThat(withErased).isFalse();
     }
 
     private long user(long nativeId, String login) {

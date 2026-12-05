@@ -26,9 +26,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -134,20 +135,51 @@ public class CommitMetadataEnrichmentService {
     /**
      * Tracks a commit whose {@code authors} connection overflowed the initial page.
      * Stores the commit database ID, SHA (for the follow-up query), the end cursor
-     * to continue pagination from, and the authored text that waits for the remaining
-     * pages, or {@code null} when the first page already named an erased person.
+     * to continue pagination from, the authored text that waits for the remaining
+     * pages, or {@code null} when it must stay as stored, and the account ids of the
+     * actors seen so far.
      */
     private record CommitWithAuthorCursor(
             Long commitId,
             String sha,
             String endCursor,
-            @Nullable AuthoredText pendingText) {}
+            @Nullable AuthoredText pendingText,
+            Actors actors) {}
+
+    /**
+     * What enrichment learned about a commit's actors (#6189): whether its text must stay as stored, because an actor
+     * is erased or the actor list cannot rule one out, and the account ids of the actors it saw.
+     */
+    private static final class Actors {
+        private boolean keepStoredText;
+        private final Set<Long> subjects = new HashSet<>();
+
+        private void add(@Nullable Long subject) {
+            if (subject != null) {
+                subjects.add(subject);
+            }
+        }
+    }
 
     /** The headline, body and signer login of a commit, which can name an erased person (#6189). */
     private record AuthoredText(
             @Nullable String headline,
             @Nullable String body,
-            @Nullable String signerLogin) {}
+            @Nullable String signerLogin) {
+
+        private static AuthoredText from(Map<String, Object> commitData) {
+            String signerLogin = null;
+            if (commitData.get("signature") instanceof Map<?, ?> signatureMap
+                    && signatureMap.get("signer") instanceof Map<?, ?> signerMap) {
+                signerLogin = normalizeString(signerMap.get("login"));
+            }
+            // R1: Use dedicated messageBody field from GraphQL instead of extracting from full message
+            return new AuthoredText(
+                    normalizeString(commitData.get("messageHeadline")),
+                    normalizeString(commitData.get("messageBody")),
+                    signerLogin);
+        }
+    }
 
     /**
      * Tracks a commit whose {@code associatedPullRequests} connection overflowed the initial page.
@@ -484,15 +516,17 @@ public class CommitMetadataEnrichmentService {
         String context = "commit " + sha.substring(0, 7) + " in " + nameWithOwner;
 
         // A commit that names an erased person stores no row for them and keeps the text the erasure cleared (#6189).
-        var namesErasedPerson = new AtomicBoolean();
-        CommitWithAuthorCursor authorOverflow = processAuthors(commitData, commitId, sha, context, namesErasedPerson);
-        processCommitter(commitData, commitId, namesErasedPerson);
+        var actors = new Actors();
+        CommitWithAuthorCursor authorOverflow = processAuthors(commitData, commitId, sha, context, actors);
+        processCommitter(commitData, commitId, actors);
         CommitWithPrCursor prOverflow = processAssociatedPullRequests(commitData, commitId, sha, repositoryId, context);
-        AuthoredText text = namesErasedPerson.get() ? null : authoredText(commitData);
+        AuthoredText text = actors.keepStoredText ? null : AuthoredText.from(commitData);
         if (authorOverflow != null) {
             // The text waits until the remaining author pages show that they name no erased person.
             authorOverflow = new CommitWithAuthorCursor(
-                    authorOverflow.commitId(), authorOverflow.sha(), authorOverflow.endCursor(), text);
+                    authorOverflow.commitId(), authorOverflow.sha(), authorOverflow.endCursor(), text, actors);
+            text = null;
+        } else if (text != null && !erasedActors.holdNoneErased(commitId, actors.subjects)) {
             text = null;
         }
         updateEnrichmentMetadata(commitData, commitId, text);
@@ -506,19 +540,17 @@ public class CommitMetadataEnrichmentService {
      */
     @Nullable
     private CommitWithAuthorCursor processAuthors(
-            Map<String, Object> commitData,
-            Long commitId,
-            String sha,
-            String context,
-            AtomicBoolean namesErasedPerson) {
+            Map<String, Object> commitData, Long commitId, String sha, String context, Actors actors) {
         Object authorsObj = commitData.get("authors");
         if (!(authorsObj instanceof Map<?, ?> authorsMap)) {
+            actors.keepStoredText = true;
             return null;
         }
 
         Integer totalCount = extractInteger(authorsMap.get("totalCount"));
         Object nodesObj = authorsMap.get("nodes");
         if (!(nodesObj instanceof List<?> nodes)) {
+            actors.keepStoredText = true;
             return null;
         }
 
@@ -532,6 +564,8 @@ public class CommitMetadataEnrichmentService {
         for (int ordinal = 0; ordinal < nodes.size(); ordinal++) {
             Object nodeObj = nodes.get(ordinal);
             if (!(nodeObj instanceof Map<?, ?> authorNode)) {
+                // An author GitHub could not return can be an erased person.
+                actors.keepStoredText = true;
                 continue;
             }
 
@@ -540,9 +574,10 @@ public class CommitMetadataEnrichmentService {
             // Resolve user ID if available; an erased account counts even without an email
             Long nativeUserId = extractNativeUserId(authorNode);
             if (erasedActors.erased(commitId, nativeUserId, email)) {
-                namesErasedPerson.set(true);
+                actors.keepStoredText = true;
                 continue;
             }
+            actors.add(erasedActors.subject(nativeUserId, email));
             if (email == null) {
                 continue;
             }
@@ -556,8 +591,12 @@ public class CommitMetadataEnrichmentService {
         if (overflowed) {
             String endCursor = extractEndCursor(authorsMap);
             if (endCursor != null) {
-                return new CommitWithAuthorCursor(commitId, sha, endCursor, null);
+                return new CommitWithAuthorCursor(commitId, sha, endCursor, null, actors);
             }
+        }
+        if (overflowed || !lastPage(authorsMap)) {
+            // Authors that cannot be fetched can include an erased person.
+            actors.keepStoredText = true;
         }
 
         return null;
@@ -566,7 +605,7 @@ public class CommitMetadataEnrichmentService {
     /**
      * Extracts the committer from the GraphQL response and upserts as a COMMITTER contributor.
      */
-    private void processCommitter(Map<String, Object> commitData, Long commitId, AtomicBoolean namesErasedPerson) {
+    private void processCommitter(Map<String, Object> commitData, Long commitId, Actors actors) {
         Object committerObj = commitData.get("committer");
         if (!(committerObj instanceof Map<?, ?> committerMap)) {
             return;
@@ -576,9 +615,10 @@ public class CommitMetadataEnrichmentService {
         String name = normalizeString(committerMap.get("name"));
         Long nativeUserId = extractNativeUserId(committerMap);
         if (erasedActors.erased(commitId, nativeUserId, email)) {
-            namesErasedPerson.set(true);
+            actors.keepStoredText = true;
             return;
         }
+        actors.add(erasedActors.subject(nativeUserId, email));
         if (email == null) {
             return;
         }
@@ -651,7 +691,7 @@ public class CommitMetadataEnrichmentService {
         String cursor = overflow.endCursor();
         int totalFetched = AUTHORS_PAGE_SIZE; // Already fetched this many in the batch query
         int page = 0;
-        boolean namesErasedPerson = false;
+        boolean keepStoredText = false;
         boolean complete = false;
 
         while (cursor != null && page < MAX_FOLLOW_UP_PAGES) {
@@ -689,6 +729,7 @@ public class CommitMetadataEnrichmentService {
             for (int i = 0; i < nodes.size(); i++) {
                 Object nodeObj = nodes.get(i);
                 if (!(nodeObj instanceof Map<?, ?> authorNode)) {
+                    keepStoredText = true;
                     continue;
                 }
 
@@ -696,9 +737,10 @@ public class CommitMetadataEnrichmentService {
                 String name = normalizeString(authorNode.get("name"));
                 Long nativeUserId = extractNativeUserId(authorNode);
                 if (erasedActors.erased(overflow.commitId(), nativeUserId, email)) {
-                    namesErasedPerson = true;
+                    keepStoredText = true;
                     continue;
                 }
+                overflow.actors().add(erasedActors.subject(nativeUserId, email));
                 if (email == null) {
                     continue;
                 }
@@ -716,14 +758,14 @@ public class CommitMetadataEnrichmentService {
                 cursor = extractEndCursor(authorsConnection);
             } else {
                 cursor = null;
-                complete = true;
+                complete = lastPage(authorsConnection);
             }
         }
 
         // Only a complete author list shows that the withheld text names no erased person.
         AuthoredText text = overflow.pendingText();
-        if (complete && !namesErasedPerson && text != null) {
-            writeAuthoredText(overflow.commitId(), text);
+        if (complete && !keepStoredText && text != null) {
+            writeAuthoredText(overflow, text);
         }
 
         if (page >= MAX_FOLLOW_UP_PAGES && cursor != null) {
@@ -1066,41 +1108,43 @@ public class CommitMetadataEnrichmentService {
                 onBehalfOfLogin);
     }
 
-    private static AuthoredText authoredText(Map<String, Object> commitData) {
-        String signerLogin = null;
-        if (commitData.get("signature") instanceof Map<?, ?> signatureMap
-                && signatureMap.get("signer") instanceof Map<?, ?> signerMap) {
-            signerLogin = normalizeString(signerMap.get("login"));
+    /**
+     * Writes the text that waited for a commit's remaining author pages; every other column keeps its value. The hold
+     * refuses an actor that an erasure restricted while the pages were fetched. A failure keeps the stored text and
+     * lets the other commits' follow-ups run.
+     */
+    private void writeAuthoredText(CommitWithAuthorCursor overflow, AuthoredText text) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                if (erasedActors.holdNoneErased(overflow.commitId(), overflow.actors().subjects)) {
+                    commitRepository.updateEnrichmentMetadata(
+                            overflow.commitId(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            text.headline(),
+                            text.body(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            text.signerLogin(),
+                            null,
+                            null,
+                            null);
+                }
+            });
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Failed to store commit text after author follow-up, keeping the stored text: sha={}, error={}",
+                    overflow.sha(),
+                    e.getClass().getSimpleName());
         }
-        // R1: Use dedicated messageBody field from GraphQL instead of extracting from full message
-        return new AuthoredText(
-                normalizeString(commitData.get("messageHeadline")),
-                normalizeString(commitData.get("messageBody")),
-                signerLogin);
-    }
-
-    /** Writes the text that waited for a commit's remaining author pages; every other column keeps its value. */
-    private void writeAuthoredText(Long commitId, AuthoredText text) {
-        commitRepository.updateEnrichmentMetadata(
-                commitId,
-                null,
-                null,
-                null,
-                null,
-                null,
-                text.headline(),
-                text.body(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                text.signerLogin(),
-                null,
-                null,
-                null);
     }
 
     // Utility methods
@@ -1135,6 +1179,12 @@ public class CommitMetadataEnrichmentService {
             return s;
         }
         return null;
+    }
+
+    /** Whether GitHub says this page is the connection's last one; a missing answer is not. */
+    private static boolean lastPage(Map<?, ?> connectionMap) {
+        return connectionMap.get("pageInfo") instanceof Map<?, ?> pageInfo
+                && Boolean.FALSE.equals(pageInfo.get("hasNextPage"));
     }
 
     /**

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -115,7 +116,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
                 new TransactionTemplate(transactionManager),
-                new ErasedCommitActors(commits));
+                new ErasedCommitActors(commits, context.getBean(PersonDataWriteFence.class)));
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
@@ -372,7 +373,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 coordinator,
                 exceptionClassifier,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                new ErasedCommitActors(commitRepository));
+                new ErasedCommitActors(commitRepository, mock(PersonDataWriteFence.class)));
     }
 
     private void assertProbingWith(int answeredCalls) {
