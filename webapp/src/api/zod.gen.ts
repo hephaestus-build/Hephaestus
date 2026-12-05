@@ -4777,19 +4777,6 @@ export const zSavePersonalGoal = z.object({
 	words: z.string().min(0).max(500),
 });
 
-export const zScanAvailability = z.object({
-	expired: z.boolean(),
-	expiredProofPairs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	rawRetentionEndsAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	withheldProofPairs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
 export const zScanCounts = z.object({
 	couldNotDetermine: z
 		.int()
@@ -5102,6 +5089,22 @@ export const zScanDetail = z.object({
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),
+});
+
+export const zScanRepositoryVisibility = z.enum(["PUBLIC", "NOT_PUBLIC", "UNCONFIRMED"]);
+
+export const zScanAvailability = z.object({
+	expired: z.boolean(),
+	expiredProofPairs: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	rawRetentionEndsAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	repositoryVisibility: zScanRepositoryVisibility,
+	withheldProofPairs: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zScanSummary = z.object({

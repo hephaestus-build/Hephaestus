@@ -16588,12 +16588,23 @@ export const ScanAvailabilitySchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		repositoryVisibility: {
+			$ref: "#/components/schemas/ScanRepositoryVisibility",
+			description:
+				"Whether the scanned repository is public on the provider now, as a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).",
+		},
 		withheldProofPairs: {
 			type: "integer",
 			format: "int32",
 		},
 	},
-	required: ["expired", "expiredProofPairs", "rawRetentionEndsAt", "withheldProofPairs"],
+	required: [
+		"expired",
+		"expiredProofPairs",
+		"rawRetentionEndsAt",
+		"repositoryVisibility",
+		"withheldProofPairs",
+	],
 } as const;
 
 export const ScanCountsSchema = {
@@ -17086,6 +17097,11 @@ export const ScanReportProblemSchema = {
 		"problem",
 		"resultId",
 	],
+} as const;
+
+export const ScanRepositoryVisibilitySchema = {
+	type: "string",
+	enum: ["PUBLIC", "NOT_PUBLIC", "UNCONFIRMED"],
 } as const;
 
 export const ScanSummarySchema = {

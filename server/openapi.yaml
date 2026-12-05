@@ -16715,6 +16715,14 @@ paths:
                 type: string
                 format: binary
           description: SARIF report
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The scan has not finished, its repository source is unavailable,\
+            \ or the repository is not public on the provider: the export covers public\
+            \ repositories only (ADR 0125 decision 7)"
         "4XX":
           content:
             application/problem+json:
@@ -32919,6 +32927,11 @@ components:
           - string
           - "null"
           format: date-time
+        repositoryVisibility:
+          $ref: "#/components/schemas/ScanRepositoryVisibility"
+          description: "Whether the scanned repository is public on the provider now,\
+            \ as a sync confirmed it recently. The SARIF export covers public repositories\
+            \ only (ADR 0125 decision 7)."
         withheldProofPairs:
           type: integer
           format: int32
@@ -32926,6 +32939,7 @@ components:
       - expired
       - expiredProofPairs
       - rawRetentionEndsAt
+      - repositoryVisibility
       - withheldProofPairs
     ScanCounts:
       type: object
@@ -33297,6 +33311,12 @@ components:
       - previousProblemId
       - problem
       - resultId
+    ScanRepositoryVisibility:
+      type: string
+      enum:
+      - PUBLIC
+      - NOT_PUBLIC
+      - UNCONFIRMED
     ScanSummary:
       type: object
       properties:

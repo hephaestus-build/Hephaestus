@@ -7352,6 +7352,10 @@ export type ScanAvailability = {
 	expired: boolean;
 	expiredProofPairs: number;
 	rawRetentionEndsAt: Date | null;
+	/**
+	 * Whether the scanned repository is public on the provider now, as a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).
+	 */
+	repositoryVisibility: ScanRepositoryVisibility;
 	withheldProofPairs: number;
 };
 
@@ -7478,6 +7482,8 @@ export type ScanReportProblem = {
 	problem: Problem;
 	resultId: string;
 };
+
+export type ScanRepositoryVisibility = "PUBLIC" | "NOT_PUBLIC" | "UNCONFIRMED";
 
 export type ScanSummary = {
 	baselineScanId?: string;
@@ -23846,6 +23852,10 @@ export type ExportScanSarifData = {
 };
 
 export type ExportScanSarifErrors = {
+	/**
+	 * The scan has not finished, its repository source is unavailable, or the repository is not public on the provider: the export covers public repositories only (ADR 0125 decision 7)
+	 */
+	409: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
