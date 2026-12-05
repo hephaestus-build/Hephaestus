@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.core.auth.consent.ResearchConsentTestSupport;
@@ -42,6 +43,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real signed browser/client tokens, native assurance and the actual disclosure/consent database. */
@@ -116,6 +118,26 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         participantKey = subjects.findForDisclosure(workspaceId(), existingDataset)
                 .getFirst()
                 .getParticipantKey();
+    }
+
+    /**
+     * ADR 0141 decision 2: a dataset has at least 20 participants. Below that floor a release is refused
+     * ({@code research-too-few-participants}) and nothing is released. The fixture's workspace has one
+     * consenting participant.
+     */
+    @Test
+    void shouldRefuseAReleaseBelowTheMinimumOfTwentyParticipants() {
+        long before = releasedIn(workspaceId());
+
+        assertThatThrownBy(() -> service.release(workspaceId(), day, day, useUntil(), adminId()))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("participants");
+        assertThat(releasedIn(workspaceId())).isEqualTo(before);
+    }
+
+    private long releasedIn(long workspaceId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspaceId));
     }
 
     @ParameterizedTest
