@@ -131,7 +131,7 @@ export const DisagreementNeedsAReason = meta.story({
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).toBeRequired();
 		await expect(field).toHaveAccessibleDescription(
-			/Add your reason so a workspace admin can read it\./u,
+			/Add your reason for workspace admins\. They can read it for 30 days\. After that, they see only that you disagreed\./u,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(canvas.getByRole("textbox", { name: "Why do you disagree?" })).toBeVisible();

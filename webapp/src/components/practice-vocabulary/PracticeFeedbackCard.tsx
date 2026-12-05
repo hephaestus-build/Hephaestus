@@ -28,6 +28,7 @@ import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
 import {
+	DISAGREEMENT_READ_PERIOD,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
@@ -658,7 +659,7 @@ export function PracticeFeedbackCard({
 						label="What is wrong in this feedback?"
 						placeholder="One or two sentences on what is wrong"
 						required
-						audience="Workspace admins read your sentence, not the card, and can correct its observations or withdraw it. The card stays open until then."
+						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it, and the card stays open until they do.`}
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}
