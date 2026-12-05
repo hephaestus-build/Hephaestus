@@ -55,7 +55,7 @@ class GetReviewTimingTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
         {"type": "object", "additionalProperties": false,
-         "required": ["from", "to", "asked", "queue", "preparation", "model", "posted", "total", "totalShares", "finished", "finishedShares", "read", "waitingLong", "finishedAfterMerge"],
+         "required": ["from", "to", "asked", "queue", "preparation", "model", "posted", "total", "totalShares", "finished", "finishedShares", "waitingLong", "finishedAfterMerge"],
          "properties": {
            "from": {"type": "string", "format": "date-time"},
            "to": {"type": "string", "format": "date-time"},
@@ -68,7 +68,6 @@ class GetReviewTimingTool implements McpTool {
            "totalShares": %2$s,
            "finished": %1$s,
            "finishedShares": %2$s,
-           "read": %1$s,
            "waitingLong": {"type": "integer", "description": "Reviews still waiting after more than 10 minutes."},
            "finishedAfterMerge": {"type": "integer", "description": "Reviews that finished after the work was merged."}}}
         """.formatted(STAGE_SCHEMA, SHARES_SCHEMA);
@@ -107,6 +106,8 @@ class GetReviewTimingTool implements McpTool {
                 Result.of(timing.timing(WorkspaceContextHolder.getContext().id(), range)));
     }
 
+    // Leaves out the READ stage: when a person first read their feedback is not an operational fact
+    // of ADR 0172 decision 1, and in a small team its median is one person's reading time.
     record Result(
             Instant from,
             Instant to,
@@ -119,7 +120,6 @@ class GetReviewTimingTool implements McpTool {
             @Nullable Shares totalShares,
             Stage finished,
             @Nullable Shares finishedShares,
-            Stage read,
             long waitingLong,
             long finishedAfterMerge) {
         static Result of(ReviewTimingDTO timing) {
@@ -135,7 +135,6 @@ class GetReviewTimingTool implements McpTool {
                     Shares.of(timing.totalShares()),
                     Stage.of(timing.finished()),
                     Shares.of(timing.finishedShares()),
-                    Stage.of(timing.read()),
                     timing.waitingLong(),
                     timing.finishedAfterMerge());
         }

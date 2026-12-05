@@ -147,10 +147,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         "totalShares",
                         "finished",
                         "finishedShares",
-                        "read",
                         "waitingLong",
                         "finishedAfterMerge");
-        for (String stage : List.of("asked", "queue", "preparation", "model", "posted", "total", "finished", "read")) {
+        for (String stage : List.of("asked", "queue", "preparation", "model", "posted", "total", "finished")) {
             assertThat(timing.path(stage).propertyNames()).containsExactlyInAnyOrder("medianSeconds", "p90Seconds");
         }
         assertThat(timing.path("finished").path("medianSeconds").asDouble()).isEqualTo(60);
@@ -159,6 +158,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(timing.path("finishedShares").isNull()).isTrue();
         assertThat(timing.path("waitingLong").asLong()).isOne();
         assertThat(timing.path("finishedAfterMerge").asLong()).isZero();
+        assertThat(timing.has("read")).isFalse();
+        assertThat(timing.has("feedbackWithheldAsMerged")).isFalse();
     }
 
     @Test
