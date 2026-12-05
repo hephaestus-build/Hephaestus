@@ -28,7 +28,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  */
 @Tag("database")
 class SyncHonoursErasureMigrationTest {
-    private static final String CHANGELOG = "20261204151702-fix-sync-honours-erasure-restriction.xml";
+    private static final String CHANGELOG = "20261205130342-fix-sync-honours-erasure-restriction.xml";
     private static final long NAMED = 998_101;
     private static final long ALIAS = 998_102;
     private static final long OTHER_ORIGIN = 998_103;
@@ -164,7 +164,7 @@ class SyncHonoursErasureMigrationTest {
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT count(*) FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG
-                                + "' AND id='1796397422039-5'"))
+                                + "' AND id='1796475822501-5'"))
                 .containsExactly("0");
     }
 
