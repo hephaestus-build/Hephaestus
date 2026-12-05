@@ -65,21 +65,35 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheTombstoneWhenASyncInsertsOrUpdatesAnErasedPersonsRow() {
+    void shouldWriteNoNewProfileWhenASyncInsertsOrUpdatesAnErasedPersonsRow() {
         long existingNativeId = nativeId();
-        long existingId = insertUser(existingNativeId, "existing-" + UUID.randomUUID());
+        String existingLogin = "existing-" + UUID.randomUUID();
+        long existingId = insertUser(existingNativeId, existingLogin);
+        long tombstonedNativeId = nativeId();
+        long tombstonedId = insertUser(tombstonedNativeId, "tombstoned-" + UUID.randomUUID());
         long newNativeId = nativeId();
         erase(existingNativeId);
+        erase(tombstonedNativeId);
         erase(newNativeId);
+        // The erasure's own profile step, as the SCM catalog writes it.
+        jdbc.update(
+                "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
+                tombstonedId);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             upsert(existingNativeId, "existing-again-" + UUID.randomUUID());
+            upsert(tombstonedNativeId, "tombstoned-again-" + UUID.randomUUID());
             upsert(newNativeId, "new-" + UUID.randomUUID());
         });
 
-        assertThat(tombstoned(existingId))
-                .as("an update keeps the existing row's tombstone")
-                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT concat_ws('|',login,coalesce(name,'<null>'),coalesce(avatar_url,'<null>'),"
+                                + "coalesce(html_url,'<null>')) FROM \"user\" WHERE id=?",
+                        String.class,
+                        existingId))
+                .as("an update before the erasure's profile step writes no new value")
+                .isEqualTo(existingLogin + "|<null>|<null>|<null>");
+        assertThat(tombstoned(tombstonedId)).as("an update keeps the tombstone").isTrue();
         long newId = users.findByNativeIdAndProviderId(newNativeId, provider)
                 .map(User::getId)
                 .orElseThrow();

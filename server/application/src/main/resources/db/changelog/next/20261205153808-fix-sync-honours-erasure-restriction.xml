@@ -18,18 +18,42 @@ $$;
         </rollback>
     </changeSet>
     <changeSet id="1796485088260-2" author="hephaestus">
-        <comment>A provider sync can never store an erased person's profile again: the row keeps its tombstone. The function is VOLATILE PL/pgSQL, so each check reads the restrictions that committed before it, also while the statement runs.</comment>
+        <comment>A restricted person's profile only moves toward erased. An update may keep a profile column's value, clear it to NULL, or set its tombstone value (login erased:{id}, URLs empty); any other new value keeps the old one. The login may also take exactly the placeholder RENAMED_{id} of its own row, which frees it for its new holder and names no one, unless it already holds its tombstone. An inserted row of a restricted identity gets the full tombstone. The function is VOLATILE PL/pgSQL, so each check reads the restrictions that committed before it, also while the statement runs.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.user_keeps_erasure_tombstone() RETURNS trigger
     LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-    IF public.person_identity_erased(NEW.provider_id, NEW.native_id::text, '') THEN
-        NEW.login := 'erased:' || NEW.id;
-        NEW.name := NULL;
-        NEW.email := NULL;
-        NEW.avatar_url := '';
-        NEW.html_url := '';
+    IF TG_OP = 'INSERT' THEN
+        IF public.person_identity_erased(NEW.provider_id, NEW.native_id::text, '') THEN
+            NEW.login := 'erased:' || NEW.id;
+            NEW.name := NULL;
+            NEW.email := NULL;
+            NEW.avatar_url := '';
+            NEW.html_url := '';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NOT (public.person_identity_erased(NEW.provider_id, NEW.native_id::text, '')
+            OR public.person_identity_erased(OLD.provider_id, OLD.native_id::text, '')) THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.login IS DISTINCT FROM OLD.login AND NEW.login IS NOT NULL
+            AND NEW.login IS DISTINCT FROM 'erased:' || NEW.id
+            AND (NEW.login IS DISTINCT FROM 'RENAMED_' || NEW.id OR OLD.login = 'erased:' || OLD.id) THEN
+        NEW.login := OLD.login;
+    END IF;
+    IF NEW.name IS DISTINCT FROM OLD.name AND NEW.name IS NOT NULL THEN
+        NEW.name := OLD.name;
+    END IF;
+    IF NEW.email IS DISTINCT FROM OLD.email AND NEW.email IS NOT NULL THEN
+        NEW.email := OLD.email;
+    END IF;
+    IF NEW.avatar_url IS DISTINCT FROM OLD.avatar_url AND NEW.avatar_url IS NOT NULL AND NEW.avatar_url <> '' THEN
+        NEW.avatar_url := OLD.avatar_url;
+    END IF;
+    IF NEW.html_url IS DISTINCT FROM OLD.html_url AND NEW.html_url IS NOT NULL AND NEW.html_url <> '' THEN
+        NEW.html_url := OLD.html_url;
     END IF;
     RETURN NEW;
 END

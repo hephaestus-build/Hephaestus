@@ -177,7 +177,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * {@link #upsertUser(Long, Long, String, String, String, String, String, String, Instant, Instant)} for a caller
      * that has a better guess than {@code USER} for an account it does not know the type of: {@code insertType} applies
      * only to a row this statement creates, so a guess never overwrites a stored type. A {@code null} {@code type}
-     * keeps a stored row's type in the same statement.
+     * keeps a stored row's type in the same statement. The update names the values the caller sent, not
+     * {@code EXCLUDED}: the erasure trigger has already given an erased person's proposed row its tombstone, and the
+     * update must judge the caller's values against the stored row (#6185).
      */
     @Modifying
     @Query(value = """
@@ -185,12 +187,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
         VALUES (:nativeId, :providerId, :login, :name, :avatarUrl, :htmlUrl, COALESCE(CAST(:type AS VARCHAR), :insertType),
                 :email, :createdAt, :updatedAt)
         ON CONFLICT (provider_id, native_id) DO UPDATE SET
-            login = EXCLUDED.login,
-            name = COALESCE(EXCLUDED.name, "user".name),
-            avatar_url = EXCLUDED.avatar_url,
-            html_url = EXCLUDED.html_url,
+            login = :login,
+            name = COALESCE(CAST(:name AS VARCHAR), "user".name),
+            avatar_url = :avatarUrl,
+            html_url = :htmlUrl,
             type = COALESCE(CAST(:type AS VARCHAR), "user".type),
-            email = COALESCE(EXCLUDED.email, "user".email),
+            email = COALESCE(CAST(:email AS VARCHAR), "user".email),
             created_at = COALESCE(EXCLUDED.created_at, "user".created_at),
             updated_at = COALESCE(EXCLUDED.updated_at, "user".updated_at)
         """, nativeQuery = true)
@@ -217,7 +219,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * institutional address). Never overwrites an existing email.
      *
      * @return whether the row now holds the email: empty when the user already has one, and {@code false} when the
-     *     erasure trigger kept an erased person's row empty, also if the erasure committed after the caller's check
+     *     erasure trigger kept a restricted person's email empty, also if the erasure committed after the caller's check
      */
     @Transactional
     @Query(value = """

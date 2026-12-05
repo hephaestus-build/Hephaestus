@@ -280,6 +280,117 @@ class SyncHonoursErasureMigrationTest {
                 .containsExactly("0");
     }
 
+    /** After the upgrade, a restricted person's profile only moves toward erased: new values keep the old ones. */
+    @Test
+    void shouldKeepARestrictedPersonsProfileWhenAnUpdateWritesNewValues() throws Exception {
+        var database = upgraded("one_way_keeps");
+        live(database, jdbc -> {
+            user(jdbc, ERASED_USER, 4242, "real-login", "Real Name", "real@example.com");
+            restrict(jdbc, 4242);
+            jdbc.update(
+                    "UPDATE \"user\" SET login='new-login', name='New Name', email='new@example.com',"
+                            + " avatar_url='https://avatars.example.com/new', html_url='https://github.com/new-login',"
+                            + " updated_at=now() WHERE id=?",
+                    ERASED_USER);
+        });
+
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(ERASED_USER)))
+                .as("every profile column keeps its old value")
+                .containsExactly("real-login|Real Name|real@example.com|https://avatars.example.com/4242"
+                        + "|https://github.com/real-login");
+    }
+
+    /** An erasure step's own values pass: a column cleared to NULL stays NULL, and the tombstone values are set. */
+    @Test
+    void shouldLetAnErasureStepClearAProfileAndSetTheTombstone() throws Exception {
+        var database = upgraded("one_way_erases");
+        live(database, jdbc -> {
+            user(jdbc, ERASED_USER, 4242, "real-login", "Real Name", "real@example.com");
+            restrict(jdbc, 4242);
+            jdbc.update("UPDATE \"user\" SET name=NULL, avatar_url=NULL WHERE id=?", ERASED_USER);
+        });
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(ERASED_USER)))
+                .as("one step clears two columns, and the others keep their values until their step")
+                .containsExactly("real-login|<null>|real@example.com|<null>|https://github.com/real-login");
+
+        live(
+                database,
+                jdbc -> jdbc.update(
+                        "UPDATE \"user\" SET login='erased:'||id, email=NULL, html_url='' WHERE id=?", ERASED_USER));
+
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(ERASED_USER)))
+                .containsExactly("erased:" + ERASED_USER + "|<null>|<null>|<null>|");
+    }
+
+    /** A login conflict renames a restricted holder to its placeholder, which frees the login for its new holder. */
+    @Test
+    void shouldLetALoginConflictRenameARestrictedHolder() throws Exception {
+        var database = upgraded("one_way_rename");
+        live(database, jdbc -> {
+            user(jdbc, ERASED_USER, 4242, "taken-login", "Real Name", "real@example.com");
+            restrict(jdbc, 4242);
+            jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE id=?", ERASED_USER);
+            user(jdbc, KEPT_USER, 4343, "taken-login", "New Holder", "new@example.com");
+        });
+
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(ERASED_USER)))
+                .containsExactly(
+                        "RENAMED_" + ERASED_USER + "|Real Name|real@example.com|https://avatars.example.com/4242"
+                                + "|https://github.com/taken-login");
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(KEPT_USER)))
+                .containsExactly("taken-login|New Holder|new@example.com|https://avatars.example.com/4343"
+                        + "|https://github.com/taken-login");
+    }
+
+    /** Only the row's own placeholder frees a login, and never once the login holds its tombstone. */
+    @Test
+    void shouldKeepTheLoginWhenARenameIsNotTheRowsOwnPlaceholderOrTheTombstoneIsSet() throws Exception {
+        var database = upgraded("one_way_rename_exact");
+        live(database, jdbc -> {
+            user(jdbc, ERASED_USER, 4242, "real-login", "Real Name", "real@example.com");
+            restrict(jdbc, 4242);
+            jdbc.update("UPDATE \"user\" SET login='RENAMED_1' WHERE id=?", ERASED_USER);
+        });
+        assertThat(PracticeMigrationFixture.column(database, "SELECT login FROM \"user\" WHERE id=" + ERASED_USER))
+                .as("another placeholder")
+                .containsExactly("real-login");
+
+        live(database, jdbc -> {
+            jdbc.update("UPDATE \"user\" SET login='erased:'||id WHERE id=?", ERASED_USER);
+            jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE id=?", ERASED_USER);
+        });
+        assertThat(PracticeMigrationFixture.column(database, "SELECT login FROM \"user\" WHERE id=" + ERASED_USER))
+                .as("the tombstone stays")
+                .containsExactly("erased:" + ERASED_USER);
+    }
+
+    /** A row inserted for a restricted identity gets the full tombstone. */
+    @Test
+    void shouldTombstoneARowInsertedForARestrictedIdentity() throws Exception {
+        var database = upgraded("one_way_insert");
+        live(database, jdbc -> {
+            restrict(jdbc, 4242);
+            user(jdbc, ERASED_USER, 4242, "real-login", "Real Name", "real@example.com");
+        });
+
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(ERASED_USER)))
+                .containsExactly("erased:" + ERASED_USER + "|<null>|<null>||");
+    }
+
+    /** A person who is not restricted is untouched. */
+    @Test
+    void shouldLeaveAnUnrestrictedProfileUntouched() throws Exception {
+        var database = upgraded("one_way_free");
+        live(database, jdbc -> {
+            user(jdbc, KEPT_USER, 4343, "real-login", "Real Name", "real@example.com");
+            jdbc.update(
+                    "UPDATE \"user\" SET login='new-login', name='New Name', avatar_url=NULL WHERE id=?", KEPT_USER);
+        });
+
+        assertThat(PracticeMigrationFixture.column(database, exactProfile(KEPT_USER)))
+                .containsExactly("new-login|New Name|real@example.com|<null>|https://github.com/real-login");
+    }
+
     private interface Seed {
         void into(JdbcTemplate jdbc);
     }
@@ -336,6 +447,30 @@ class SyncHonoursErasureMigrationTest {
         return "SELECT (SELECT count(*) FROM organization_membership WHERE user_id=" + user
                 + ") + (SELECT count(*) FROM team_membership WHERE user_id=" + user
                 + ") + (SELECT count(*) FROM repository_collaborator WHERE user_id=" + user + ")";
+    }
+
+    /** A database after this change log, with a GitHub provider row for the trigger tests. */
+    private static TestDatabase upgraded(String name) throws Exception {
+        var database = database(name);
+        seed(
+                database,
+                jdbc -> provider(jdbc, GITHUB, "GITHUB", "https://github." + name.replace('_', '-') + ".example.test"));
+        migrate(database);
+        return database;
+    }
+
+    /** Writes as the application does, after the upgrade, with every trigger in force. */
+    private static void live(TestDatabase database, Seed writes) throws Exception {
+        try (var connection =
+                DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password())) {
+            writes.into(new JdbcTemplate(new SingleConnectionDataSource(connection, true)));
+        }
+    }
+
+    /** The profile columns, with NULL and an empty value told apart. */
+    private static String exactProfile(long user) {
+        return "SELECT concat_ws('|',coalesce(login,'<null>'),coalesce(name,'<null>'),coalesce(email,'<null>'),"
+                + "coalesce(avatar_url,'<null>'),coalesce(html_url,'<null>')) FROM \"user\" WHERE id=" + user;
     }
 
     private static TestDatabase database(String name) throws Exception {
