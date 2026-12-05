@@ -13135,6 +13135,11 @@ export const ResultDetailSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		markedIncorrectReason: {
+			type: ["string", "null"],
+			description:
+				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
+		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
@@ -13212,6 +13217,7 @@ export const ResultDetailSchema = {
 		"item",
 		"itemVersion",
 		"markedIncorrectAt",
+		"markedIncorrectReason",
 		"origin",
 		"outcome",
 		"practiceName",

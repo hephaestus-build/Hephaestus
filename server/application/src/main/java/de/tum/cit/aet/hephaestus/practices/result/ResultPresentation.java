@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -145,17 +146,20 @@ public class ResultPresentation {
     }
 
     private static @Nullable Instant markTime(List<ResultMark> active, ResultMarkKind kind) {
-        return active.stream()
-                .filter(m -> m.getKind() == kind)
-                .map(ResultMark::getCreatedAt)
-                .findFirst()
-                .orElse(null);
+        return markOfKind(active, kind).map(ResultMark::getCreatedAt).orElse(null);
+    }
+
+    private static Optional<ResultMark> markOfKind(List<ResultMark> active, ResultMarkKind kind) {
+        return active.stream().filter(m -> m.getKind() == kind).findFirst();
     }
 
     /** The detail of {@code r}, which {@code v} views: the detail shows the full record that a view does not carry. */
     public ResultDetailDTO detail(Result r, ResultView v, boolean permitted) {
         if (!r.getId().equals(v.result().id())) throw new IllegalArgumentException("The view shows another result");
         var freshness = freshness(v);
+        var activeMarks =
+                marks.findByWorkspaceIdAndResultIdInAndRemovedAtIsNull(r.getWorkspaceId(), List.of(r.getId()));
+        var incorrectMark = markOfKind(activeMarks, ResultMarkKind.INCORRECT).orElse(null);
         return new ResultDetailDTO(
                 r.getId(),
                 r.getReviewId(),
@@ -170,8 +174,9 @@ public class ResultPresentation {
                 freshness.currentness(),
                 freshness.unverifiableReason(),
                 freshness.capturedAt(),
-                markedAt(r, ResultMarkKind.INCORRECT),
-                markedAt(r, ResultMarkKind.ACCEPTED),
+                incorrectMark == null ? null : incorrectMark.getCreatedAt(),
+                incorrectMark == null ? null : incorrectMark.getReason(),
+                markTime(activeMarks, ResultMarkKind.ACCEPTED),
                 r.getPracticeVersionId() == null
                         ? null
                         : r.getPracticeVersionId().toString(),

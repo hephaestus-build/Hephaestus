@@ -245,6 +245,26 @@ export const MarkedIncorrect = meta.story({
 		await expect(
 			canvas.getByText("A workspace admin marked this observation as incorrect."),
 		).toBeVisible();
+		await expect(canvas.queryByText(/^Reason:/u)).toBeNull();
+	},
+});
+
+const adminReason =
+	"The change covers the **empty list** in a regression test.\nSee the new test case.";
+
+export const MarkedIncorrectWithReason = meta.story({
+	args: {
+		result: {
+			...strength,
+			markedIncorrectAt: daysBefore(1),
+			markedIncorrectReason: adminReason,
+		},
+	},
+	play: async ({ canvas }) => {
+		const reason = canvas.getByText(/The change covers the \*\*empty list\*\*/u);
+		await expect(reason).toBeVisible();
+		await expect(reason.textContent).toContain(adminReason);
+		await expect(getComputedStyle(reason).whiteSpace).toBe("pre-wrap");
 	},
 });
 
