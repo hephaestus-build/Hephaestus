@@ -15,6 +15,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { PageBack } from "@/components/layout/PageBack";
 import { isFocusSwitchStep } from "@/components/practice-focus/practice-focus";
 import { ProfileFocusFooter } from "@/components/practice-focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/components/practice-focus/use-practice-focus-switch";
@@ -218,6 +219,12 @@ function PracticeProfile() {
 		});
 
 	const pageProps = {
+		back:
+			detailStack.length === 0 ? (
+				<PageBack
+					parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/activity`, name: "Activity" }}
+				/>
+			) : undefined,
 		latestReview: composed.latestReview,
 		practices: practiceStandings,
 		groups,

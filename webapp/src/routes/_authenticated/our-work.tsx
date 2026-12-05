@@ -11,6 +11,7 @@ import {
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { CheckInsSection } from "@/components/our-work/CheckInsSection";
@@ -102,6 +103,7 @@ function OurWorkPage() {
 	return (
 		<PageLayout>
 			<PageHeader
+				back={<PageBack parent={HOME_BACK_PARENT} />}
 				icon={<Target />}
 				title="Our work"
 				description="Only you can see this page. It stays with your account, with or without a workspace."

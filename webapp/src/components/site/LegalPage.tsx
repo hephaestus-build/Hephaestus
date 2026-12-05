@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ImgHTMLAttributes } from "react";
+import type { AnchorHTMLAttributes, ImgHTMLAttributes, ReactNode } from "react";
 import { Streamdown } from "streamdown";
 
 import { MarkdownCode } from "@/components/common/MarkdownCode";
@@ -46,13 +46,15 @@ export type LegalContentState =
 	| { status: "ready"; content: ResolvedLegalContent };
 
 export interface LegalPageProps {
+	back?: ReactNode;
 	title: string;
 	state: LegalContentState;
 }
 
-export function LegalPage({ title, state }: LegalPageProps) {
+export function LegalPage({ back, title, state }: LegalPageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-4">
+			{back}
 			<h1 className="text-3xl font-bold">{title}</h1>
 			{state.status === "loading" && (
 				<div role="status" aria-busy="true" className="space-y-3">

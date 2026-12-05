@@ -61,6 +61,7 @@ import type {
 } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import type { EmailPreferencesSectionProps } from "@/components/settings/EmailPreferencesSection";
 import type { HostGrantsSectionProps } from "@/components/settings/HostGrantsSection";
 import type { LinkedAccountsSectionProps } from "@/components/settings/LinkedAccountsSection";
@@ -555,6 +556,7 @@ function RouteComponent() {
 	return (
 		<>
 			<SettingsPage
+				back={<PageBack parent={HOME_BACK_PARENT} />}
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
 				weeklyDigestProps={{ state: weeklyDigestState }}
