@@ -5,6 +5,7 @@ import { conversationCatalogCopy } from "./rules/conversation-catalog-copy.ts";
 import { focusOutlineInForcedColors } from "./rules/focus-outline-in-forced-colors.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
+import { noFetchMock } from "./rules/no-fetch-mock.ts";
 import { noIchnaeaStatistics } from "./rules/no-ichnaea-statistics.ts";
 import { noManualQueryKey } from "./rules/no-manual-query-key.ts";
 import { noNetworkidle } from "./rules/no-networkidle.ts";
@@ -30,6 +31,7 @@ export default definePlugin({
 		"ui-text-voice": uiTextVoice,
 		"new-tab-link-says-so": newTabLinkSaysSo,
 		"no-context-provider": noContextProvider,
+		"no-fetch-mock": noFetchMock,
 		"no-ichnaea-statistics": noIchnaeaStatistics,
 		"no-manual-query-key": noManualQueryKey,
 		"no-networkidle": noNetworkidle,

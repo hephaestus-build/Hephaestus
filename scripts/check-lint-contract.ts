@@ -446,6 +446,49 @@ void test("extension lint rejects the delivery-triggering practice-page operatio
 	]);
 });
 
+void test("webapp lint rejects hand-written fetch mocks in tests", () => {
+	assertLintFixtures("webapp", [
+		...[
+			'vi.stubGlobal("fetch", vi.fn());',
+			'vi.spyOn(globalThis, "fetch");',
+			'vi.spyOn(window, "fetch");',
+			"globalThis.fetch = async () => Promise.resolve(new Response());",
+			"window.fetch = async () => Promise.resolve(new Response());",
+		].map((statement, index) => ({
+			path: `src/lint-contract-fetch-${index}.test.ts`,
+			code: "hephaestus(no-fetch-mock)",
+			source: `${index < 3 ? 'import { vi } from "vitest";\n\n' : ""}export function mockFetch() { ${statement} }`,
+		})),
+		{
+			path: "src/lint-contract-fetch-aliased.test.ts",
+			code: "hephaestus(no-fetch-mock)",
+			source:
+				'import { vi as mocks } from "vitest";\n\nexport function mockFetch() { mocks.spyOn(window, "fetch"); }',
+		},
+		{
+			path: "src/lint-contract-fetch-valid.test.ts",
+			code: null,
+			source: `import { expect, it, vi as mocks } from "vitest";
+
+it("can stub other globals and spy on a local client", () => {
+	const client = { fetch() { return "data"; } };
+	mocks.stubGlobal("matchMedia", mocks.fn());
+	mocks.spyOn(client, "fetch");
+	mocks.spyOn(window, "matchMedia");
+	expect(client.fetch()).toBe("data");
+});
+
+export function spyOnLocalWindow(window: { fetch: () => string }) {
+	return mocks.spyOn(window, "fetch");
+}
+
+export function stubOnLocalObject(vi: { stubGlobal: (name: string) => void }) {
+	vi.stubGlobal("fetch");
+}`,
+		},
+	]);
+});
+
 void test("webapp, docs and extension use the same lint engine options", () => {
 	const webapp = effectiveLintConfig("webapp").options;
 	for (const scope of ["docs", "extension"]) {
