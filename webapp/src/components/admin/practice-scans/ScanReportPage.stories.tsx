@@ -481,6 +481,23 @@ export const ExcludedFiles = meta.story({
 	},
 });
 
+/** The repository is not public on its provider, so SARIF export is disabled and says why (ADR 0125 decision 7). */
+export const NotPublic = meta.story({
+	args: {
+		state: loaded(COMPLETE_SCAN, {
+			...COMPLETE_REPORT,
+			availability: { ...COMPLETE_REPORT.availability, repositoryPublic: false },
+		}),
+	},
+	play: async ({ canvas }) => {
+		const button = canvas.getByRole("button", { name: "Export SARIF" });
+		await expectGenuinelyDisabled(button);
+		await expect(button).toHaveAccessibleDescription(
+			"SARIF export covers public repositories only. This repository is not public on its provider.",
+		);
+	},
+});
+
 export const Expired = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, {

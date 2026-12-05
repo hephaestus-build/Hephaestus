@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemExclusionReason;
+import de.tum.cit.aet.hephaestus.integration.core.spi.PublicOnProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExport;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExportLocation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExportProblem;
@@ -59,6 +60,7 @@ public class ScanExportService {
     private final ResultRepository results;
     private final ScanReportExporter exporter;
     private final JsonMapper json;
+    private final PublicOnProvider publicOnProvider;
 
     public byte[] sarif(long workspaceId, UUID id) {
         var review = reports.requireShown(workspaceId, id);
@@ -79,6 +81,9 @@ public class ScanExportService {
         var summary = query.summary(review);
         if (summary.repository().url() == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
+        // Judged now, not when the scan ran: a repository that turned private since exports nothing (ADR 0125 decision 7).
+        if (!publicOnProvider.publicOnProvider(workspaceId, review.getItemId()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The export covers public repositories only.");
         var exportVersions = new HashMap<>(versions
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,

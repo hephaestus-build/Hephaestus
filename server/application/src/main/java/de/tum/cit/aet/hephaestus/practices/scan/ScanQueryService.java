@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.PublicOnProvider;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
@@ -47,6 +48,7 @@ public class ScanQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
     private final ReviewContentStates contentStates;
+    private final PublicOnProvider publicOnProvider;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
@@ -193,6 +195,7 @@ public class ScanQueryService {
                                 ? recorded.expiredProofPairs() == 0
                                         ? recorded.recordedCounts().reviewed()
                                         : recorded.expiredProofPairs()
-                                : 0));
+                                : 0,
+                        publicOnProvider.publicOnProvider(workspaceId, review.getItemId())));
     }
 }

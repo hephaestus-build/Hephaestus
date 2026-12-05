@@ -466,14 +466,20 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report";
+        assertThat(scanJson(root).path("availability").path("repositoryPublic").asBoolean())
+                .as("the report tells the export button that the repository is public")
+                .isTrue();
         jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
                         + " WHERE name_with_owner='course-org/scanned'")
                 .param("visibility", visibility.name())
                 .param("private", visibility == NotPublic.PRIVATE)
                 .update();
 
-        ownerGet("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/" + scan.getId()
-                        + "/report/sarif")
+        assertThat(scanJson(root).path("availability").path("repositoryPublic").asBoolean())
+                .isFalse();
+        ownerGet(root + "/sarif")
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()

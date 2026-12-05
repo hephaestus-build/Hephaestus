@@ -13,4 +13,10 @@ public record ScanAvailabilityDTO(
         Instant rawRetentionEndsAt,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int withheldProofPairs,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int expiredProofPairs) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int expiredProofPairs,
+
+        @Schema(
+                        requiredMode = Schema.RequiredMode.REQUIRED,
+                        description = "Whether the scanned repository is public on the provider now. The SARIF export"
+                                + " covers public repositories only (ADR 0125 decision 7).")
+                boolean repositoryPublic) {}
