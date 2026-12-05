@@ -169,6 +169,8 @@ public class MembershipService {
                 .filter(GitProviderRegistry.ActorProfile::human)
                 .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
         Optional<Long> account;
+        // An erased person departs: their effective role is none, whatever the provider lists.
+        Membership.@Nullable WorkspaceRole granted = role;
         if (role == null) {
             account =
                     people.getObject().findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
@@ -179,7 +181,7 @@ public class MembershipService {
                     // A disabled identity is skipped with its grant unchanged; an erased person departs.
                     if (refused.reason() == HumanAccount.Refusal.DISABLED) return;
                     account = Optional.ofNullable(refused.existingAccountId());
-                    role = null;
+                    granted = null;
                 }
             }
         }
@@ -188,7 +190,7 @@ public class MembershipService {
         var existing = memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId);
         if (existing.isPresent() && existing.get().getRole() == Membership.WorkspaceRole.OWNER) return;
         if (existing.filter(Membership::endedByPerson).isPresent()) return;
-        if (role == null) {
+        if (granted == null) {
             existing.filter(member -> member.getLeftAt() == null).ifPresent(member -> {
                 member.departByProvider(clock.instant());
                 recordProviderDeparture(member);
@@ -197,11 +199,11 @@ public class MembershipService {
             var member = existing.get();
             var before = snapshot(member);
             boolean rejoining = member.getLeftAt() != null;
-            applyProviderRole(member, role, rejoining);
+            applyProviderRole(member, granted, rejoining);
             member.setLeftAt(null);
             if (rejoining) recordProviderGrant(member, false);
             else recordProviderRoleChange(member, before, false);
-        } else recordProviderGrant(createMembership(workspace, accountId, role), false);
+        } else recordProviderGrant(createMembership(workspace, accountId, granted), false);
     }
 
     /**
