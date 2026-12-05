@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -58,6 +59,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ErasedNamespaces namespaces;
+    private final IdentityProviderLookup providers;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -184,16 +186,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "author_id=NULL,body=NULL",
                         200),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "pull_request_review",
-                        "pull_request_review",
-                        "t.author_id = ANY(:users)",
-                        "id,commit_id,html_url,is_dismissed,state,submitted_at,author_id,pull_request_id,body,created_at,updated_at,author_can_push_to_repository,native_id,provider_id",
-                        "id",
-                        "author_id=NULL,body=NULL",
-                        200),
+                new PullRequestReviewPersonDataStore(jdbc, mapper, providers),
                 // diff_hunk stays: it is the repository code that the comment points at, not the commenter's words.
                 new JdbcPersonDataStore(
                         jdbc,

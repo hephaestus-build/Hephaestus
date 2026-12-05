@@ -22,9 +22,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+// A flush writes only the columns this transaction changed: a sync that loaded the review before an erasure rewrote
+// native_id, author_id and body cannot write the old values back (#6209).
+@DynamicUpdate
 @Entity
 @Table(
         name = "pull_request_review",

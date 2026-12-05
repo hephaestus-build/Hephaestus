@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSou
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.metrics.ScmMetrics;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +35,7 @@ public class ScmWorkLookup {
     private final IssueRepository issues;
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
+    private final ErasedGitLabReviews erased;
     private final List<ScmDiscussionSource> discussions;
     private final MeterRegistry meters;
 
@@ -77,9 +80,19 @@ public class ScmWorkLookup {
         return Optional.empty();
     }
 
-    /** The stored provider review with {@code sourceId}; refuses as {@link ScmItemService#gone} without one. */
+    /**
+     * The stored provider review with {@code sourceId}; refuses as {@link ScmItemService#gone} without one. A GitLab
+     * review without an author refuses the same way: its reviewer was erased, so it is nobody's work any more (#6209).
+     */
     PullRequestReview review(long sourceId) {
-        return reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
+        var review = reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
+        if (!erased.among(List.of(sourceId)).isEmpty()) throw ScmItemService.gone();
+        return review;
+    }
+
+    /** Which of {@code reviewIds} are GitLab reviews whose reviewer was erased: nobody's work, so no listing holds them. */
+    Set<Long> unattributable(List<Long> reviewIds) {
+        return erased.among(reviewIds);
     }
 
     record Work(Issue work, @Nullable PullRequestReview review) {}

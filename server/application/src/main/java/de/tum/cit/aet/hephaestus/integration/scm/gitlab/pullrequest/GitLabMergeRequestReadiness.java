@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedRev
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ReviewAttribution;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
@@ -57,18 +59,21 @@ public class GitLabMergeRequestReadiness {
     private final PullRequestReviewRepository reviewRepository;
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
+    private final PersonProcessingSuppression suppression;
 
     public GitLabMergeRequestReadiness(
             PullRequestRepository pullRequestRepository,
             PullRequestReviewRepository reviewRepository,
             GitLabUserService gitLabUserService,
             ApplicationEventPublisher eventPublisher,
-            PullRequestDiffBase diffBases) {
+            PullRequestDiffBase diffBases,
+            PersonProcessingSuppression suppression) {
         this.pullRequestRepository = pullRequestRepository;
         this.diffBases = diffBases;
         this.reviewRepository = reviewRepository;
         this.gitLabUserService = gitLabUserService;
         this.eventPublisher = eventPublisher;
+        this.suppression = suppression;
     }
 
     /**
@@ -231,22 +236,27 @@ public class GitLabMergeRequestReadiness {
         var dates = rows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), approvers);
         if (dates == null) return false;
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        // Only after the whole provider answer is verified: an erased approver, or one whose erasure is running, is
+        // left out on both sides. Its row, attributed or not, is no one's proof and is never dated (#6209).
         Map<Long, PullRequestReview> standing = new HashMap<>();
         for (var review : pr.getReviews()) {
             if (review.getState() != PullRequestReview.State.APPROVED || review.isDismissed()) continue;
-            var author = review.getAuthor();
             if (review.getProvider() == null
-                    || !providerId.equals(review.getProvider().getId())
-                    || author == null
-                    || author.getProvider() == null
+                    || !providerId.equals(review.getProvider().getId())) return false;
+            var author = review.getAuthor();
+            if (author == null) continue;
+            long authorId = author.getNativeId();
+            if (erased(providerId, authorId)) continue;
+            if (author.getProvider() == null
                     || !providerId.equals(author.getProvider().getId())
-                    || review.getNativeId() != generateApprovalNativeId(pr.getNativeId(), author.getNativeId())
-                    || standing.put(author.getNativeId(), review) != null) return false;
+                    || review.getNativeId() != generateApprovalNativeId(pr.getNativeId(), authorId)
+                    || standing.put(authorId, review) != null) return false;
         }
         Set<Long> expected = new HashSet<>();
         for (var approver : approvers) {
             // datesFor already validated each global identity.
-            expected.add(GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId())));
+            long approverId = GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId()));
+            if (!erased(providerId, approverId)) expected.add(approverId);
         }
         if (!standing.keySet().equals(expected) || !pr.takesReviewSnapshotAt(requestedAt)) return false;
         for (var entry : standing.entrySet()) {
@@ -259,6 +269,11 @@ public class GitLabMergeRequestReadiness {
         }
         pullRequestRepository.save(pr);
         return true;
+    }
+
+    /** Whether the GitLab user {@code nativeId} is erased, or being erased: Hephaestus reads none of their reviews. */
+    private boolean erased(long providerId, long nativeId) {
+        return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
     }
 
     /** Why GitLab's answer does not describe the stored merge request, or {@code null} when it does. */
@@ -563,9 +578,11 @@ public class GitLabMergeRequestReadiness {
                 ? approvalRows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), syncApprovers)
                 : null;
 
-        Set<Long> expectedNativeIds = new HashSet<>();
-
-        // Map existing reviews by nativeId for efficient lookup
+        // Approvals are matched and withdrawn by the stored approver, never by the packed key alone: the key truncates
+        // both ids, and a GitLab review without an author belongs to an erased reviewer whom no listing can name. Such
+        // a
+        // row is left alone; it is no one's approval (#6209).
+        Set<Long> expectedApprovers = new HashSet<>();
         Map<Long, PullRequestReview> existingReviewsByNativeId = pr.getReviews().stream()
                 .filter(r -> r.getProvider() != null
                         && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
@@ -585,9 +602,16 @@ public class GitLabMergeRequestReadiness {
             if (user == null) continue;
 
             long approvalNativeId = generateApprovalNativeId(pr.getNativeId(), user.getNativeId());
-            expectedNativeIds.add(approvalNativeId);
+            // findOrCreateUser validated this identity and stored the user under the same native id.
+            expectedApprovers.add(GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId())));
 
             PullRequestReview existingReview = existingReviewsByNativeId.get(approvalNativeId);
+            if (existingReview != null && !ReviewAttribution.approvedBy(existingReview, user)) {
+                // Another approver's row, or an erased one's, holds this key: it is not this approval, and a new row
+                // under the same key would collide.
+                log.warn("Skipped approval review: reason=foreignKeyHit, nativeId={}", approvalNativeId);
+                continue;
+            }
             if (existingReview != null) {
                 boolean changed = false;
                 // A renewed standing approval is a new act whose time the approver list does not
@@ -636,7 +660,7 @@ public class GitLabMergeRequestReadiness {
                 .filter(r -> r.getState() == PullRequestReview.State.APPROVED)
                 .filter(r -> r.getProvider() != null
                         && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
-                .filter(r -> !expectedNativeIds.contains(r.getNativeId()))
+                .filter(r -> ReviewAttribution.withdrawnFrom(r, expectedApprovers))
                 .collect(Collectors.toSet());
 
         for (PullRequestReview stale : staleReviews) {

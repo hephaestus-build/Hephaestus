@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,5 +32,10 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
     @Override
     public Optional<Long> findId(IdentityProviderType type, String serverUrl) {
         return providers.findViewByTypeAndServerUrl(type, serverUrl).map(Provider::id);
+    }
+
+    @Override
+    public List<Provider> findByType(IdentityProviderType type) {
+        return providers.findViewsByType(type);
     }
 }

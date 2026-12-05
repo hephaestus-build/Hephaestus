@@ -59,6 +59,11 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.review-id.example.test"));
         long providerId = Objects.requireNonNull(provider.getId());
         var reviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", provider));
+        var colleague = users.saveAndFlush(TestUserFactory.createUser(4343L, "review-id-colleague", provider));
+        var gitHub = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.review-id.example.test"));
+        var gitHubReviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", gitHub));
+        long gitHubId = Objects.requireNonNull(gitHub.getId());
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId =
@@ -66,6 +71,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         long approval = GitLabMergeRequestReadiness.generateApprovalNativeId(MERGE_REQUEST, REVIEWER);
         long commented = GitLabReviewReconciler.generateCommentedReviewNativeId(DISCUSSION, REVIEWER);
         long changesRequested = GitLabReviewReconciler.generateChangesRequestedNativeId(NOTE, REVIEWER);
+        long colleagueApproval = GitLabMergeRequestReadiness.generateApprovalNativeId(MERGE_REQUEST, 4343L);
         // The seeder resolves no foreign keys, so each review is seeded without its merge request.
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
@@ -75,30 +81,44 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             rows.insert(
                     "pull_request_review",
                     review(996903L, changesRequested, providerId, reviewer.getId(), "CHANGES_REQUESTED"));
+            // A colleague's live approval keeps its key; the erased person's GitHub review keeps GitHub's ID.
+            rows.insert(
+                    "pull_request_review",
+                    review(996904L, colleagueApproval, providerId, colleague.getId(), "APPROVED"));
+            rows.insert("pull_request_review", review(996905L, 996905L, gitHubId, gitHubReviewer.getId(), "APPROVED"));
         });
 
-        var preview = service.preview(adminId, null, List.of(new PersonIdentity(providerId, "4242", null)));
+        var preview = service.preview(
+                adminId,
+                null,
+                List.of(new PersonIdentity(providerId, "4242", null), new PersonIdentity(gitHubId, "4242", null)));
         service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM pull_request_review WHERE id IN (996901, 996902, 996903)"
+                        "SELECT count(*) FROM pull_request_review WHERE id IN (996901, 996902, 996903, 996905)"
                                 + " AND author_id IS NULL",
                         Long.class))
                 .as("the erasure cleared each review's author")
-                .isEqualTo(3L);
+                .isEqualTo(4L);
 
         var soft = new SoftAssertions();
-        soft.assertThat(nativeId(996901L) & 0xFFFFFFFFL)
-                .as("the approval's ID no longer carries the reviewer's user ID in its low 32 bits")
-                .isNotEqualTo(REVIEWER);
+        soft.assertThat(nativeId(996901L))
+                .as("the approval's ID is -id, derived from no one")
+                .isEqualTo(-996901L);
         soft.assertThat(nativeId(996902L))
-                .as("the COMMENTED review's ID no longer matches the hash of the discussion and the reviewer")
-                .isNotEqualTo(commented);
+                .as("the COMMENTED review's ID is -id")
+                .isEqualTo(-996902L);
         soft.assertThat(nativeId(996903L))
-                .as("the changes-requested review's ID no longer matches the hash of the note and the reviewer")
-                .isNotEqualTo(changesRequested);
+                .as("the changes-requested review's ID is -id")
+                .isEqualTo(-996903L);
+        soft.assertThat(nativeId(996904L))
+                .as("a colleague's live approval keeps its key")
+                .isEqualTo(colleagueApproval);
+        soft.assertThat(nativeId(996905L))
+                .as("a GitHub review keeps the ID GitHub issued")
+                .isEqualTo(996905L);
         soft.assertAll();
     }
 

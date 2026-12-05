@@ -104,6 +104,8 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
         PullRequestReview existing = new PullRequestReview();
         existing.setState(PullRequestReview.State.CHANGES_REQUESTED);
         existing.setSubmittedAt(MERGED_AT);
+        existing.setAuthor(approver);
+        existing.setPullRequest(pr);
         long nativeId = GitLabReviewReconciler.generateChangesRequestedNativeId("gid://gitlab/Note/1", 99L);
         when(reviewRepository.findByNativeIdAndProviderId(nativeId, 7L)).thenReturn(Optional.of(existing));
         when(reviewRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -113,6 +115,43 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
 
         assertThat(review).isSameAs(existing);
         assertThat(existing.getSubmittedAt()).isEqualTo(APPROVED_AT);
+    }
+
+    @Test
+    @DisplayName("a request-changes row under the key without its author is not touched, and no row is added")
+    void shouldLeaveARequestChangesRowOfAnErasedReviewerAloneOnReplay() {
+        // A row erased before its ID was rewritten still sits under the key the note derives (#6209).
+        PullRequestReview legacy = new PullRequestReview();
+        legacy.setState(PullRequestReview.State.CHANGES_REQUESTED);
+        legacy.setSubmittedAt(MERGED_AT);
+        legacy.setPullRequest(pr);
+        long nativeId = GitLabReviewReconciler.generateChangesRequestedNativeId("gid://gitlab/Note/2", 99L);
+        when(reviewRepository.findByNativeIdAndProviderId(nativeId, 7L)).thenReturn(Optional.of(legacy));
+
+        assertThat(note("requested changes", APPROVED_AT, "gid://gitlab/Note/2", false))
+                .isFalse();
+
+        assertThat(legacy.getSubmittedAt()).isEqualTo(MERGED_AT);
+        assertThat(legacy.getAuthor()).isNull();
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a COMMENTED row under the key that is not this author's review is not touched, and no row is added")
+    void shouldLeaveACommentedRowOfAnErasedReviewerAlone() {
+        PullRequestReview legacy = new PullRequestReview();
+        legacy.setState(PullRequestReview.State.COMMENTED);
+        legacy.setSubmittedAt(MERGED_AT);
+        legacy.setPullRequest(pr);
+        long nativeId = GitLabReviewReconciler.generateCommentedReviewNativeId("gid://gitlab/Discussion/a1", 99L);
+        when(reviewRepository.findByNativeIdAndProviderId(nativeId, 7L)).thenReturn(Optional.of(legacy));
+
+        PullRequestReview review = reconciler.findOrCreateCommentedReview(
+                pr, approver, "gid://gitlab/Discussion/a1", APPROVED_AT, provider, null);
+
+        assertThat(review).isNull();
+        assertThat(legacy.getSubmittedAt()).isEqualTo(MERGED_AT);
+        verify(reviewRepository, never()).save(any());
     }
 
     @Test

@@ -10,12 +10,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
@@ -124,7 +126,12 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 Duration.ofMinutes(5));
 
         readiness = new GitLabMergeRequestReadiness(
-                pullRequestRepository, reviewRepository, gitLabUserService, eventPublisher, diffBases);
+                pullRequestRepository,
+                reviewRepository,
+                gitLabUserService,
+                eventPublisher,
+                diffBases,
+                mock(PersonProcessingSuppression.class));
         processor = new GitLabMergeRequestProcessor(
                 gitLabUserService,
                 pullRequestRepository,

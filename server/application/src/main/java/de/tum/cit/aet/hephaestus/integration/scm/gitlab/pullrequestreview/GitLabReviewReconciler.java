@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ReviewAttribution;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
@@ -100,11 +101,18 @@ public class GitLabReviewReconciler {
         long reviewNativeId = generateCommentedReviewNativeId(discussionGlobalId, author.getNativeId());
         Long providerId = Objects.requireNonNull(provider.getId());
 
-        return reviewRepository
+        PullRequestReview existing = reviewRepository
                 .findByNativeIdAndProviderId(reviewNativeId, providerId)
-                .map(existing -> updateReview(existing, earliestNoteCreatedAt, ctx))
-                .orElseGet(() ->
-                        createReview(reviewNativeId, managedParent(pr), author, provider, earliestNoteCreatedAt, ctx));
+                .orElse(null);
+        if (existing == null)
+            return createReview(reviewNativeId, managedParent(pr), author, provider, earliestNoteCreatedAt, ctx);
+        // A row under this key that is not this author's review of this merge request is a foreign key hit: no
+        // update and no event, and no new row, whose key would collide (#6209).
+        if (!ReviewAttribution.reviewOf(existing, author, pr, PullRequestReview.State.COMMENTED)) {
+            log.warn("Skipped COMMENTED review: reason=foreignKeyHit, discussion={}", discussionGlobalId);
+            return null;
+        }
+        return updateReview(existing, earliestNoteCreatedAt, ctx);
     }
 
     public static final String APPROVED_SYSTEM_NOTE = "approved this merge request";
@@ -169,6 +177,13 @@ public class GitLabReviewReconciler {
         }
         long nativeId = generateChangesRequestedNativeId(noteGlobalId, reviewer.getNativeId());
         PullRequestReview existing = changesRequestedReview(reviewer, noteGlobalId, provider);
+        // A row under this key that is not this reviewer's request of this merge request is a foreign key hit: no
+        // update, and no new row, whose key would collide (#6209). The caller's first lookup changes nothing.
+        if (existing != null
+                && !ReviewAttribution.reviewOf(existing, reviewer, pr, PullRequestReview.State.CHANGES_REQUESTED)) {
+            log.warn("Skipped request-changes review: reason=foreignKeyHit, note={}", noteGlobalId);
+            return null;
+        }
         if (existing != null && requestedAt.equals(existing.getSubmittedAt())) {
             return existing;
         }
