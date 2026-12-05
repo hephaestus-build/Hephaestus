@@ -103,6 +103,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * One review of a real pull request, from its request to its admitted results and the run that composes them, with only the container and the
@@ -359,6 +360,85 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldWithholdThePracticeWhenItsSubmittedVersionIsWithdrawnAfterCapture() {
         assertWithheldWhenVersionEndsAfterCapture(
                 "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?");
+    }
+
+    @Test
+    void shouldHideASealedReviewOfAWithdrawnVersionBeforeItsResultIsSwept() {
+        var board = teamBoard();
+        String quote = "Return the withdrawal test cups at the side door";
+        var version = submit(board, null, quote);
+        var review = request(board, version);
+        var result = measure(board, review, version);
+        var status = jdbc.queryForObject(
+                "SELECT status FROM review WHERE workspace_id = ? AND id = ?", String.class, board.workspace(), review);
+        String token = "mock-jwt-user-sub-" + board.member();
+        String reviewPath = "/workspaces/{slug}/reviews/{review}";
+
+        client.delete()
+                .uri(
+                        "/workspaces/{slug}/team-projects/{team}/versions/{version}",
+                        board.slug(),
+                        board.team(),
+                        version.versionId())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        var detail = Objects.requireNonNull(client.get()
+                .uri(reviewPath, board.slug(), review)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(detail.path("status").asString()).isEqualTo(status);
+        assertThat(detail.path("contentState").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(detail.path("reviewedVersion").path("versionId").asString())
+                .isEqualTo(version.versionId().toString());
+        assertThat(detail.path("reviewedVersion").path("number").asInt()).isEqualTo(version.sequence());
+        assertThat(detail.path("item").path("label").asString()).isEqualTo("Team work");
+        assertThat(detail.path("item").hasNonNull("title")).isFalse();
+        assertThat(detail.path("results").isNull()).isTrue();
+        assertThat(detail.path("evidence").isEmpty()).isTrue();
+        assertThat(detail.toString())
+                .doesNotContain(
+                        quote,
+                        "Cup return",
+                        result.toString(),
+                        "\"anchor\"",
+                        "\"elementId\"",
+                        "\"1:1\"",
+                        "\"labelAtCapture\"");
+
+        client.get()
+                .uri(reviewPath + "/results", board.slug(), review)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(410)
+                .expectBody(String.class)
+                .value(body -> assertThat(body)
+                        .contains("Evidence no longer available")
+                        .doesNotContain(
+                                quote,
+                                result.toString(),
+                                "\"anchor\"",
+                                "\"elementId\"",
+                                "\"1:1\"",
+                                "\"labelAtCapture\""));
+
+        // The sweeper has not touched this review. Its anchored result still exists after both reads.
+        assertThat(jdbc.queryForObject(
+                        "SELECT evidence #>> '{citations,0,anchor,elementId}' FROM result WHERE workspace_id = ? AND"
+                                + " id = ?",
+                        String.class,
+                        board.workspace(),
+                        result))
+                .isEqualTo("1:1");
     }
 
     private void assertWithheldWhenVersionEndsAfterCapture(String endVersion) {
