@@ -1939,7 +1939,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     jdbc,
                                     beans.getBean(IssuedJwtRepository.class),
                                     new TransactionTemplate(transactions)),
-                            beans.getBeanProvider(RestrictedRowRepair.class).orderedStream().toList(),
+                            beans.getBeanProvider(RestrictedRowRepair.class)
+                                    .orderedStream()
+                                    .toList(),
                             new PersonDataRecoveryProperties(manifest.toString())));
             context.refresh();
             assertThat(context.getBean(PersonDataRecovery.class).isRunning()).isTrue();
