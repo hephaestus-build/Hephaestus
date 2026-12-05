@@ -133,7 +133,11 @@ describe("scan report route", () => {
 		});
 
 		renderRouteAtWithRouter(REPORT_URL);
-		const unconfirmed = await screen.findByRole("button", { name: "Export SARIF" }, ROUTE_RENDER_WAIT);
+		const unconfirmed = await screen.findByRole(
+			"button",
+			{ name: "Export SARIF" },
+			ROUTE_RENDER_WAIT,
+		);
 		expect(unconfirmed).toHaveProperty("disabled", true);
 		screen.getByText(/has not confirmed recently that this repository is public/u);
 		const loaded = reads.report;

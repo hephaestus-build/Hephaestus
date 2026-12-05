@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeRefDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanProgressDTO;
-import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportDTO;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -207,14 +207,14 @@ public class ScanQueryService {
      * that names no repository is not public.
      */
     public ScanRepositoryVisibility repositoryVisibility(Review review) {
-        var item = references.referenced(review.getWorkspaceId(), List.of(review.getItemId()))
+        var item = references
+                .referenced(review.getWorkspaceId(), List.of(review.getItemId()))
                 .get(review.getItemId());
         Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
                 ? null
                 : item.ref().sourceId();
-        var stored = repository == null
-                ? null
-                : storedVisibility.stored(repository).orElse(null);
+        var stored =
+                repository == null ? null : storedVisibility.stored(repository).orElse(null);
         if (stored == null || !stored.publicOnProvider()) return ScanRepositoryVisibility.NOT_PUBLIC;
         return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nativeId())
                 ? ScanRepositoryVisibility.PUBLIC

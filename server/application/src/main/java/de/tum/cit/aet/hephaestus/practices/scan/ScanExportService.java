@@ -79,7 +79,8 @@ public class ScanExportService {
         var summary = query.summary(review);
         if (summary.repository().url() == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
-        // Judged now, not when the scan ran: a repository that turned private since exports nothing (ADR 0125 decision 7).
+        // Judged now, not when the scan ran: a repository that turned private since exports nothing
+        // (ADR 0125 decision 7).
         switch (query.repositoryVisibility(review)) {
             case PUBLIC -> {}
             case NOT_PUBLIC ->

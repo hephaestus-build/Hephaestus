@@ -16,8 +16,8 @@ public record ScanAvailabilityDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int expiredProofPairs,
 
         @Schema(
-                        requiredMode = Schema.RequiredMode.REQUIRED,
-                        description = "Whether the scanned repository is public, as Hephaestus last recorded it and a sync"
-                                + " confirmed it recently. The SARIF export covers public repositories only (ADR 0125"
-                                + " decision 7).")
-                ScanRepositoryVisibility repositoryVisibility) {}
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Whether the scanned repository is public, as Hephaestus last recorded it and a sync"
+                        + " confirmed it recently. The SARIF export covers public repositories only (ADR 0125"
+                        + " decision 7).")
+        ScanRepositoryVisibility repositoryVisibility) {}

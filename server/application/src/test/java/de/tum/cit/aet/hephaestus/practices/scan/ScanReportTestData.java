@@ -119,8 +119,9 @@ public class ScanReportTestData {
         var workspace = scenario.owner().workspace();
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
-                        + " WHERE id=:id")
+        jdbc.sql(
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
+                                + " WHERE id=:id")
                 .param("id", monitor.getId())
                 .update();
     }

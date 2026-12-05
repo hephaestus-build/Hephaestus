@@ -146,9 +146,10 @@ public class ScanController {
                             schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(
             responseCode = "409",
-            description = "The scan has not finished, its repository source is unavailable, Hephaestus last recorded the"
-                    + " repository as not public, or no sync confirmed it public within the maximum age: the export covers"
-                    + " public repositories only (ADR 0125 decision 7)",
+            description =
+                    "The scan has not finished, its repository source is unavailable, Hephaestus last recorded the"
+                            + " repository as not public, or no sync confirmed it public within the maximum age: the export covers"
+                            + " public repositories only (ADR 0125 decision 7)",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

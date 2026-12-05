@@ -16591,7 +16591,7 @@ export const ScanAvailabilitySchema = {
 		repositoryVisibility: {
 			$ref: "#/components/schemas/ScanRepositoryVisibility",
 			description:
-				"Whether the scanned repository is public on the provider now, as a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).",
+				"Whether the scanned repository is public, as Hephaestus last recorded it and a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).",
 		},
 		withheldProofPairs: {
 			type: "integer",

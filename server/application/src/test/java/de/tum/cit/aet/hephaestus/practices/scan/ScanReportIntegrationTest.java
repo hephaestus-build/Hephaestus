@@ -474,7 +474,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         data.result(scenario, scan);
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
                 + scan.getId() + "/report";
-        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
                 .as("the report tells the export button that the repository is public")
                 .isEqualTo("PUBLIC");
         jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
@@ -483,7 +486,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("private", visibility == NotPublic.PRIVATE)
                 .update();
 
-        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
                 .isEqualTo("NOT_PUBLIC");
         ownerGet(root + "/sarif")
                 .expectStatus()
@@ -509,7 +515,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         + " public_observation_at=now() - interval '3 days' WHERE name_with_owner='course-org/scanned'")
                 .update();
 
-        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
                 .isEqualTo("UNCONFIRMED");
         ownerGet(root + "/sarif")
                 .expectStatus()
@@ -531,12 +540,18 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         data.result(scenario, scan);
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
                 + scan.getId() + "/report";
-        jdbc.sql("UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
+        jdbc.sql(
+                        "UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
                 .update();
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                scenario.owner().workspace(), "course-org/renamed", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+                scenario.owner().workspace(),
+                "course-org/renamed",
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
 
-        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
                 .isEqualTo("PUBLIC");
         ownerGet(root + "/sarif").expectStatus().isOk();
     }
