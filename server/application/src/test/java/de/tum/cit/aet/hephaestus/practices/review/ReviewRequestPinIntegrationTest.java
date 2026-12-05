@@ -338,7 +338,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             kinds.stream().collect(Collectors.toMap(kind -> kind, kind -> "read")), null);
                 })
                 .when(productItems)
-                .read(eq(review.ref()), any(), isNull());
+                .read(eq(review.ref()), any(), isNull(), isNull());
         var executor = Executors.newSingleThreadExecutor();
         try {
             var requested = executor.submit(() -> service.request(review.request()));
@@ -437,7 +437,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             kinds.stream().collect(Collectors.toMap(kind -> kind, kind -> "read")), null);
                 })
                 .when(productItems)
-                .read(eq(ref), any(), isNull());
+                .read(eq(ref), any(), isNull(), isNull());
         return transactionAtRead;
     }
 

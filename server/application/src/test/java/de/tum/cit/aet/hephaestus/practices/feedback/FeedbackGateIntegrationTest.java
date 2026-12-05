@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -187,7 +188,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var piece = onWork(resultWithStateFilter("state", "open"));
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
                 .when(productItems)
-                .read(eq(supportedItem), any(), any());
+                .read(eq(supportedItem), any(), any(), isNull());
         var byIdOnly = Pattern.compile("from review \\w+ where \\w+\\.id in");
         var inWorkspace = Pattern.compile("from review \\w+ where \\w+\\.workspace_id=\\? and \\w+\\.id in");
 
@@ -236,7 +237,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 unavailable.getPracticeId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
                 .when(productItems)
-                .read(eq(supportedItem), eq(Set.of(CORE, comments)), any());
+                .read(eq(supportedItem), eq(Set.of(CORE, comments)), any(), isNull());
         when(authorization.permitsForNewDelivery(
                         eq(workspace.getId()), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenAnswer(invocation -> invocation.<Collection<Result>>getArgument(1).stream()
@@ -262,7 +263,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         supportOnWorkFeedback(result);
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
                 .when(productItems)
-                .read(eq(supportedItem), any(), any());
+                .read(eq(supportedItem), any(), any(), isNull());
         var check = check();
         assertThat(check.allowed()).isFalse();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
@@ -280,11 +281,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v2"));
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
                 .when(productItems)
-                .read(eq(supportedItem), any(), any());
+                .read(eq(supportedItem), any(), any(), isNull());
         assertThat(check().reason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
-                .read(eq(supportedItem), any(), any());
+                .read(eq(supportedItem), any(), any(), isNull());
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "closed", "v1"));
         var check = check();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.ITEM_STATE_INELIGIBLE);
@@ -325,7 +326,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         supportOnWorkFeedback(resultWithStateFilter("state", "open"));
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "ITEM_NOT_VISIBLE"))
                 .when(productItems)
-                .read(eq(supportedItem), any(), any());
+                .read(eq(supportedItem), any(), any(), isNull());
         when(source.pin(supportedItem, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unavailable"));
         assertThat(check().reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
