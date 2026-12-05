@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -105,7 +106,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         team = team(course, submitter);
         providerId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseThrow()
+                .orElseGet(() ->
+                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")))
                 .getId());
         subject = "U-" + UUID.randomUUID();
         link(submitter);
