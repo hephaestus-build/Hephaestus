@@ -43,6 +43,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,8 +51,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Who owns the person attribution of a team's submitted item, and when a submitter stops a review of it. The work stays
- * with the team: only a submitter whose own shared note a review reads is attributed.
+ * Who owns the person attribution of a team's submitted item. The work stays with the team: no person is attributed, so
+ * an erasure of a submitter stops no review of the item, whichever version carries the submitter's note.
  */
 class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
 
@@ -115,41 +116,40 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAttributeTheSubmitterOfASharedNoteAndSuppressNothingWhileNoErasureIsRecorded() {
-        var item = submit(submitter, true).itemId();
-
-        assertThat(contributor.identitiesForSource(id(course), BOARD, item)).containsExactly(identity);
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
-    }
-
-    @Test
-    void shouldSuppressOnlyTheItemWhoseSharedNoteBelongsToAPersonUnderErasure() {
-        long other = member(course);
-        addToTeam(course, team, other);
-        var noted = submit(submitter, true).itemId();
-        var unshared = submit(submitter, false).itemId();
-        var othersItem = submit(other, true).itemId();
+    void shouldAttributeNobodyAndSuppressNothingWhenTheSubmitterIsUnderErasure() {
+        var item = submit(null, "figma-v1.json", submitter, true).itemId();
         restrict(identity);
 
-        var suppressed = suppression.suppressedSources(id(course), BOARD, List.of(noted, unshared, othersItem));
-
-        assertThat(suppressed).containsExactly(noted);
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, noted)).isTrue();
-    }
-
-    @Test
-    void shouldNotSuppressTheItemOfABlockedSubmitterWhoseIdentityIsNotErased() {
-        var item = submit(submitter, true).itemId();
-        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", submitter);
-
-        assertThat(contributor.identitiesForSource(id(course), BOARD, item)).containsExactly(identity);
+        assertThat(contributor.identitiesForSource(id(course), BOARD, item)).isEmpty();
         assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
     }
 
-    /** The erasure deletes the note first and then removes the submitter: nothing is left to attribute. */
+    /** A note on an older version stops no review of a newer version that carries none. */
     @Test
-    void shouldAttributeNobodyWhenTheSubmitterWasErased() {
-        var submitted = submit(submitter, true);
+    void shouldNotSuppressTheItemWhenOnlyAnOlderVersionCarriesTheNoteOfAPersonUnderErasure() {
+        long classmate = member(course);
+        addToTeam(course, team, classmate);
+        var first = submit(null, "figma-v1.json", submitter, true);
+        var second = submit(first.itemId(), "figma-v2.json", classmate, false);
+        restrict(identity);
+
+        assertThat(second.itemId()).isEqualTo(first.itemId());
+        assertThat(suppression.suppressedSources(id(course), BOARD, List.of(second.itemId())))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldNotSuppressTheItemOfABlockedSubmitter() {
+        var item = submit(null, "figma-v1.json", submitter, true).itemId();
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", submitter);
+
+        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
+    }
+
+    /** The erasure deletes the note first and then removes the submitter. */
+    @Test
+    void shouldNotSuppressTheItemOfAnErasedSubmitter() {
+        var submitted = submit(null, "figma-v1.json", submitter, true);
         restrict(identity);
         jdbc.update("DELETE FROM team_context WHERE version_id = ?", submitted.versionId());
         jdbc.update("UPDATE team_item_version SET submitted_by = NULL WHERE id = ?", submitted.versionId());
@@ -161,40 +161,19 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAttributeNobodyWhenTheNoteIsNotSharedWithReview() {
-        var item = submit(submitter, false).itemId();
-        restrict(identity);
-
-        assertThat(contributor.identitiesForSource(id(course), BOARD, item)).isEmpty();
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
-    }
-
-    @Test
-    void shouldAttributeNobodyWhenTheSubmitterHasNoIdentity() {
-        long withoutIdentity = member(course);
-        addToTeam(course, team, withoutIdentity);
-        var item = submit(withoutIdentity, true).itemId();
-
-        assertThat(contributor.identitiesForSource(id(course), BOARD, item)).isEmpty();
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
-    }
-
-    @Test
-    void shouldNotShowAnItemToAnotherWorkspaceOrAnotherKind() {
-        var item = submit(submitter, true).itemId();
+    void shouldNotSuppressAnItemAskedForInAnotherWorkspaceOrKind() {
+        var item = submit(null, "figma-v1.json", submitter, true).itemId();
         var otherCourse = workspace("other-course");
         restrict(identity);
 
-        assertThat(contributor.identitiesForSource(id(otherCourse), BOARD, item))
-                .isEmpty();
-        assertThat(contributor.identitiesForSource(id(course), "team.model", item))
-                .isEmpty();
         assertThat(suppression.isSourceSuppressed(id(otherCourse), BOARD, item)).isFalse();
+        assertThat(suppression.isSourceSuppressed(id(course), "team.model", item))
+                .isFalse();
     }
 
     @Test
     void shouldFreezeNoSourceOfAPersonUnderErasure() {
-        submit(submitter, true);
+        submit(null, "figma-v1.json", submitter, true);
 
         assertThat(contributor.sourceIds(new PersonScope(submitter, List.of(identity), List.of())))
                 .isEmpty();
@@ -223,20 +202,17 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** The claim cancels a job with a suppressed assignment as erased, the way it does a job under erasure. */
+    /** The claim cancels a job with a suppressed assignment as erased: a person's erasure must not cause that here. */
     @Test
-    void shouldCountAnAssignmentOnTheItemOfAPersonUnderErasureAsSuppressed() {
-        var item = submit(submitter, true).itemId();
+    void shouldNotCountAnAssignmentOnTheItemOfAPersonUnderErasureAsSuppressed() {
+        var item = submit(null, "figma-v1.json", submitter, true).itemId();
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, id(course));
         var assignment = mock(ReviewAssignmentSnapshot.class);
         when(assignment.item()).thenReturn(new ItemRef(id(course), 1L, new ItemKind(BOARD), item, null, null));
-
-        assertThat(policy.hasSuppressedAssignment(job, List.of(assignment))).isFalse();
-
         restrict(identity);
 
-        assertThat(policy.hasSuppressedAssignment(job, List.of(assignment))).isTrue();
+        assertThat(policy.hasSuppressedAssignment(job, List.of(assignment))).isFalse();
     }
 
     private void restrict(PersonIdentity person) {
@@ -256,14 +232,14 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 """, account, providerId, subject, TEAM_KEY);
     }
 
-    private Submitted submit(long sender, boolean sharedWithReview) {
+    private Submitted submit(@Nullable Long item, String fixture, long sender, boolean sharedWithReview) {
         try {
-            var document = new ClassPathResource("team-review/figma-v1.json").getContentAsByteArray();
+            var document = new ClassPathResource("team-review/" + fixture).getContentAsByteArray();
             return submissions.submit(
                     new Sender(id(course), team, sender),
                     CaptureRoute.PLUGIN_CAPTURE,
                     new Draft(
-                            null,
+                            item,
                             new ItemKind(BOARD),
                             "figma-selection/1",
                             document,
