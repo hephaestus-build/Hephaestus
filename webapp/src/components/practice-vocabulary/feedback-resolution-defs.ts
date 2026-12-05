@@ -12,7 +12,7 @@ export type KnownFeedbackResolution = keyof typeof FEEDBACK_RESOLUTION_DEFS;
  * (`CorrectionWindow.LENGTH` on the server). Each disagreement form says it before the person sends.
  */
 export const DISAGREEMENT_READ_PERIOD =
-	"They can read it for 30 days. After that, they see only that you disagreed.";
+	"They can read it for 30 days after you send it. After that, they see only that you disagreed, and when.";
 
 export const FEEDBACK_RESOLUTION_DEFS = {
 	ADDRESSED: {

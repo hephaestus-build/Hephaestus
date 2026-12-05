@@ -136,7 +136,8 @@ describe("the page a comment on the work links to", () => {
 		expect(
 			screen.queryByRole("textbox", {
 				name: "Why do you disagree?",
-				description: /workspace admins.*30 days\. After that, they see only that you disagreed\./iu,
+				description:
+					/workspace admins.*30 days after you send it\. After that, they see only that you disagreed, and when\./iu,
 			}),
 		).not.toBeNull();
 		await userEvent.type(

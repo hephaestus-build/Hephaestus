@@ -659,7 +659,7 @@ export function PracticeFeedbackCard({
 						label="What is wrong in this feedback?"
 						placeholder="One or two sentences on what is wrong"
 						required
-						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it, and the card stays open until they do.`}
+						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it. Your disagreement does not close the card.`}
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}
