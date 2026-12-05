@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A review request of a version that a project team submitted no longer fails with an error about a missing attribution owner. The work stays with the team: the erasure of a submitter does not stop the review of the submitted version.
+A review request of a version that a project team submitted no longer fails with an error about a missing attribution owner. The submitted version stays with the team after the submitter's erasure. The erasure of the person who requested a review can still stop the review job that this person queued.
