@@ -24,6 +24,7 @@ interface CatalogOrderOptions extends CatalogOrderValue {
 	rules: {
 		canMoveGroup: (slug: string) => boolean;
 		canMoveEntry: (slug: string) => boolean;
+		canPickUpEntry: (slug: string) => boolean;
 		canReorderEntries: (list: string) => boolean;
 		acceptsEntry: (slug: string, list: string) => boolean;
 		groupLabel: (slug: string) => string | undefined;
@@ -97,7 +98,7 @@ const catalog = definePrimitive({
 		const transfer = createTransfer<CatalogOrderState>(context, {
 			key: "entryLists",
 			draft: "entryDraft",
-			disabled: (key) => !options().rules.canMoveEntry(key) || store.get().groupDraft !== null,
+			disabled: (key) => !options().rules.canPickUpEntry(key) || store.get().groupDraft !== null,
 			accepts: (key, list) => options().rules.acceptsEntry(key, list),
 			order: () => options().rules.listOrder,
 			label: (key) => options().rules.entryLabel(key),

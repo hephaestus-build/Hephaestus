@@ -236,6 +236,37 @@ describe("instance catalog routes", () => {
 		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
 	});
 
+	it("moves a group down from its menu and returns focus to the group's actions", async () => {
+		const catalog = mockCatalog({ groups: [packaging, delivery] });
+		let body: unknown;
+		server.use(
+			http.patch("*/admin/practice-catalog/groups/reorder", async ({ request }) => {
+				body = await request.json();
+				catalog.groups = [
+					{ ...delivery, position: 0 },
+					{ ...packaging, position: 1 },
+				];
+				return HttpResponse.json(catalog);
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const actions = await screen.findByRole(
+			"button",
+			{ name: "More actions for Packaging work" },
+			ROUTE_RENDER_WAIT,
+		);
+		const user = userEvent.setup();
+		await user.click(actions);
+		await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+
+		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+		await waitFor(() => {
+			expect(precedes(screen.getByText("Delivery"), screen.getByText("Packaging work"))).toBe(true);
+			expect(document.activeElement).toBe(actions);
+		});
+	});
+
 	it("restores the Hephaestus order", async () => {
 		const catalog = mockCatalog();
 		let restored = false;

@@ -116,6 +116,7 @@ export function SortableCatalogTree<
 	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
 	const focusAfterMove = useRef<string | null>(null);
 	const instructionsId = useId();
+	const missingGroupInstructionsId = useId();
 	const groupOrder = [...groups].sort(byPosition).map(({ slug }) => slug);
 	const groupBySlug = new Map(groups.map((group) => [group.slug, group]));
 	const entryBySlug = new Map(entries.map((entry) => [entry.slug, entry]));
@@ -137,6 +138,10 @@ export function SortableCatalogTree<
 	const canMoveEntry = (slug: string) => showEntryReorderHandles && !disabledEntrySlugs.has(slug);
 	const canReorderEntries = (bucket: string) =>
 		!blockedEntryOrderBuckets.has(bucket) && !unassignedSources.includes(bucket);
+	const canPickUpEntry = (slug: string) => {
+		const entry = entryBySlug.get(slug);
+		return entry !== undefined && canMoveEntry(slug) && canReorderEntries(sourceOf(entry));
+	};
 	const acceptsEntry = (slug: string, destination: string) => {
 		const entry = entryBySlug.get(slug);
 		return (
@@ -164,6 +169,7 @@ export function SortableCatalogTree<
 			rules={{
 				canMoveGroup,
 				canMoveEntry,
+				canPickUpEntry,
 				canReorderEntries,
 				acceptsEntry,
 				groupLabel: (slug) => groupBySlug.get(slug)?.name,
@@ -208,11 +214,10 @@ export function SortableCatalogTree<
 									return null;
 								}
 								const currentGroupSlug = entry.moveSourceGroupSlug ?? entry.groupSlug;
-								const source = bucketOf(currentGroupSlug);
+								const source = sourceOf(entry);
 								const sourceEntries = entryLists[source] ?? [];
 								const index = sourceEntries.indexOf(slug);
-								const canDrag = canMoveEntry(slug) && !blockedEntryOrderBuckets.has(source);
-								const canReorder = canDrag && canReorderEntries(source);
+								const canReorder = canPickUpEntry(slug);
 								const canMoveUp = canReorder && index > 0;
 								const canMoveDown = canReorder && index !== -1 && index < sourceEntries.length - 1;
 								const canMoveTo = (destination: string | null) =>
@@ -233,8 +238,12 @@ export function SortableCatalogTree<
 												render={<Button variant="quiet" size="icon-sm" />}
 												className={handleClassName}
 												aria-label={`Reorder ${entry.name}`}
-												aria-describedby={instructionsId}
-												disabled={!canDrag}
+												aria-describedby={
+													entry.moveSourceGroupSlug === undefined
+														? instructionsId
+														: missingGroupInstructionsId
+												}
+												disabled={!canReorder}
 											>
 												<GripVertical className="size-4" aria-hidden />
 											</catalogOrder.EntryHandle>
@@ -289,6 +298,11 @@ export function SortableCatalogTree<
 							use Left and Right to change groups. Press Space to drop or Escape to cancel. You can
 							also move a row from its actions menu.
 						</p>
+						{unassignedSources.length > 0 && (
+							<p id={missingGroupInstructionsId} className="sr-only">
+								The group no longer exists. Use the actions menu to move this practice.
+							</p>
+						)}
 						<Accordion
 							className="space-y-2"
 							multiple
