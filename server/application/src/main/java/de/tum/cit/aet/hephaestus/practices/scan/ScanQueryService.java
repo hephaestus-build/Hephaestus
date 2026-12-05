@@ -203,8 +203,8 @@ public class ScanQueryService {
     }
 
     /**
-     * Whether the scan's repository is public on its provider now: only such a scan exports (ADR 0125 decision 7). An item
-     * that names no repository is not public.
+     * Whether the scan's repository is public, as Hephaestus last recorded it and a sync confirmed it recently: only such
+     * a scan exports (ADR 0125 decision 7). An item that names no repository is not public.
      */
     public ScanRepositoryVisibility repositoryVisibility(Review review) {
         var item = references

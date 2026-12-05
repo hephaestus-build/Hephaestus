@@ -153,7 +153,7 @@ const PUBLIC_ONLY_REASON: Record<
 > = {
 	PUBLIC: undefined,
 	NOT_PUBLIC:
-		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as private or internal.",
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as not public.",
 	UNCONFIRMED:
 		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
 };
