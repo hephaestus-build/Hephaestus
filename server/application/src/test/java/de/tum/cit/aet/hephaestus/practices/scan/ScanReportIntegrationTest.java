@@ -449,6 +449,38 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
     }
 
+    enum NotPublic {
+        PRIVATE,
+        INTERNAL
+    }
+
+    /**
+     * ADR 0125 decision 7: the scan export covers only repositories that are public on the provider. The scan finished
+     * while its repository was public; the repository is private or internal when the export is asked for, so the
+     * export refuses and names why. An internal repository is seen by some people only ({@code
+     * Repository#isPublicOnProvider}).
+     */
+    @ParameterizedTest
+    @EnumSource(NotPublic.class)
+    void shouldRefuseTheSarifExportOfARepositoryThatIsNotPublicOnTheProvider(NotPublic visibility) {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
+                        + " WHERE name_with_owner='course-org/scanned'")
+                .param("visibility", visibility.name())
+                .param("private", visibility == NotPublic.PRIVATE)
+                .update();
+
+        ownerGet("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/" + scan.getId()
+                        + "/report/sarif")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("The export covers public repositories only.");
+    }
+
     private WebTestClient.ResponseSpec ownerGet(String uri) {
         return http.get()
                 .uri(uri)
