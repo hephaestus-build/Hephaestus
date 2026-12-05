@@ -14,8 +14,15 @@ class RepositoryVisibilityConfirmationsAdapter implements RepositoryVisibilityCo
     private final RepositoryToMonitorRepository monitors;
     private final PublicRepositoryVisibility visibility;
 
+    /**
+     * The monitor is found by the repository's name, then must name the same native id. A workspace has one active SCM
+     * connection, so the pair names one repository; the monitor records no provider of its own.
+     */
     @Override
     public boolean confirmedPublic(long workspaceId, String nameWithOwner, long nativeId) {
-        return monitors.confirmedPublic(workspaceId, nameWithOwner, nativeId, visibility.maxAgeSeconds());
+        return monitors.findByWorkspaceIdAndNameWithOwner(workspaceId, nameWithOwner)
+                .filter(monitor -> Long.valueOf(nativeId).equals(monitor.getNativeId()))
+                .map(monitor -> monitors.confirmedPublic(workspaceId, monitor.getId(), visibility.maxAgeSeconds()))
+                .orElse(false);
     }
 }

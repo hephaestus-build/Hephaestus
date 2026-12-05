@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.PublicOnProvider;
+import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryVisibilityConfirmations;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,8 @@ public class ScanQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
     private final ReviewContentStates contentStates;
-    private final PublicOnProvider publicOnProvider;
+    private final StoredRepositoryVisibility storedVisibility;
+    private final RepositoryVisibilityConfirmations confirmations;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
@@ -210,11 +212,12 @@ public class ScanQueryService {
         Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
                 ? null
                 : item.ref().sourceId();
-        if (repository == null) return ScanRepositoryVisibility.NOT_PUBLIC;
-        return switch (publicOnProvider.publicOnProvider(review.getWorkspaceId(), repository)) {
-            case PUBLIC -> ScanRepositoryVisibility.PUBLIC;
-            case NOT_PUBLIC -> ScanRepositoryVisibility.NOT_PUBLIC;
-            case UNCONFIRMED -> ScanRepositoryVisibility.UNCONFIRMED;
-        };
+        var stored = repository == null
+                ? null
+                : storedVisibility.stored(repository).orElse(null);
+        if (stored == null || !stored.publicOnProvider()) return ScanRepositoryVisibility.NOT_PUBLIC;
+        return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nameWithOwner(), stored.nativeId())
+                ? ScanRepositoryVisibility.PUBLIC
+                : ScanRepositoryVisibility.UNCONFIRMED;
     }
 }

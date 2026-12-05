@@ -203,15 +203,13 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             @Param("storedCount") long storedCount,
             @Param("repairIncompleteCoverage") boolean repairIncompleteCoverage);
 
-    /** Whether the workspace's monitor of the repository confirmed it public recently ({@link PublicRepositoryVisibility}). */
+    /** Whether this monitor confirmed its repository public recently ({@link PublicRepositoryVisibility}). */
     @Query(
             value = "SELECT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspaceId"
-                    + " AND m.native_id = :nativeId AND m.name_with_owner = :nameWithOwner AND "
-                    + PublicRepositoryVisibility.MONITOR + ")",
+                    + " AND m.id = :monitorId AND " + PublicRepositoryVisibility.MONITOR + ")",
             nativeQuery = true)
     boolean confirmedPublic(
             @Param("workspaceId") long workspaceId,
-            @Param("nameWithOwner") String nameWithOwner,
-            @Param("nativeId") long nativeId,
+            @Param("monitorId") long monitorId,
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 }
