@@ -87,7 +87,6 @@ class GitHubReviewCommandTest extends BaseUnitTest {
                         IntegrationKind.GITHUB,
                         WORKSPACE_ID,
                         ITEM_ID,
-                        "/hephaestus review",
                         PROVIDER_ID,
                         231938035L,
                         3477004001L,

@@ -5030,7 +5030,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 IntegrationKind.GITLAB,
                 prepared.item().workspaceId(),
                 prepared.item().itemId(),
-                "/hephaestus review",
                 providerId(commenter),
                 commenter.getNativeId(),
                 noteId,
