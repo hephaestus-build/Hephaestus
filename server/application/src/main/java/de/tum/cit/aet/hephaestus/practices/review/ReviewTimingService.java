@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewTimingService {
+public class ReviewTimingService {
 
     static final int LONG_WAIT_MINUTES = 10;
     private static final ReviewTimingStage EMPTY = new ReviewTimingStage(0, null, null);

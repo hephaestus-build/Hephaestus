@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewQueueService {
+public class ReviewQueueService {
 
-    static final int HEAD_SIZE = 5;
+    public static final int HEAD_SIZE = 5;
     private final ReviewRuntimeQuery runtime;
     private final ProductReferenceQuery references;
     private final Clock clock;
