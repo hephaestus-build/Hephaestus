@@ -289,7 +289,10 @@ public class ResultFreshness implements FreshnessRead {
 
     private record ReadScope(WorkRead work, Set<SourceKind> kinds) {}
 
-    /** One read of current work, qualified by its occasion or its submitted version when the capture used one. */
+    /**
+     * One read of current work, qualified by its occasion or submitted version. Sync currently passes only the
+     * occasion. A team source that needs sync must also receive the submitted version.
+     */
     private record WorkRead(
             long itemId, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {
         static WorkRead of(long itemId, @Nullable ResultSourceCapture capture) {

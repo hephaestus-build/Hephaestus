@@ -40,15 +40,21 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TeamReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.practices.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -211,6 +217,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ResultRepository results;
 
     @Autowired
+    private FeedbackGate feedbackGate;
+
+    @Autowired
+    private TeamObservationReads teamObservations;
+
+    @Autowired
     private ReviewFreshness reviewFreshness;
 
     @Autowired
@@ -278,20 +290,84 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> reviewFreshness.startCurrentness(
                         otherWorkspace, new ReviewAssignmentId(firstReview, board.practice(), firstResult.getItemId())))
                 .isInstanceOf(NoSuchElementException.class);
+
+        UUID secondResult = measure(board, request(board, second), second);
+
+        assertThat(results.findByIdAndWorkspaceId(firstResultId, board.workspace())
+                        .orElseThrow()
+                        .getEndReason())
+                .isEqualTo(ResultEndReason.REPLACED);
+        assertThat(results.findCurrentClaim(
+                        board.workspace(), board.practice(), firstResult.getItemId(), null, board.setup()))
+                .map(Result::getId)
+                .contains(secondResult);
+    }
+
+    @Test
+    void shouldKeepTheNewerSubmittedVersionCurrentWhenItsEarlierVersionIsReviewedLater() {
+        var board = teamBoard();
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ? AND id = ?",
+                board.workspace(),
+                board.practice());
+        var earlier = submit(board, null, "Return cups at the counter");
+        var newer = submit(board, earlier.itemId(), "Return cups at the entrance");
+        var newerReview = request(board, newer);
+        var newerResultId = measure(board, newerReview, newer);
+        var earlierReview = request(board, earlier);
+        var earlierResultId = measure(board, earlierReview, earlier);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM review WHERE workspace_id = ? AND id IN (?, ?) ORDER BY ordered_at, id",
+                        UUID.class,
+                        board.workspace(),
+                        newerReview,
+                        earlierReview))
+                .containsExactly(newerReview, earlierReview);
+        var newerSnapshot = reviews.find(board.workspace(), newerReview).orElseThrow();
+        var earlierResult = results.findByIdAndWorkspaceId(earlierResultId, board.workspace())
+                .orElseThrow();
+        var newerResult =
+                results.findByIdAndWorkspaceId(newerResultId, board.workspace()).orElseThrow();
+        assertThat(earlierResult.getEndReason()).isEqualTo(ResultEndReason.OUTRANKED);
+        assertThat(newerResult.getEndedAt()).isNull();
+        assertThat(freshness.states(board.workspace(), List.of(newerResult)))
+                .containsEntry(newerResultId, Currentness.CURRENT);
+
+        // Check the personal gate's freshness decision and read the observation through the team's own path.
+        var check = feedbackGate.evaluateComposition(
+                newerSnapshot, board.member(), List.of(newerResult), FeedbackDestination.PRACTICE_PAGE);
+        assertThat(check.facts().currentVersion()).isTrue();
+        assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
+        assertThat(teamObservations.read(
+                        board.workspace(),
+                        board.member(),
+                        board.team(),
+                        newer.itemId(),
+                        newer.versionId(),
+                        List.of(newerResultId)))
+                .containsKey(newerResultId);
     }
 
     @Test
     void shouldWithholdThePracticeWhenItsSubmittedVersionExpiresAfterCapture() {
+        assertWithheldWhenVersionEndsAfterCapture(
+                "UPDATE team_item_version SET expires_at = clock_timestamp() WHERE workspace_id = ? AND id = ?");
+    }
+
+    @Test
+    void shouldWithholdThePracticeWhenItsSubmittedVersionIsWithdrawnAfterCapture() {
+        assertWithheldWhenVersionEndsAfterCapture(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?");
+    }
+
+    private void assertWithheldWhenVersionEndsAfterCapture(String endVersion) {
         var board = teamBoard();
         var version = submit(board, null, "Return cups at the counter");
         var review = request(board, version);
         var assignment = new ReviewAssignmentId(review, board.practice(), itemId(board, review));
         sandbox.prepare(() -> {
-            // End the retention window while the runner is between capture and start, before a sweep deletes content.
-            jdbc.update(
-                    "UPDATE team_item_version SET expires_at = clock_timestamp() WHERE workspace_id = ? AND id = ?",
-                    board.workspace(),
-                    version.versionId());
+            jdbc.update(endVersion, board.workspace(), version.versionId());
             assertThat(reviewFreshness.startCurrentness(board.workspace(), assignment))
                     .isEqualTo(new PracticeStartCheck(Currentness.UNVERIFIABLE, "NO_CURRENT_WORK"));
         });
@@ -386,7 +462,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("DONE");
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM result WHERE workspace_id = ? AND review_id = ? AND practice_id = ?"
-                        + " AND item_version = ? AND outcome = 'MET' AND ended_at IS NULL",
+                        + " AND item_version = ? AND outcome = 'MET'",
                 UUID.class,
                 board.workspace(),
                 review,
