@@ -608,6 +608,8 @@ public class CommitMetadataEnrichmentService {
     private void processCommitter(Map<String, Object> commitData, Long commitId, Actors actors) {
         Object committerObj = commitData.get("committer");
         if (!(committerObj instanceof Map<?, ?> committerMap)) {
+            // A committer GitHub could not return can be the erased person who signed the commit.
+            actors.keepStoredText = true;
             return;
         }
 

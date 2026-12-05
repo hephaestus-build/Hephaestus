@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
@@ -257,10 +258,45 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
         }
 
+        /** GitHub can return a signature without its committer, who can be the erased signer. */
+        @Test
+        void shouldKeepTheStoredTextWhenGitHubReturnsNoCommitter() {
+            String sha = "7".repeat(40);
+            Long commitId = 54L;
+            commitNeedingEnrichment(sha, commitId);
+            respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "messageHeadline",
+                            HEADLINE,
+                            "authors",
+                            Map.of(
+                                    "totalCount",
+                                    1,
+                                    "nodes",
+                                    List.of(actor("Author", "author@example.com", 3002L)),
+                                    "pageInfo",
+                                    Map.of("hasNextPage", false)),
+                            "signature",
+                            Map.of("signer", Map.of("login", SIGNER)),
+                            "associatedPullRequests",
+                            Map.of("nodes", List.of()))));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, null, SIGNER);
+        }
+
         @Test
         void shouldNeverWriteTheTextWhenALaterPageNamesAnErasedCoAuthorWithoutAnAccount() {
             Long commitId = 46L;
             when(commitRepository.nativeUserErased(commitId, 3002L)).thenReturn(false);
+            when(commitRepository.nativeUserErased(commitId, 3004L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3001L)).thenReturn(true);
             // An actor without a GitHub account: only the noreply address names the erased person.
             Map<String, Object> remainingAuthors = Map.of(
@@ -314,6 +350,12 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
             verifyTextWrites(commitId, 1, null, null, null);
             verifyTextWrites(commitId, 1, HEADLINE, BODY, SIGNER);
+            // The hold covers the first-page author, the committer and the later co-author.
+            verify(fence)
+                    .holdForWrite(List.of(
+                            new PersonIdentity(1L, "3002", null),
+                            new PersonIdentity(1L, "3003", null),
+                            new PersonIdentity(1L, "3004", null)));
         }
 
         @Test
@@ -435,6 +477,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             List.of(actor("Author", "author@example.com", 3002L)),
                             "pageInfo",
                             Map.of("hasNextPage", true, "endCursor", "next")),
+                    "committer",
+                    actor("Committer", "committer@example.com", 3004L),
                     "associatedPullRequests",
                     Map.of(
                             "totalCount",
@@ -481,6 +525,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             List.of(actor("Author", "author@example.com", 3002L)),
                             "pageInfo",
                             Map.of("hasNextPage", true, "endCursor", "next")),
+                    "committer",
+                    actor("Committer", "committer@example.com", 3004L),
                     "associatedPullRequests",
                     Map.of("nodes", List.of()));
         }
