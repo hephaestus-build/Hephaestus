@@ -52,6 +52,26 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("evidence") @Nullable String evidence,
             @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
 
+    @Modifying
+    @Query(value = """
+        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, found_by, actor_user_id,
+                               state, reason, decided_at)
+        VALUES (:id, :workspaceId, :itemId, :name, :sourceKey, :occurredAt, :foundBy, :actorUserId, :state, :reason, :now)
+        ON CONFLICT DO NOTHING
+        """, nativeQuery = true)
+    int insertSettledIfAbsent(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("name") String name,
+            @Param("sourceKey") @Nullable String sourceKey,
+            @Param("occurredAt") Instant occurredAt,
+            @Param("foundBy") String foundBy,
+            @Param("actorUserId") @Nullable Long actorUserId,
+            @Param("state") String state,
+            @Param("reason") String reason,
+            @Param("now") Instant now);
+
     /** Records an occasion with no pinned version once per name and fence; the caller holds the item lock. */
     @Modifying
     @Query(

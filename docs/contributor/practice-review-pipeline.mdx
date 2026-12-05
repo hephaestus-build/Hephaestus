@@ -630,21 +630,24 @@ They are not a complete earlier discussion history.
 
 Admission and capture use the retained occasion while checking current workspace access and contributor permission.
 A later edit cannot replace the original record.
-A pending GitLab occasion can gain its diff base only while its original source fence holds.
+A pull request or merge request occasion whose version is unavailable waits if the source can record a fence.
+A later source event can pin the version only while the original fence holds.
 Its first words, people, state, roles and expiry stay unchanged.
 A submitted review on an older commit does not attest the current pull request's diff.
 
 The ledger schedules a retry when it records an occasion without a version.
 On each retry, the GitLab adapter reads the merge request again for its diff base.
-An occasion that reaches its pending deadline without a version expires as `EXPIRED` with reason `PENDING_DEADLINE_EXCEEDED`.
-If the initial publication runs again after the item leaves the workspace index, it can withhold the occasion with reason `ITEM_NOT_VISIBLE` before the deadline.
+If the item leaves the workspace index, an unpinned occasion can stay open until its pending deadline.
+A ledger sweep after the deadline records `EXPIRED` with reason `PENDING_DEADLINE_EXCEEDED`.
+If the initial publication runs again after withdrawal while the occasion is open, it records `WITHHELD` with reason `ITEM_NOT_VISIBLE`.
 
-An absent, oversized, expired or erased original records `OCCASION_EVIDENCE_UNAVAILABLE` and is withheld before admission.
+An occasion whose source can read neither a version nor a fence is withheld at once.
+The [review glossary](practice-review-glossary#review-terms) defines its reason, `OCCASION_EVIDENCE_UNAVAILABLE`.
 A retained original can exist and still hold more evidence than a review holds.
 Then the occasion ends withheld with `EVIDENCE_TOO_LARGE` on the first attempt, with no retry.
 Older open occasions of the same item go on at their own pinned versions.
 
-Temporary source failures and corrupt retained records remain faults that can be retried.
+Temporary source failures during capture and corrupt retained records remain faults that can be retried.
 A manual request still captures the current work under its normal version checks.
 Other item kinds, Slack and Outline retain their existing source contracts.
 

@@ -32,6 +32,23 @@ public record ScmCapturedWork(
             throw new IllegalArgumentException("Invalid pinned SCM work");
     }
 
+    public ScmCapturedWork withBase(@Nullable String base) {
+        return new ScmCapturedWork(
+                sourceId,
+                repositoryId,
+                number,
+                url,
+                repositoryPath,
+                title,
+                body,
+                head,
+                base,
+                sourceBranch,
+                targetBranch,
+                reviewSourceId,
+                reviewerUserId);
+    }
+
     /** The work, and the submitted review when the item is one, as the mirror stores them now. */
     public static ScmCapturedWork of(Issue work, @Nullable PullRequestReview review) {
         Repository repository = Objects.requireNonNull(work.getRepository());

@@ -209,14 +209,17 @@ public class ScmItemEventRecorder {
             } catch (ItemCaptureException unavailable) {
                 if (unavailable.code() != ItemCaptureCode.VERSION_UNAVAILABLE
                         && unavailable.code() != ItemCaptureCode.SOURCE_NOT_READY) throw unavailable;
-                var fence = unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE ? fence(item) : null;
-                if (fence == null) {
-                    // A partial provider read can update the mirror without proving an event version.
+                var fence = fence(item);
+                if (unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY || fence == null)
                     ReviewRefusalRecorder.record(
                             meters, "submission", unavailable.code().name());
+                if (fence == null) {
+                    // A later read cannot prove it describes the original work without a fence.
+                    events.recordUnavailable(
+                            item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;
                 }
-                // The GitLab hook carries no diff base. The occasion can gain it while its fence holds.
+                // The fence lets the occasion wait for a version without losing the record of its original work.
                 writer.record(new ItemEventInput(
                         workspace,
                         item.itemId(),
