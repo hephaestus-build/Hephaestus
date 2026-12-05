@@ -475,7 +475,7 @@ It runs every 15 minutes, after each sync that wrote such rows, and in erasure r
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `person_data_reerased_total` | Counter | none | Erased identities whose restored profile or memberships the sweep removed |
-| `person_data_restricted_sweep_last_success_seconds` | Gauge | none | Seconds since this server's sweep last finished a pass |
+| `person_data_restricted_sweep_last_success_seconds` | Gauge | none | Seconds since this server's sweep last finished a pass. A pass that leaves a store for the next pass does not finish |
 
 `HephaestusPersonDataReerased` reports each repair.
 `HephaestusPersonDataSweepStale` reports 30 minutes without a pass on any server.

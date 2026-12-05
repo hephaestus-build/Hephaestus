@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
@@ -54,7 +55,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>An erased identity's rows that an ERASING or FAILED request froze stay that request's to erase, so its receipts
  * stay true. Every other row of the identity is repaired, also while the request runs or stopped. The profile and each
  * membership store are repaired in separate short transactions: no transaction holds a user row and a membership row
- * together.
+ * together. A store that cannot be repaired waits for the next pass, and the pass that left it fails: only a finished
+ * pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
  */
 @Component
 @ConditionalOnServerRole
@@ -119,7 +121,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     @Scheduled(cron = "${hephaestus.privacy.restricted-sweep.cron:0 */15 * * * *}")
     @SchedulerLock(name = "scmRestrictedIdentitySweep", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1S")
     public void scheduled() {
-        repairAll();
+        passOrWarn();
     }
 
     /**
@@ -133,10 +135,14 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
 
     private void runPending() {
         pending.set(false);
+        passOrWarn();
+    }
+
+    private void passOrWarn() {
         try {
             repairAll();
         } catch (RuntimeException failure) {
-            // The scheduled pass repairs what this one could not; the age gauge reports passes that keep failing.
+            // The next pass repairs what this one could not; the age gauge reports passes that keep failing.
             log.atWarn()
                     .addKeyValue("event.name", "person_data.restricted_sweep.failed")
                     .addKeyValue("error.type", failure.getClass().getSimpleName())
@@ -149,7 +155,11 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         wakeups.shutdownNow();
     }
 
-    /** One pass over every erased GitHub or GitLab identity whose rows show data again. */
+    /**
+     * One pass over every erased GitHub or GitLab identity whose rows show data again.
+     *
+     * @throws IllegalStateException when the pass left a store unrepaired; it still repaired every other store
+     */
     @Override
     public int repairAll() {
         if (TransactionSynchronizationManager.isActualTransactionActive())
@@ -157,16 +167,20 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         passes.lock();
         try {
             int repaired = 0;
+            var deferred = new AtomicInteger();
             for (Candidate candidate : candidates()) {
-                if (repair(candidate)) repaired++;
+                if (repair(candidate, deferred)) repaired++;
             }
             reerased.increment(repaired);
-            lastSuccess.set(clock.instant());
             if (repaired > 0)
                 log.atInfo()
                         .addKeyValue("event.name", "person_data.restricted_sweep.repaired")
                         .addKeyValue("person_data.identities", repaired)
                         .log("Removed SCM data that a sync stored again for erased identities");
+            if (deferred.get() > 0)
+                throw new IllegalStateException(
+                        "The restricted-identity sweep left " + deferred.get() + " store repairs for the next pass");
+            lastSuccess.set(clock.instant());
             return repaired;
         } finally {
             passes.unlock();
@@ -213,22 +227,26 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 new SqlArrayValue("bigint", nativeIds.toArray()));
     }
 
-    /** Whether a committed transaction changed one of the candidate's rows. */
-    private boolean repair(Candidate candidate) {
+    /** Whether a committed transaction changed one of the candidate's rows; counts each store it left unrepaired. */
+    private boolean repair(Candidate candidate, AtomicInteger deferred) {
         var identity = new PersonIdentity(candidate.providerId(), Long.toString(candidate.nativeId()), null);
         var scope = new PersonScope(null, List.of(identity), List.of(candidate.userId()));
         Map<String, Set<PersonDataSelection.RowKey>> frozen = requests.frozenRows(identity);
-        boolean changed = candidate.profile() && erase(PROFILE, candidate.userId(), scope, frozen);
-        for (String store : MEMBERSHIPS) changed |= erase(store, candidate.userId(), scope, frozen);
+        boolean changed = candidate.profile() && erase(PROFILE, candidate.userId(), scope, frozen, deferred);
+        for (String store : MEMBERSHIPS) changed |= erase(store, candidate.userId(), scope, frozen, deferred);
         return changed;
     }
 
     /**
      * Erases the store's rows of the candidate that no unfinished request froze, in one short transaction. A lock
-     * conflict retries this transaction; a pass that still cannot repair it leaves it to the next pass.
+     * conflict retries this transaction; a pass that still cannot repair it counts it as deferred for the next pass.
      */
     private boolean erase(
-            String storeName, long userId, PersonScope scope, Map<String, Set<PersonDataSelection.RowKey>> frozen) {
+            String storeName,
+            long userId,
+            PersonScope scope,
+            Map<String, Set<PersonDataSelection.RowKey>> frozen,
+            AtomicInteger deferred) {
         PersonDataContributor store = Objects.requireNonNull(stores.get(storeName));
         Set<PersonDataSelection.RowKey> held = frozen.getOrDefault(storeName, Set.of());
         try {
@@ -246,22 +264,18 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                     .addKeyValue("person_data.store", storeName)
                     .addKeyValue("error.type", failure.getClass().getSimpleName())
                     .log("Left a restricted identity's rows for the next sweep pass");
+            deferred.incrementAndGet();
             return false;
         }
     }
 
     /** Locks the user row and reads whether it still shows data, so a pass that finds it clean changes nothing. */
     private boolean profileShowsData(long userId) {
-        return jdbc
-                .query(
-                        """
+        return jdbc.query("""
                         SELECT u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                           OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> ''
                         FROM "user" u WHERE u.id = ? FOR UPDATE
-                        """,
-                        (rs, row) -> rs.getBoolean(1),
-                        userId)
-                .stream()
+                        """, (rs, row) -> rs.getBoolean(1), userId).stream()
                 .findFirst()
                 .orElse(false);
     }

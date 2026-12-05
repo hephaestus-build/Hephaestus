@@ -31,6 +31,8 @@ Within a kind, facts replay in the order that the journal recorded them.
 Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
 
+After the facts, the restricted-identity sweep removes the GitHub or GitLab profiles and memberships of erased people that the restored data holds again.
+
 These conditions stop startup before the first step:
 
 - A missing or invalid manifest, or a manifest earlier than version 6
@@ -38,6 +40,7 @@ These conditions stop startup before the first step:
 - A fact of a kind that this release cannot reapply
 
 An erasure that cannot complete also stops startup.
+A sweep that cannot remove all of that data also stops startup.
 
 ## Before you start
 
@@ -736,6 +739,8 @@ It does not quote the manifest or the identities.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
    - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
+   - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.
+     Correct the cause that `error.type` names, then restart the recovery Pod. The sweep repairs only the data that is still left.
    - For another reason, correct the manifest, or complete the unfinished erasure.
 3. Replace the Secret with the corrected manifest.
 4. Delete the recovery Pod, so that the Deployment starts it again with the corrected manifest.

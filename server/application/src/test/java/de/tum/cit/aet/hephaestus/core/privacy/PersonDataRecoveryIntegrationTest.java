@@ -274,20 +274,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSweepTheScmDataASyncStoredAgainForAnErasedPersonBeforeProcessingStarts() throws Exception {
-        long provider = Objects.requireNonNull(IdentityProviderFixtures.gitHub(
-                        beans.getBean(IdentityProviderRepository.class))
-                .getId());
+        long provider =
+                Objects.requireNonNull(IdentityProviderFixtures.gitHub(beans.getBean(IdentityProviderRepository.class))
+                        .getId());
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        long userId = Objects.requireNonNull(jdbc.queryForObject(
-                """
+        long userId = Objects.requireNonNull(
+                jdbc.queryForObject("""
                 INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
-                """,
-                Long.class,
-                nativeId,
-                provider,
-                "restored-" + nativeId));
+                """, Long.class, nativeId, provider, "restored-" + nativeId));
         // The restore holds the profile that a sync stored again after the person's erasure.
         databaseTestUtils.erase(provider, Long.toString(nativeId), null);
         Path manifest = manifest(
@@ -306,7 +302,34 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
-        assertThat(tombstonedAtStart).as("the sweep ran before processing started").isTrue();
+        assertThat(tombstonedAtStart)
+                .as("the sweep ran before processing started")
+                .isTrue();
+    }
+
+    @Test
+    void shouldKeepProcessingStoppedWhenTheSweepLeavesARestoredRowUnrepaired() throws Exception {
+        long provider =
+                Objects.requireNonNull(IdentityProviderFixtures.gitHub(beans.getBean(IdentityProviderRepository.class))
+                        .getId());
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        long userId = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
+                RETURNING id
+                """, Long.class, nativeId, provider, "restored-" + nativeId));
+        databaseTestUtils.erase(provider, Long.toString(nativeId), null);
+        Path manifest = manifest(
+                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
+        var processing = new AtomicBoolean();
+        try (var _ = new RefusingTrigger("\"user\"", "UPDATE", "id", userId);
+                var context = context(manifest, processing)) {
+            assertThatThrownBy(context::refresh).hasStackTraceContaining("ERASURE_INCOMPLETE");
+            assertThat(processing)
+                    .as("access stays closed while a restored row is unrepaired")
+                    .isFalse();
+        }
     }
 
     @ParameterizedTest
@@ -3350,7 +3373,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         .toList();
                             }
                         },
-                        beans.getBeanProvider(RestrictedRowRepair.class).orderedStream().toList(),
+                        beans.getBeanProvider(RestrictedRowRepair.class)
+                                .orderedStream()
+                                .toList(),
                         new PersonDataRecoveryProperties(manifest.toString())));
         context.registerBean("processing", SmartLifecycle.class, () -> new SmartLifecycle() {
             @Override

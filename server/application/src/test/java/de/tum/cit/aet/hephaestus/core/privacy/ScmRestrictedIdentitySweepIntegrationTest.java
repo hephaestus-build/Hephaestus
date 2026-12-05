@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -67,7 +68,8 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void gitHub() {
-        provider = Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
+        provider = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
     }
 
     @ParameterizedTest
@@ -85,8 +87,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var request = new PersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
                 "user",
-                new PersonDataSelection(
-                        List.of(new PersonDataSelection.RowKey(Map.of("id", Long.toString(userId))))),
+                new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", Long.toString(userId))))),
                 "organization_membership",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
                         "organization_id", Long.toString(frozenOrganization), "user_id", Long.toString(userId))))))));
@@ -98,11 +99,15 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
         sweep.repairAll();
 
-        assertThat(memberships(lateOrganization, userId)).as("the late membership is removed").isZero();
+        assertThat(memberships(lateOrganization, userId))
+                .as("the late membership is removed")
+                .isZero();
         assertThat(memberships(frozenOrganization, userId))
                 .as("the frozen membership stays the request's")
                 .isEqualTo(1L);
-        assertThat(tombstoned(userId)).as("the frozen profile stays the request's").isFalse();
+        assertThat(tombstoned(userId))
+                .as("the frozen profile stays the request's")
+                .isFalse();
         assertThat(receipts(request.getId())).isEqualTo(receiptsBefore);
     }
 
@@ -158,24 +163,53 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(age(meters)).as("a finished pass resets the age").isZero();
     }
 
+    @Test
+    void shouldFailAPassThatLeftAStoreUnrepairedAndKeepTheAgeOfTheLastFinishedPass() {
+        var clock = MutableClock.atFixedInstant();
+        var meters = new SimpleMeterRegistry();
+        var counted = new ScmRestrictedIdentitySweep(jdbc, catalog, requestRows, transactions, meters, clock);
+        long nativeId = nativeId();
+        long userId = restoredUser(nativeId);
+        long organization = organization();
+        membership(organization, userId);
+        restrict(nativeId, null);
+        clock.advance(Duration.ofMinutes(20));
+
+        try (var _ = new RefusingTrigger("organization_membership", "DELETE", "user_id", userId)) {
+            assertThatThrownBy(counted::repairAll)
+                    .as("a pass that left a store unrepaired fails")
+                    .isInstanceOf(IllegalStateException.class);
+            // Asserted while the store still refuses: the application's own sweep can run a pass at any time.
+            assertThat(memberships(organization, userId))
+                    .as("the refused store waits for the next pass")
+                    .isEqualTo(1L);
+        }
+        assertThat(tombstoned(userId))
+                .as("the pass still repairs the other stores")
+                .isTrue();
+        assertThat(age(meters)).as("only a finished pass resets the age").isEqualTo(1200.0);
+
+        counted.repairAll();
+
+        assertThat(memberships(organization, userId)).isZero();
+        assertThat(age(meters)).isZero();
+    }
+
     private static double age(SimpleMeterRegistry meters) {
-        return meters.get(ScmMetrics.PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS).gauge().value();
+        return meters.get(ScmMetrics.PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS)
+                .gauge()
+                .value();
     }
 
     /** A mirror row that holds the person's profile again. */
     private long restoredUser(long nativeId) {
         String login = "restored-" + nativeId;
-        return Objects.requireNonNull(jdbc.queryForObject(
-                """
+        return Objects.requireNonNull(
+                jdbc.queryForObject("""
                 INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r',?,'USER')
                 RETURNING id
-                """,
-                Long.class,
-                nativeId,
-                provider,
-                login,
-                "https://github.com/" + login));
+                """, Long.class, nativeId, provider, login, "https://github.com/" + login));
     }
 
     private long organization() {

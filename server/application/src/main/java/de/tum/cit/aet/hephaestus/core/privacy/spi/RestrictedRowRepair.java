@@ -5,6 +5,10 @@ package de.tum.cit.aet.hephaestus.core.privacy.spi;
  * Erasure recovery runs every repair before it opens access.
  */
 public interface RestrictedRowRepair {
-    /** Repairs each erased identity whose rows show data again; returns how many identities it repaired. */
+    /**
+     * Repairs each erased identity whose rows show data again; returns how many identities it repaired.
+     *
+     * @throws IllegalStateException when rows stay unrepaired, so recovery does not open access
+     */
     int repairAll();
 }
