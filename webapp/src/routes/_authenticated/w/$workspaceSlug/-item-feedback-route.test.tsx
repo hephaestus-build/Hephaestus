@@ -137,7 +137,7 @@ describe("the page a comment on the work links to", () => {
 			screen.queryByRole("textbox", {
 				name: "Why do you disagree?",
 				description:
-					/workspace admins.*30 days after you send it\. After that, they see only that you disagreed, and when\./iu,
+					/workspace admins.*30 days after you send it\. After that, they can no longer read your reason, but they still see that you disagreed and when\./iu,
 			}),
 		).not.toBeNull();
 		await userEvent.type(
