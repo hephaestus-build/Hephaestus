@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
@@ -18,8 +19,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
@@ -219,5 +224,24 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(connectionService.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isEmpty();
+    }
+
+    /** An optional caller catches a refused identity and still commits its own work (#6185). */
+    @Test
+    void shouldLeaveTheCallersTransactionCommittableWhenItCatchesARefusedIdentity() {
+        User erased = persistUser("refused-" + UUID.randomUUID());
+        databaseTestUtils.erase(
+                Objects.requireNonNull(erased.getProvider().getId()), Long.toString(erased.getNativeId()), null);
+
+        Boolean committable = new TransactionTemplate(transactionManager).execute(status -> {
+            assertThatThrownBy(
+                            () -> workspaceMembershipService.accountIdForUser(Objects.requireNonNull(erased.getId())))
+                    .isInstanceOf(HumanAccountRefusedException.class);
+            return !status.isRollbackOnly();
+        });
+
+        assertThat(committable)
+                .as("the refusal does not mark the caller's transaction rollback-only")
+                .isTrue();
     }
 }

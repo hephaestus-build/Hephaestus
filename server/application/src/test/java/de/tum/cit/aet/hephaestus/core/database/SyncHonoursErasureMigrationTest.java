@@ -106,6 +106,12 @@ class SyncHonoursErasureMigrationTest {
                             + " VALUES (?,?,'42','','ERASED')",
                     UUID.randomUUID(),
                     NAMED);
+            // The bare origin already holds an erasure, so the upgrade copies from it and to it in one run.
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (?,?,'17','','ERASED')",
+                    UUID.randomUUID(),
+                    ALIAS);
             jdbc.update(
                     "INSERT INTO \"user\"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)"
                             + " VALUES (?,42,?,'someone-else','Someone Else','else@example.com','a','h','USER')",
@@ -122,8 +128,11 @@ class SyncHonoursErasureMigrationTest {
                 .as("the bare origin is the same instance")
                 .containsExactly("1");
         assertThat(PracticeMigrationFixture.column(
-                        database, "SELECT count(*) FROM identity_restriction WHERE provider_id=" + OTHER_ORIGIN))
-                .as("another path is another instance")
+                        database,
+                        "SELECT count(*) FROM identity_restriction WHERE provider_id=" + OTHER_ORIGIN
+                                + " AND provider_user_key='42'"))
+                .as(
+                        "another path is another instance, also when the bare origin relays nothing it received in this run")
                 .containsExactly("0");
         assertThat(PracticeMigrationFixture.column(database, profile(KEPT_USER)))
                 .as("that instance's person 42 keeps their profile")

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
@@ -61,6 +62,12 @@ public class MembershipService {
     // Only the server role changes roles over HTTP; the other roles never reach a gated change.
     private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
 
+    /**
+     * The account of a human provider user, created unclaimed if needed. A refusal throws, and does not mark the
+     * caller's transaction rollback-only: an optional caller, such as a default admin, catches it and commits the
+     * rest of its work (#6185).
+     */
+    @Transactional(noRollbackFor = HumanAccountRefusedException.class)
     public long accountIdForUser(long scmUserId) {
         var actor = providers
                 .actor(scmUserId)

@@ -4,6 +4,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -105,6 +107,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -137,6 +140,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private static final long TA = 1004L;
     private static final long ANCESTOR = 1005L;
     private static final long GUEST = 1006L;
+    private static final long LATE = 1007L;
 
     /** An e-mail invitation nobody has accepted: GraphQL lists it with no user. */
     private static final String PENDING_INVITATION = """
@@ -264,6 +268,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private GitLabTeamSyncService teamSync;
     private GitLabCollaboratorSyncService collaboratorSync;
     private GitLabSelectedMembershipProjection projection;
+    private GitLabSelectionSnapshots snapshots;
 
     @Autowired
     private GitLabRepositorySelectionService selectionService;
@@ -327,7 +332,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 transactionTemplate,
                 workspaceLinkService,
                 projectAdmission);
-        var snapshots = new GitLabSelectionSnapshots(
+        snapshots = new GitLabSelectionSnapshots(
                 workspaceLookup, providerAccounts, monitorPort, connectionCommands, connectionQueries, actorSelector);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
@@ -1027,6 +1032,44 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .map(member -> member.getLeftAt() == null))
                 .as("another workspace's members")
                 .contains(true);
+    }
+
+    /** A first-time member erased between the two checks has no row to store; everyone else is still applied. */
+    @Test
+    void shouldApplyEveryoneElseWhenAFirstTimeMemberIsErasedBetweenTheChecks() {
+        selectProjectsOnly();
+        String project = COURSE + "/team-1/p";
+        select(project, 7101L);
+        answer(
+                "GetProjectMembers " + project,
+                projectPage(7101L, false, member(STUDENT, "student", 30), member(LATE, "late", 30)));
+        answer("GetGroupMembers " + COURSE + "/team-1", page(false));
+        erase(LATE);
+        GitLabUserService lookups = mock(GitLabUserService.class, AdditionalAnswers.delegatesTo(gitLabUserService));
+        // The first check ran before the erasure committed; the lookup and the check after it see the erasure.
+        doReturn(false)
+                .doAnswer(
+                        invocation -> gitLabUserService.isErased(invocation.getArgument(0), invocation.getArgument(1)))
+                .when(lookups)
+                .isErased(argThat(lookup -> lookup != null && "late".equals(lookup.username())), anyLong());
+        var racing = new GitLabSelectedMembershipProjection(
+                workspaceLocks,
+                connectionCommands,
+                roster,
+                collaboratorSync,
+                teamSync,
+                lookups,
+                membershipService,
+                transactionTemplate,
+                snapshots);
+
+        assertThat(racing.project(workspace.getId()))
+                .as("the listing stays complete without the erased member")
+                .isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
+        assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+        assertThat(users.findByNativeIdAndProviderId(LATE, Objects.requireNonNull(gitLab.getId())))
+                .as("no mirror row for the erased member")
+                .isEmpty();
     }
 
     @Test

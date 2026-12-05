@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
-import java.util.TreeSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
 import liquibase.database.jvm.JdbcConnection;
@@ -9,6 +11,7 @@ import liquibase.exception.ValidationErrors;
 import liquibase.resource.ResourceAccessor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.support.SqlArrayValue;
 
 /**
  * Copies each erasure restriction to every equivalent provider row that lacks it. Before #6185 an erasure wrote the
@@ -24,18 +27,31 @@ public class RestrictionAliasBackfillChange implements CustomTaskChange {
             throw new CustomChangeException("Restriction aliases require a JDBC database");
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection.getUnderlyingConnection(), true));
         try {
-            // Each alias of an erased identity's provider row inherits the erasures of its equivalent rows.
-            var aliases = new TreeSet<Long>();
-            for (long provider : jdbc.query(
+            // Each erasure that exists before this step is copied to the rows equivalent to its own provider row. A
+            // copy
+            // is no source: rows under two different paths, each equivalent to a bare origin, never relay an erasure.
+            List<UUID> erasures = jdbc.query(
+                    "SELECT id FROM identity_restriction WHERE kind = 'ERASED'",
+                    (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
+            List<Long> restricted = jdbc.query(
                     "SELECT DISTINCT provider_id FROM identity_restriction WHERE kind = 'ERASED' ORDER BY provider_id",
-                    (rs, row) -> rs.getLong(1))) {
+                    (rs, row) -> rs.getLong(1));
+            var originals = new SqlArrayValue("uuid", erasures.toArray());
+            for (long provider : restricted) {
+                List<Long> aliases;
                 try {
-                    aliases.addAll(IdentityRestrictionService.equivalentProviders(jdbc, provider));
+                    aliases = IdentityRestrictionService.equivalentProviders(jdbc, provider);
                 } catch (IllegalStateException noOrigin) {
                     // A provider row without a valid origin is equivalent to no other row: it has no alias to fill.
+                    continue;
                 }
+                for (long alias : aliases) jdbc.update("""
+                            INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)
+                            SELECT gen_random_uuid(),?,provider_user_key,team_key,kind,active_request_id
+                            FROM identity_restriction WHERE provider_id = ? AND kind = 'ERASED' AND id = ANY(?)
+                            ON CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING
+                            """, alias, provider, originals);
             }
-            for (long alias : aliases) IdentityRestrictionService.inheritErasures(jdbc, alias);
         } catch (RuntimeException exception) {
             throw new CustomChangeException("Restriction aliases could not be copied", exception);
         }
