@@ -61,7 +61,8 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         var reviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", provider));
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long approval = GitLabMergeRequestReadiness.generateApprovalNativeId(MERGE_REQUEST, REVIEWER);
         long commented = GitLabReviewReconciler.generateCommentedReviewNativeId(DISCUSSION, REVIEWER);
         long changesRequested = GitLabReviewReconciler.generateChangesRequestedNativeId(NOTE, REVIEWER);
@@ -102,8 +103,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Map<String, Object> review(long id, long nativeId, long providerId, Long author, String state) {
-        return Map.of(
-                "id", id, "native_id", nativeId, "provider_id", providerId, "author_id", author, "state", state);
+        return Map.of("id", id, "native_id", nativeId, "provider_id", providerId, "author_id", author, "state", state);
     }
 
     private long nativeId(long reviewId) {
