@@ -197,10 +197,24 @@ public class ScanQueryService {
                                         ? recorded.recordedCounts().reviewed()
                                         : recorded.expiredProofPairs()
                                 : 0,
-                        switch (publicOnProvider.publicOnProvider(workspaceId, review.getItemId())) {
-                            case PUBLIC -> ScanRepositoryVisibility.PUBLIC;
-                            case NOT_PUBLIC -> ScanRepositoryVisibility.NOT_PUBLIC;
-                            case UNCONFIRMED -> ScanRepositoryVisibility.UNCONFIRMED;
-                        }));
+                        repositoryVisibility(review)));
+    }
+
+    /**
+     * Whether the scan's repository is public on its provider now: only such a scan exports (ADR 0125 decision 7). An item
+     * that names no repository is not public.
+     */
+    public ScanRepositoryVisibility repositoryVisibility(Review review) {
+        var item = references.referenced(review.getWorkspaceId(), List.of(review.getItemId()))
+                .get(review.getItemId());
+        Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
+                ? null
+                : item.ref().sourceId();
+        if (repository == null) return ScanRepositoryVisibility.NOT_PUBLIC;
+        return switch (publicOnProvider.publicOnProvider(review.getWorkspaceId(), repository)) {
+            case PUBLIC -> ScanRepositoryVisibility.PUBLIC;
+            case NOT_PUBLIC -> ScanRepositoryVisibility.NOT_PUBLIC;
+            case UNCONFIRMED -> ScanRepositoryVisibility.UNCONFIRMED;
+        };
     }
 }

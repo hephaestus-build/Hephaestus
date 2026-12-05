@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.integration.core.framework;
+package de.tum.cit.aet.hephaestus.workspace.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

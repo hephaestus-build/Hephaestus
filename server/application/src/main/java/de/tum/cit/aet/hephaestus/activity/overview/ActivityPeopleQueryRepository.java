@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.activity.overview;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.activity.ActivityEvent;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityContributorKind;
@@ -69,7 +69,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                       WHERE v.provider_id = u.provider_id AND v.provider_user_key = CAST(u.native_id AS text)
                           AND va.public_activity_visible))
         """;
-    String PUBLIC_REPOSITORY_CONDITION = PublicRepositoryVisibility.REPOSITORY;
+    String PUBLIC_REPOSITORY_CONDITION = """
+        r.visibility = 'PUBLIC' AND NOT r.is_private
+            AND EXISTS (SELECT 1 FROM identity_provider p WHERE p.id = r.provider_id AND p.type IN ('GITHUB', 'GITLAB'))
+        """;
     String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R + ")";

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.activity.overview;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityContributorKind;
