@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -175,7 +176,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 new GitLabPullRequestReviewCommentProcessor(
                         reviewComments, pullRequests, reviews, publisher, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 reviewComments,
-                new GitLabReviewReconciler(reviews, pullRequests, publisher));
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
             var author = users.findById(authorId).orElseThrow();
@@ -449,7 +450,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         ignoredEvents,
                         Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 userLookup,
-                new GitLabReviewReconciler(reviews, pullRequests, ignoredEvents),
+                new GitLabReviewReconciler(
+                        reviews, pullRequests, ignoredEvents, mock(PersonProcessingSuppression.class)),
                 properties,
                 projectAdmission,
                 pullRequests);

@@ -95,6 +95,62 @@ class ScmWorkItemListerTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("another pinned listing");
     }
+    /** A review whose GitLab reviewer was erased is nobody's work: the first page neither registers nor lists it (#6209). */
+    @Test
+    void shouldListNoReviewWhoseReviewerWasErasedOnTheFirstPage() {
+        var sources = mock(ScmItemService.class);
+        var writer = mock(ItemIndexService.class);
+        var queries = mock(ScmItemQueryRepository.class);
+        var workLookup = mock(ScmWorkLookup.class);
+        var root = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 10L, null, null);
+        var commit = new ItemVersion("a".repeat(40), null);
+        when(sources.pin(any(), nullable(ItemVersion.class))).thenAnswer(call -> {
+            ItemRef item = call.getArgument(0);
+            return ItemFixtures.snapshot(item, Map.of())
+                    .version(item.kind().equals(ScmItemEvents.REPOSITORY) ? commit : new ItemVersion("v", null))
+                    .integration(new IntegrationRef(IntegrationKind.GITLAB, 1, null))
+                    .label(ItemFixtures.label()
+                            .itemId(item.itemId())
+                            .title("Review")
+                            .noun("Review")
+                            .number(1)
+                            .container("group/project")
+                            .integration(IntegrationKind.GITLAB)
+                            .build())
+                    .build();
+        });
+        when(writer.upsert(any())).thenAnswer(call -> {
+            ItemRegistration registration = call.getArgument(0);
+            long sourceId = Objects.requireNonNull(registration.sourceId());
+            return new ItemRef(
+                    registration.workspaceId(),
+                    sourceId + 100,
+                    registration.kind(),
+                    registration.sourceId(),
+                    registration.parentId(),
+                    null);
+        });
+        var projections = new SpelAwareProxyProjectionFactory();
+        var rows = List.of(21L, 22L).stream()
+                .map(id -> projections.createProjection(
+                        ScmItemQueryRepository.WorkRow.class,
+                        Map.of("sourceId", id, "parentSourceId", 300L, "repositoryId", 10L)))
+                .toList();
+        when(queries.listReviews(10)).thenReturn(rows);
+        when(workLookup.unattributable(List.of(21L, 22L))).thenReturn(Set.of(22L));
+        var lister = new ScmWorkItemLister(
+                sources,
+                new ScmWorkItemIndex(writer, queries),
+                new ObjectMapper(),
+                queries,
+                mock(PlatformTransactionManager.class),
+                workLookup);
+
+        var page = lister.list(new ItemListRequest(root, commit, ScmItemEvents.PULL_REQUEST_REVIEW, null, 10));
+
+        assertThat(page.items()).extracting(item -> item.item().sourceId()).containsExactly(21L);
+    }
+
     /**
      * A review whose GitLab reviewer was erased after the listing began leaves a later page. The cursor still advances
      * over it, so the page holds fewer entries than its limit (#6209).

@@ -579,9 +579,8 @@ public class GitLabMergeRequestReadiness {
                 : null;
 
         // Approvals are matched and withdrawn by the stored approver, never by the packed key alone: the key truncates
-        // both ids, and a GitLab review without an author belongs to an erased reviewer whom no listing can name. Such
-        // a
-        // row is left alone; it is no one's approval (#6209).
+        // both ids, and a GitLab review without an author belongs to an erased reviewer whom no listing can name.
+        // Such a row is left alone; it is no one's approval (#6209).
         Set<Long> expectedApprovers = new HashSet<>();
         Map<Long, PullRequestReview> existingReviewsByNativeId = pr.getReviews().stream()
                 .filter(r -> r.getProvider() != null
@@ -600,10 +599,13 @@ public class GitLabMergeRequestReadiness {
                             approver.bot()),
                     providerId);
             if (user == null) continue;
+            // findOrCreateUser validated this identity and stored the user under the same native id.
+            long approverId = GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId()));
+            // The erasure moved an erased approver's row off its derived key; writing a new one would name them again.
+            if (erased(providerId, approverId)) continue;
 
             long approvalNativeId = generateApprovalNativeId(pr.getNativeId(), user.getNativeId());
-            // findOrCreateUser validated this identity and stored the user under the same native id.
-            expectedApprovers.add(GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId())));
+            expectedApprovers.add(approverId);
 
             PullRequestReview existingReview = existingReviewsByNativeId.get(approvalNativeId);
             if (existingReview != null && !ReviewAttribution.approvedBy(existingReview, user)) {

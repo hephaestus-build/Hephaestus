@@ -111,6 +111,21 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWriteNoApprovalForAnErasedApproverThatGitLabStillLists() {
+        // On main the old key found the author-less row; after the rewrite it misses, so a new row would name them.
+        var gone = user(8L);
+        var anonymous = approval(-31L, null, LATER);
+        resolve(gone);
+        erased(8L);
+
+        readiness.reconcileApprovals(List.of(listed(gone)), pr, PROVIDER_ID, null, null);
+
+        assertThat(pr.getReviews()).containsExactly(anonymous);
+        assertThat(anonymous.getState()).isEqualTo(PullRequestReview.State.APPROVED);
+        verify(reviews, never()).save(any());
+    }
+
+    @Test
     void shouldWithdrawAnApprovalByItsStoredApproverAndLeaveAnAuthorlessOneAlone() {
         var a = user(7L);
         var b = user(8L);

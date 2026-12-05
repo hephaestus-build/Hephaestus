@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -37,6 +38,9 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private PersonProcessingSuppression suppression;
+
     private GitLabReviewReconciler reconciler;
     private IdentityProvider provider;
     private PullRequest pr;
@@ -44,7 +48,7 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        reconciler = new GitLabReviewReconciler(reviewRepository, pullRequestRepository, eventPublisher);
+        reconciler = new GitLabReviewReconciler(reviewRepository, pullRequestRepository, eventPublisher, suppression);
         provider = new IdentityProvider();
         provider.setId(7L);
         pr = new PullRequest();
@@ -151,6 +155,33 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
 
         assertThat(review).isNull();
         assertThat(legacy.getSubmittedAt()).isEqualTo(MERGED_AT);
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an erased reviewer's request-changes note replayed by a sync writes no row")
+    void shouldWriteNoRequestChangesRowForAnErasedReviewer() {
+        // The erasure moved the reviewer's row off its derived key; a new row there would name them again (#6209).
+        when(suppression.isSuppressed(7L, "99", null)).thenReturn(true);
+
+        assertThat(reconciler.recordChangesRequested(pr, approver, "gid://gitlab/Note/3", APPROVED_AT, provider))
+                .isNull();
+        assertThat(note("requested changes", APPROVED_AT, "gid://gitlab/Note/3", false))
+                .isFalse();
+
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an erased reviewer's discussion replayed by a sync writes no COMMENTED row")
+    void shouldWriteNoCommentedRowForAnErasedReviewer() {
+        when(suppression.isSuppressed(7L, "99", null)).thenReturn(true);
+
+        assertThat(reconciler.findOrCreateCommentedReview(
+                        pr, approver, "gid://gitlab/Discussion/b2", APPROVED_AT, provider, null))
+                .isNull();
+
+        verify(reviewRepository, never()).findByNativeIdAndProviderId(any(), any());
         verify(reviewRepository, never()).save(any());
     }
 

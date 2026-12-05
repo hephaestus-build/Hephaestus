@@ -86,7 +86,7 @@ public class ScmWorkLookup {
      */
     PullRequestReview review(long sourceId) {
         var review = reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
-        if (!erased.among(List.of(sourceId)).isEmpty()) throw ScmItemService.gone();
+        if (review.getAuthor() == null && !erased.among(List.of(sourceId)).isEmpty()) throw ScmItemService.gone();
         return review;
     }
 
