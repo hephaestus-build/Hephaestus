@@ -145,6 +145,9 @@ it.each([
 	],
 	["/w/other/practice-profile", "workspace home", PROFILE],
 	["//example.com", "workspace home", PROFILE],
+	["javascript:alert(1)", "workspace home", PROFILE],
+	["%2F%2Fexample.com", "workspace home", PROFILE],
+	["/w/acme/../other/practice-profile", "workspace home", PROFILE],
 ])("checks a conversation return address of %s", async (returnTo, parent, resolvedTarget) => {
 	const user = userEvent.setup();
 	const { router } = openPage(`${CONVERSATION}?returnTo=${encodeURIComponent(returnTo)}`);
