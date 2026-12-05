@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestDiffBase;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeR
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +53,7 @@ public class GitLabMergeRequestReadiness {
     private static final Logger log = LoggerFactory.getLogger(GitLabMergeRequestReadiness.class);
 
     private final PullRequestRepository pullRequestRepository;
+    private final PullRequestDiffBase diffBases;
     private final PullRequestReviewRepository reviewRepository;
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
@@ -59,8 +62,10 @@ public class GitLabMergeRequestReadiness {
             PullRequestRepository pullRequestRepository,
             PullRequestReviewRepository reviewRepository,
             GitLabUserService gitLabUserService,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            PullRequestDiffBase diffBases) {
         this.pullRequestRepository = pullRequestRepository;
+        this.diffBases = diffBases;
         this.reviewRepository = reviewRepository;
         this.gitLabUserService = gitLabUserService;
         this.eventPublisher = eventPublisher;
@@ -79,8 +84,8 @@ public class GitLabMergeRequestReadiness {
      * {@code requestedAt} is stored ({@link PullRequest#takesReviewSnapshotAt}); mergeability and approvals stay unknown
      * while GitLab is still settling them ({@link #isSettling}), and the approvals come only from a whole list.
      * An older GraphQL version can date already-standing merged approvals only through
-     * {@link #recoverStandingApprovalDates}, without changing mutable readiness or membership. The diff base GitLab
-     * paired with that head is recorded under the same ordering as the reviews.
+     * {@link #recoverStandingApprovalDates}, without changing mutable readiness or membership. A read at the webhook
+     * version's second can also fill a missing diff base for the same head and target.
      *
      * @return whether the facts were recorded
      */
@@ -91,8 +96,9 @@ public class GitLabMergeRequestReadiness {
             GitLabMergeRequestReadinessReader.Facts facts,
             Instant requestedAt,
             ProcessingContext context) {
+        long repositoryId = repository.getId();
         PullRequest pr = pullRequestRepository
-                .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
+                .findForUpdateByRepositoryIdAndNumber(repositoryId, iid)
                 .orElse(null);
         if (pr == null) {
             return false;
@@ -101,10 +107,19 @@ public class GitLabMergeRequestReadiness {
         String reason = readinessMismatch(repository, pr, facts, expected);
         if (reason != null) {
             log.debug("Skipped merge request readiness: prId={}, reason={}", pr.getId(), reason);
-            return "olderVersion".equals(reason)
-                    && !isSettling(facts.detailedMergeStatus())
-                    && recoverStandingApprovalDates(
-                            pr, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt);
+            if (!"olderVersion".equals(reason)) return false;
+            boolean filled = fillMissingDiffBase(
+                    repositoryId,
+                    iid,
+                    facts.mergeRequestNativeId(),
+                    expected,
+                    facts.updatedAt(),
+                    facts.diffRefs(),
+                    context.withObservedAt(requestedAt));
+            return (!isSettling(facts.detailedMergeStatus())
+                            && recoverStandingApprovalDates(
+                                    pr, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt))
+                    || filled;
         }
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
         boolean settling = isSettling(facts.detailedMergeStatus());
@@ -129,7 +144,7 @@ public class GitLabMergeRequestReadiness {
                 reconcileApprovals(facts.approvers(), pr, providerId, read, facts.approvalRows());
             }
             if (basePaired) {
-                // Not an occasion: it lets the occasions recorded at this head pin their version.
+                // The change lets occasions recorded at this head pin their version.
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
                         ScmEventPayload.PullRequestData.from(pr), Set.of("baseRefOid"), EventContext.from(read)));
             }
@@ -138,6 +153,45 @@ public class GitLabMergeRequestReadiness {
             pullRequestRepository.save(pr);
         }
         return true;
+    }
+
+    /** Fills the base of a pending occasion after the project admission check. */
+    public void completeDiffBase(
+            long repositoryId,
+            long projectNativeId,
+            int iid,
+            GitLabMergeRequestReadinessReader.Facts facts,
+            ProcessingContext context) {
+        if (facts.projectNativeId() != projectNativeId) return;
+        fillMissingDiffBase(
+                repositoryId,
+                iid,
+                facts.mergeRequestNativeId(),
+                convertState(facts.state()),
+                facts.updatedAt(),
+                facts.diffRefs(),
+                context);
+    }
+
+    boolean fillMissingDiffBase(
+            long repositoryId,
+            int iid,
+            long nativeId,
+            Issue.State state,
+            Instant updatedAt,
+            GitLabMergeRequestReadinessReader.@Nullable DiffRefs pair,
+            ProcessingContext context) {
+        if (pair == null || pair.targetBranch() == null) return false;
+        // GitLab GraphQL gives only seconds. The diff can fill a hole on the mirror within that second.
+        Instant versionThrough = updatedAt.equals(updatedAt.truncatedTo(ChronoUnit.SECONDS))
+                ? updatedAt.plusSeconds(1).minusNanos(1)
+                : updatedAt;
+        return diffBases.fillMissing(
+                repositoryId,
+                iid,
+                new PullRequestDiffBase.ObservedDiffBase(
+                        nativeId, state, versionThrough, pair.head(), pair.base(), pair.targetBranch()),
+                context);
     }
 
     /**

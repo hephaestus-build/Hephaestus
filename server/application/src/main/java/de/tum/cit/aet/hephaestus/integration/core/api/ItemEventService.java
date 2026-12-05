@@ -61,7 +61,8 @@ public class ItemEventService {
         String version = input.itemVersion();
         String evidence = input.evidence();
         // Frozen at observation: no later decision, review or retry extends how long the record may be used.
-        Instant evidenceExpiresAt = evidence == null ? null : clock.instant().plus(properties.retainFor());
+        Instant now = clock.instant();
+        Instant evidenceExpiresAt = evidence == null ? null : now.plus(properties.retainFor());
         if (version == null) {
             var fence = Objects.requireNonNull(input.pendingFence());
             // No unique key covers a row with no version, so the item lock serializes the existence check.
@@ -76,7 +77,8 @@ public class ItemEventService {
                             input.occurredAt(),
                             input.foundBy().name(),
                             input.actorUserId(),
-                            clock.instant(),
+                            now,
+                            now.plus(properties.pendingRetryAfter()),
                             evidence,
                             evidenceExpiresAt)
                     == 1) {
@@ -101,7 +103,7 @@ public class ItemEventService {
                 input.foundBy().name(),
                 input.actorUserId(),
                 input.requestedById(),
-                clock.instant(),
+                now,
                 evidence,
                 evidenceExpiresAt);
         // A redelivered occasion keeps the evidence of its first record.
@@ -280,7 +282,13 @@ public class ItemEventService {
             observeSource(workspaceId, itemId, event.name());
             return false;
         }
-        if (repository.pin(workspaceId, event.id(), itemVersion, evidence) != 1) return false;
+        if (repository.pin(
+                        workspaceId,
+                        event.id(),
+                        itemVersion,
+                        evidence,
+                        clock.instant().minus(properties.pendingLapseAfter()))
+                != 1) return false;
         publisher.publishEvent(new ItemEventRecorded(workspaceId, event.id(), itemId));
         return true;
     }

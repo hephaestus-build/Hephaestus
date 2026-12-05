@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.integration.core.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.PendingItemEventReaper;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.QuietWindowCloser;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
@@ -90,6 +92,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
@@ -230,6 +233,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     ConnectionRepository connections;
 
     @Autowired
+    ConnectionService connectionService;
+
+    @Autowired
     WorkspaceRepository workspaces;
 
     @Autowired
@@ -321,6 +327,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @Autowired
     GitLabMergeRequestReadiness mergeRequestReadiness;
+
+    @Autowired
+    ScriptedGitLabNotes scriptedGitLab;
+
+    @Autowired
+    GitLabMergeRequestReadinessReader readinessReader;
 
     @Autowired
     GitHubPullRequestProcessor pullRequestProcessor;
@@ -4466,6 +4478,132 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
+    void shouldRetryAnUnpinnedGitLabOccasionAndStartItsReviewWithoutAnotherWebhook() {
+        var prepared = prepareForGitLabReadiness();
+        var pull = withoutBase(prepared);
+        scriptReadiness(pull, null);
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        assertThat(pending.getFoundBy()).isEqualTo(FoundBy.WEBHOOK);
+        assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(pending.getItemVersion()).isNull();
+        assertThat(pending.getLastAttemptedAt()).isNull();
+
+        var agentOn = new PendingItemEventReaper(
+                events,
+                ledger,
+                publisher,
+                clock,
+                new MockEnvironment().withProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, "true"));
+        Instant firstRetry = clock.instant().plus(ledger.pendingRetryAfter()).truncatedTo(ChronoUnit.MICROS);
+        transactions.executeWithoutResult(ignored -> agentOn.advance(firstRetry));
+        var attempted = events.findById(pending.getId()).orElseThrow();
+        assertThat(attempted.getLastAttemptedAt())
+                .as("the ledger claims an unpinned occasion")
+                .isEqualTo(firstRetry);
+        assertThat(attempted.getRetryAt()).isEqualTo(firstRetry.plus(ledger.pendingRetryAfter()));
+        assertThat(attempted.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(attempted.getItemVersion()).isNull();
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        scriptReadiness(pull, "a".repeat(40));
+        transactions.executeWithoutResult(ignored ->
+                agentOn.advance(firstRetry.plus(ledger.pendingRetryAfter()).minusSeconds(1)));
+        assertThat(events.findById(pending.getId()).orElseThrow().getLastAttemptedAt())
+                .isEqualTo(firstRetry);
+        transactions.executeWithoutResult(ignored -> agentOn.advance(firstRetry.plus(ledger.pendingRetryAfter())));
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            var resolved = events.findById(pending.getId()).orElseThrow();
+            assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
+            assertThat(resolved.getState()).isEqualTo(ItemEventState.STARTED);
+            var review = reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), pending.getId())
+                    .orElseThrow();
+            assertThat(review.getBaseVersion()).isEqualTo("a".repeat(40));
+        });
+    }
+
+    @Test
+    void shouldPinTheDiffBaseWhenGitLabReportsTheWebhookVersionToTheSecond() {
+        var prepared = prepareForGitLabReadiness();
+        var pull = withoutBase(prepared);
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        assertThat(pending.getItemVersion()).isNull();
+        assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
+
+        scriptReadiness(pull, "a".repeat(40));
+        var repository = repositories
+                .findById(Objects.requireNonNull(pull.getRepository()).getId())
+                .orElseThrow();
+        long workspaceId = prepared.item().workspaceId();
+        var facts = Objects.requireNonNull(
+                readinessReader.read(workspaceId, repository.getNameWithOwner(), pull.getNumber()));
+        assertThat(facts.updatedAt()).isBefore(pull.getUpdatedAt());
+        assertThat(facts.diffRefs()).isNotNull();
+        mergeRequestReadiness.applyReadiness(
+                repository, pull.getNumber(), facts, Instant.now(), ProcessingContext.forSync(workspaceId, repository));
+
+        var resolved = events.findById(pending.getId()).orElseThrow();
+        assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
+        assertThat(resolved.getState()).isEqualTo(ItemEventState.STARTED);
+        var mirror = pulls.findById(pull.getId()).orElseThrow();
+        assertThat(mirror.getUpdatedAt()).isEqualTo(pull.getUpdatedAt());
+        assertThat(mirror.getReviewersObservedAt()).isEqualTo(pull.getReviewersObservedAt());
+    }
+
+    private Prepared prepareForGitLabReadiness() {
+        var fixture = fixture(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER);
+        assertThat(connectionService.rotateBearerToken(
+                        fixture.workspace().getId(),
+                        IntegrationKind.GITLAB,
+                        new BearerToken("test-gitlab-readiness", null),
+                        null))
+                .isPresent();
+        var prepared = prepare(fixture, false, Map.of(), false, List.of(), null);
+        Instant nativeVersion = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusMillis(450);
+        jdbc.update(
+                "UPDATE issue SET updated_at = ? WHERE id = ?",
+                Timestamp.from(nativeVersion),
+                prepared.item().sourceId());
+        return prepared;
+    }
+
+    private void scriptReadiness(PullRequest pull, @Nullable String base) {
+        var repository = repositories
+                .findById(Objects.requireNonNull(pull.getRepository()).getId())
+                .orElseThrow();
+        scriptedGitLab.readiness(
+                repository.getNameWithOwner(),
+                pull.getNumber(),
+                repository.getNativeId(),
+                pull.getNativeId(),
+                Objects.requireNonNull(pull.getUpdatedAt()).truncatedTo(ChronoUnit.SECONDS),
+                Objects.requireNonNull(pull.getHeadRefOid()),
+                Objects.requireNonNull(pull.getBaseRefName()),
+                base);
+    }
+
+    @Test
+    void shouldExpireAnOccasionThatStillHasNoVersionAtItsDeadline() {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        withoutBase(prepared);
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(pending.getItemVersion()).isNull();
+
+        reaper.advance(pending.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1));
+
+        var withheld = events.findById(pending.getId()).orElseThrow();
+        assertThat(withheld.getState()).isEqualTo(ItemEventState.EXPIRED);
+        assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
+        assertThat(withheld.getItemVersion()).isNull();
+        assertThat(withheld.getRetryAt()).isNull();
+        assertThat(itemReviews(prepared)).isEmpty();
+    }
+
+    @Test
     void shouldKeepAGitLabOccasionUntilReadinessRecordsTheDiffBaseItWasMissing() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var pull = withoutBase(prepared);
@@ -4920,7 +5058,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             boolean draft,
             List<ItemEventName> alsoOn,
             @Nullable ReadNeed checks) {
-        var fixture = fixture(type);
+        return prepare(fixture(type), reviewed, state, draft, alsoOn, checks);
+    }
+
+    private Prepared prepare(
+            Fixture fixture,
+            boolean reviewed,
+            Map<String, Set<String>> state,
+            boolean draft,
+            List<ItemEventName> alsoOn,
+            @Nullable ReadNeed checks) {
         var workspace = fixture.workspace();
         workspace.getFeatures().setPracticesEnabled(true);
         workspaces.saveAndFlush(workspace);
@@ -4995,7 +5142,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 DataSource.WEBHOOK,
                 "created",
                 UUID.randomUUID().toString(),
-                type,
+                fixture.provider().getType(),
                 fixture.author().getId());
         ScmDomainEvent.Event event;
         if (reviewed) {
@@ -5579,8 +5726,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     private record Prepared(ItemRef item, ItemVersion version, ItemEventName name, ScmDomainEvent.Event event) {}
 
     private Fixture fixture(IdentityProviderType type) {
+        return fixture(
+                type, type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test");
+    }
+
+    private Fixture fixture(IdentityProviderType type, String url) {
         String slug = "scm-source-" + UUID.randomUUID();
-        String url = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
         var provider = providers
                 .findByTypeAndServerUrl(type, url)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, url)));
