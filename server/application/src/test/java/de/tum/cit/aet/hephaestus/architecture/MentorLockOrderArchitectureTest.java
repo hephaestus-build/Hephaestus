@@ -94,7 +94,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         attempts.getMethod("prepare", AttemptLease.class).getFullName(),
                         attempts.getMethod("commit", AttemptLease.class, Outcome.class)
                                 .getFullName(),
-                        attempts.getMethod("current", AttemptCredential.class).getFullName(),
+                        // The dispatch fence's locks, which current and currentReview share.
+                        attempts.getMethod("dispatchable", AttemptCredential.class)
+                                .getFullName(),
                         teamAttempts
                                 .getMethod("claim", ReviewScope.Team.class, WorkClass.class, int.class, Duration.class)
                                 .getFullName(),

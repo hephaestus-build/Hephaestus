@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What one request kind adds to the runtime's prepare and commit, for every owner: the request and attempt rows carry
@@ -12,6 +13,12 @@ import java.util.Optional;
  */
 interface MentorRequestKindRules {
     MentorRequest.Kind kind();
+
+    /**
+     * Takes what the kind locks before the request (RV3 § 4, position 4), in the commit's transaction after the owner
+     * row. A row that is gone is not refused here: the kind's authority check ends the request for it.
+     */
+    void holdSources(long account, UUID request);
 
     /** The route for a prepared attempt that has none frozen yet. */
     RouteAdmission admit(MentorRequest request, MentorAttempt attempt);
@@ -31,7 +38,8 @@ interface MentorRequestKindRules {
     /**
      * Writes what the commit's outcome carries, inside the commit's transaction and after its writes: on every end of a
      * held attempt, never on a lost one. {@code state} is the request's state after the commit, which a fenced end
-     * leaves as another writer settled it. Throwing rolls the whole commit back.
+     * leaves as another writer settled it. {@code request} and {@code attempt} are the rows as they were before the
+     * commit's writes. Throwing rolls the whole commit back.
      */
     void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state);
 

@@ -2,7 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -15,9 +20,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -30,22 +40,21 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A personal review request's prepare, dispatch fence and commit, with every outcome silent (RV3 § 3, rows V4, V5, V9
- * to V12, V19, V26 and V27, personal scope), and the one writer of what an attempt read.
+ * A personal review request's prepare, dispatch fence and commit (RV3 § 3, rows V4, V5, V9 to V12, V19, V21, V26 and
+ * V27, personal scope), the proxy's send fence, and the one writer of what an attempt read.
  */
 class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(5);
@@ -99,6 +108,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private EntityManager entities;
 
+    @Autowired
+    private OnWorkFeedback onWork;
+
+    @Autowired
+    private MentorDispatchFence dispatch;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -123,16 +138,18 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
             admissions++;
             return admission;
         };
-        var kinds = List.<MentorRequestKindRules>of(
-                new ReviewKindRules(reviewRows, authority, provider(ReviewRouteAdmission.class, routes)));
-        reviews = new MentorAttempts(
+        reviews = runtime(new ReviewKindRules(reviewRows, authority, routes, onWork));
+    }
+
+    private MentorAttempts runtime(ReviewKindRules rules) {
+        return new MentorAttempts(
                 attemptRows,
                 copies,
                 fence,
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                kinds);
+                List.of(rules));
     }
 
     /**
@@ -406,6 +423,140 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(callSources.source(lease.attemptId(), lease.leaseEpoch())).isEmpty();
     }
 
+    /** Follow-up 14: a lease that lapsed and was not reclaimed names no owner, so the proxy admits no call on it. */
+    @Test
+    void shouldNameNoOwnerForALeaseThatLapsed() {
+        AttemptLease lease = leased();
+        lapse(lease);
+
+        assertThat(callSources.source(lease.attemptId(), lease.leaseEpoch())).isEmpty();
+    }
+
+    /** Follow-up 2: a lease whose attempt belongs to another request than the lease names writes nothing. */
+    @Test
+    void shouldLoseALeaseThatNamesAnotherRequestThanItsAttempts() {
+        AttemptLease lease = leased();
+        var wrong = new AttemptLease(
+                lease.accountId(),
+                lease.attemptId(),
+                UUID.randomUUID(),
+                lease.requestVersion(),
+                lease.workClass(),
+                lease.leaseEpoch(),
+                lease.leaseToken(),
+                lease.leasedUntil());
+
+        assertThat(prepare(wrong)).isEqualTo(new PrepareResult.Lost());
+        assertThat(commit(wrong, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(attempt(lease)).containsEntry("state", "LEASED").containsEntry("route_payer", null);
+        assertThat(request(lease)).containsEntry("state", "RUNNING");
+    }
+
+    /** Follow-up 8: a question's outcome on a review request is refused before the commit writes anything. */
+    @Test
+    void shouldRefuseAnAnswerOutcomeOnAReviewRequest() {
+        AttemptLease lease = leased();
+        prepare(lease);
+
+        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING");
+    }
+
+    /**
+     * The proxy's send fence runs the send only while the lease holds the attempt on its frozen route, with the owner's
+     * authority: never before prepare froze the route, never on another connection, and never after the lease lapsed
+     * or consent was withdrawn.
+     */
+    @Test
+    void shouldSendOnlyWhileTheFenceHoldsTheAttempt() {
+        AttemptLease lease = leased();
+        var sent = new AtomicInteger();
+        Runnable send = sent::incrementAndGet;
+
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        prepare(lease);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 99L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(sent).hasValue(0);
+
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.SENT);
+        assertThat(sent).hasValue(1);
+
+        owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        owner.update("UPDATE account SET ai_choice = 'CLOUD' WHERE id = ?", seeds.account());
+        lapse(lease);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(sent).hasValue(1);
+    }
+
+    /**
+     * V21 (work): the commit holds the review before the request and submits the checked feedback inside it. A refused
+     * package rolls the whole commit back, so the attempt stays held and the request running, and the refusal is then
+     * committed as the work outcome with no feedback.
+     */
+    @Test
+    void shouldRollTheCommitBackWhenPreparationRefusesTheFeedback() {
+        var refusing = mock(OnWorkFeedback.class);
+        when(refusing.hold(anyLong(), any())).thenReturn(true);
+        when(refusing.submit(anyLong(), any(), anyList()))
+                .thenThrow(new OnWorkFeedback.Refused(
+                        OnWorkFeedback.Reason.NOT_PUBLISHABLE, "not publishable", new IllegalStateException()));
+        var runtime = runtime(new ReviewKindRules(
+                reviewRows, authority, (scope, review) -> new RouteAdmission.Admitted(route), refusing));
+        AttemptLease lease = leased();
+        UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
+        var submitted = new Outcome.Reviewed(
+                new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
+                List.of(draft(review)));
+
+        assertThatThrownBy(
+                        () -> new TransactionTemplate(transactions).execute(status -> runtime.commit(lease, submitted)))
+                .isInstanceOf(OnWorkFeedback.Refused.class);
+        verify(refusing).hold(seeds.workspace(), review);
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING").containsEntry("work_outcome", null);
+
+        var refused = new Outcome.Reviewed(
+                new ReviewDecision(ReviewOutcome.GATE_REFUSED, null, ReviewOutcome.NO_CHECK_IN, null));
+        CommitResult committed = Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> runtime.commit(lease, refused)));
+        assertThat(committed)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(request(lease))
+                .containsEntry("work_outcome", "GATE_REFUSED")
+                .containsEntry("advice_outcome", "NOT_RUN")
+                .containsEntry("contact_outcome", "NO_CHECK_IN");
+    }
+
+    /** Feedback for the work of the review; preparation is mocked, so only its shape matters. */
+    private FeedbackDraft draft(UUID review) {
+        return new FeedbackDraft(
+                UUID.randomUUID(),
+                seeds.workspace(),
+                review,
+                null,
+                seeds.account(),
+                FeedbackDestination.ON_WORK,
+                FeedbackState.READY,
+                null,
+                "A note on the work.",
+                List.of(),
+                List.of(),
+                Map.of(),
+                null,
+                null);
+    }
+
     /** A review request opened by intake, and its one background attempt leased. */
     private AttemptLease leased() {
         seeds.event(seeds.sealed("MENTOR"), "now()");
@@ -429,10 +580,6 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private CommitResult commit(AttemptLease lease, Outcome outcome) {
         return Objects.requireNonNull(
                 new TransactionTemplate(transactions).execute(status -> reviews.commit(lease, outcome)));
-    }
-
-    private static <T> ObjectProvider<T> provider(Class<T> type, T bean) {
-        return new StaticListableBeanFactory(Map.of("bean", bean)).getBeanProvider(type);
     }
 
     private void lapse(AttemptLease lease) {

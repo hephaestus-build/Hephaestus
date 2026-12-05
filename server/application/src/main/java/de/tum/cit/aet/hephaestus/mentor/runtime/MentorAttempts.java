@@ -170,8 +170,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * keeps the route an earlier claim froze. A refusal ends the attempt, fails the request and writes what the kind
      * writes for it. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the request shared, the attempt, then what the
-     * kind's authority, admission and settlement take.
+     * <p>Lock order: the copy fence shared, the account's write fence, the request, the attempt, then what the kind's
+     * authority, admission and settlement take. The request is taken for update, because a refusal settles it: a share
+     * lock that the refusal upgraded could deadlock with another holder's share lock on the same request.
      */
     @Transactional
     public PrepareResult prepare(AttemptLease lease) {
@@ -179,7 +180,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         copies.holdForCapture();
         if (!fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
         owners.ofJob(account);
-        if (attempts.shareRequest(account, lease.requestId()).isEmpty()
+        if (!names(lease)
+                || attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
         var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
         // A request that settled, moved or expired is ended by the claim and the control pass, which never wait.
@@ -219,8 +221,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * writes nothing. The request kind rechecks the owner's authority and what the attempt read, then writes what the
      * outcome carries, in this transaction. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the request, the attempt, then what
-     * the kind takes. The time that decides is read after every guard.
+     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, what the kind locks before the
+     * request ({@link MentorRequestKindRules#holdSources}), the request, the attempt, then what the kind takes. The
+     * lease is checked before the kind's guards, so a holder that lost it learns only that. The time that decides is
+     * read after every guard. An outcome of another kind than the request's is refused before any lock.
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
@@ -228,21 +232,28 @@ public class MentorAttempts implements PersonalAttemptLeases {
         copies.holdForCapture();
         if (!fence.holdForAccountWrite(account)) return new CommitResult.Lost();
         owners.ofJob(account);
-        if (attempts.lockOwner(account).isEmpty()
-                || attempts.lockRequest(account, lease.requestId()).isEmpty()
+        var answers = attempts.answers(account, lease.attemptId()).orElse(null);
+        if (answers == null || !answers.getRequest().equals(lease.requestId())) return new CommitResult.Lost();
+        var kind = MentorRequest.Kind.valueOf(answers.getKind());
+        boolean review = kind == MentorRequest.Kind.REVIEW;
+        if ((outcome instanceof Outcome.Reviewed) != review && !(outcome instanceof Outcome.Failed))
+            throw new IllegalArgumentException("A " + kind + " request does not end with " + outcome);
+        @Nullable MentorRequestKindRules rules = rules(kind);
+        if (attempts.lockOwner(account).isEmpty()) return new CommitResult.Lost();
+        if (rules != null) rules.holdSources(account, lease.requestId());
+        if (attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new CommitResult.Lost();
+        var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
+        boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
+        if (!held.getHeld() || stale) return new CommitResult.Lost();
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, lease.requestId())
                 .orElseThrow();
         var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, lease.attemptId())
                 .orElseThrow();
-        @Nullable MentorRequestKindRules rules = rules(request.getKind());
         @Nullable
         End guarded = rules == null
                 ? End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
                 : guards(rules, request, attempt, outcome);
-        var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
-        boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
-        if (!held.getHeld() || stale) return new CommitResult.Lost();
         @Nullable End first = precedence(held);
         End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
         if (attempts.endHeld(lease, end.attempt().name()) != 1) {
@@ -253,7 +264,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (settled != null) {
             MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
-            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d)
+            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d, var ignored)
                             && end.attempt() == MentorAttempt.EndReason.ANSWERED
                     ? d
                     : null;
@@ -286,6 +297,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         .isEmpty()
                 || !attempts.leaseLive(account, attempt)) return Optional.empty();
         return Optional.of(held);
+    }
+
+    /** Whether the attempt that the lease holds belongs to the lease's request; a lease names it, the row decides. */
+    private boolean names(AttemptLease lease) {
+        return attempts.answers(lease.accountId(), lease.attemptId())
+                .filter(found -> found.getRequest().equals(lease.requestId()))
+                .isPresent();
     }
 
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
@@ -404,6 +422,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
+        return dispatchable(credential);
+    }
+
+    /** {@link #current}, in the caller's transaction, for this class's own callers. */
+    private boolean dispatchable(AttemptCredential credential) {
         long account = credential.accountId();
         owners.ofJob(account);
         var answers = attempts.answers(account, credential.attemptId());
@@ -435,6 +458,31 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         .isEmpty()) return false;
         return attempts.observedOnRoute(credential, seconds(ProviderObservation.FRESH_FOR))
                 .orElse(false);
+    }
+
+    /**
+     * {@link #current} for the model call of a personal review attempt that the proxy names by its id and lease epoch:
+     * the credential takes the lease token from the attempt row. A new claim always takes a new epoch, so the epoch
+     * alone names one claim. The payer is the review's workspace. False when the attempt holds no lease.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean currentReview(
+            long account, UUID attemptId, long leaseEpoch, long modelId, long connectionId, long workspaceId) {
+        owners.ofJob(account);
+        @Nullable
+        MentorAttempt held =
+                attempts.attemptOf(account, OwnerKind.PERSONAL, attemptId).orElse(null);
+        @Nullable UUID token = held == null ? null : held.getLeaseToken();
+        return token != null
+                && dispatchable(new AttemptCredential(
+                        account,
+                        attemptId,
+                        leaseEpoch,
+                        token,
+                        modelId,
+                        connectionId,
+                        AttemptCredential.PayerKind.WORKSPACE,
+                        workspaceId));
     }
 
     /**

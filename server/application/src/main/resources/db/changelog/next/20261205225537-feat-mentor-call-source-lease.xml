@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796511337900-1" author="hephaestus">
+        <comment>The proxy learns whose mentor attempt a call bills only while the attempt's lease still runs by the database clock, as every other mentor lease read requires. A lease that lapsed and was not yet reclaimed no longer answers. The function keeps its signature and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED'
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

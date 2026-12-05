@@ -582,7 +582,9 @@ class LlmProxyService {
                     transports,
                     routing.conversationTurn()
                             ? handoff -> routingService.sendConversationRequest(routing, handoff)
-                            : null,
+                            : attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT
+                                    ? handoff -> routingService.sendMentorRequest(routing, handoff)
+                                    : null,
                     headers -> callPermits.learning().served(poolPermit, headers, instanceCredential));
             ProxyStreamUsageTap tap = new ProxyStreamUsageTap(objectMapper, protocol);
             tap.onFirstContent(waited -> callPermits.learning().firstToken(poolPermit, waited, instanceCredential));

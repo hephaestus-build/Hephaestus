@@ -79,6 +79,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -131,7 +132,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -486,7 +486,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 // A probe has no review, so it never asks the team AI rule, nor whose mentor attempt it is.
                 mock(TeamAiReviewCheck.class),
                 mock(ReviewJobLifecycleService.class),
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorCallSources.class));
+                mock(MentorCallSources.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
@@ -1497,7 +1497,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new ProxyBudgetGate(mock(LlmBudgetService.class)),
                 objectMapper,
                 meterRegistry,
-                transactionManager);
+                transactionManager,
+                mock(MentorCallSources.class));
         var routing = new ProxyRouting(
                 "job",
                 "openai-completions",
@@ -1792,7 +1793,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 gate,
                 objectMapper,
                 meterRegistry,
-                transactionManager);
+                transactionManager,
+                mock(MentorCallSources.class));
         return new LlmProxyService(
                 Tracer.NOOP,
                 client,
@@ -1811,7 +1813,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         draftCalls,
                         modelResolver,
                         runAuthority,
-                        sandboxRevocations),
+                        sandboxRevocations,
+                        mock(MentorCallSources.class),
+                        mock(MentorDispatchFence.class)),
                 new ProxyCallsInFlight(12),
                 health,
                 capacity,
@@ -1890,7 +1894,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         draftCalls,
                         modelResolver,
                         runAuthority,
-                        sandboxRevocations)
+                        sandboxRevocations,
+                        mock(MentorCallSources.class),
+                        mock(MentorDispatchFence.class))
                 .resolve((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal()));
     }
 

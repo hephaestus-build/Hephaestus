@@ -7,18 +7,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
  * A sealed review's request (ADR 0160): its owner must still be allowed to act on the review, and its route comes from
- * the workspace's review assignment. Every decision in this layer is silent, so a review reads nothing and its commit
- * writes nothing beyond the request's outcome codes.
+ * the workspace's review assignment. Its commit holds the review at position 4 (RV3 § 4) and submits the checked
+ * feedback for the work through {@link OnWorkFeedback}, inside the commit: a refused package rolls the whole commit
+ * back. Advice and contact are not written in this layer.
  */
 @Component
 @ConditionalOnServerRole
@@ -26,20 +28,27 @@ import org.springframework.stereotype.Component;
 class ReviewKindRules implements MentorRequestKindRules {
     private final MentorReviewRepository rows;
     private final ReviewAuthority authority;
-    private final ObjectProvider<ReviewRouteAdmission> routes;
+    private final ReviewRouteAdmission routes;
+    private final OnWorkFeedback onWork;
 
     @Override
     public MentorRequest.Kind kind() {
         return MentorRequest.Kind.REVIEW;
     }
 
+    /** The review, as feedback preparation takes it, so the commit's submit waits for nothing after the request. */
+    @Override
+    public void holdSources(long account, UUID request) {
+        rows.sealedOf(account, request).ifPresent(found -> {
+            var _ = onWork.hold(found.getWorkspaceId(), found.getReviewId());
+        });
+    }
+
     @Override
     public RouteAdmission admit(MentorRequest request, MentorAttempt attempt) {
         @Nullable SealedReviewRef review = sealed(request);
-        @Nullable ReviewRouteAdmission port = routes.getIfAvailable();
         if (review == null) return new RouteAdmission.Refused("REVIEW_GONE");
-        if (port == null) return new RouteAdmission.Refused("UNWIRED");
-        return port.admitReview(request.owner(), review);
+        return routes.admitReview(request.owner(), review);
     }
 
     @Override
@@ -49,22 +58,39 @@ class ReviewKindRules implements MentorRequestKindRules {
         return authority.refusal(request.owner(), review).map(ReviewKindRules::end);
     }
 
-    /** A silent decision reads no packet. */
+    /** The work call reads the review's work place, not a packet: its handoff digest is checked by the work check. */
     @Override
     public List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt) {
         return List.of();
     }
 
-    /** A silent decision reads nothing, so nothing it read can have changed. */
+    /**
+     * The work call's read is checked against the handoff by the work check, and preparation admits its feedback inside
+     * the commit, so the commit itself has nothing more to recheck.
+     */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
         if (outcome instanceof Outcome.Reviewed) return true;
         throw new IllegalArgumentException("A review request ends with a review decision, not " + outcome);
     }
 
-    /** A silent decision writes nothing but the request's outcome codes, which the commit records. */
+    /**
+     * Submits the checked feedback for the work when the decision submits it and this commit answered the request.
+     * A refusal throws {@link OnWorkFeedback.Refused}, which rolls the commit back; the runner commits again with the
+     * refusal as the work outcome. Every other decision writes nothing but the request's outcome codes.
+     */
     @Override
-    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {}
+    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+        if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, List<FeedbackDraft> work))
+                || work.isEmpty()
+                || decision.work() != ReviewOutcome.SUBMITTED
+                || state != MentorRequest.State.ANSWERED
+                // Answered before this commit: another writer settled it, and this attempt was fenced.
+                || request.getState() == MentorRequest.State.ANSWERED) return;
+        @Nullable SealedReviewRef review = sealed(request);
+        if (review == null) throw new IllegalStateException("An answered review request names no sealed review");
+        var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
+    }
 
     /** A review that settled with no outcome records it as not run, which the settlement writes. */
     @Override
@@ -75,13 +101,17 @@ class ReviewKindRules implements MentorRequestKindRules {
             return null;
         }
         return rows.sealedOf(account, request.getId())
-                .filter(found -> found.getAdmissionDigest() != null)
-                .map(found -> new SealedReviewRef(
-                        found.getWorkspaceId(),
-                        found.getReviewId(),
-                        found.getJobId(),
-                        Objects.requireNonNull(found.getAdmissionDigest())))
+                .flatMap(ReviewKindRules::ref)
                 .orElse(null);
+    }
+
+    /** The sealed review of a request row, while its event still names the admission that the seal recorded. */
+    static Optional<SealedReviewRef> ref(MentorReviewRepository.Sealed found) {
+        @Nullable String digest = found.getAdmissionDigest();
+        return digest == null
+                ? Optional.empty()
+                : Optional.of(
+                        new SealedReviewRef(found.getWorkspaceId(), found.getReviewId(), found.getJobId(), digest));
     }
 
     private static MentorRequest.EndReason end(Reason refused) {

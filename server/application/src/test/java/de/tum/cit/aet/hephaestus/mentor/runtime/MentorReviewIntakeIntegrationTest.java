@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewFixture.Sealed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -315,10 +317,24 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now() - interval '3 hours'");
 
-        new MentorReviewPass(new MentorReviewProperties(false), intake, attempts, teamAttempts).run();
+        new MentorReviewPass(
+                        new MentorReviewProperties(false),
+                        intake,
+                        attempts,
+                        teamAttempts,
+                        new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorReviewRunner.class),
+                        new SimpleMeterRegistry())
+                .run();
         assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
 
-        new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts).run();
+        new MentorReviewPass(
+                        new MentorReviewProperties(true),
+                        intake,
+                        attempts,
+                        teamAttempts,
+                        new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorReviewRunner.class),
+                        new SimpleMeterRegistry())
+                .run();
         assertThat(row("mentor_event", event))
                 .containsEntry("disposition", "RECORDED")
                 .containsEntry("reason", "EXPIRED");

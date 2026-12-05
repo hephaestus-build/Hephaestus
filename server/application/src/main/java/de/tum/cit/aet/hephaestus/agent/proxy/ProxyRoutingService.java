@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.io.Serial;
@@ -47,6 +49,8 @@ class ProxyRoutingService {
     private final LlmModelResolver models;
     private final AgentRunAuthority authority;
     private final ConversationSandboxRevocations revocations;
+    private final MentorCallSources mentorCalls;
+    private final MentorDispatchFence mentorFence;
 
     ProxyRoutingService(
             ReviewJobRepository jobs,
@@ -58,7 +62,11 @@ class ProxyRoutingService {
             ProductFeedbackDraftCalls drafts,
             LlmModelResolver models,
             AgentRunAuthority authority,
-            ConversationSandboxRevocations revocations) {
+            ConversationSandboxRevocations revocations,
+            MentorCallSources mentorCalls,
+            MentorDispatchFence mentorFence) {
+        this.mentorCalls = mentorCalls;
+        this.mentorFence = mentorFence;
         this.models = models;
         this.revocations = revocations;
         this.authority = authority;
@@ -79,7 +87,8 @@ class ProxyRoutingService {
      */
     AgentRunBand band(ProxyRouting routing) {
         if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                || routing.attempt().sourceType() == UsageSourceType.PROBE) return AgentRunBand.BACKGROUND;
+                || routing.attempt().sourceType() == UsageSourceType.PROBE
+                || routing.attempt().sourceType() == UsageSourceType.MENTOR_ATTEMPT) return AgentRunBand.BACKGROUND;
         if (routing.conversationTurn()) {
             var attempt = routing.attempt();
             if (attempt.runId() == null || routing.workspaceId() == null) throw attemptEnded();
@@ -106,6 +115,9 @@ class ProxyRoutingService {
                     && drafts.waits(attempt.sourceId(), attempt.number());
         if (attempt.sourceType() == UsageSourceType.PROBE)
             return routing.workDeadline() != null && Instant.now().isBefore(routing.workDeadline());
+        // A mentor attempt has no run: its live lease at the call's epoch owns it.
+        if (attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT)
+            return mentorCalls.source(attempt.sourceId(), attempt.number()).isPresent();
         UUID lease = attempt.runId();
         Long workspace = routing.workspaceId();
         if (lease == null || workspace == null) return false;
@@ -156,6 +168,25 @@ class ProxyRoutingService {
         } catch (PessimisticLockingFailureException waitedTooLong) {
             // A history removal held the scope past the lock bound: the attempt still holds its lease.
             throw new ModelRequestRefused(true, waitedTooLong);
+        }
+    }
+
+    /**
+     * Sends a mentor attempt's request only inside its dispatch fence ({@link MentorDispatchFence}), which holds the
+     * attempt's lease, route and authority until the request has left.
+     */
+    void sendMentorRequest(ProxyRouting routing, Runnable handoff) {
+        var attempt = routing.attempt();
+        var admission = mentorFence.send(
+                attempt.sourceId(),
+                attempt.number(),
+                Objects.requireNonNull(routing.modelId()),
+                Objects.requireNonNull(routing.connectionId()),
+                handoff);
+        switch (admission) {
+            case SENT -> {}
+            case BUSY -> throw new ModelRequestRefused(true);
+            case ENDED -> throw new ModelRequestRefused(false);
         }
     }
 
