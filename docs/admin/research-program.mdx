@@ -29,6 +29,12 @@ It leaves out the text of participants and models, source code, credentials, and
 6. Select **Export and download**.
 7. Save the file and note its dataset ID.
 
+A dataset needs at least 20 participants.
+The minimum comes from `config.researchMinPeople` in the chart (`HEPHAESTUS_RESEARCH_MIN_PEOPLE`). You can raise it, but not set it below 20: the chart and the server refuse a lower value.
+The minimum counts the participants in the final dataset, after every filter.
+If it has fewer participants, Hephaestus refuses the export, says so, and records nothing.
+It does not say how many participants there are.
+
 Hephaestus records the export and a protected link to its participants, but keeps no copy of the file.
 You cannot download it again. A new export creates a new dataset.
 The export cannot change the research purpose, the organization, or the notice version.

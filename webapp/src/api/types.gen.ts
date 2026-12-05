@@ -5359,6 +5359,7 @@ export type ProblemDetail = {
 	jobId?: number;
 	label?: Label;
 	maxAgeSeconds?: number;
+	minPeople?: number;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
 	 */
@@ -12693,6 +12694,10 @@ export type ReleaseResearchDatasetData = {
 };
 
 export type ReleaseResearchDatasetErrors = {
+	/**
+	 * research-too-few-participants: the dataset would have fewer participants than hephaestus.research.min-people. Or the window holds too many records. Nothing was recorded.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

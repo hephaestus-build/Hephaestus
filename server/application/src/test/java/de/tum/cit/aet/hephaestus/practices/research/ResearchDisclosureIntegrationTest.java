@@ -60,6 +60,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
+    /**
+     * A floor that one participant meets. These tests check consent, tenancy and the mapping's lifecycle; the floor of
+     * ADR 0141 decision 2 has its own tests below and in the controller test, where the server's real floor applies.
+     */
+    private static final ResearchProperties ANY_FLOOR = new ResearchProperties(1);
+
     private static final List<String> SENTINELS = List.of(
             "SENTINEL_RESULT_SUMMARY",
             "SENTINEL_RESULT_EXPLANATION",
@@ -133,7 +139,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
         source = new ResearchDatasetSource(datasetRows, consent, runtime);
-        recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal);
+        recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS);
     }
@@ -583,6 +589,59 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(unknown.usage()).doesNotContainKey(shared);
     }
 
+    /** ADR 0141 decision 2, at the authorisation cut: below the floor nothing is recorded. */
+    @Test
+    void shouldRecordNothingWhenTheParticipantsAreFewerThanTheFloor() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        recorder = new ResearchDisclosureRecorder(
+                disclosures, subjects, consent, audit, journal, new ResearchProperties(2));
+
+        assertThatThrownBy(() -> release(workspace, Instant.now().plus(30, ChronoUnit.DAYS)))
+                .isInstanceOf(ResearchTooFewParticipantsException.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
+                .isZero();
+    }
+
+    /**
+     * The participants are counted under the locks of the consent re-check: a withdrawal after the snapshot cannot
+     * leave a released dataset below the floor, because it refuses the release.
+     */
+    @Test
+    void shouldRefuseAsAConsentChangeWhenAWithdrawalWouldTakeTheReleaseBelowTheFloor() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var second = data.member(workspace);
+        long secondId = Objects.requireNonNull(second.getId());
+        decide(secondId, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(forPractice(second), ResultOutcome.NOT_MET, at);
+        recorder = new ResearchDisclosureRecorder(
+                disclosures, subjects, consent, audit, journal, new ResearchProperties(2));
+        ResearchSnapshot snapshot = snapshot(workspace);
+
+        decide(secondId, false, Instant.now());
+
+        // The locked grant re-check refuses first, so the floor never counts a withdrawn participant.
+        assertThatThrownBy(() -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)))
+                .isInstanceOf(ResponseStatusException.class)
+                .isNotInstanceOf(ResearchTooFewParticipantsException.class)
+                .hasMessageContaining("Nothing was released");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
+                .isZero();
+    }
+
     @Test
     void shouldRefuseReleaseWhenTheGrantChangedAfterTheSnapshotEvenIfGivenAgain() {
         long participant = Objects.requireNonNull(course.account().getId());
@@ -834,7 +893,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             committed(() -> erase(participant));
             erased.set(subjectRow(dataset));
         });
-        var checking = new ResearchDisclosureRecorder(disclosures, subjects, ledger, audit, mock(PrivacyJournal.class));
+        var checking = new ResearchDisclosureRecorder(
+                disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR);
 
         var manifest = write(() -> checking.detectRemovals(Instant.now()));
 
@@ -877,7 +937,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             committed(() -> recorder.recordRemoved(dataset, List.of(key), participant, removedAt));
             receipted.set(subjectRow(dataset));
         });
-        var checking = new ResearchDisclosureRecorder(disclosures, subjects, ledger, audit, mock(PrivacyJournal.class));
+        var checking = new ResearchDisclosureRecorder(
+                disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR);
 
         var manifest = write(() -> checking.detectRemovals(removedAt.plusSeconds(1)));
 
@@ -1045,8 +1106,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         String key = Objects.requireNonNull(released.keys().get(participant));
         var noProgram = ResearchConsentTestSupport.forOrganization(context, "");
         assertThat(noProgram.currentQuestion()).isEmpty();
-        var remaining =
-                new ResearchDisclosureRecorder(disclosures, subjects, noProgram, audit, mock(PrivacyJournal.class));
+        var remaining = new ResearchDisclosureRecorder(
+                disclosures, subjects, noProgram, audit, mock(PrivacyJournal.class), ANY_FLOOR);
 
         assertThat(write(() -> remaining.detectRemovals(Instant.now())))
                 .singleElement()

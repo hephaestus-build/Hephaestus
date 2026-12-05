@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -145,6 +146,18 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
             assertThat(row.period()).isEqualTo("2026-06");
             assertThat(row.reviewer()).isNull();
         });
+    }
+
+    /**
+     * The receipt and the audit carry only totals of the whole dataset, and no figure splits the participants into
+     * groups. Any new field fails this test, so whoever adds one decides whether it needs ADR 0125 decision 14's cell
+     * rule. The cell rule for the totals themselves is #6211.
+     */
+    @Test
+    void shouldReceiptOnlyTotalsOfTheWholeDataset() {
+        assertThat(Arrays.stream(ResearchDataset.Counts.class.getRecordComponents())
+                        .map(RecordComponent::getName))
+                .containsExactly("participants", "results", "problems", "feedback", "feedbackExcludedIncompleteBasis");
     }
 
     @Test

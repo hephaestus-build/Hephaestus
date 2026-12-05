@@ -1225,6 +1225,7 @@
 				"privateCa",
 				"scmPrivateHosts",
 				"researchOrganization",
+				"researchMinPeople",
 				"workspaceCreationPolicy",
 				"publicActivity",
 				"publicUsage",
@@ -1306,6 +1307,10 @@
 				"researchOrganization": {
 					"type": "string",
 					"maxLength": 300
+				},
+				"researchMinPeople": {
+					"type": "integer",
+					"minimum": 20
 				},
 				"workspaceCreationPolicy": {
 					"enum": ["ADMIN_ONLY", "SELF_SERVICE"]

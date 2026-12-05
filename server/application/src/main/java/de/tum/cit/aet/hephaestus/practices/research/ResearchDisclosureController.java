@@ -109,6 +109,11 @@ public class ResearchDisclosureController {
                     @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(
+            responseCode = "422",
+            description = "research-too-few-participants: the dataset would have fewer participants than"
+                    + " hephaestus.research.min-people. Or the window holds too many records. Nothing was recorded.",
+            content = @Content(schema = @Schema(hidden = true)))
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESEARCH_DATASET_RELEASED")
     public ResponseEntity<byte[]> release(@Valid @RequestBody ReleaseResearchDatasetDTO request) {
         long admin = requireActor();
