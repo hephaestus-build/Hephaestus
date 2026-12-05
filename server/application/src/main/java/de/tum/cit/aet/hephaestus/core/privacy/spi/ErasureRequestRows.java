@@ -15,7 +15,8 @@ public interface ErasureRequestRows {
     /**
      * The frozen row keys, by store, of the ERASING or FAILED request that owns the restriction of this exact identity.
      * Empty when no unfinished request owns it. Each equivalent provider row carries the restriction and its request,
-     * so the exact identity also finds a request that named an alias.
+     * so the exact identity also finds a request that named an alias. Call it inside the transaction that acts on the
+     * rows: it holds those requests' rows until that transaction ends, so a Resume cannot freeze another row meanwhile.
      */
     Map<String, Set<PersonDataSelection.RowKey>> frozenRows(PersonIdentity identity);
 }

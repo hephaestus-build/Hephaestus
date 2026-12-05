@@ -470,7 +470,7 @@ The runbook is [The recovery completes with unknown releases](./erasure-recovery
 `HephaestusCopyFenceStuck` reports a copy fence wait that does not end.
 
 The restricted-identity sweep removes the GitHub or GitLab profile and memberships that a provider sync stored again for an erased person.
-It runs every 15 minutes, after each sync that wrote such rows, and in erasure recovery before access opens.
+It runs every 15 minutes, after each sync transaction that checked a person against the erasures, and in erasure recovery before access opens.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |

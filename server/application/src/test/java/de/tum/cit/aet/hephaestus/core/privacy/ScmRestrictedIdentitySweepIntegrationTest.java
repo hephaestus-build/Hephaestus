@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -21,7 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -106,9 +111,63 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .as("the frozen membership stays the request's")
                 .isEqualTo(1L);
         assertThat(tombstoned(userId))
-                .as("the frozen profile stays the request's")
-                .isFalse();
+                .as("a profile is a redaction that the request counts by key, so the sweep repairs a frozen one too")
+                .isTrue();
         assertThat(receipts(request.getId())).isEqualTo(receiptsBefore);
+    }
+
+    /** A Resume that freezes a late edge while a pass runs keeps it: the pass reads the frozen rows under its lock. */
+    @Test
+    void shouldLeaveAnEdgeThatAResumeFreezesWhileThePassRuns() throws Exception {
+        long nativeId = nativeId();
+        long userId = restoredUser(nativeId);
+        long lateOrganization = organization();
+        membership(lateOrganization, userId);
+        var request = new PersonDataRequest();
+        request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
+        request.startErasure(null);
+        request.fail("STORE_ERASURE_FAILED");
+        requests.saveAndFlush(request);
+        UUID requestId = Objects.requireNonNull(request.getId());
+        restrict(nativeId, requestId);
+        String frozen = mapper.writeValueAsString(Map.of(
+                "organization_membership",
+                new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
+                        "organization_id", Long.toString(lateOrganization), "user_id", Long.toString(userId)))))));
+        var resumed = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            // A Resume holds the request's row while it rebuilds the selection, and freezes the late edge.
+            var resume = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
+                jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
+                resumed.countDown();
+                try {
+                    if (!release.await(30, TimeUnit.SECONDS))
+                        throw new IllegalStateException("The pass did not reach the request");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(resumed.await(30, TimeUnit.SECONDS)).isTrue();
+            var pass = executor.submit(() -> sweep.repairAll());
+            // Released only once the pass waits for the request, or has already acted without it.
+            await().atMost(Duration.ofSeconds(30)).until(() -> pass.isDone() || waitsForTheRequest());
+            release.countDown();
+            resume.get(30, TimeUnit.SECONDS);
+            pass.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(memberships(lateOrganization, userId))
+                .as("the edge that the Resume froze stays the request's")
+                .isEqualTo(1L);
+    }
+
+    private boolean waitsForTheRequest() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT count(*) > 0 FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND query LIKE '%FOR SHARE OF q%' AND pid <> pg_backend_pid()
+                """, Boolean.class));
     }
 
     @Test

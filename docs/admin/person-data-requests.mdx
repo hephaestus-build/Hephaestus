@@ -133,9 +133,13 @@ The [personal-data map](./dsms/personal-data-map.mdx) gives what each store keep
 
 A GitHub or GitLab sync cannot store the person's profile or memberships again after the erasure is admitted.
 One case remains: a sync that began before the admission and finishes after it.
-A write racing the admission is readable for at most one sweep interval (15 minutes) after it commits, then removed.
+The sweep pass that starts after such a write commits removes it, normally within seconds.
+At the latest, the next scheduled pass removes it, 15 minutes later.
 This also holds while the erasure is still running or stopped.
-The alert `HephaestusPersonDataReerased` reports each such repair ([Alert rules](./alert-rules)).
+
+The alert `HephaestusPersonDataReerased` reports each such repair, and `HephaestusPersonDataSweepStale` reports a sweep that cannot finish a pass ([Alert rules](./alert-rules)).
+The sweep removes the stored profile and memberships.
+It does not remove a copy that Hephaestus made from them in that time, such as a login quoted in a conversation answer.
 
 To prevent the race instead of repairing it, provider syncs must take the erasure locks in one order.
 [Issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190) tracks that change.

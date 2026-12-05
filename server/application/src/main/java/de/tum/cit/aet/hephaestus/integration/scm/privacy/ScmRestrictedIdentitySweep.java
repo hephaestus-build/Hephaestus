@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,6 +33,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.retry.RetryPolicy;
@@ -130,7 +132,13 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
      */
     @Override
     public void writeAdmitted() {
-        if (pending.compareAndSet(false, true)) wakeups.execute(this::runPending);
+        if (!pending.compareAndSet(false, true)) return;
+        try {
+            wakeups.execute(this::runPending);
+        } catch (RejectedExecutionException stopping) {
+            // The server is stopping: the schedule of the next server that runs repairs what this pass would have.
+            pending.set(false);
+        }
     }
 
     private void runPending() {
@@ -231,29 +239,39 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private boolean repair(Candidate candidate, AtomicInteger deferred) {
         var identity = new PersonIdentity(candidate.providerId(), Long.toString(candidate.nativeId()), null);
         var scope = new PersonScope(null, List.of(identity), List.of(candidate.userId()));
-        Map<String, Set<PersonDataSelection.RowKey>> frozen = requests.frozenRows(identity);
-        boolean changed = candidate.profile() && erase(PROFILE, candidate.userId(), scope, frozen, deferred);
-        for (String store : MEMBERSHIPS) changed |= erase(store, candidate.userId(), scope, frozen, deferred);
+        // The profile is a redaction, which a request's step counts by key whatever the row holds: repairing a frozen
+        // profile leaves the request's receipt true, so the sweep repairs it too.
+        boolean changed = candidate.profile() && erase(PROFILE, candidate.userId(), scope, null, deferred);
+        for (String store : MEMBERSHIPS) changed |= erase(store, candidate.userId(), scope, identity, deferred);
         return changed;
     }
 
     /**
-     * Erases the store's rows of the candidate that no unfinished request froze, in one short transaction. A lock
-     * conflict retries this transaction; a pass that still cannot repair it counts it as deferred for the next pass.
+     * Erases the store's rows of the candidate in one short transaction. A deleted row would be missing from the step of
+     * the request that froze it, so for a {@code frozenFor} identity the rows that an unfinished request froze stay. They
+     * are read inside this transaction while it holds the requests' rows, so a Resume cannot freeze a row between the
+     * read and the delete. A lock conflict retries this transaction; a pass that still cannot repair it counts it as
+     * deferred for the next pass.
      */
     private boolean erase(
             String storeName,
             long userId,
             PersonScope scope,
-            Map<String, Set<PersonDataSelection.RowKey>> frozen,
+            @Nullable PersonIdentity frozenFor,
             AtomicInteger deferred) {
         PersonDataContributor store = Objects.requireNonNull(stores.get(storeName));
-        Set<PersonDataSelection.RowKey> held = frozen.getOrDefault(storeName, Set.of());
         try {
             long erased = retries.invoke(() -> Objects.requireNonNull(transactions.execute(status -> {
                 if (storeName.equals(PROFILE) && !profileShowsData(userId)) return 0L;
+                Set<PersonDataSelection.RowKey> held = Set.of();
+                if (frozenFor != null) {
+                    // A request's step holds its row only while it erases one store.
+                    jdbc.execute("SET LOCAL lock_timeout = '30s'");
+                    held = requests.frozenRows(frozenFor).getOrDefault(storeName, Set.of());
+                }
+                Set<PersonDataSelection.RowKey> frozenHere = held;
                 var outside = new PersonDataSelection(store.select(scope).rows().stream()
-                        .filter(row -> !held.contains(row))
+                        .filter(row -> !frozenHere.contains(row))
                         .toList());
                 return store.erase(outside, scope);
             })));

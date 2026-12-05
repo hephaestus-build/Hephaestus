@@ -41,6 +41,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                 JOIN person_data_request q ON q.id = r.active_request_id
                 WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.team_key = ? AND r.kind = 'ERASED'
                   AND q.state IN ('ERASING','FAILED') AND q.selections_json IS NOT NULL
+                FOR SHARE OF q
                 """, String.class, identity.providerId(), identity.subject(), identity.teamKey())) {
             Map<String, PersonDataSelection> stores =
                     mapper.readValue(Objects.requireNonNull(selections), new TypeReference<>() {});
