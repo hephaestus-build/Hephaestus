@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanAvailabilityDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanDetailDTO;
@@ -196,6 +197,10 @@ public class ScanQueryService {
                                         ? recorded.recordedCounts().reviewed()
                                         : recorded.expiredProofPairs()
                                 : 0,
-                        publicOnProvider.publicOnProvider(workspaceId, review.getItemId())));
+                        switch (publicOnProvider.publicOnProvider(workspaceId, review.getItemId())) {
+                            case PUBLIC -> ScanRepositoryVisibility.PUBLIC;
+                            case NOT_PUBLIC -> ScanRepositoryVisibility.NOT_PUBLIC;
+                            case CHECKING -> ScanRepositoryVisibility.CHECKING;
+                        }));
     }
 }

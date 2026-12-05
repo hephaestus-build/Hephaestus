@@ -296,7 +296,7 @@ export function scanReport(scan: ScanSummary, overrides: Partial<ScanReport> = {
 			rawRetentionEndsAt: null,
 			withheldProofPairs: 0,
 			expiredProofPairs: 0,
-			repositoryPublic: true,
+			repositoryVisibility: "PUBLIC",
 		},
 		...overrides,
 	};

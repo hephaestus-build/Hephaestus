@@ -82,8 +82,15 @@ public class ScanExportService {
         if (summary.repository().url() == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
         // Judged now, not when the scan ran: a repository that turned private since exports nothing (ADR 0125 decision 7).
-        if (!publicOnProvider.publicOnProvider(workspaceId, review.getItemId()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The export covers public repositories only.");
+        switch (publicOnProvider.publicOnProvider(workspaceId, review.getItemId())) {
+            case PUBLIC -> {}
+            case NOT_PUBLIC ->
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The export covers public repositories only.");
+            case CHECKING ->
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "The repository's visibility is being checked. The export covers public repositories only.");
+        }
         var exportVersions = new HashMap<>(versions
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,

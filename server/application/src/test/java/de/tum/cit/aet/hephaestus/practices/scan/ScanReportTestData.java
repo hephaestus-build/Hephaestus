@@ -1,5 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.scan;
 
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
@@ -58,6 +66,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -83,6 +92,8 @@ public class ScanReportTestData {
     private final JsonMapper json;
     private final IdentityProviderRepository providers;
     private final RepositoryRepository repositories;
+    private final ConnectionRepository connections;
+    private final RepositoryToMonitorRepository monitors;
 
     public record Scenario(ReviewIntegrationData.Scenario owner, Item repository, Item file) {}
 
@@ -102,7 +113,32 @@ public class ScanReportTestData {
         row.setHtmlUrl("https://github.com/" + nameWithOwner);
         row.setDefaultBranch("main");
         row.setVisibility(Repository.Visibility.PUBLIC);
-        return scenario(repositories.saveAndFlush(row).getId());
+        var repository = repositories.saveAndFlush(row);
+        var scenario = scenario(repository.getId());
+        confirmPublic(scenario, repository);
+        return scenario;
+    }
+
+    /**
+     * The workspace's GitHub connection and its monitor of the repository, whose last sync confirmed it public now: the
+     * repository counts as public on the provider ({@code PublicRepositoryVisibility}).
+     */
+    private void confirmPublic(Scenario scenario, Repository repository) {
+        var workspace = scenario.owner().workspace();
+        var connection = new Connection(
+                workspace,
+                IntegrationKind.GITHUB,
+                "scan-" + repository.getNativeId(),
+                new ConnectionConfig.GitHubAppConfig(1L, workspace.getAccountLogin(), null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
+                        + " WHERE workspace_id=:ws AND name_with_owner=:name")
+                .param("ws", workspace.getId())
+                .param("name", repository.getNameWithOwner())
+                .update();
     }
 
     private Scenario scenario(@Nullable Long repositorySource) {

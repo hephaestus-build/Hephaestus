@@ -468,23 +468,49 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         data.result(scenario, scan);
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
                 + scan.getId() + "/report";
-        assertThat(scanJson(root).path("availability").path("repositoryPublic").asBoolean())
+        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
                 .as("the report tells the export button that the repository is public")
-                .isTrue();
+                .isEqualTo("PUBLIC");
         jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
                         + " WHERE name_with_owner='course-org/scanned'")
                 .param("visibility", visibility.name())
                 .param("private", visibility == NotPublic.PRIVATE)
                 .update();
 
-        assertThat(scanJson(root).path("availability").path("repositoryPublic").asBoolean())
-                .isFalse();
+        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+                .isEqualTo("NOT_PUBLIC");
         ownerGet(root + "/sarif")
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("The export covers public repositories only.");
+    }
+
+    /**
+     * ADR 0093 decision 13 and ADR 0125 decision 7: a repository counts as public only while a sync confirms it. Its
+     * stored visibility is still public, but its last confirmation is older than the maximum age, so the export refuses
+     * and says that the visibility is being checked, not that the repository is private.
+     */
+    @Test
+    void shouldRefuseTheSarifExportWhileNoRecentSyncConfirmedTheRepositoryPublic() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report";
+        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now() - interval '3 days',"
+                        + " public_observation_at=now() - interval '3 days' WHERE name_with_owner='course-org/scanned'")
+                .update();
+
+        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+                .isEqualTo("CHECKING");
+        ownerGet(root + "/sarif")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("The repository's visibility is being checked. The export covers public repositories only.");
     }
 
     private WebTestClient.ResponseSpec ownerGet(String uri) {
