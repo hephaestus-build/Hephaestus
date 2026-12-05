@@ -1,3 +1,4 @@
+import type { ChangeDetails } from "@ui-sdk/core";
 import { useId } from "react";
 
 import { Label } from "@/components/ui/label";
@@ -22,7 +23,8 @@ export interface SelectFilterProps<TValue extends string> {
 	options: readonly { value: TValue; label: string }[];
 	/** The value filtered for, or `undefined` for everything. */
 	value: TValue | undefined;
-	onChange: (value: TValue | undefined) => void;
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onChange: (value: TValue | undefined, details: ChangeDetails) => void;
 }
 
 /** One labelled select in a `FilterToolbar`, whose first choice is no filter at all. */
@@ -44,7 +46,9 @@ export function SelectFilter<TValue extends string>({
 			<Select
 				items={items}
 				value={value ?? ALL_OPTION}
-				onValueChange={(next) => onChange(options.find((option) => option.value === next)?.value)}
+				onValueChange={(next, details) =>
+					onChange(options.find((option) => option.value === next)?.value, details)
+				}
 			>
 				<SelectTrigger id={id} className="w-56 max-w-full">
 					<SelectValue placeholder={allLabel} />

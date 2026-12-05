@@ -152,6 +152,8 @@ const viteConfig = defineConfig({
 				},
 				test: {
 					name: "storybook",
+					// Real input from the browser runner, so a story can assert the source UI SDK reports.
+					setupFiles: ["./src/stories/change-source-input.vitest.ts"],
 					maxWorkers: 2,
 					isolate: false,
 					browser: {

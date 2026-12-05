@@ -373,7 +373,7 @@ function CatalogToolbar({
 				label="Filter by kind of work"
 				options={ITEM_KIND_TOGGLE_OPTIONS}
 				value={focusFilter}
-				onChange={onFocusFilterChange}
+				onChange={(filter) => onFocusFilterChange(filter)}
 			/>
 			<div className="grid gap-2 sm:flex">
 				<Toggle
