@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.core.auth.jwt.JwtSigningKeyService;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -24,7 +25,8 @@ import org.springframework.test.context.TestPropertySource;
 // A hang guard, not a latency budget: the 5s default failed whole suites whenever one request
 // crossed it under CI load, reported as "Timeout on blocking read" with no failing assertion.
 @AutoConfigureWebTestClient(timeout = "30s")
-@Import({ApiWebTestClient.class, AuditedRequestCheck.class, StubClientMetadataSource.class})
+@Import({ApiWebTestClient.class, AuditedRequestCheck.class, StubClientMetadataSource.class, ReviewIntegrationData.class
+})
 @Tag("integration")
 public abstract class RealAuthIntegrationTest {
 
