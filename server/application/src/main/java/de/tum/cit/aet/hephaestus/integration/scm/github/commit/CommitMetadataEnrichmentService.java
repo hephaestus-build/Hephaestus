@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -27,6 +28,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -127,6 +129,7 @@ public class CommitMetadataEnrichmentService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final TransactionTemplate transactionTemplate;
+    private final ErasedCommitActors erasedActors;
 
     /**
      * Tracks a commit whose {@code authors} connection overflowed the initial page.
@@ -469,10 +472,12 @@ public class CommitMetadataEnrichmentService {
         Long commitId = commitOpt.get().getId();
         String context = "commit " + sha.substring(0, 7) + " in " + nameWithOwner;
 
-        CommitWithAuthorCursor authorOverflow = processAuthors(commitData, commitId, sha, context);
-        processCommitter(commitData, commitId);
+        // A commit that names an erased person stores no row for them and keeps the text the erasure cleared (#6189).
+        var namesErasedPerson = new AtomicBoolean();
+        CommitWithAuthorCursor authorOverflow = processAuthors(commitData, commitId, sha, context, namesErasedPerson);
+        processCommitter(commitData, commitId, namesErasedPerson);
         CommitWithPrCursor prOverflow = processAssociatedPullRequests(commitData, commitId, sha, repositoryId, context);
-        updateEnrichmentMetadata(commitData, commitId);
+        updateEnrichmentMetadata(commitData, commitId, namesErasedPerson.get());
         return new StoredCommit(authorOverflow, prOverflow);
     }
 
@@ -483,7 +488,11 @@ public class CommitMetadataEnrichmentService {
      */
     @Nullable
     private CommitWithAuthorCursor processAuthors(
-            Map<String, Object> commitData, Long commitId, String sha, String context) {
+            Map<String, Object> commitData,
+            Long commitId,
+            String sha,
+            String context,
+            AtomicBoolean namesErasedPerson) {
         Object authorsObj = commitData.get("authors");
         if (!(authorsObj instanceof Map<?, ?> authorsMap)) {
             return null;
@@ -516,6 +525,10 @@ public class CommitMetadataEnrichmentService {
 
             // Resolve user ID if available
             Long nativeUserId = extractNativeUserId(authorNode);
+            if (erasedActors.erased(commitId, nativeUserId, email)) {
+                namesErasedPerson.set(true);
+                continue;
+            }
 
             String role = ordinal == 0 ? CommitContributor.Role.AUTHOR.name() : CommitContributor.Role.CO_AUTHOR.name();
 
@@ -536,7 +549,7 @@ public class CommitMetadataEnrichmentService {
     /**
      * Extracts the committer from the GraphQL response and upserts as a COMMITTER contributor.
      */
-    private void processCommitter(Map<String, Object> commitData, Long commitId) {
+    private void processCommitter(Map<String, Object> commitData, Long commitId, AtomicBoolean namesErasedPerson) {
         Object committerObj = commitData.get("committer");
         if (!(committerObj instanceof Map<?, ?> committerMap)) {
             return;
@@ -549,6 +562,10 @@ public class CommitMetadataEnrichmentService {
         }
 
         Long nativeUserId = extractNativeUserId(committerMap);
+        if (erasedActors.erased(commitId, nativeUserId, email)) {
+            namesErasedPerson.set(true);
+            return;
+        }
 
         contributorRepository.upsertContributorByNativeUserId(
                 commitId, nativeUserId, CommitContributor.Role.COMMITTER.name(), name, email, 0);
@@ -618,6 +635,7 @@ public class CommitMetadataEnrichmentService {
         String cursor = overflow.endCursor();
         int totalFetched = AUTHORS_PAGE_SIZE; // Already fetched this many in the batch query
         int page = 0;
+        boolean namesErasedPerson = false;
 
         while (cursor != null && page < MAX_FOLLOW_UP_PAGES) {
             page++;
@@ -664,6 +682,14 @@ public class CommitMetadataEnrichmentService {
                 }
 
                 Long nativeUserId = extractNativeUserId(authorNode);
+                if (erasedActors.erased(overflow.commitId(), nativeUserId, email)) {
+                    if (!namesErasedPerson) {
+                        // The first write stored the commit's text before this page named an erased co-author.
+                        commitRepository.omitAuthoredContent(overflow.commitId());
+                        namesErasedPerson = true;
+                    }
+                    continue;
+                }
                 int ordinal = totalFetched + i;
                 String role = CommitContributor.Role.CO_AUTHOR.name(); // All follow-up authors are co-authors
 
@@ -930,7 +956,7 @@ public class CommitMetadataEnrichmentService {
      * (e.g. additions, deletions) may have been 0 from the webhook but have real values
      * from GraphQL.
      */
-    private void updateEnrichmentMetadata(Map<String, Object> commitData, Long commitId) {
+    private void updateEnrichmentMetadata(Map<String, Object> commitData, Long commitId, boolean namesErasedPerson) {
         // Additions, deletions, changedFiles
         Integer additions = extractInteger(commitData.get("additions"));
         Integer deletions = extractInteger(commitData.get("deletions"));
@@ -1006,6 +1032,13 @@ public class CommitMetadataEnrichmentService {
         Object onBehalfOfObj = commitData.get("onBehalfOf");
         if (onBehalfOfObj instanceof Map<?, ?> onBehalfOfMap) {
             onBehalfOfLogin = normalizeString(onBehalfOfMap.get("login"));
+        }
+
+        if (namesErasedPerson) {
+            // The update keeps a stored value where it gets none: the text and signer stay as the erasure left them.
+            messageHeadline = null;
+            messageBody = null;
+            signatureSignerLogin = null;
         }
 
         commitRepository.updateEnrichmentMetadata(

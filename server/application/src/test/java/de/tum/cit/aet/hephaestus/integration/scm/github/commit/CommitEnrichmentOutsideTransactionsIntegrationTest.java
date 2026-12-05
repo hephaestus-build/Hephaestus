@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRep
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -113,7 +114,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 clients,
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
-                new TransactionTemplate(transactionManager));
+                new TransactionTemplate(transactionManager),
+                new ErasedCommitActors(commits));
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */

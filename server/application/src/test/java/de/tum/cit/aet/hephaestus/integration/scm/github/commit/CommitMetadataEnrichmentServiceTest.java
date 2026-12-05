@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
@@ -63,7 +65,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 graphQlSyncCoordinator,
                 exceptionClassifier,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                new ErasedCommitActors(commitRepository));
     }
 
     @Nested
@@ -135,6 +138,137 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         private static Map<String, Object> actor(String name, String email, long databaseId) {
             // GraphQL node ids are strings, so "id" must never stand in for the database id.
+            return Map.of("name", name, "email", email, "user", Map.of("id", "U_node", "databaseId", databaseId));
+        }
+    }
+
+    /** An erased person gets no contributor row, and their commit keeps the text the erasure cleared (#6189). */
+    @Nested
+    class ErasedPeople {
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void shouldStoreNoRowForAnErasedAuthorAndKeepTheCommitTextAsTheErasureLeftIt() {
+            String sha = "d".repeat(40);
+            Long commitId = 45L;
+            Commit commit = commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.nativeUserErased(commitId, 2001L)).thenReturn(true);
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    "The erased person's headline",
+                    "messageBody",
+                    "Co-authored-by: Erased <erased@example.com>",
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            1,
+                            "nodes",
+                            List.of(actor("Erased", "erased@example.com", 2001L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)),
+                    "committer",
+                    actor("Committer", "committer@example.com", 2002L),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+            respond(Map.of("repository.commit0", commitData));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository, never())
+                    .upsertContributorByNativeUserId(anyLong(), eq(2001L), anyString(), any(), anyString(), anyInt());
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(
+                            commitId, 2002L, "COMMITTER", "Committer", "committer@example.com", 0);
+            verify(commitRepository)
+                    .updateEnrichmentMetadata(
+                            eq(commit.getId()),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            isNull(),
+                            isNull(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            isNull(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void shouldRedactTheCommitTextWhenALaterPageNamesAnErasedCoAuthorWithoutAnAccount() {
+            String sha = "e".repeat(40);
+            Long commitId = 46L;
+            commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.nativeUserErased(commitId, 3002L)).thenReturn(false);
+            when(commitRepository.nativeUserErased(commitId, 3001L)).thenReturn(true);
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            2,
+                            "nodes",
+                            List.of(actor("Author", "author@example.com", 3002L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", true, "endCursor", "next")),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+            // An actor without a GitHub account: only the noreply address names the erased person.
+            Map<String, Object> remainingAuthors = Map.of(
+                    "nodes",
+                    List.of(Map.of("name", "Erased", "email", "3001+erased@users.noreply.github.com")),
+                    "pageInfo",
+                    Map.of("hasNextPage", false));
+            respond(Map.of("repository.commit0", commitData, "repository.object.authors", remainingAuthors));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verify(contributorRepository, never())
+                    .upsertContributorByNativeUserId(
+                            anyLong(), any(), anyString(), any(), eq("3001+erased@users.noreply.github.com"), anyInt());
+            verify(commitRepository).omitAuthoredContent(commitId);
+        }
+
+        private Commit commitNeedingEnrichment(String sha, Long commitId) {
+            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of(sha));
+            Commit commit = new Commit();
+            commit.setId(commitId);
+            when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
+            return commit;
+        }
+
+        @SuppressWarnings("unchecked")
+        private void respond(Map<String, Map<String, Object>> fields) {
+            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
+            when(response.isValid()).thenReturn(true);
+            fields.forEach((path, value) -> {
+                ClientResponseField field = mock(ClientResponseField.class);
+                when(field.getValue()).thenReturn(value);
+                when(field.toEntity(any(ParameterizedTypeReference.class))).thenReturn(value);
+                when(response.field(path)).thenReturn(field);
+            });
+            HttpGraphQlClient client = mock(HttpGraphQlClient.class);
+            GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
+            when(client.document(anyString())).thenReturn(requestSpec);
+            when(requestSpec.execute()).thenReturn(Mono.just(response));
+            when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+        }
+
+        private static Map<String, Object> actor(String name, String email, long databaseId) {
             return Map.of("name", name, "email", email, "user", Map.of("id", "U_node", "databaseId", databaseId));
         }
     }
