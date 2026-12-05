@@ -44,8 +44,8 @@ import tools.jackson.databind.node.ObjectNode;
  * and measures it over HTTP, as the container does: it reads its workspace from the gateway, starts each assigned
  * practice, asks the review model once through the proxy, stages a result for each practice that started, seals them,
  * uploads its output, and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
- * pull request's title. In a scan, {@link #judgeFiles} decides each file for each practice instead, and the sandbox
- * pulls each file's run in turn.
+ * pull request's title or the first element of a team board. In a scan, {@link #judgeFiles} decides each file for each
+ * practice, and the sandbox pulls each file's run in turn.
  */
 final class ReviewSandboxStub implements SandboxClaims {
 
@@ -79,6 +79,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     record Judged(String practiceSlug, String path) {}
 
     private static final String TREE = "scm.repository.tree";
+    private static final String TEAM_ELEMENTS = "team.work.elements";
 
     private final ObjectMapper mapper;
     private final HttpClient http =
@@ -273,7 +274,6 @@ final class ReviewSandboxStub implements SandboxClaims {
         served.put(name, task.path("reviewId").asString());
         JsonNode manifest = mapper.readTree(workspace.get(SandboxLayout.MANIFEST_PATH));
         var scan = files;
-        @Nullable String record = scan == null ? coreRecordPath(manifest, workspace) : null;
         List<JsonNode> assigned = new ArrayList<>();
         workspace.forEach((path, bytes) -> {
             if (path.startsWith(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX)
@@ -304,8 +304,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                     .put("itemVersion", inputs.path("scope").path("version").asString());
             var receipts = result.putArray("readReceipts");
             if (scan == null) {
-                String path = Objects.requireNonNull(record);
-                result.set("candidate", met(path, Objects.requireNonNull(workspace.get(path))));
+                result.set("candidate", met(manifest, workspace));
             } else {
                 var item = inputs.path("scope").path("item").path("path");
                 // The repository's own pair has no path: it cites the first file that its capture holds.
@@ -382,24 +381,51 @@ final class ReviewSandboxStub implements SandboxClaims {
         return request;
     }
 
-    /** A MET judgement that cites the pull request's title line from the captured record. */
-    private ObjectNode met(String path, byte[] record) {
+    private ObjectNode met(JsonNode manifest, Map<String, byte[]> workspace) {
+        for (var text : manifest.path("citableTexts")) {
+            if (!TEAM_ELEMENTS.equals(text.path("source").asString())) continue;
+            String staged = text.path("stagedPath").asString();
+            var bytes = Objects.requireNonNull(workspace.get(staged));
+            String quote = new String(bytes, StandardCharsets.UTF_8).split("\n", 2)[0];
+            return met(
+                    TEAM_ELEMENTS,
+                    staged,
+                    text.path("path").asString(),
+                    1,
+                    quote,
+                    "The board names where cups go",
+                    "The first element gives the place for returns.");
+        }
+        String path = coreRecordPath(manifest, workspace);
+        var record = Objects.requireNonNull(workspace.get(path));
         String[] lines = new String(record, StandardCharsets.UTF_8).split("\n", -1);
         int line = 0;
         while (!lines[line].contains("\"title\"")) line++;
+        return met(
+                "scm.pull-request.core",
+                path,
+                path,
+                line + 1,
+                lines[line],
+                "The pull request states what it changes",
+                "The pull request's title names the change, so a reader knows what it does.");
+    }
+
+    private ObjectNode met(
+            String source, String sourcePath, String path, int line, String quote, String summary, String explanation) {
         var candidate = mapper.createObjectNode()
                 .put("outcome", "MET")
-                .put("summary", "The pull request states what it changes")
-                .put("explanation", "The pull request's title names the change, so a reader knows what it does.");
+                .put("summary", summary)
+                .put("explanation", explanation);
         candidate
                 .putArray("citations")
                 .addObject()
-                .put("sourceKind", "scm.pull-request.core")
-                .put("sourcePath", path)
+                .put("sourceKind", source)
+                .put("sourcePath", sourcePath)
                 .put("path", path)
-                .put("startLine", line + 1)
-                .put("endLine", line + 1)
-                .put("quote", lines[line]);
+                .put("startLine", line)
+                .put("endLine", line)
+                .put("quote", quote);
         candidate.putObject("evidence");
         candidate
                 .putObject("coverage")

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.result;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
@@ -141,7 +142,7 @@ public class ResultFreshness implements FreshnessRead {
                         capture -> capture));
         var expected = new HashMap<UUID, Map<SourceKind, String>>();
         var capturedAt = new HashMap<UUID, Instant>();
-        var occasions = new HashMap<UUID, UUID>();
+        var workByResult = new HashMap<UUID, WorkRead>();
         var frozen = new HashSet<UUID>();
         for (var result : rows) {
             var producingCapture = Optional.ofNullable(
@@ -150,9 +151,7 @@ public class ResultFreshness implements FreshnessRead {
             if (producingCapture
                     .filter(value -> value.reviewKind() == ReviewKind.SCAN)
                     .isPresent()) frozen.add(result.id());
-            producingCapture
-                    .map(ResultSourceCapture::occasion)
-                    .ifPresent(occasion -> occasions.put(result.id(), occasion));
+            workByResult.put(result.id(), WorkRead.of(result.itemId(), producingCapture.orElse(null)));
             var decision = producingCapture.stream()
                     .map(ResultSourceCapture::decision)
                     .filter(Objects::nonNull)
@@ -161,17 +160,15 @@ public class ResultFreshness implements FreshnessRead {
                     result.id(), decision.map(ResultFreshness::fingerprints).orElse(Map.of()));
             decision.map(ResultFreshness::decidedAt).ifPresent(at -> capturedAt.put(result.id(), at));
         }
-        // Only a live result of work that still exists compares its sources: an ended one is stale and a scan's is
-        // frozen, whatever the work holds now. Each piece of work is read once per occasion, for every kind its
-        // results compare. A reader answers each kind on its own (ItemSource#recordFingerprints), and a read of fewer
-        // kinds does part of the same work, so a read that answers every kind of a result answers as a read of just
-        // those kinds would. A result it leaves a kind unanswered for reads its own kinds, so a source that fails
-        // fails only the results that compare it.
+        // Only a live result of work that still exists compares its sources. An ended result is stale, and a scan's
+        // result is frozen. Read all the kinds that share an item, occasion and submitted version together. Each
+        // kind's fingerprint is independent. If the combined read leaves a result's kind unanswered, read just that
+        // result's kinds so a source failure affects only the results that compare it.
         var kindsByRead = new LinkedHashMap<WorkRead, Set<SourceKind>>();
         for (var result : rows)
             if (result.endedAt() == null && refs.containsKey(result.itemId()) && !frozen.contains(result.id()))
                 kindsByRead
-                        .computeIfAbsent(WorkRead.of(result, occasions), read -> new HashSet<>())
+                        .computeIfAbsent(Objects.requireNonNull(workByResult.get(result.id())), read -> new HashSet<>())
                         .addAll(Objects.requireNonNull(expected.get(result.id()))
                                 .keySet());
         var currentByRead = new HashMap<WorkRead, Map<SourceKind, String>>();
@@ -189,13 +186,13 @@ public class ResultFreshness implements FreshnessRead {
                 continue;
             }
             var compared = expected.getOrDefault(result.id(), Map.of());
-            var read = WorkRead.of(result, occasions);
+            var read = Objects.requireNonNull(workByResult.get(result.id()));
             var answered = Objects.requireNonNull(currentByRead.get(read));
             // A result that compares every kind of the shared read would read the same kinds again.
             if (!answered.keySet().containsAll(compared.keySet())
                     && !compared.keySet().equals(kindsByRead.get(read)))
                 answered = currentByScope.computeIfAbsent(
-                        new ReadScope(read.itemId(), compared.keySet(), read.occasion()),
+                        new ReadScope(read, compared.keySet()),
                         scope -> currentFingerprints(refs, read, scope.kinds()));
             states.put(result.id(), freshness(compared, answered, readAt));
         }
@@ -214,16 +211,18 @@ public class ResultFreshness implements FreshnessRead {
         var item = Objects.requireNonNull(refs.get(read.itemId()));
         var open = ACTIVE_READ.get();
         if (open == null || open.workspaceId() != item.workspaceId())
-            return items.read(item, Set.copyOf(kinds), read.occasion()).fingerprints();
+            return items.read(item, Set.copyOf(kinds), read.occasion(), read.submittedVersion())
+                    .fingerprints();
         var kept = open.reads().get(read);
         if (kept != null && kept.kinds().containsAll(kinds)) return kept.fingerprints();
         var wanted = new HashSet<>(kinds);
         if (kept != null) wanted.addAll(kept.kinds());
-        var answer = items.read(item, Set.copyOf(wanted), read.occasion());
+        var answer = items.read(item, Set.copyOf(wanted), read.occasion(), read.submittedVersion());
         if (answer.unreadReason() != null)
             return kept == null
                     ? Map.of()
-                    : items.read(item, Set.copyOf(kinds), read.occasion()).fingerprints();
+                    : items.read(item, Set.copyOf(kinds), read.occasion(), read.submittedVersion())
+                            .fingerprints();
         open.reads().put(read, new KeptRead(Set.copyOf(wanted), answer.fingerprints()));
         return answer.fingerprints();
     }
@@ -255,14 +254,15 @@ public class ResultFreshness implements FreshnessRead {
                     byCapture.get(new CaptureKey(result.getReviewId(), result.getPracticeId(), result.getItemId()));
             if (capture == null) continue;
             var kinds = fingerprints(capture.decision()).keySet();
-            if (!kinds.isEmpty()) scopes.add(new ReadScope(result.getItemId(), kinds, capture.occasion()));
+            if (!kinds.isEmpty()) scopes.add(new ReadScope(WorkRead.of(result.getItemId(), capture), kinds));
         }
         if (scopes.isEmpty()) return;
         var refs = items.findAll(
-                workspaceId, scopes.stream().map(ReadScope::itemId).distinct().toList());
+                workspaceId,
+                scopes.stream().map(scope -> scope.work().itemId()).distinct().toList());
         for (var scope : scopes) {
-            var item = refs.get(scope.itemId());
-            if (item != null) items.sync(item, scope.kinds(), scope.occasion());
+            var item = refs.get(scope.work().itemId());
+            if (item != null) items.sync(item, scope.kinds(), scope.work().occasion());
         }
     }
 
@@ -287,13 +287,15 @@ public class ResultFreshness implements FreshnessRead {
 
     private record OneRead(long workspaceId, Map<WorkRead, KeptRead> reads) {}
 
-    private record ReadScope(
-            long itemId, Set<SourceKind> kinds, @Nullable UUID occasion) {}
+    private record ReadScope(WorkRead work, Set<SourceKind> kinds) {}
 
-    /** One freshness read of a piece of work: the work as it stands now, or as the occasion its capture read held it. */
-    private record WorkRead(long itemId, @Nullable UUID occasion) {
-        static WorkRead of(Claim result, Map<UUID, UUID> occasions) {
-            return new WorkRead(result.itemId(), occasions.get(result.id()));
+    /** One read of current work, qualified by its occasion or its submitted version when the capture used one. */
+    private record WorkRead(
+            long itemId, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {
+        static WorkRead of(long itemId, @Nullable ResultSourceCapture capture) {
+            if (capture == null) return new WorkRead(itemId, null, null);
+            var version = capture.submittedVersion();
+            return new WorkRead(itemId, capture.occasion(), version == null ? null : new ItemVersion(version, null));
         }
     }
 
@@ -311,13 +313,9 @@ public class ResultFreshness implements FreshnessRead {
         return !previous.isEmpty() && previous.equals(maps.get(requestedReviewId));
     }
 
-    public Currentness capture(long workspaceId, long itemId, @Nullable UUID occasion, @Nullable JsonNode facts) {
-        return check(workspaceId, itemId, occasion, facts).currentness();
-    }
-
     /**
      * Whether the sources that a capture fingerprinted still hold what it read, and which of them do not. The current
-     * sources are read under {@code occasion}, the occasion that the capture read.
+     * sources are read under the capture's occasion or from its submitted version when it pinned one.
      *
      * @param changed the sources whose current fingerprint differs from the captured one
      * @param unread the captured sources that cannot be fingerprinted now
@@ -331,12 +329,17 @@ public class ResultFreshness implements FreshnessRead {
             Set<String> unread,
             @Nullable String unreadReason) {}
 
-    public Check check(long workspaceId, long itemId, @Nullable UUID occasion, @Nullable JsonNode facts) {
+    public Check check(
+            long workspaceId,
+            long itemId,
+            @Nullable UUID occasion,
+            @Nullable ItemVersion submittedVersion,
+            @Nullable JsonNode facts) {
         var captured = fingerprints(facts);
         var item = items.find(workspaceId, itemId);
         if (item.isEmpty()) return new Check(Currentness.STALE, Set.of(), Set.of(), null);
         if (captured.isEmpty()) return new Check(Currentness.UNVERIFIABLE, Set.of(), Set.of(), "RECORD_MISSING");
-        var read = items.read(item.orElseThrow(), captured.keySet(), occasion);
+        var read = items.read(item.orElseThrow(), captured.keySet(), occasion, submittedVersion);
         var current = read.fingerprints();
         var changed = new TreeSet<String>();
         var unread = new TreeSet<String>();
