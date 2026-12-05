@@ -2,7 +2,7 @@ import { createBrowserHistory } from "@tanstack/react-router";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -17,19 +17,20 @@ const DIGEST = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
 const pages = [
-	["/product-feedback", "Home", PROFILE],
-	["/settings#preferences", "Home", PROFILE],
-	["/privacy", "Home", PROFILE],
-	["/imprint", "Home", PROFILE],
-	["/about", "Home", PROFILE],
-	["/our-work", "Home", PROFILE],
-	[CONVERSATION, "workspace home", PROFILE],
-	[DIGEST, "Practice profile", PROFILE],
-	[PROFILE, "Activity", ACTIVITY],
-] as const;
+	{ page: "/product-feedback", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/settings#preferences", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: PROFILE },
+	{ page: "/our-work", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: DIGEST, origin: ORIGIN, parent: "Practice profile", target: PROFILE },
+	{ page: PROFILE, origin: ORIGIN, parent: "Activity", target: ACTIVITY },
+];
+const conversationPage = { page: CONVERSATION, parent: "workspace home", target: PROFILE };
 
 beforeAll(
-	async () => loadRouteCode(...pages.map(([page]) => page), "/", "/w/acme/", ACTIVITY),
+	async () =>
+		loadRouteCode(...pages.map(({ page }) => page), CONVERSATION, "/", "/w/acme/", ACTIVITY),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -62,8 +63,10 @@ let history: ReturnType<typeof createBrowserHistory> | undefined;
 function openPage(path: string) {
 	// Each case starts a new app-history segment at the end of jsdom's shared session history.
 	window.history.pushState(null, "", path);
+	const initialLength = window.history.length;
 	history = createBrowserHistory();
-	return renderRouteAtWithRouter(history).router;
+	const { router } = renderRouteAtWithRouter(history);
+	return { router, initialLength };
 }
 
 afterEach(() => {
@@ -72,63 +75,67 @@ afterEach(() => {
 	window.history.replaceState(null, "", "/");
 });
 
-describe.each(pages)("Back on %s", (page, parent, resolvedTarget) => {
-	it("returns to the in-app origin and leaves browser Back and Forward working", async () => {
+async function expectBackAndForward(
+	{ router, initialLength }: ReturnType<typeof openPage>,
+	origin: string,
+	page: string,
+) {
+	const user = userEvent.setup();
+	const back = await screen.findByRole("button", { name: "Back" }, ROUTE_RENDER_WAIT);
+	expect(window.history).toHaveLength(initialLength + 1);
+	await user.click(back);
+	await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(origin), ROUTE_RENDER_WAIT);
+
+	act(() => window.history.forward());
+	await screen.findByRole("button", { name: "Back" }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.href).toBe(page);
+	act(() => window.history.back());
+	await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(origin), ROUTE_RENDER_WAIT);
+	expect(window.history).toHaveLength(initialLength + 1);
+}
+
+it.each(pages)(
+	"returns from $page to the in-app origin and leaves browser Back and Forward working",
+	async ({ page, origin }) => {
+		const view = openPage(origin);
+		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
+		await act(async () => view.router.navigate({ href: page }));
+		await expectBackAndForward(view, origin, page);
+	},
+);
+
+it("returns from the full conversation to the page that opened the header drawer", async () => {
+	const user = userEvent.setup();
+	const view = openPage(ACTIVITY);
+	await user.click(
+		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
+	);
+	await user.click(
+		await screen.findByRole("button", { name: "Open full page" }, ROUTE_RENDER_WAIT),
+	);
+	await expectBackAndForward(view, ACTIVITY, CONVERSATION);
+});
+
+it.each([...pages, conversationPage])(
+	"replaces a cold link to $page with its named parent",
+	async ({ page, parent, target }) => {
 		const user = userEvent.setup();
-		const origin =
-			page === CONVERSATION ? ACTIVITY : page === "/about" ? "/privacy#notice" : ORIGIN;
-		const router = openPage(origin);
-		const before = window.history.length;
-		if (page === CONVERSATION) {
-			await user.click(
-				await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-			);
-			await user.click(
-				await screen.findByRole("button", { name: "Open full page" }, ROUTE_RENDER_WAIT),
-			);
-		} else {
-			await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
-			await act(async () => router.navigate({ href: page }));
-		}
-
-		const back = await screen.findByRole("button", { name: "Back" }, ROUTE_RENDER_WAIT);
-		expect(window.history.length).toBe(before + 1);
-		await user.click(back);
-		await waitFor(
-			() => expect(router.state.resolvedLocation?.href).toBe(origin),
-			ROUTE_RENDER_WAIT,
-		);
-
-		act(() => window.history.forward());
-		await screen.findByRole("button", { name: "Back" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.href).toBe(page);
-		act(() => window.history.back());
-		await waitFor(
-			() => expect(router.state.resolvedLocation?.href).toBe(origin),
-			ROUTE_RENDER_WAIT,
-		);
-		expect(window.history.length).toBe(before + 1);
-	});
-
-	it("replaces a cold link with its named parent", async () => {
-		const user = userEvent.setup();
-		const router = openPage(page);
-		const before = window.history.length;
+		const { router, initialLength } = openPage(page);
 		const back = await screen.findByRole(
 			"button",
 			{ name: `Back to ${parent}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(window.history.length).toBe(before);
+		expect(window.history).toHaveLength(initialLength);
 
 		await user.click(back);
 		await waitFor(
-			() => expect(router.state.resolvedLocation?.href).toBe(resolvedTarget),
+			() => expect(router.state.resolvedLocation?.href).toBe(target),
 			ROUTE_RENDER_WAIT,
 		);
-		expect(window.history.length).toBe(before);
-	});
-});
+		expect(window.history).toHaveLength(initialLength);
+	},
+);
 
 it.each([
 	[
@@ -140,7 +147,7 @@ it.each([
 	["//example.com", "workspace home", PROFILE],
 ])("checks a conversation return address of %s", async (returnTo, parent, resolvedTarget) => {
 	const user = userEvent.setup();
-	const router = openPage(`${CONVERSATION}?returnTo=${encodeURIComponent(returnTo)}`);
+	const { router } = openPage(`${CONVERSATION}?returnTo=${encodeURIComponent(returnTo)}`);
 	await user.click(
 		await screen.findByRole("button", { name: `Back to ${parent}` }, ROUTE_RENDER_WAIT),
 	);

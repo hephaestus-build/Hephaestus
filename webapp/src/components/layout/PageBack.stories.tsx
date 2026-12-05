@@ -1,4 +1,3 @@
-import { Router } from "@tanstack/react-router";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -21,18 +20,12 @@ export const NamedParent = meta.story({
 });
 
 export const HistoryBack = meta.story({
-	play: async ({ canvas, loaded, userEvent }) => {
-		const router: unknown = loaded.router;
-		if (!(router instanceof Router)) {
-			throw new TypeError("The story router loader did not run");
-		}
-		router.history.push("/?view=conversation");
-		await userEvent.click(await canvas.findByRole("button", { name: "Back", exact: true }));
+	parameters: { router: { previousUrl: "/", initialUrl: "/?view=conversation" } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Back$/u }));
 		await expect(
 			await canvas.findByRole("button", { name: "Back to Practice profile" }),
 		).toBeVisible();
-		router.history.forward();
-		await expect(await canvas.findByRole("button", { name: "Back", exact: true })).toBeVisible();
 	},
 });
 

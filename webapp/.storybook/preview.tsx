@@ -72,6 +72,7 @@ const withQueryClient: Decorator = (Story) => {
 /**
  * A story that renders what the app reads from the address — a level open in the detail stack, say —
  * starts the router there with `parameters: { router: { initialUrl: "/?detail=…" } }`.
+ * Set `previousUrl` beside `initialUrl` to give Back a page to return to.
  */
 const StoryContentContext = createContext<ReactNode>(null);
 
@@ -79,7 +80,7 @@ function StoryContent(): ReactNode {
 	return useContext(StoryContentContext);
 }
 
-function storyRouter(url: string | undefined) {
+function storyRouter(initialEntries: string[]) {
 	return createRouter({
 		...ROUTER_SEARCH,
 		routeTree: createRootRoute({
@@ -89,7 +90,7 @@ function storyRouter(url: string | undefined) {
 			}),
 			component: StoryContent,
 		}),
-		history: createMemoryHistory({ initialEntries: [url ?? "/"] }),
+		history: createMemoryHistory({ initialEntries }),
 	});
 }
 
@@ -99,7 +100,7 @@ function storyRouter(url: string | undefined) {
  * in the Storybook UI as in a story test.
  */
 const routerLoader: Loader = async ({ parameters }) => {
-	const router = storyRouter(initialUrl(parameters.router));
+	const router = storyRouter(storyHistoryEntries(parameters.router));
 	await router.load();
 	return { router };
 };
@@ -116,11 +117,15 @@ const withRouter: Decorator = (Story, { loaded }) => {
 	);
 };
 
-function initialUrl(router: unknown): string | undefined {
-	if (typeof router === "object" && router !== null && "initialUrl" in router) {
-		return typeof router.initialUrl === "string" ? router.initialUrl : undefined;
+function storyHistoryEntries(router: unknown): string[] {
+	if (typeof router !== "object" || router === null) {
+		return ["/"];
 	}
-	return undefined;
+	const initialUrl =
+		"initialUrl" in router && typeof router.initialUrl === "string" ? router.initialUrl : "/";
+	return "previousUrl" in router && typeof router.previousUrl === "string"
+		? [router.previousUrl, initialUrl]
+		: [initialUrl];
 }
 
 /**

@@ -72,9 +72,10 @@ function ConversationPage() {
 	const canAsk = notice === undefined;
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const home = { path: workspacePath, name: "workspace home" };
-	const profile = workspace?.practicesEnabled
-		? { path: `${workspacePath}/practice-profile`, name: "Practice profile" }
-		: undefined;
+	const profile =
+		workspace?.practicesEnabled === true
+			? { path: `${workspacePath}/practice-profile`, name: "Practice profile" }
+			: undefined;
 	const preferProfile = entry !== undefined && profile !== undefined;
 
 	return (
