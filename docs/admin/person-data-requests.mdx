@@ -138,8 +138,9 @@ Text that the person wrote is a separate case ([issue #6208](https://github.com/
 
 Commit processing cannot attribute a commit to the person again either.
 It stores them as no author, committer or contributor of a commit.
-It does not write the text of a commit that names them again.
-The sweep does not repair commit links or commit text that a race or an earlier release stored.
+When GitHub commit enrichment finds the person among a commit's authors or its committer, it does not write that commit's text or signer again.
+A push, a sync or a local Git capture can still store commit text that names the person, without a link to them.
+The sweep does not repair this text, or commit links that a race or an earlier release stored.
 They stay until [issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208) repairs them.
 
 One case remains: a sync that began before the admission and finishes after it.

@@ -113,6 +113,19 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         Map<String, @Nullable Object> row =
                 jdbc.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 1);
         assertThat(row).containsEntry("author_id", null).containsEntry("committer_id", liveUser);
+
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "git_commit",
+                        Map.of(
+                                "id", COMMIT_ID + 2,
+                                "repository_id", repository,
+                                "author_id", liveUser,
+                                "committer_id", erasedUser));
+
+        Map<String, @Nullable Object> swapped =
+                jdbc.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 2);
+        assertThat(swapped).containsEntry("author_id", liveUser).containsEntry("committer_id", null);
     }
 
     @Test
@@ -142,6 +155,41 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
         jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", COMMIT_ID);
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, liveUser))
+                .isEqualTo(1);
+    }
+
+    /** The other four email statements check the person the same way. */
+    @Test
+    void shouldLinkNoCommitterOrContributorToAnErasedPersonByEmailAndStillLinkALivePerson() {
+        String shared = "shared@example.com";
+        jdbc.update(
+                "UPDATE git_commit SET author_email = ?, committer_email = ? WHERE id = ?", shared, shared, COMMIT_ID);
+        contributors.upsertContributorByNativeUserId(COMMIT_ID, 961_890_099L, "AUTHOR", "Shared", shared, 0);
+
+        assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, erasedUser))
+                .isZero();
+        assertThat(commits.bulkUpdateAuthorIdFromStoredEmail(shared, repository, erasedUser))
+                .isZero();
+        assertThat(commits.bulkUpdateCommitterIdFromStoredEmail(shared, repository, erasedUser))
+                .isZero();
+        assertThat(contributors.backfillUserIdByEmail(shared, repository, erasedUser))
+                .isZero();
+
+        assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, null))
+                .as("a NULL id keeps its existing meaning")
+                .isEqualTo(1);
+        assertThat(contributors.backfillUserIdByEmail(shared, repository, null))
+                .as("a NULL id keeps its existing meaning")
+                .isEqualTo(1);
+
+        assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, liveUser))
+                .isEqualTo(1);
+        jdbc.update("UPDATE git_commit SET committer_id = NULL WHERE id = ?", COMMIT_ID);
+        assertThat(commits.bulkUpdateAuthorIdFromStoredEmail(shared, repository, liveUser))
+                .isEqualTo(1);
+        assertThat(commits.bulkUpdateCommitterIdFromStoredEmail(shared, repository, liveUser))
+                .isEqualTo(1);
+        assertThat(contributors.backfillUserIdByEmail(shared, repository, liveUser))
                 .isEqualTo(1);
     }
 

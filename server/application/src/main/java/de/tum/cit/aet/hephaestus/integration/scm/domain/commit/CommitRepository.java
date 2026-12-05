@@ -79,19 +79,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Nullable
     Boolean nativeUserErased(@Param("commitId") long commitId, @Param("nativeUserId") long nativeUserId);
 
-    /**
-     * Keeps the message, body and signer login of a commit that names an erased person empty, as the erasure left them
-     * (#6189): an author page that arrives after the first enrichment write can name an erased co-author.
-     */
-    @WorkspaceAgnostic("The commit mirror redacts one stored commit by its id")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        UPDATE git_commit SET message = '', message_body = NULL, signature_signer_login = NULL, updated_at = NOW()
-        WHERE id = :commitId
-        """, nativeQuery = true)
-    void omitAuthoredContent(@Param("commitId") long commitId);
-
     /** Sets {@code author_id} only where still NULL, so a concurrent resolver's write is never clobbered. */
     @WorkspaceAgnostic("Author resolution links the commits of one shared repository to the user an email resolves to")
     @Modifying
