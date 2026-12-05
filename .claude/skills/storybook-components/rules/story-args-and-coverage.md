@@ -24,7 +24,7 @@ Its story proves the keyboard and ARIA contract (`webapp/DESIGN.md` § Component
 It requires a sibling story that sets each state that a component's props carry:
 
 - **Loading:** a prop `loading`, or a `status` or `state` of `"loading"`.
-- **Error:** a prop `error` or `isError`, a prop that ends in `Error` (`serverError`), or a `status` or `state` of `"error"`.
+- **Error:** a prop `error` or `isError`, a prop that ends in `Error` (`serverError`), or a `status` or `state` of `"error"` or `"failed"`.
 - **Empty:** a `status` or `state` of `"empty"`.
 
 A story covers a state when its args set that state by the same rules.
