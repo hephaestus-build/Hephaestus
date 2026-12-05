@@ -197,6 +197,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -531,6 +532,105 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @AfterEach
     void restoreSilentMode() {
         silence(silencedBefore);
+    }
+
+    /**
+     * A stage holds the copy fence in its transaction, then its admission policy reads custody through a lease. If an
+     * erasure queued behind that transaction meanwhile, the read runs under the stage's own hold instead of waiting
+     * behind the erasure for good: the stage completes, and the erasure goes next.
+     */
+    @Test
+    void shouldCompleteAStageThatAnErasureQueuedBehind() throws Exception {
+        String fence = "locktype='advisory' AND classid=2165 AND objid=1 AND objsubid=2"
+                + " AND database=(SELECT oid FROM pg_database WHERE datname=current_database())";
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID jobId = review.identity().jobId();
+            var rowHeld = new CompletableFuture<Integer>();
+            var releaseRow = new CountDownLatch(1);
+            var executor = Executors.newVirtualThreadPerTaskExecutor();
+            try {
+                // The stage takes the fence, then waits for this job row: an erasure then queues behind its hold.
+                var rowLock = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                    jdbc.queryForList("SELECT id FROM review_job WHERE id=? FOR UPDATE", jobId);
+                    rowHeld.complete(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    try {
+                        assertThat(releaseRow.await(20, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                }));
+                int row = rowHeld.get(15, TimeUnit.SECONDS);
+                var staging = executor.submit(() -> admission.stage(review.identity(), request(review)));
+                int stage = await().atMost(8, TimeUnit.SECONDS)
+                        .until(
+                                () -> jdbc
+                                        .queryForList(
+                                                "SELECT pid FROM pg_locks WHERE " + fence
+                                                        + " AND mode='ShareLock' AND granted AND ?=ANY(pg_blocking_pids(pid))",
+                                                Integer.class,
+                                                row)
+                                        .stream()
+                                        .findFirst()
+                                        .orElse(-1),
+                                pid -> pid > 0);
+                // An erasure's exclusive wait, on this test's own session with no lock bound, as the erasure runner's.
+                var erasureBackend = new CompletableFuture<Integer>();
+                var erasure = executor.submit(() -> {
+                    try (var connection =
+                            Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+                        try (var statement = connection.createStatement()) {
+                            try (var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+                                result.next();
+                                erasureBackend.complete(result.getInt(1));
+                            }
+                            statement.execute("SET lock_timeout = 0");
+                            statement.execute("SELECT pg_advisory_lock(2165,1)");
+                            statement.execute("SELECT pg_advisory_unlock(2165,1)");
+                            statement.execute("RESET lock_timeout");
+                        } catch (SQLException | RuntimeException failed) {
+                            // Never return a session in an unknown lock state to the pool.
+                            connection.abort(Runnable::run);
+                            throw failed;
+                        }
+                    }
+                    return null;
+                });
+                int erasing = erasureBackend.get(15, TimeUnit.SECONDS);
+                await().atMost(8, TimeUnit.SECONDS)
+                        .until(() -> Objects.requireNonNull(jdbc.queryForObject(
+                                        "SELECT count(*) FROM pg_locks WHERE " + fence
+                                                + " AND mode='ExclusiveLock' AND NOT granted AND pid=?"
+                                                + " AND ?=ANY(pg_blocking_pids(pid))",
+                                        Integer.class,
+                                        erasing,
+                                        stage))
+                                > 0);
+                releaseRow.countDown();
+                rowLock.get(15, TimeUnit.SECONDS);
+                try {
+                    assertThat(staging.get(15, TimeUnit.SECONDS))
+                            .as("the stage completes; its custody read did not queue behind the erasure")
+                            .isNotNull();
+                    erasure.get(15, TimeUnit.SECONDS);
+                } finally {
+                    // Only this test's own erasure session, if it still waits or holds.
+                    if (!erasure.isDone())
+                        jdbc.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, erasing);
+                }
+            } finally {
+                releaseRow.countDown();
+                executor.shutdownNow();
+            }
+
+            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.practiceId(),
+                            review.item().itemId()))
+                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED));
+        }
     }
 
     @Test

@@ -428,6 +428,7 @@ A person's erasure deletes the Slack replies of Hephaestus that it lists, throug
 | `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for Slack to answer their deletes |
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
+| `person_data_copy_fence_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest request for the person data copy fence started to wait. 0 when no request waits |
 
 `outcome` is `deleted`, `already_gone`, `not_confirmed_gone`, `not_deletable`, `transient`, `delete_retry_exhausted`, or `not_configured`.
 `code` is a Slack error code from a fixed list, `none`, or `other`.
@@ -436,6 +437,7 @@ No metric has a person, request, workspace or message label.
 
 `HephaestusPersonErasureStuck` reports a wait longer than the delete retry allows.
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
+`HephaestusCopyFenceStuck` reports a copy fence wait that does not end.
 
 ## Privacy-job metrics
 

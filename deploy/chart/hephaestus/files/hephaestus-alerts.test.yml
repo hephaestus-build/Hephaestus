@@ -143,6 +143,24 @@ tests:
               summary: A person erasure has waited for Slack longer than the delete retry allows
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a copy fence wait that does not end fires, a wait of seconds does not
+    interval: 1m
+    input_series:
+      - series: 'person_data_copy_fence_waiting_oldest_seconds{job="hephaestus"}'
+        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HephaestusCopyFenceStuck
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: HephaestusCopyFenceStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A request for the person data copy fence has waited more than ten minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a reply delete blocked by a missing credential key for an hour fires
     interval: 5m
     input_series:
