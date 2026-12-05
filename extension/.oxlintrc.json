@@ -78,6 +78,11 @@
 						],
 						"patterns": [
 							{
+								"regex": "^(?:[~@]/api/|(?:\\.\\.?/)+api/)sdk\\.gen(?:\\.[jt]s)?$",
+								"importNames": ["getOwnPracticePageFeedback"],
+								"message": "Reading the practice page delivers feedback. Use the work-feedback operation in the extension."
+							},
+							{
 								"group": ["@ui-sdk/*/agent"],
 								"message": "The extension registers no page tools on a provider's page (ADR 0170 decision 7)."
 							}
