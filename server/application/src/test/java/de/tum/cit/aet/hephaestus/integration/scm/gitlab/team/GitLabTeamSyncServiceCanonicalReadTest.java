@@ -38,18 +38,7 @@ class GitLabTeamSyncServiceCanonicalReadTest {
         GitLabProperties properties = mock(GitLabProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
         service = new GitLabTeamSyncService(
-                mock(),
-                mock(),
-                mock(),
-                clients,
-                handler,
-                mock(),
-                mock(),
-                mock(),
-                properties,
-                mock(),
-                mock(),
-                null);
+                mock(), mock(), mock(), clients, handler, mock(), mock(), mock(), properties, mock(), mock(), null);
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
         when(clients.forScope(3L)).thenReturn(client);

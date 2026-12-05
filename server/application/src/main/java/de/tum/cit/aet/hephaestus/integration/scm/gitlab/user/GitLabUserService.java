@@ -217,7 +217,9 @@ public class GitLabUserService {
         // An erased person's row keeps its tombstone, and their stale login must not rename another person's row
         // (#6185).
         if (erased.erased(providerId, nativeId))
-            return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
+            return userRepository
+                    .findByNativeIdAndProviderId(nativeId, providerId)
+                    .orElse(null);
         String username = Objects.requireNonNull(Objects.requireNonNull(lookup).username());
         if (userRepository.tryAcquireLoginLock(username, providerId)) {
             userRepository.freeLoginConflicts(username, nativeId, providerId);

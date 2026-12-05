@@ -126,14 +126,10 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
                 .as("no human owner")
                 .noneMatch(member -> member.getRole() == Membership.WorkspaceRole.OWNER);
-        assertThat(jdbc.queryForObject(
-                        """
+        assertThat(jdbc.queryForObject("""
                         SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                         FROM "user" WHERE id=?
-                        """,
-                        Boolean.class,
-                        erasedOwner.getId()))
-                .isTrue();
+                        """, Boolean.class, erasedOwner.getId())).isTrue();
         assertThat(userRepository.findById(Objects.requireNonNull(loginHolder.getId())))
                 .get()
                 .extracting(User::getLogin)

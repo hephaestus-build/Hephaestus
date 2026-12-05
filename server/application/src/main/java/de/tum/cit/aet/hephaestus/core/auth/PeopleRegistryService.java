@@ -46,7 +46,8 @@ public class PeopleRegistryService implements PeopleRegistry {
             var row = existing.getFirst();
             Long ownerId = identities.findOwnerId(row.getId()).orElse(null);
             if (row.getDisabledAt() != null) return new HumanAccount.Refused(Refusal.DISABLED, ownerId);
-            var account = ownerId == null ? null : accounts.findByIdForUpdate(ownerId).orElse(null);
+            var account =
+                    ownerId == null ? null : accounts.findByIdForUpdate(ownerId).orElse(null);
             if (account == null) return new HumanAccount.Refused(Refusal.OWNER_ERASED, null);
             row.setAccount(account);
             if (account.getStatus() == Account.Status.DELETING || account.getStatus() == Account.Status.DELETED)

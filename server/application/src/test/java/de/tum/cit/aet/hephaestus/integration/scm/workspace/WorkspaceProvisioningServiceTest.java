@@ -472,8 +472,7 @@ class WorkspaceProvisioningServiceTest {
             verify(userRepository, never()).freeLoginConflicts(anyString(), anyLong(), anyLong());
             verify(userRepository, never())
                     .upsertUser(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-            verify(workspaceService, never())
-                    .createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
+            verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
         }
     }
 

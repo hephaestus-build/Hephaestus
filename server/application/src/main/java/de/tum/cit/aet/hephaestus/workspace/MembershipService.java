@@ -98,8 +98,8 @@ public class MembershipService {
                     lockForMembershipChange(workspace.getId());
                     memberships
                             .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                            .filter(member -> member.getLeftAt() == null
-                                    && member.getRole() != Membership.WorkspaceRole.OWNER)
+                            .filter(member ->
+                                    member.getLeftAt() == null && member.getRole() != Membership.WorkspaceRole.OWNER)
                             .ifPresent(member -> {
                                 member.departByProvider(clock.instant());
                                 recordProviderDeparture(member);
@@ -170,8 +170,8 @@ public class MembershipService {
                 .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
         Optional<Long> account;
         if (role == null) {
-            account = people.getObject()
-                    .findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
+            account =
+                    people.getObject().findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
         } else {
             switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured -> account = Optional.of(ensured.accountId());

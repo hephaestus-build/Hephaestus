@@ -92,7 +92,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             for (var result : rosterResults)
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             var claim = executor.submit(() -> people.claim(identity));
-            var roster = executor.submit(() -> people.ensureHuman(identity, "Renamed developer").requireAccountId());
+            var roster = executor.submit(
+                    () -> people.ensureHuman(identity, "Renamed developer").requireAccountId());
             assertThat(claim.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(roster.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
@@ -257,8 +258,10 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var firstIdentity = identity(null);
         var secondIdentity = identity(null);
         var sourceIdentity = gitLabIdentity();
-        long firstId = people.ensureHuman(firstIdentity, "First claimed developer").requireAccountId();
-        long secondId = people.ensureHuman(secondIdentity, "Second claimed developer").requireAccountId();
+        long firstId =
+                people.ensureHuman(firstIdentity, "First claimed developer").requireAccountId();
+        long secondId =
+                people.ensureHuman(secondIdentity, "Second claimed developer").requireAccountId();
         people.claim(firstIdentity);
         people.claim(secondIdentity);
         long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();

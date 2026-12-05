@@ -558,14 +558,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         int synced = collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
 
         assertThat(synced).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                        """
+        assertThat(jdbc.queryForObject("""
                         SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                         FROM "user" WHERE id=?
-                        """,
-                        Boolean.class,
-                        erasedUserId))
-                .isTrue();
+                        """, Boolean.class, erasedUserId)).isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM repository_collaborator WHERE repository_id=? AND user_id=?",
                         Long.class,
@@ -638,13 +634,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z",
                 "membersWithRole":{"totalCount":%d,"pageInfo":{"hasNextPage":false,"endCursor":null},"edges":[%s]}}}}
                 """.formatted(
-                        RATE_LIMIT,
-                        organizationNativeId,
-                        organizationNativeId,
-                        login,
-                        login,
-                        memberNativeIds.length,
-                        edges);
+                RATE_LIMIT, organizationNativeId, organizationNativeId, login, login, memberNativeIds.length, edges);
     }
 
     private List<Long> memberships(long organizationId) {

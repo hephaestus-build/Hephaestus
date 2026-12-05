@@ -678,11 +678,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         answer(
                 "GetGroupMembers " + COURSE,
-                page(
-                        false,
-                        member(STUDENT, "student", 30),
-                        member(ASSISTANT, "assistant", 40),
-                        member(TA, "ta", 30)));
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40), member(TA, "ta", 30)));
         assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
                 .as("the erased student is resolved and excluded, so the listing stays complete")
                 .isEqualTo(2);
@@ -742,11 +738,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         // GitLab lowers the assistant and lists a new member.
         answer(
                 "GetGroupMembers " + COURSE,
-                page(
-                        false,
-                        member(STUDENT, "student", 30),
-                        member(ASSISTANT, "assistant", 30),
-                        member(TA, "ta", 30)));
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 30), member(TA, "ta", 30)));
         assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
                 .isEqualTo(3);
 
@@ -801,7 +793,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         reportAccess(STUDENT, COURSE_ID, "MAINTAINER", 40);
         reportAccess(STUDENT, TEAM_1, "DEVELOPER", 30);
 
-        assertThat(groupRoleOf(STUDENT)).as("the group membership is deleted, not stored").isEmpty();
+        assertThat(groupRoleOf(STUDENT))
+                .as("the group membership is deleted, not stored")
+                .isEmpty();
         assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), studentId))
                 .as("the team membership is deleted, not stored")
                 .isFalse();
@@ -822,7 +816,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         erase(STUDENT);
         Integer stored = transactionTemplate.execute(
                 status -> roster.upsertMembership(course.getId(), studentId, OrganizationMemberRole.ADMIN));
-        assertThat(stored).as("the trigger skips the row, and the upsert says so").isZero();
+        assertThat(stored)
+                .as("the trigger skips the row, and the upsert says so")
+                .isZero();
 
         // A sync whose erasure check ran before the erasure committed reaches the database's refusal.
         answer(
@@ -832,7 +828,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .as("the refused row is not counted")
                 .isEqualTo(1);
 
-        assertThat(groupRoleOf(STUDENT)).as("nor kept: stale removal deletes the stored row").isEmpty();
+        assertThat(groupRoleOf(STUDENT))
+                .as("nor kept: stale removal deletes the stored row")
+                .isEmpty();
         assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
     }
 
@@ -1701,9 +1699,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private long ensureAccount(User user) {
         return people.ensureHuman(
-                new PersonIdentity(
-                        Objects.requireNonNull(user.getProvider().getId()), Long.toString(user.getNativeId()), null),
-                user.getLogin())
+                        new PersonIdentity(
+                                Objects.requireNonNull(user.getProvider().getId()),
+                                Long.toString(user.getNativeId()),
+                                null),
+                        user.getLogin())
                 .requireAccountId();
     }
 

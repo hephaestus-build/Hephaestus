@@ -57,7 +57,8 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void gitHub() {
-        provider = Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
+        provider = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
     }
 
     @Test
@@ -73,11 +74,15 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
             upsert(newNativeId, "new-" + UUID.randomUUID());
         });
 
-        assertThat(tombstoned(existingId)).as("an update keeps the existing row's tombstone").isTrue();
+        assertThat(tombstoned(existingId))
+                .as("an update keeps the existing row's tombstone")
+                .isTrue();
         long newId = users.findByNativeIdAndProviderId(newNativeId, provider)
                 .map(User::getId)
                 .orElseThrow();
-        assertThat(tombstoned(newId)).as("an insert gets the tombstone of its own id").isTrue();
+        assertThat(tombstoned(newId))
+                .as("an insert gets the tombstone of its own id")
+                .isTrue();
     }
 
     @Test
@@ -138,17 +143,12 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
             // One statement writes two rows; it sleeps before the second, while the erasure commits.
             var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                jdbc.update(
-                        """
+                jdbc.update("""
                         INSERT INTO "user"(native_id,provider_id,login,type)
                         SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
                         FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
                         CROSS JOIN LATERAL pg_sleep(CASE WHEN v.ord = 2 THEN 3 ELSE 0 END)
-                        """,
-                        provider,
-                        prefix,
-                        firstNativeId,
-                        secondNativeId);
+                        """, provider, prefix, firstNativeId, secondNativeId);
             }));
             await().atMost(Duration.ofSeconds(10)).until(() -> sleeping(writerPid.get()));
             erase(secondNativeId);

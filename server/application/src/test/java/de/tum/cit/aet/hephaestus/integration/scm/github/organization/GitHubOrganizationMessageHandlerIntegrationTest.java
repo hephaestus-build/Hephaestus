@@ -331,7 +331,8 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
         GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
         handler.dispatchEvent(added);
         long organizationId = required(testOrganization.getId());
-        long nativeUserId = required(required(required(added.membership()).user()).id());
+        long nativeUserId =
+                required(required(required(added.membership()).user()).id());
         User member = userRepository
                 .findByNativeIdAndProviderId(nativeUserId, githubProviderId())
                 .orElseThrow();

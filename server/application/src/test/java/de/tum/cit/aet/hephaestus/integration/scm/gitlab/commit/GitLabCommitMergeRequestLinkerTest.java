@@ -322,8 +322,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(2);
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L)))
-                .thenReturn(Optional.of(user));
+        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
 

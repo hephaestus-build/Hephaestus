@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.exception;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditUnavailableException;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.tenancy.TenancyViolationException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -17,7 +18,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
@@ -77,7 +77,8 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(HumanAccountRefusedException.class)
     ProblemDetail handleHumanAccountRefused(HumanAccountRefusedException exception) {
-        return problem(HttpStatus.CONFLICT, "Identity unavailable", exception.refusal().message());
+        return problem(
+                HttpStatus.CONFLICT, "Identity unavailable", exception.refusal().message());
     }
 
     @ExceptionHandler(InvalidInputException.class)

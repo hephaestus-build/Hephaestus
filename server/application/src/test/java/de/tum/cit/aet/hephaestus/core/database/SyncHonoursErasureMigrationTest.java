@@ -159,9 +159,8 @@ class SyncHonoursErasureMigrationTest {
                 .containsExactly("0");
         assertThat(PracticeMigrationFixture.column(database, profile(KEPT_USER)))
                 .as("a person who is not erased keeps a real login of the old tombstone form")
-                .containsExactly(
-                        "erased-42|Real Person|real@example.com|https://avatars.example.com/4343"
-                                + "|https://github.com/erased-42");
+                .containsExactly("erased-42|Real Person|real@example.com|https://avatars.example.com/4343"
+                        + "|https://github.com/erased-42");
         assertThat(PracticeMigrationFixture.column(database, memberships(KEPT_USER)))
                 .containsExactly("3");
     }
