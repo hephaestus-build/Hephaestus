@@ -76,7 +76,6 @@ public class ReviewAttemptPreparation {
     private final ReviewJobTelemetry jobTelemetry;
     private final JobEvidenceFiles evidenceFiles;
     private final AgentRunAuthority authority;
-    private final ReviewPoolAdmission poolAdmission;
 
     public ReviewAttemptPreparation(
             ReviewJobRepository jobRepository,
@@ -89,8 +88,7 @@ public class ReviewAttemptPreparation {
             ObjectMapper objectMapper,
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
-            AgentRunAuthority authority,
-            ReviewPoolAdmission poolAdmission) {
+            AgentRunAuthority authority) {
         this.jobRepository = jobRepository;
         this.handler = handler;
         this.admission = admission;
@@ -102,7 +100,6 @@ public class ReviewAttemptPreparation {
         this.jobTelemetry = jobTelemetry;
         this.evidenceFiles = evidenceFiles;
         this.authority = authority;
-        this.poolAdmission = poolAdmission;
     }
 
     /** The attempt's job, while {@code fence} still holds it. */
@@ -310,9 +307,16 @@ public class ReviewAttemptPreparation {
             List<String> command,
             Map<String, String> environment) {}
 
-    private int sessionLimit(ReviewJob job) {
-        Long pool = job.getCallPoolId();
-        return pool == null ? Math.max(1, job.getInput().assignments().size()) : poolAdmission.sessionLimit(pool, job);
+    /** A review in a call pool runs with the limit its claim reserved (ReviewJobClaimService); any other runs all at once. */
+    private static int sessionLimit(ReviewJob job) {
+        if (job.getCallPoolId() == null)
+            return Math.max(1, job.getInput().assignments().size());
+        int reserved =
+                job.getConfigSnapshot().path(ReviewPoolAdmission.SESSION_LIMIT).asInt(0);
+        if (reserved < 1)
+            throw new IllegalStateException(
+                    "Review job " + job.getId() + " joined its call pool without a session limit");
+        return reserved;
     }
 
     /** The adapter's stable execution plan. Credentials and request trace context are supplied separately. */

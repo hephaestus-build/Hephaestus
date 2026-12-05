@@ -83,8 +83,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 new JsonMapper(),
                 telemetry,
                 files,
-                authority,
-                mock(ReviewPoolAdmission.class));
+                authority);
 
         assertThatThrownBy(() -> preparation.prepare(
                         job.getId(), job, fence, mock(ConfigSnapshot.class), new AtomicReference<>()))
@@ -151,8 +150,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mapper,
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
-                mock(AgentRunAuthority.class),
-                mock(ReviewPoolAdmission.class));
+                mock(AgentRunAuthority.class));
         var snapshot = new ConfigSnapshot(
                 ConfigSnapshot.SCHEMA_VERSION,
                 new FrozenModel(
