@@ -28,7 +28,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  */
 @Tag("database")
 class SyncHonoursErasureMigrationTest {
-    private static final String CHANGELOG = "20261205130342-fix-sync-honours-erasure-restriction.xml";
+    private static final String CHANGELOG = "20261205133540-fix-sync-honours-erasure-restriction.xml";
     private static final long NAMED = 998_101;
     private static final long ALIAS = 998_102;
     private static final long OTHER_ORIGIN = 998_103;
@@ -70,6 +70,27 @@ class SyncHonoursErasureMigrationTest {
         assertThat(PracticeMigrationFixture.column(database, restrictionRequest(OTHER_ORIGIN)))
                 .as("another origin is another provider")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldCopyNoPublicActivityObjectionToAnEquivalentProviderRow() throws Exception {
+        var database = database("objection");
+        seed(database, jdbc -> {
+            provider(jdbc, NAMED, "GITLAB", "https://gitlab.alias.example.test");
+            provider(jdbc, ALIAS, "GITLAB", "HTTPS://GITLAB.ALIAS.EXAMPLE.TEST:443/");
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (?,?,'43','','HIDE_PUBLIC')",
+                    UUID.randomUUID(),
+                    NAMED);
+        });
+
+        migrate(database);
+
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT count(*) FROM identity_restriction WHERE provider_id=" + ALIAS))
+                .as("lifting an objection clears only the named row, so the alias gets no copy")
+                .containsExactly("0");
     }
 
     @Test
@@ -164,7 +185,7 @@ class SyncHonoursErasureMigrationTest {
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT count(*) FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG
-                                + "' AND id='1796475822501-5'"))
+                                + "' AND id='1796477740931-5'"))
                 .containsExactly("0");
     }
 

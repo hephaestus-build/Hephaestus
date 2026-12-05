@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1796475822501-1" author="hephaestus">
+    <changeSet id="1796477740931-1" author="hephaestus">
         <comment>The one check whether an exact provider identity is erased (#6185). Every equivalent provider row carries the restriction, so an exact match is complete.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, team text) RETURNS boolean
@@ -17,7 +17,7 @@ $$;
             <sql>DROP FUNCTION public.person_identity_erased(bigint, text, text)</sql>
         </rollback>
     </changeSet>
-    <changeSet id="1796475822501-2" author="hephaestus">
+    <changeSet id="1796477740931-2" author="hephaestus">
         <comment>A provider sync can never store an erased person's profile again: the row keeps its tombstone. The function is VOLATILE PL/pgSQL, so each check reads the restrictions that committed before it, also while the statement runs.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.user_keeps_erasure_tombstone() RETURNS trigger
@@ -46,7 +46,7 @@ DROP FUNCTION public.user_keeps_erasure_tombstone();
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1796475822501-3" author="hephaestus">
+    <changeSet id="1796477740931-3" author="hephaestus">
         <comment>A provider sync can never store an erased person's organization, team or repository membership again: the row is skipped.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.roster_skips_erased_user() RETURNS trigger
@@ -82,18 +82,18 @@ DROP FUNCTION public.roster_skips_erased_user();
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1796475822501-4" author="hephaestus">
+    <changeSet id="1796477740931-4" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="identity_restriction" columnName="provider_id"/>
             <columnExists tableName="identity_restriction" columnName="active_request_id"/>
             <columnExists tableName="identity_provider" columnName="server_url"/>
             <sqlCheck expectedResult="0">SELECT count(*) FROM public.identity_provider WHERE server_url IS NULL OR btrim(server_url) = ''</sqlCheck>
         </preConditions>
-        <comment>Missing rows: an erasure before this release wrote its restriction only on the provider row it named. An equivalent row that already existed carries none, so an exact match there misses the erasure. Each restriction is copied to every equivalent provider row.</comment>
+        <comment>Missing rows: an erasure before this release wrote its restriction only on the provider row it named. An equivalent row that already existed carries none, so an exact match there misses the erasure. Each erasure restriction is copied to every equivalent provider row. A public-activity objection is not copied.</comment>
         <customChange class="de.tum.cit.aet.hephaestus.core.privacy.RestrictionAliasBackfillChange"/>
         <rollback><stop>The copied restrictions keep erased people erased on every equivalent provider row, so removing them would expose erased data. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
-    <changeSet id="1796475822501-5" author="hephaestus">
+    <changeSet id="1796477740931-5" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="user" columnName="login"/>
             <columnExists tableName="user" columnName="html_url"/>

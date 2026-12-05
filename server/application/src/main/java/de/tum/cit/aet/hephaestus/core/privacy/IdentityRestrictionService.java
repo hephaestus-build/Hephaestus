@@ -69,6 +69,15 @@ public class IdentityRestrictionService
     }
 
     static void inheritProviderControls(JdbcOperations jdbc, long providerId) {
+        inherit(jdbc, providerId, false);
+    }
+
+    /** Copies only the erasure restrictions of the equivalent rows, for the #6185 upgrade of existing aliases. */
+    static void inheritErasures(JdbcOperations jdbc, long providerId) {
+        inherit(jdbc, providerId, true);
+    }
+
+    private static void inherit(JdbcOperations jdbc, long providerId, boolean erasuresOnly) {
         // A registered provider row needs an exact origin, so its controls can be compared with its aliases.
         if (instance(jdbc, providerId).origin().isEmpty())
             throw new IllegalStateException("Provider controls require an exact valid origin");
@@ -76,9 +85,9 @@ public class IdentityRestrictionService
             jdbc.update("""
                 INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)
                 SELECT gen_random_uuid(),?,provider_user_key,team_key,kind,active_request_id
-                FROM identity_restriction WHERE provider_id=?
+                FROM identity_restriction WHERE provider_id=? AND (NOT ? OR kind='ERASED')
                 ON CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING
-                """, providerId, alias);
+                """, providerId, alias, erasuresOnly);
         }
     }
 
