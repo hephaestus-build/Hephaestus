@@ -38,7 +38,7 @@ class ScmPublicOnProvider implements PublicOnProvider {
                 Map.of("workspace", workspaceId, "item", itemId, "visibilityMaxAgeSeconds", visibility.maxAgeSeconds()),
                 (rs, row) -> !rs.getBoolean("stored_public")
                         ? Answer.NOT_PUBLIC
-                        : rs.getBoolean("confirmed") ? Answer.PUBLIC : Answer.CHECKING);
+                        : rs.getBoolean("confirmed") ? Answer.PUBLIC : Answer.UNCONFIRMED);
         return answers.isEmpty() ? Answer.NOT_PUBLIC : answers.getFirst();
     }
 }

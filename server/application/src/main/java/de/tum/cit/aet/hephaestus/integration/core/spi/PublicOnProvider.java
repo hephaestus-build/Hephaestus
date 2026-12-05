@@ -13,6 +13,6 @@ public interface PublicOnProvider {
         /** Private or internal, gone from the provider, or not a repository. */
         NOT_PUBLIC,
         /** Stored as public, but no sync confirmed it within the maximum age. */
-        CHECKING
+        UNCONFIRMED
     }
 }

@@ -200,7 +200,7 @@ public class ScanQueryService {
                         switch (publicOnProvider.publicOnProvider(workspaceId, review.getItemId())) {
                             case PUBLIC -> ScanRepositoryVisibility.PUBLIC;
                             case NOT_PUBLIC -> ScanRepositoryVisibility.NOT_PUBLIC;
-                            case CHECKING -> ScanRepositoryVisibility.CHECKING;
+                            case UNCONFIRMED -> ScanRepositoryVisibility.UNCONFIRMED;
                         }));
     }
 }

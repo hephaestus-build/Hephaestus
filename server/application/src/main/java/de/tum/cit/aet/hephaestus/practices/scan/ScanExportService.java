@@ -86,10 +86,12 @@ public class ScanExportService {
             case PUBLIC -> {}
             case NOT_PUBLIC ->
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The export covers public repositories only.");
-            case CHECKING ->
+            // The daily sync confirms a public repository again; a stopped or failing sync never does.
+            case UNCONFIRMED ->
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "The repository's visibility is being checked. The export covers public repositories only.");
+                        "Hephaestus has not confirmed recently that this repository is public. The export covers public"
+                                + " repositories only.");
         }
         var exportVersions = new HashMap<>(versions
                 .findByWorkspaceIdAndIdIn(

@@ -7,5 +7,5 @@ public enum ScanRepositoryVisibility {
     /** Private or internal, gone from the provider, or not a repository. */
     NOT_PUBLIC,
     /** Stored as public, but no recent sync confirmed it. */
-    CHECKING
+    UNCONFIRMED
 }

@@ -490,7 +490,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     /**
      * ADR 0093 decision 13 and ADR 0125 decision 7: a repository counts as public only while a sync confirms it. Its
      * stored visibility is still public, but its last confirmation is older than the maximum age, so the export refuses
-     * and says that the visibility is being checked, not that the repository is private.
+     * and says that it is not confirmed, not that the repository is private.
      */
     @Test
     void shouldRefuseTheSarifExportWhileNoRecentSyncConfirmedTheRepositoryPublic() {
@@ -504,13 +504,14 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .update();
 
         assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
-                .isEqualTo("CHECKING");
+                .isEqualTo("UNCONFIRMED");
         ownerGet(root + "/sarif")
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("The repository's visibility is being checked. The export covers public repositories only.");
+                .isEqualTo("Hephaestus has not confirmed recently that this repository is public. The export covers"
+                        + " public repositories only.");
     }
 
     private WebTestClient.ResponseSpec ownerGet(String uri) {

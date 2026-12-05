@@ -498,19 +498,19 @@ export const NotPublic = meta.story({
 	},
 });
 
-/** No recent sync confirmed the repository public, so SARIF export waits and says that the check is running. */
-export const VisibilityChecking = meta.story({
+/** No recent sync confirmed the repository public, so SARIF export is disabled and says so. */
+export const VisibilityUnconfirmed = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, {
 			...COMPLETE_REPORT,
-			availability: { ...COMPLETE_REPORT.availability, repositoryVisibility: "CHECKING" },
+			availability: { ...COMPLETE_REPORT.availability, repositoryVisibility: "UNCONFIRMED" },
 		}),
 	},
 	play: async ({ canvas }) => {
 		const button = canvas.getByRole("button", { name: "Export SARIF" });
 		await expectGenuinelyDisabled(button);
 		await expect(button).toHaveAccessibleDescription(
-			"SARIF export covers public repositories only. Hephaestus is checking whether this repository is still public. Try again later.",
+			"SARIF export covers public repositories only. Hephaestus has not confirmed recently that this repository is public.",
 		);
 	},
 });
