@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.activity.overview;
 
-import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.activity.ActivityEvent;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityContributorKind;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.integration.core.framework.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

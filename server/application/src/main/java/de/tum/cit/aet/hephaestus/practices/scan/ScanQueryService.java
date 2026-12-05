@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
@@ -11,12 +11,12 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanAvailabilityDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeRefDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanProgressDTO;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -216,7 +216,7 @@ public class ScanQueryService {
                 ? null
                 : storedVisibility.stored(repository).orElse(null);
         if (stored == null || !stored.publicOnProvider()) return ScanRepositoryVisibility.NOT_PUBLIC;
-        return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nameWithOwner(), stored.nativeId())
+        return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nativeId())
                 ? ScanRepositoryVisibility.PUBLIC
                 : ScanRepositoryVisibility.UNCONFIRMED;
     }

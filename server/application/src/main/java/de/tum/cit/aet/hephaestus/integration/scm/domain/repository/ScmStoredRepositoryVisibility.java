@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The stored visibility by {@link Repository#isPublicOnProvider()}, the one home of that flag's rule. */
+/** The stored visibility by {@link Repository#isPublicOnProvider()}. */
 @Component
 @RequiredArgsConstructor
 class ScmStoredRepositoryVisibility implements StoredRepositoryVisibility {
@@ -17,7 +17,6 @@ class ScmStoredRepositoryVisibility implements StoredRepositoryVisibility {
     public Optional<Stored> stored(long repositoryId) {
         return repositories
                 .findById(repositoryId)
-                .map(repository -> new Stored(
-                        repository.isPublicOnProvider(), repository.getNameWithOwner(), repository.getNativeId()));
+                .map(repository -> new Stored(repository.isPublicOnProvider(), repository.getNativeId()));
     }
 }

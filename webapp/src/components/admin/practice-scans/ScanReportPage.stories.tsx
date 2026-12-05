@@ -481,7 +481,7 @@ export const ExcludedFiles = meta.story({
 	},
 });
 
-/** The repository is not public on its provider, so SARIF export is disabled and says why (ADR 0125 decision 7). */
+/** Hephaestus last recorded the repository as private or internal, so SARIF export is disabled and says why (ADR 0125 decision 7). */
 export const NotPublic = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, {
@@ -493,7 +493,7 @@ export const NotPublic = meta.story({
 		const button = canvas.getByRole("button", { name: "Export SARIF" });
 		await expectGenuinelyDisabled(button);
 		await expect(button).toHaveAccessibleDescription(
-			"SARIF export covers public repositories only. This repository is not public on its provider.",
+			"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as private or internal.",
 		);
 	},
 });
@@ -510,7 +510,7 @@ export const VisibilityUnconfirmed = meta.story({
 		const button = canvas.getByRole("button", { name: "Export SARIF" });
 		await expectGenuinelyDisabled(button);
 		await expect(button).toHaveAccessibleDescription(
-			"SARIF export covers public repositories only. Hephaestus has not confirmed recently that this repository is public.",
+			"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
 		);
 	},
 });

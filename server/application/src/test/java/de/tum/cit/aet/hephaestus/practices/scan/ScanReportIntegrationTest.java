@@ -93,6 +93,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -105,6 +107,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,6 +136,9 @@ import tools.jackson.databind.node.ObjectNode;
 class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ScanReportTestData data;
+
+    @Autowired
+    RepositoryToMonitorRepository monitors;
 
     @Autowired
     ReviewIntegrationData members;
@@ -512,6 +518,27 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.detail")
                 .isEqualTo("Hephaestus has not confirmed recently that this repository is public. The export covers"
                         + " public repositories only.");
+    }
+
+    /**
+     * A rename on the provider keeps the confirmation of the same repository. The repository moved to a path that another
+     * monitor of the workspace still holds, so its own monitor keeps the old name; the check follows the provider-stable id.
+     */
+    @Test
+    void shouldExportARenamedRepositoryWhoseOwnMonitorConfirmedItPublic() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report";
+        jdbc.sql("UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
+                .update();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                scenario.owner().workspace(), "course-org/renamed", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+
+        assertThat(scanJson(root).path("availability").path("repositoryVisibility").asString())
+                .isEqualTo("PUBLIC");
+        ownerGet(root + "/sarif").expectStatus().isOk();
     }
 
     private WebTestClient.ResponseSpec ownerGet(String uri) {

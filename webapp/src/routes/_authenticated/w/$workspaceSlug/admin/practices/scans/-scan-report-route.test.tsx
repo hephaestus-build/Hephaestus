@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -115,6 +116,46 @@ describe("scan report route", () => {
 			expect({ detail: reads.detail, report: reads.report }).toStrictEqual(settled);
 		} finally {
 			vi.useRealTimers();
+		}
+	});
+
+	it("reads a finished report again on focus, and enables the export once a sync confirmed the repository", async () => {
+		let visibility: ScanReport["availability"]["repositoryVisibility"] = "UNCONFIRMED";
+		const reads = serveReport({
+			scan: () => wireScanIn("COMPLETE"),
+			report: (current) => {
+				const report = wireReport(current);
+				return {
+					...report,
+					availability: { ...report.availability, repositoryVisibility: visibility },
+				};
+			},
+		});
+
+		renderRouteAtWithRouter(REPORT_URL);
+		const unconfirmed = await screen.findByRole("button", { name: "Export SARIF" }, ROUTE_RENDER_WAIT);
+		expect(unconfirmed).toHaveProperty("disabled", true);
+		screen.getByText(/has not confirmed recently that this repository is public/u);
+		const loaded = reads.report;
+
+		visibility = "PUBLIC";
+		try {
+			await act(async () => {
+				focusManager.setFocused(false);
+				focusManager.setFocused(true);
+			});
+			await waitFor(
+				() =>
+					expect(screen.getByRole("button", { name: "Export SARIF" })).toHaveProperty(
+						"disabled",
+						false,
+					),
+				ROUTE_RENDER_WAIT,
+			);
+			expect(reads.report).toBeGreaterThan(loaded);
+			expect(screen.queryByText(/has not confirmed recently/u)).toBeNull();
+		} finally {
+			focusManager.setFocused(undefined);
 		}
 	});
 

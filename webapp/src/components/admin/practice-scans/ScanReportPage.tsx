@@ -149,9 +149,9 @@ const EXPORT_SARIF_ID = "scan-report-export-sarif";
 const EXPORT_PUBLIC_ONLY_ID = "scan-report-export-public-only";
 const PUBLIC_ONLY_REASON: Record<ScanReport["availability"]["repositoryVisibility"], string | undefined> = {
 	PUBLIC: undefined,
-	NOT_PUBLIC: "SARIF export covers public repositories only. This repository is not public on its provider.",
+	NOT_PUBLIC: "SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as private or internal.",
 	UNCONFIRMED:
-		"SARIF export covers public repositories only. Hephaestus has not confirmed recently that this repository is public.",
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
 };
 
 function ScanHeading({ scan }: { scan: ScanDetail }) {

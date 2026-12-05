@@ -92,9 +92,13 @@ Its report keeps the observations that it already recorded.
 
 Each visible problem becomes one SARIF result.
 A running scan cannot export.
-SARIF export covers only repositories that are public on GitHub or GitLab, as a recent sync confirmed.
-If the repository is private or internal when you export, **Export SARIF** is unavailable and says why.
-If no recent sync confirmed that it is public, **Export SARIF** is unavailable until a sync confirms it.
+SARIF export covers only repositories that are public on GitHub or GitLab.
+Hephaestus judges this from what it last recorded, not from the provider at the moment you export.
+If Hephaestus last recorded the repository as private or internal, **Export SARIF** is unavailable and says why.
+If no sync confirmed in the last 48 hours that it is public, **Export SARIF** is unavailable until a sync confirms it.
+Your admin can change that period.
+GitHub usually tells Hephaestus at once when a repository becomes private.
+On GitLab, a repository made private still exports until the next sync records the change.
 The export of a partial scan says that the scan did not complete.
 After the feedback retention period, the scan's details expire, and the report shows **Details no longer kept**.
 Its totals stay readable, but SARIF export is no longer available.
