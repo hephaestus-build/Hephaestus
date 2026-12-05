@@ -13,8 +13,10 @@ public interface ErasureRequestRows {
     List<PersonIdentity> erasedWithoutTeam();
 
     /**
-     * The frozen row keys, by store, of the ERASING or FAILED request that owns the restriction of this exact identity.
-     * Empty when no unfinished request owns it. Each equivalent provider row carries the restriction and its request,
+     * The frozen row keys, by store, of the ERASING or FAILED request that owns the restriction of this exact identity,
+     * for each store whose step has not recorded its receipt in that request yet: a completed step of these stores does
+     * not run again, so a row restored after it is no longer the request's to erase. Empty when no unfinished request
+     * owns it. Each equivalent provider row carries the restriction and its request,
      * so the exact identity also finds a request that named an alias. Call it inside the transaction that acts on the
      * rows: it holds those requests' rows until that transaction ends, so a Resume cannot freeze another row meanwhile.
      */

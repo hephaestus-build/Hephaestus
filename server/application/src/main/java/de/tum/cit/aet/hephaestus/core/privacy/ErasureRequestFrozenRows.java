@@ -35,18 +35,27 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     @Override
     public Map<String, Set<PersonDataSelection.RowKey>> frozenRows(PersonIdentity identity) {
         Map<String, Set<PersonDataSelection.RowKey>> frozen = new HashMap<>();
-        for (String selections :
-                jdbc.queryForList("""
-                SELECT q.selections_json FROM identity_restriction r
+        for (List<String> request : jdbc.query(
+                """
+                SELECT q.selections_json, q.completed_json FROM identity_restriction r
                 JOIN person_data_request q ON q.id = r.active_request_id
                 WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.team_key = ? AND r.kind = 'ERASED'
                   AND q.state IN ('ERASING','FAILED') AND q.selections_json IS NOT NULL
                 FOR SHARE OF q
-                """, String.class, identity.providerId(), identity.subject(), identity.teamKey())) {
-            Map<String, PersonDataSelection> stores =
-                    mapper.readValue(Objects.requireNonNull(selections), new TypeReference<>() {});
-            stores.forEach((store, selection) ->
-                    frozen.computeIfAbsent(store, ignored -> new HashSet<>()).addAll(selection.rows()));
+                """,
+                (rs, row) -> List.of(
+                        Objects.requireNonNull(rs.getString(1)), Objects.requireNonNullElse(rs.getString(2), "{}")),
+                identity.providerId(),
+                identity.subject(),
+                identity.teamKey())) {
+            Map<String, PersonDataSelection> stores = mapper.readValue(request.get(0), new TypeReference<>() {});
+            // A store whose step recorded its receipt does not run again, so its rows are no longer the request's.
+            Set<String> completed =
+                    PersonDataStoreReceipt.read(mapper, request.get(1)).keySet();
+            stores.forEach((store, selection) -> {
+                if (!completed.contains(store))
+                    frozen.computeIfAbsent(store, ignored -> new HashSet<>()).addAll(selection.rows());
+            });
         }
         return frozen;
     }

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,6 +118,76 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(receipts(request.getId())).isEqualTo(receiptsBefore);
     }
 
+    /** A store whose step recorded its receipt never runs again, so a frozen row restored after that step is repaired. */
+    @Test
+    void shouldRepairAFrozenRowRestoredAfterItsStoreCompletedAndLeaveAPendingStoresRows() throws Exception {
+        long nativeId = nativeId();
+        long userId = restoredUser(nativeId);
+        long completedOrganization = organization();
+        membership(completedOrganization, userId);
+        long team = team();
+        jdbc.update("INSERT INTO team_membership(team_id,user_id,role) VALUES (?,?,'MEMBER')", team, userId);
+        long otherUser = restoredUser(nativeId());
+        long otherOrganization = organization();
+        membership(otherOrganization, otherUser);
+        var request = new PersonDataRequest();
+        request.setSelectionsJson(mapper.writeValueAsString(Map.of(
+                "organization_membership",
+                new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
+                        "organization_id", Long.toString(completedOrganization), "user_id", Long.toString(userId))))),
+                "team_membership",
+                new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                        Map.of("team_id", Long.toString(team), "user_id", Long.toString(userId))))))));
+        request.startErasure(null);
+        request.fail("STORE_ERASURE_FAILED");
+        // The organization store's step ran and recorded its receipt; a racing sync restored the row afterwards.
+        request.setCompletedJson(mapper.writeValueAsString(
+                Map.of("organization_membership", new PersonDataStoreReceipt(1, Instant.now(), null))));
+        requests.saveAndFlush(request);
+        restrict(nativeId, request.getId());
+        String receiptsBefore = receipts(request.getId());
+
+        sweep.repairAll();
+
+        assertThat(memberships(completedOrganization, userId))
+                .as("a resumed pass skips the completed store, so the sweep repairs its restored row")
+                .isZero();
+        assertThat(Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_membership WHERE team_id=? AND user_id=?",
+                        Long.class,
+                        team,
+                        userId)))
+                .as("the frozen row of a store that has not run yet stays the request's")
+                .isEqualTo(1L);
+        assertThat(memberships(otherOrganization, otherUser))
+                .as("another person's row stays")
+                .isEqualTo(1L);
+        assertThat(receipts(request.getId()))
+                .as("the receipts stay as the request wrote them")
+                .isEqualTo(receiptsBefore);
+    }
+
+    private long team() {
+        long id = nativeId();
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "team",
+                        Map.of(
+                                "id",
+                                id,
+                                "provider_id",
+                                provider,
+                                "native_id",
+                                id,
+                                "name",
+                                "sweep-team",
+                                "slug",
+                                "sweep-team-" + id,
+                                "privacy",
+                                "VISIBLE"));
+        return id;
+    }
+
     /** A Resume that freezes a late edge while a pass runs keeps it: the pass reads the frozen rows under its lock. */
     @Test
     void shouldLeaveAnEdgeThatAResumeFreezesWhileThePassRuns() throws Exception {
@@ -135,12 +207,14 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
                         "organization_id", Long.toString(lateOrganization), "user_id", Long.toString(userId)))))));
         var resumed = new CountDownLatch(1);
+        var resumePid = new AtomicInteger();
         var release = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             // A Resume holds the request's row while it rebuilds the selection, and freezes the late edge.
             var resume = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 jdbc.queryForObject("SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
                 jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
+                resumePid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 resumed.countDown();
                 try {
                     if (!release.await(30, TimeUnit.SECONDS))
@@ -152,7 +226,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
             assertThat(resumed.await(30, TimeUnit.SECONDS)).isTrue();
             var pass = executor.submit(() -> sweep.repairAll());
             // Released only once the pass waits for the request, or has already acted without it.
-            await().atMost(Duration.ofSeconds(30)).until(() -> pass.isDone() || waitsForTheRequest());
+            await().atMost(Duration.ofSeconds(30)).until(() -> pass.isDone() || waitsFor(resumePid.get()));
             release.countDown();
             resume.get(30, TimeUnit.SECONDS);
             pass.get(30, TimeUnit.SECONDS);
@@ -163,11 +237,12 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1L);
     }
 
-    private boolean waitsForTheRequest() {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT count(*) > 0 FROM pg_stat_activity
-                WHERE wait_event_type = 'Lock' AND query LIKE '%FOR SHARE OF q%' AND pid <> pg_backend_pid()
-                """, Boolean.class));
+    /** Whether a session waits for a lock that this test's Resume session holds. */
+    private boolean waitsFor(int holderPid) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT count(*) > 0 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                Boolean.class,
+                holderPid));
     }
 
     @Test

@@ -36,18 +36,17 @@ public class ErasedScmPeople {
             listeners.forEach(ScmPersonWriteListener::writeAdmitted);
             return;
         }
-        if (TransactionSynchronizationManager.hasResource(this)) return;
-        TransactionSynchronizationManager.bindResource(this, true);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                listeners.forEach(ScmPersonWriteListener::writeAdmitted);
-            }
+        // One transaction's synchronizations are a set, so an equal WakeUp is registered once. A REQUIRES_NEW
+        // transaction has its own set, so its commit wakes the sweep too: a thread-bound marker would outlive the
+        // suspension of the outer transaction, and the inner commit would wake nothing.
+        TransactionSynchronizationManager.registerSynchronization(new WakeUp(this));
+    }
 
-            @Override
-            public void afterCompletion(int status) {
-                TransactionSynchronizationManager.unbindResourceIfPossible(ErasedScmPeople.this);
-            }
-        });
+    /** Wakes every listener once after the transaction that admitted a write commits. */
+    private record WakeUp(ErasedScmPeople owner) implements TransactionSynchronization {
+        @Override
+        public void afterCommit() {
+            owner.listeners.forEach(ScmPersonWriteListener::writeAdmitted);
+        }
     }
 }
