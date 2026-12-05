@@ -130,7 +130,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         long classmate = member(course);
         addToTeam(course, team, classmate);
         var first = submit(null, "figma-v1.json", submitter, true);
-        var second = submit(first.itemId(), "figma-v2.json", classmate, false);
+        var second = submit(first.itemId(), "figma-v2.json", classmate, null);
         restrict(identity);
 
         assertThat(second.itemId()).isEqualTo(first.itemId());
@@ -232,7 +232,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 """, account, providerId, subject, TEAM_KEY);
     }
 
-    private Submitted submit(@Nullable Long item, String fixture, long sender, boolean sharedWithReview) {
+    private Submitted submit(@Nullable Long item, String fixture, long sender, @Nullable Boolean noteShared) {
         try {
             var document = new ClassPathResource("team-review/" + fixture).getContentAsByteArray();
             return submissions.submit(
@@ -244,7 +244,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                             "figma-selection/1",
                             document,
                             "Cup return",
-                            new Note("Why", sharedWithReview),
+                            noteShared == null ? null : new Note("Why", noteShared),
                             null),
                     UUID.randomUUID());
         } catch (IOException e) {

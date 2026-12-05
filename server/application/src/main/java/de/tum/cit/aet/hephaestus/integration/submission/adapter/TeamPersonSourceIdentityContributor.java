@@ -12,8 +12,9 @@ import org.springframework.stereotype.Component;
  * Owns the person attribution of the items that a project team submitted. The source id is {@code team_item.id}.
  *
  * <p>The work stays with the team: an erasure removes the submitter from a version and keeps the version. So no person
- * is attributed to the item, and a person's erasure never stops the team's review of it, as for a repository or a file
- * of a source host.
+ * is attributed to the item, and an erasure of a submitter never stops the review of the submitted version through
+ * this owner, as for a repository or a file of a source host. The erasure of the person who requested a review can
+ * still stop the job that this person queued.
  *
  * <p>No review reads a submitter's note ({@code team_context}) today: a capture reads the snapshots and elements of the
  * pinned version. A reader of that note must refuse it while an erasure of {@code team_item_version.submitted_by}
