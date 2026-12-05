@@ -38,11 +38,12 @@ registry gets a second field or an accessor. It never gets a local map. This rul
 Three copies of one vocabulary exist, and the third is lower-cased inline.
 Adding a fourth enum value then updates nine call sites and silently misses one.
 
-Lane-specific wording is the sanctioned exception, and it is done with an **override table plus a
-stated invariant** — `webapp/src/components/practice-vocabulary/delivery-outcome-defs.ts` requires this invariant:
+Use an **override table with a stated invariant** for lane-specific wording.
+`webapp/src/components/practice-vocabulary/delivery-state-defs.test.ts` checks that the label
+for withdrawn `READY` feedback begins with the base label.
+The comment in `delivery-state-defs.ts` states the invariant:
 
-*"Each label must
-begin with the label of the state it refines"*
+*"Refined delivery labels must begin with the base state label so filters still match what rows say."*
 
 One function taking the whole record resolves it.
 That is an extension of the registry, not a copy of it.

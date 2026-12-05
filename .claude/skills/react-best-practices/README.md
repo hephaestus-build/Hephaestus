@@ -8,5 +8,5 @@ An in-place edit to either makes the next re-vendor a conflict instead of an ove
 - `SKILL.md` — what the loader reads. This repository maintains its applicability section.
   Read that section first.
   Much of the pack is Next.js/RSC-only and does not apply to this SPA.
-- `rules/*.md` — one rule each. `_sections.md` carries the section order and impact levels.
+- `rules/*.md` — one rule each. `rules/_sections.md` carries the section order and impact levels.
 - `AGENTS.md` — every rule expanded into one document.

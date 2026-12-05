@@ -6,7 +6,7 @@ Upstream ships `AGENTS.md` as the compiled form of `rules/*.md`.
 An in-place edit to either makes the next re-vendor a conflict instead of an overwrite.
 
 - `SKILL.md` — what the loader reads, and the only file this repo maintains.
-- `rules/*.md` — one rule each. `_sections.md` carries the section order and impact levels.
+- `rules/*.md` — one rule each. `rules/_sections.md` carries the section order and impact levels.
   If a summary disagrees, that file is the authority.
 - `AGENTS.md` — every rule expanded into one document.
 
