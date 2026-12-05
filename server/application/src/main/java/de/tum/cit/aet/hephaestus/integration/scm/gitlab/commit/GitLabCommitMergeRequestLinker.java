@@ -667,9 +667,10 @@ public class GitLabCommitMergeRequestLinker {
             if (user.isPresent() && user.get().getEmail() == null && !erased.erased(providerId, author)) {
                 String bestEmail = selectBestEmail(emails);
                 if (bestEmail != null) {
-                    int rows = userRepository.backfillEmailIfNull(author, providerId, bestEmail);
-                    if (rows > 0) {
-                        userEmailsBackfilled += rows;
+                    if (userRepository
+                            .backfillEmailIfNull(author, providerId, bestEmail)
+                            .orElse(false)) {
+                        userEmailsBackfilled++;
                     }
                 }
             }

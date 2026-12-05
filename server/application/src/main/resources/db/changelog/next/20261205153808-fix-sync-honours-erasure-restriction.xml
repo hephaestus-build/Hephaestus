@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1796477740931-1" author="hephaestus">
+    <changeSet id="1796485088260-1" author="hephaestus">
         <comment>The one check whether an exact provider identity is erased (#6185). Every equivalent provider row carries the restriction, so an exact match is complete.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, team text) RETURNS boolean
@@ -17,7 +17,7 @@ $$;
             <sql>DROP FUNCTION public.person_identity_erased(bigint, text, text)</sql>
         </rollback>
     </changeSet>
-    <changeSet id="1796477740931-2" author="hephaestus">
+    <changeSet id="1796485088260-2" author="hephaestus">
         <comment>A provider sync can never store an erased person's profile again: the row keeps its tombstone. The function is VOLATILE PL/pgSQL, so each check reads the restrictions that committed before it, also while the statement runs.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.user_keeps_erasure_tombstone() RETURNS trigger
@@ -46,7 +46,7 @@ DROP FUNCTION public.user_keeps_erasure_tombstone();
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1796477740931-3" author="hephaestus">
+    <changeSet id="1796485088260-3" author="hephaestus">
         <comment>A provider sync can never store an erased person's organization, team or repository membership again: the row is skipped.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.roster_skips_erased_user() RETURNS trigger
@@ -82,7 +82,7 @@ DROP FUNCTION public.roster_skips_erased_user();
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1796477740931-4" author="hephaestus">
+    <changeSet id="1796485088260-4" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="identity_restriction" columnName="provider_id"/>
             <columnExists tableName="identity_restriction" columnName="active_request_id"/>
@@ -93,22 +93,32 @@ DROP FUNCTION public.roster_skips_erased_user();
         <customChange class="de.tum.cit.aet.hephaestus.core.privacy.RestrictionAliasBackfillChange"/>
         <rollback><stop>The copied restrictions keep erased people erased on every equivalent provider row, so removing them would expose erased data. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
-    <changeSet id="1796477740931-5" author="hephaestus">
+    <changeSet id="1796485088260-5" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="user" columnName="login"/>
             <columnExists tableName="user" columnName="html_url"/>
+            <columnExists tableName="person_data_request" columnName="state"/>
             <sqlCheck expectedResult="0">SELECT count(*) FROM public."user" a JOIN public."user" b ON b.provider_id = a.provider_id AND b.id &lt;&gt; a.id AND lower(b.login) = lower('erased:' || a.id) WHERE public.person_identity_erased(a.provider_id, a.native_id::text, '')</sqlCheck>
         </preConditions>
-        <comment>Wrong rows: a provider sync before this release could store an erased person's login, profile and memberships again, and an erasure tombstone `erased-{id}` is a login another person can take. Each erased person's row gets the tombstone `erased:{id}`, which no provider login can take, and an empty profile; each of their memberships is deleted. Rows of people who are not erased, including a real login such as `erased-42`, stay.</comment>
+        <comment>Wrong rows: a provider sync before this release could store an erased person's login, profile and memberships again, and an erasure tombstone `erased-{id}` is a login another person can take. Each erased person's row gets the tombstone `erased:{id}`, which no provider login can take, and an empty profile; each of their memberships is deleted. The memberships of a person whose erasure request is still running or stopped stay: that request deletes them itself, so its receipt stays true. Rows of people who are not erased, including a real login such as `erased-42`, stay.</comment>
         <sql splitStatements="false"><![CDATA[
 UPDATE public."user" u SET login = 'erased:' || u.id, name = NULL, email = NULL, avatar_url = '', html_url = ''
 WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '');
 DELETE FROM public.organization_membership m USING public."user" u
-WHERE m.user_id = u.id AND public.person_identity_erased(u.provider_id, u.native_id::text, '');
+WHERE m.user_id = u.id AND public.person_identity_erased(u.provider_id, u.native_id::text, '')
+  AND NOT EXISTS (SELECT 1 FROM public.identity_restriction r JOIN public.person_data_request q ON q.id = r.active_request_id
+                  WHERE r.provider_id = u.provider_id AND r.provider_user_key = u.native_id::text AND r.team_key = ''
+                    AND r.kind = 'ERASED' AND q.state IN ('ERASING', 'FAILED'));
 DELETE FROM public.team_membership m USING public."user" u
-WHERE m.user_id = u.id AND public.person_identity_erased(u.provider_id, u.native_id::text, '');
+WHERE m.user_id = u.id AND public.person_identity_erased(u.provider_id, u.native_id::text, '')
+  AND NOT EXISTS (SELECT 1 FROM public.identity_restriction r JOIN public.person_data_request q ON q.id = r.active_request_id
+                  WHERE r.provider_id = u.provider_id AND r.provider_user_key = u.native_id::text AND r.team_key = ''
+                    AND r.kind = 'ERASED' AND q.state IN ('ERASING', 'FAILED'));
 DELETE FROM public.repository_collaborator m USING public."user" u
-WHERE m.user_id = u.id AND public.person_identity_erased(u.provider_id, u.native_id::text, '');
+WHERE m.user_id = u.id AND public.person_identity_erased(u.provider_id, u.native_id::text, '')
+  AND NOT EXISTS (SELECT 1 FROM public.identity_restriction r JOIN public.person_data_request q ON q.id = r.active_request_id
+                  WHERE r.provider_id = u.provider_id AND r.provider_user_key = u.native_id::text AND r.team_key = ''
+                    AND r.kind = 'ERASED' AND q.state IN ('ERASING', 'FAILED'));
         ]]></sql>
         <rollback><stop>This step removed erased people's restored profiles and memberships, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>

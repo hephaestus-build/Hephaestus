@@ -28,7 +28,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  */
 @Tag("database")
 class SyncHonoursErasureMigrationTest {
-    private static final String CHANGELOG = "20261205133540-fix-sync-honours-erasure-restriction.xml";
+    private static final String CHANGELOG = "20261205153808-fix-sync-honours-erasure-restriction.xml";
     private static final long NAMED = 998_101;
     private static final long ALIAS = 998_102;
     private static final long OTHER_ORIGIN = 998_103;
@@ -91,6 +91,43 @@ class SyncHonoursErasureMigrationTest {
                         database, "SELECT count(*) FROM identity_restriction WHERE provider_id=" + ALIAS))
                 .as("lifting an objection clears only the named row, so the alias gets no copy")
                 .containsExactly("0");
+    }
+
+    /** Two paths on one host are two instances: the erasure of A's person 42 never reaches B's person 42. */
+    @Test
+    void shouldCopyAnErasureToTheBareOriginButNeverToAnotherPathOnTheSameHost() throws Exception {
+        var database = database("paths");
+        seed(database, jdbc -> {
+            provider(jdbc, NAMED, "GITLAB", "https://gitlab.paths.example.test/gitlab-a");
+            provider(jdbc, ALIAS, "GITLAB", "https://gitlab.paths.example.test");
+            provider(jdbc, OTHER_ORIGIN, "GITLAB", "https://gitlab.paths.example.test/gitlab-b/");
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (?,?,'42','','ERASED')",
+                    UUID.randomUUID(),
+                    NAMED);
+            jdbc.update(
+                    "INSERT INTO \"user\"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)"
+                            + " VALUES (?,42,?,'someone-else','Someone Else','else@example.com','a','h','USER')",
+                    KEPT_USER,
+                    OTHER_ORIGIN);
+        });
+
+        migrate(database);
+
+        assertThat(PracticeMigrationFixture.column(
+                        database,
+                        "SELECT count(*) FROM identity_restriction WHERE provider_id=" + ALIAS
+                                + " AND provider_user_key='42'"))
+                .as("the bare origin is the same instance")
+                .containsExactly("1");
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT count(*) FROM identity_restriction WHERE provider_id=" + OTHER_ORIGIN))
+                .as("another path is another instance")
+                .containsExactly("0");
+        assertThat(PracticeMigrationFixture.column(database, profile(KEPT_USER)))
+                .as("that instance's person 42 keeps their profile")
+                .containsExactly("someone-else|Someone Else|else@example.com|a|h");
     }
 
     @Test
@@ -165,6 +202,52 @@ class SyncHonoursErasureMigrationTest {
                 .containsExactly("3");
     }
 
+    /** A request that is still running or stopped deletes its own frozen memberships, so its receipt stays true. */
+    @Test
+    void shouldLeaveTheMembershipsOfAnUnfinishedRequestToThatRequest() throws Exception {
+        var database = database("unfinished");
+        UUID request = UUID.randomUUID();
+        seed(database, jdbc -> {
+            provider(jdbc, GITHUB, "GITHUB", "https://github.unfinished.example.test");
+            user(jdbc, ERASED_USER, 4242, "restored-login", "Restored Name", "restored@example.com");
+            jdbc.update(
+                    "INSERT INTO person_data_request(id,state,counts_json,completed_json,created_at,expires_at,version)"
+                            + " VALUES (?,'FAILED','{}','{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP + INTERVAL '2 days',0)",
+                    request);
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)"
+                            + " VALUES (?,?,'4242','','ERASED',?)",
+                    UUID.randomUUID(),
+                    GITHUB,
+                    request);
+            new SchemaRowSeeder(jdbc)
+                    .insert(
+                            "organization",
+                            Map.of(
+                                    "id",
+                                    ORGANIZATION,
+                                    "provider_id",
+                                    GITHUB,
+                                    "native_id",
+                                    77_001L,
+                                    "login",
+                                    "unfinished-org"));
+            jdbc.update(
+                    "INSERT INTO organization_membership(organization_id,user_id,role) VALUES (?,?,'MEMBER')",
+                    ORGANIZATION,
+                    ERASED_USER);
+        });
+
+        migrate(database);
+
+        assertThat(PracticeMigrationFixture.column(database, profile(ERASED_USER)))
+                .as("the profile still gets the tombstone, which the request's receipt counts by key")
+                .containsExactly("erased:" + ERASED_USER + "||||");
+        assertThat(PracticeMigrationFixture.column(database, memberships(ERASED_USER)))
+                .as("the membership stays for the request to delete")
+                .containsExactly("1");
+    }
+
     @Test
     void shouldHaltBeforeTheTombstoneCorrectionWhenAnotherRowHoldsTheTombstoneLogin() throws Exception {
         var database = database("collision");
@@ -184,7 +267,7 @@ class SyncHonoursErasureMigrationTest {
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT count(*) FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG
-                                + "' AND id='1796477740931-5'"))
+                                + "' AND id='1796485088260-5'"))
                 .containsExactly("0");
     }
 

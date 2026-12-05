@@ -200,6 +200,8 @@ public class GitLabSelectedMembershipProjection {
             // person still holds departs (#6185).
             if (userService.isErased(person, snapshot.providerId())) continue;
             User user = userService.findOrCreateUser(person, snapshot.providerId());
+            // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
+            if (user == null && userService.isErased(person, snapshot.providerId())) continue;
             if (user == null) {
                 // The listing is incomplete without this person. The other mirror rows stored so far stay.
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);

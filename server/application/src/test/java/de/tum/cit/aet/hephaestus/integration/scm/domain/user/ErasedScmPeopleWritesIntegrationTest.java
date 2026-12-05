@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -227,6 +230,82 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                         "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=? AND wait_event='PgSleep')",
                         Boolean.class,
                         pid));
+    }
+
+    /**
+     * A sync that updates a managed mirror row holds its row lock until commit. The erasure trigger runs BEFORE UPDATE,
+     * so an UPDATE that named the key columns would lock the row FOR UPDATE and block every foreign-key check on it.
+     */
+    @Test
+    void shouldNotBlockAForeignKeyCheckWhileASyncUpdatesAManagedUser() throws Exception {
+        long userId = insertUser(nativeId(), "managed-" + UUID.randomUUID());
+        var updated = new CountDownLatch(1);
+        var checked = new CountDownLatch(1);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var sync = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                User user = users.findById(userId).orElseThrow();
+                user.setName("Renamed " + userId);
+                // The UPDATE runs now and keeps its row lock until this transaction commits.
+                users.flush();
+                updated.countDown();
+                try {
+                    if (!checked.await(30, TimeUnit.SECONDS))
+                        throw new IllegalStateException("The foreign-key check did not finish");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(updated.await(30, TimeUnit.SECONDS)).isTrue();
+            boolean passed = foreignKeyCheckPasses(userId);
+            checked.countDown();
+            sync.get(30, TimeUnit.SECONDS);
+
+            assertThat(passed)
+                    .as("a referencing write passes its foreign-key check while the sync holds the row")
+                    .isTrue();
+        }
+    }
+
+    /** A foreign-key check takes FOR KEY SHARE on the referenced row; NOWAIT reports a conflicting lock at once. */
+    private boolean foreignKeyCheckPasses(long userId) {
+        try {
+            jdbc.queryForObject("SELECT 1 FROM \"user\" WHERE id=? FOR KEY SHARE NOWAIT", Integer.class, userId);
+            return true;
+        } catch (DataAccessException failure) {
+            // 55P03: lock_not_available, which NOWAIT reports for a conflicting row lock.
+            if (failure.getMostSpecificCause() instanceof SQLException sql && "55P03".equals(sql.getSQLState()))
+                return false;
+            throw failure;
+        }
+    }
+
+    /** An erasure that commits after the linker's check leaves the row empty, and the result does not count it. */
+    @Test
+    void shouldReportNoEmailStoredOnAnErasedPersonsRow() {
+        long nativeId = nativeId();
+        insertUser(nativeId, "no-email-" + UUID.randomUUID());
+        erase(nativeId);
+
+        var stored = new TransactionTemplate(transactions)
+                .execute(status -> users.backfillEmailIfNull(nativeId, provider, "erased@example.com"));
+
+        assertThat(stored).as("the trigger kept the email empty").contains(false);
+    }
+
+    /** A claimant erased after the caller's check is no evidence that another person's login moved. */
+    @Test
+    void shouldRenameNobodyForAClaimantErasedAfterTheCallersCheck() {
+        String login = "claimed-" + UUID.randomUUID();
+        long holderId = insertUser(nativeId(), login);
+        long claimant = nativeId();
+        erase(claimant);
+
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> users.freeLoginConflicts(login, claimant, provider));
+
+        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, holderId))
+                .as("the holder keeps the login")
+                .isEqualTo(login);
     }
 
     private long insertUser(long nativeId, String login) {

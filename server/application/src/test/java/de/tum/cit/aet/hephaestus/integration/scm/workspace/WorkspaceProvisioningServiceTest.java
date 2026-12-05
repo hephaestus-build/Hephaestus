@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -319,6 +321,31 @@ class WorkspaceProvisioningServiceTest {
 
         verify(workspaceMembershipService).createMembership(workspace, 199L, Membership.WorkspaceRole.ADMIN);
         verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
+    }
+
+    /** The default admin is optional: a refused identity is skipped, and the bootstrap goes on (#6185). */
+    @Test
+    void shouldSkipARefusedDefaultAdminAndFinishTheBootstrap() {
+        Workspace workspace = new Workspace();
+        workspace.setId(42L);
+        workspace.setWorkspaceSlug("ls1intum");
+        workspace.setDisplayName("ls1intum");
+        User admin = new User();
+        admin.setId(99L);
+        admin.setLogin("admin");
+        admin.setType(User.Type.USER);
+        when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(true);
+        when(workspaceRepository.findByWorkspaceSlug("aet-org")).thenReturn(Optional.empty());
+        when(workspaceRepository.findFirstByKindOrderByIdAsc(WorkspaceKind.TEAM))
+                .thenReturn(Optional.of(workspace));
+        when(userRepository.findByLogin("admin")).thenReturn(Optional.of(admin));
+        when(workspaceMembershipService.accountIdForUser(admin.getId()))
+                .thenThrow(new HumanAccountRefusedException(HumanAccount.Refusal.ERASED));
+
+        provisioningService.bootstrapDefaultPatWorkspace();
+
+        verify(workspaceMembershipService, never())
+                .createMembership(any(Workspace.class), anyLong(), any(Membership.WorkspaceRole.class));
     }
 
     @Test

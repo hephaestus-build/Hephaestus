@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.workspace;
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -347,7 +348,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     .block(Duration.ofSeconds(10));
         } catch (Exception e) {
             log.debug(
-                    "GET /api/v4/user failed; trying the group endpoint: serverUrl={}, status={}",
+                    "Skipped GitLab token user lookup: serverUrl={}, status={}",
                     serverUrl,
                     e instanceof WebClientResponseException response
                             ? response.getStatusCode().value()
@@ -432,15 +433,21 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
     private void ensureAdminMembership(Workspace workspace) {
         userRepository.findByLogin("admin").ifPresent(adminUser -> {
-            boolean alreadyMember = memberships.hasMembership(
-                    workspace.getId(), workspaceMembershipService.accountIdForUser(adminUser.getId()));
-            if (alreadyMember) {
+            long adminAccountId;
+            try {
+                adminAccountId = workspaceMembershipService.accountIdForUser(adminUser.getId());
+            } catch (HumanAccountRefusedException refused) {
+                // The default admin is optional: an erased, disabled or owner-erased identity is skipped, and the
+                // bootstrap of the token's owner goes on (#6185).
+                log.debug("Skipped default admin addition: reason={}", refused.refusal());
+                return;
+            }
+            if (memberships.hasMembership(workspace.getId(), adminAccountId)) {
                 log.debug("Skipped adding default admin, already member: workspaceId={}", workspace.getId());
                 return;
             }
             try {
-                workspaceMembershipService.createMembership(
-                        workspace, workspaceMembershipService.accountIdForUser(adminUser.getId()), WorkspaceRole.ADMIN);
+                workspaceMembershipService.createMembership(workspace, adminAccountId, WorkspaceRole.ADMIN);
                 log.info("Added default admin to workspace: workspaceId={}," + " role=ADMIN", workspace.getId());
             } catch (IllegalArgumentException ex) {
                 log.debug("Skipped default admin addition: workspaceId={}", workspace.getId(), ex);

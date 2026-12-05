@@ -204,6 +204,31 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    /** Two different paths on one host are two instances; a bare origin and a path are one (#6185). */
+    @Test
+    void shouldCopyAnErasureToTheBareOriginButNeverToAnotherPathOnTheSameHost() {
+        String host = "paths-" + UUID.randomUUID() + ".example.test";
+        var instanceA = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + "/gitlab-a"));
+        var instanceB = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + "/gitlab-b/"));
+        var bareOrigin = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
+        var identity = new PersonIdentity(Objects.requireNonNull(instanceA.getId()), "42", null);
+        var request = requests.saveAndFlush(new PersonDataRequest());
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            fence.holdForErasure(List.of(identity));
+            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+        });
+
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(bareOrigin.getId()), "42", null))
+                .as("login registration stores the bare origin of the same instance")
+                .isTrue();
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(instanceB.getId()), "42", null))
+                .as("another path on the same host is another instance, whose person 42 is someone else")
+                .isFalse();
+    }
+
     @Test
     void shouldCopyAnErasureToAnAliasCreatedAfterIt() {
         String host = "created-" + UUID.randomUUID() + ".example.test";

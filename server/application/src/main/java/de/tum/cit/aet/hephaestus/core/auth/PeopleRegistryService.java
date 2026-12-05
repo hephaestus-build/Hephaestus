@@ -69,7 +69,10 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Override
     @Transactional
     public Optional<Long> findHuman(PersonIdentity identity) {
-        return owner(identity);
+        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
+                .findFirst()
+                .filter(row -> row.getDisabledAt() == null)
+                .flatMap(row -> identities.findOwnerId(row.getId()));
     }
 
     private Optional<Long> owner(PersonIdentity identity) {

@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceIdentityContributo
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.security.ProviderNamespace;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -95,6 +97,12 @@ public class IdentityRestrictionService
      * The other provider rows of the same type whose namespace equals this row's, in ID order. A restriction exists on
      * each of them, so an exact match on {@code provider_id} finds it whichever alias a writer or reader holds (#6185).
      * A row with no valid origin is equivalent to no other row.
+     *
+     * <p>Rows are aliases when their origins are equal and their paths are equal or one of them is empty. Login
+     * registration stores a bare origin, while a GitLab connection can hold the configured default with a path, so a
+     * bare origin and a path name one instance. Two different non-empty paths are two instances and never aliases. The
+     * rule rests on one GitLab instance per deployment: it cannot tell an instance at the bare origin from another under
+     * a path on the same host, which the product cannot register today.
      */
     public static List<Long> equivalentProviders(JdbcOperations jdbc, long providerId) {
         var target = instance(jdbc, providerId);
@@ -102,12 +110,17 @@ public class IdentityRestrictionService
         return jdbc
                 .query(
                         "SELECT id,server_url FROM identity_provider WHERE type=? AND id<>? ORDER BY id",
-                        (rs, row) ->
-                                new ProviderAlias(rs.getLong(1), ProviderNamespace.of(target.type(), rs.getString(2))),
+                        (rs, row) -> new ProviderAlias(
+                                rs.getLong(1),
+                                ProviderNamespace.of(target.type(), rs.getString(2)),
+                                path(rs.getString(2))),
                         target.type(),
                         providerId)
                 .stream()
                 .filter(alias -> alias.origin().isPresent() && alias.origin().equals(target.origin()))
+                .filter(alias -> alias.path().equals(target.path())
+                        || alias.path().isEmpty()
+                        || target.path().isEmpty())
                 .map(ProviderAlias::id)
                 .toList();
     }
@@ -117,16 +130,31 @@ public class IdentityRestrictionService
                 "SELECT type,server_url FROM identity_provider WHERE id=?",
                 (rs, row) -> {
                     String type = Objects.requireNonNull(rs.getString(1));
-                    return new ProviderInstance(type, ProviderNamespace.of(type, rs.getString(2)));
+                    return new ProviderInstance(
+                            type, ProviderNamespace.of(type, rs.getString(2)), path(rs.getString(2)));
                 },
                 providerId);
         if (instance.size() != 1) throw new IllegalStateException("The exact provider namespace does not exist");
         return instance.getFirst();
     }
 
-    private record ProviderInstance(String type, Optional<String> origin) {}
+    /** The URL's path without trailing slashes; empty for a bare origin or a URL that cannot be read. */
+    private static String path(@Nullable String serverUrl) {
+        if (serverUrl == null) return "";
+        try {
+            String path = new URI(serverUrl.trim()).getPath();
+            if (path == null) return "";
+            int end = path.length();
+            while (end > 0 && path.charAt(end - 1) == '/') end--;
+            return path.substring(0, end);
+        } catch (URISyntaxException unreadable) {
+            return "";
+        }
+    }
 
-    private record ProviderAlias(long id, Optional<String> origin) {}
+    private record ProviderInstance(String type, Optional<String> origin, String path) {}
+
+    private record ProviderAlias(long id, Optional<String> origin, String path) {}
 
     public void suppress(
             PersonScope scope, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {

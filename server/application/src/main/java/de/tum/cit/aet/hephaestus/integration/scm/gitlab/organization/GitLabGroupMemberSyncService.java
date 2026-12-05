@@ -270,6 +270,7 @@ public class GitLabGroupMemberSyncService {
             } while (pageCount < MAX_PAGINATION_PAGES);
 
             Map<Long, OrganizationMemberRole> syncedRoles = new HashMap<>();
+            Map<Long, Long> nativeIds = new HashMap<>();
             Set<Long> kept = new HashSet<>();
             boolean complete = syncCompletedNormally && everyMemberIdentified;
             if (complete) {
@@ -283,6 +284,7 @@ public class GitLabGroupMemberSyncService {
                         break;
                     }
                     syncedRoles.put(userId, mapAccessLevel(listed.accessLevel()));
+                    nativeIds.put(userId, listed.nativeId());
                 }
             }
             if (complete) {
@@ -295,6 +297,9 @@ public class GitLabGroupMemberSyncService {
                     // A row the database refused for an erasure is not kept, so stale removal deletes a stored one.
                     kept.clear();
                     syncedRoles.forEach((userId, role) -> {
+                        // Checked again in the transaction that writes: an erasure admitted since the first check
+                        // keeps the row out, and the check wakes the restricted-identity sweep after this commit.
+                        if (erased.erased(providerId, Objects.requireNonNull(nativeIds.get(userId)))) return;
                         if (organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0) {
                             kept.add(userId);
                         }

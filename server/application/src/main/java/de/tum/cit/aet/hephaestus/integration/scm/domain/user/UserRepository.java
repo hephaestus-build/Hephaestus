@@ -128,7 +128,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Releases a login reassigned by current provider evidence. Requires {@link #acquireLoginLock};
-     * saved signup metadata is not sufficient evidence to rename another actor.
+     * saved signup metadata is not sufficient evidence to rename another actor. An erased claimant is no evidence: the
+     * statement checks the claimant again, so an erasure that commits after the caller's check renames nobody (#6185).
      */
     @Modifying
     @Query(value = """
@@ -136,6 +137,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         WHERE LOWER("user".login) = LOWER(:login)
           AND "user".native_id != :nativeId
           AND "user".provider_id = :providerId
+          AND NOT public.person_identity_erased(:providerId, CAST(:nativeId AS text), '')
         """, nativeQuery = true)
     void freeLoginConflicts(
             @Param("login") String login, @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
@@ -214,14 +216,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * {@code publicEmail} is hidden but whose commit identity reveals an
      * institutional address). Never overwrites an existing email.
      *
-     * @return number of rows updated (0 when the user already has an email)
+     * @return whether the row now holds the email: empty when the user already has one, and {@code false} when the
+     *     erasure trigger kept an erased person's row empty, also if the erasure committed after the caller's check
      */
-    @Modifying
     @Transactional
-    @Query(
-            value = "UPDATE \"user\" SET email = :email"
-                    + " WHERE native_id = :nativeId AND provider_id = :providerId AND email IS NULL",
-            nativeQuery = true)
-    int backfillEmailIfNull(
+    @Query(value = """
+            UPDATE "user" SET email = :email
+             WHERE native_id = :nativeId AND provider_id = :providerId AND email IS NULL
+            RETURNING email IS NOT NULL
+            """, nativeQuery = true)
+    Optional<Boolean> backfillEmailIfNull(
             @Param("nativeId") long nativeId, @Param("providerId") long providerId, @Param("email") String email);
 }

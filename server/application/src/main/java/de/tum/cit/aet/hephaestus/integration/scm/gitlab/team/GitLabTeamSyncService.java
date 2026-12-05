@@ -548,6 +548,8 @@ public class GitLabTeamSyncService {
                 // removal deletes a membership that a sync stored again (#6185).
                 if (gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 User user = gitLabUserService.findOrCreateUser(listed.lookup(), providerId);
+                // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
+                if (user == null && gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 if (user == null) {
                     status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());

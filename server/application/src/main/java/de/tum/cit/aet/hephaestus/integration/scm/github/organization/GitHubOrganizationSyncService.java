@@ -46,6 +46,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -76,6 +77,7 @@ public class GitHubOrganizationSyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final IdentityProviderLookup identityProviders;
+    private final TransactionTemplate transactionTemplate;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubOrganizationSyncService(
@@ -87,7 +89,8 @@ public class GitHubOrganizationSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            IdentityProviderLookup identityProviders) {
+            IdentityProviderLookup identityProviders,
+            TransactionTemplate transactionTemplate) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
@@ -97,6 +100,7 @@ public class GitHubOrganizationSyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.identityProviders = identityProviders;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
@@ -397,13 +401,17 @@ public class GitHubOrganizationSyncService {
             long providerId = Objects.requireNonNull(organization.getProvider().getId());
             User user = userProcessor.ensureExists(userDTO, providerId);
 
-            // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
-            if (user != null && !erased.erased(providerId, Objects.requireNonNull(userDTO.getDatabaseId()))) {
-                // Get role from edge
+            if (user != null) {
+                long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
+                Long userId = user.getId();
                 OrganizationMemberRole role = mapRole(edge.getRole());
-
-                // A row the database refused for an erasure is neither kept nor counted.
-                if (organizationMembershipRepository.upsertMembership(organization.getId(), user.getId(), role) == 0) {
+                // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one. The
+                // check runs in the short transaction that writes, so it wakes the restricted-identity sweep after the
+                // row commits. A row the database refused for an erasure is neither kept nor counted (#6185).
+                boolean kept = Boolean.TRUE.equals(transactionTemplate.execute(status -> !erased.erased(
+                                providerId, databaseId)
+                        && organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0));
+                if (!kept) {
                     continue;
                 }
                 syncedUserIds.add(user.getId());
