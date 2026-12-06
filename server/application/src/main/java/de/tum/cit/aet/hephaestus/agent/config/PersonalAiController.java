@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalAiScope;
-import de.tum.cit.aet.hephaestus.core.exception.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.core.exception.MentoringProblems;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
@@ -18,10 +16,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -41,8 +37,6 @@ import org.springframework.web.bind.annotation.RestController;
 @WorkspaceAgnostic("Personal conversations belong to the authenticated account and have no workspace")
 @RequiredArgsConstructor
 public class PersonalAiController {
-    private static final String UNAVAILABLE = "Your account cannot use personal AI conversations now.";
-
     private final PersonalModelAdmission admission;
     private final PersonalAiScope scope;
     private final PersonalAiScopeConfirmation confirmation;
@@ -85,15 +79,7 @@ public class PersonalAiController {
             description = "Your AI choice changed since you saw it (changed-since-shown). Nothing was recorded.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public PersonalAiReadinessDTO confirmPersonalAiScope(@Valid @RequestBody PersonalAiScopeRequestDTO request) {
-        long accountId = PersonAct.fromPrincipal().requireSelf();
-        switch (confirmation.confirm(accountId, request.aiChoice())) {
-            case UNAVAILABLE -> throw new AccessForbiddenException(UNAVAILABLE);
-            case CHOICE_CHANGED ->
-                throw new ErrorResponseException(
-                        HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("ai-choice"), null);
-            case CONFIRMED -> {}
-        }
-        return readiness(accountId);
+        return confirmation.confirm(PersonAct.fromPrincipal().requireSelf(), request.aiChoice());
     }
 
     @DeleteMapping("/scope")
@@ -116,19 +102,7 @@ public class PersonalAiController {
         return readiness(accountId);
     }
 
-    /**
-     * Reads readiness in its own transaction, after the write committed: it holds the person-data fence before the
-     * account row, and a write that already held the account row would take them in the other order.
-     */
     private PersonalAiReadinessDTO readiness(long accountId) {
-        return new PersonalAiReadinessDTO(
-                switch (admission.status(accountId)) {
-                    case PERSON_UNAVAILABLE -> throw new AccessForbiddenException(UNAVAILABLE);
-                    case CHOOSE_AI -> PersonalAiState.CHOOSE_AI;
-                    case AI_OFF -> PersonalAiState.AI_OFF;
-                    case CONFIRM_SCOPE -> PersonalAiState.CONFIRM_SCOPE;
-                    case NOT_SET_UP -> PersonalAiState.NOT_SET_UP;
-                    case READY -> PersonalAiState.READY;
-                });
+        return PersonalAiReadinessDTO.from(admission.status(accountId));
     }
 }

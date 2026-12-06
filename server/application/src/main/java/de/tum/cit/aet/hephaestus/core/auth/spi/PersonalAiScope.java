@@ -9,10 +9,11 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 public interface PersonalAiScope {
     /**
      * Records that the AI choice that the person saw, {@code shown}, also covers personal conversations, while it is
-     * still the account's choice. It locks the account row, so a choice saved in another tab either commits first and
-     * refuses this confirmation, or waits for it and then clears it. A confirmed scope stays as it is, and a choice of
-     * no AI records nothing. It runs in the caller's transaction, which already holds the account's person-data write
-     * fence: the fence admits only an active account with no processing restriction.
+     * still the account's choice. The caller must take
+     * {@link de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence#holdForAccountRecordUpdate}
+     * in the same transaction. The fence admits an active account without a processing restriction and locks its
+     * row. A new choice either commits first and prevents this confirmation, or waits for it and then clears it.
+     * A confirmed scope stays as it is, and a choice of no AI records nothing.
      *
      * @return {@code false} when the account's choice is no longer {@code shown}; nothing was written
      */
