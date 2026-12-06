@@ -44,8 +44,9 @@ class MentorAnswers {
         long workspace = Objects.requireNonNull(request.getScopeWorkspaceId());
         long binding = Objects.requireNonNull(request.getAudienceConnectionId());
         String container = Objects.requireNonNull(request.getAudienceContainerId());
-        var _ = places.insertSlack(UUID.randomUUID(), account, kind, workspace, binding, container, root);
-        return places.findSlack(account, kind, workspace, binding, container, root)
+        var place = new MentorPlaceRepository.SlackPlace(account, kind, workspace, binding, container, root);
+        var _ = places.insertSlack(UUID.randomUUID(), place);
+        return places.findSlack(place)
                 .orElseThrow(() -> new IllegalStateException("The request " + request.getId() + " has no Slack place"));
     }
 }

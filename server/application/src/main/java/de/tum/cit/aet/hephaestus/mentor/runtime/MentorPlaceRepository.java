@@ -37,30 +37,23 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
     @Modifying
     @Query(value = """
             INSERT INTO mentor_place(id, account_id, kind, workspace_id, binding_id, container_id, thread_root, created_at)
-            VALUES (:id, :account, :kind, :workspace, :binding, :container, CAST(:threadRoot AS varchar), clock_timestamp())
+            VALUES (:id, :#{#p.account()}, :#{#p.kind()}, :#{#p.workspace()}, :#{#p.binding()}, :#{#p.container()},
+                CAST(:#{#p.threadRoot()} AS varchar), clock_timestamp())
             ON CONFLICT ON CONSTRAINT uk_mentor_place_coordinates DO NOTHING
             """, nativeQuery = true)
-    int insertSlack(
-            @Param("id") UUID id,
-            @Param("account") long account,
-            @Param("kind") String kind,
-            @Param("workspace") long workspace,
-            @Param("binding") long binding,
-            @Param("container") String container,
-            @Param("threadRoot") @Nullable String threadRoot);
+    int insertSlack(@Param("id") UUID id, @Param("p") SlackPlace place);
 
     @Query(value = """
             SELECT id FROM mentor_place
-            WHERE account_id = :account AND kind = :kind AND workspace_id = :workspace AND binding_id = :binding
-                AND container_id = :container AND thread_root IS NOT DISTINCT FROM CAST(:threadRoot AS varchar)
+            WHERE account_id = :#{#p.account()} AND kind = :#{#p.kind()} AND workspace_id = :#{#p.workspace()}
+                AND binding_id = :#{#p.binding()} AND container_id = :#{#p.container()}
+                AND thread_root IS NOT DISTINCT FROM CAST(:#{#p.threadRoot()} AS varchar)
             """, nativeQuery = true)
-    Optional<UUID> findSlack(
-            @Param("account") long account,
-            @Param("kind") String kind,
-            @Param("workspace") long workspace,
-            @Param("binding") long binding,
-            @Param("container") String container,
-            @Param("threadRoot") @Nullable String threadRoot);
+    Optional<UUID> findSlack(@Param("p") SlackPlace place);
+
+    /** A person's Slack place by its coordinates: a DM has no thread root, and a DM thread has its root. */
+    record SlackPlace(
+            long account, String kind, long workspace, long binding, String container, @Nullable String threadRoot) {}
 
     /** Every account's Slack places of the workspace; each message goes with its place, and an app place stays. */
     // The released function keeps its Slack-only flag, so a server of the previous release still finds it.
