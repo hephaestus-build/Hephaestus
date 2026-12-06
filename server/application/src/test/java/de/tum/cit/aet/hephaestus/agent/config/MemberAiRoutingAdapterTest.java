@@ -158,11 +158,13 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
                 .thenReturn(List.of(cloud, inHouse));
 
-        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L))).contains(cloud);
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(cloud);
 
         cloud.setEnabled(false);
 
-        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L))).contains(inHouse);
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(inHouse);
     }
 
     @Test
