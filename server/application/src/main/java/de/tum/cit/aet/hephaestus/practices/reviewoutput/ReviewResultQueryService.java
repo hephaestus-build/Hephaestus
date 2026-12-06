@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -42,6 +43,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -160,9 +162,21 @@ public class ReviewResultQueryService {
     private Map<UUID, List<ReviewAnchorDTO>> anchors(long workspaceId, List<Result> content, Set<UUID> permitted) {
         Map<UUID, List<CitedElement>> byResult = new HashMap<>();
         Set<SubmittedSnapshots.SnapshotRef> refs = new HashSet<>();
+        var readable =
+                content.stream().map(Result::getId).filter(permitted::contains).toList();
+        // A problem's citations name elements too, and the permit above read their sources as it read the result's.
+        Map<UUID, List<JsonNode>> problemCitations = new HashMap<>();
+        if (!readable.isEmpty())
+            for (var row : problems.findCitations(workspaceId, readable))
+                row.citations()
+                        .forEach(citation -> problemCitations
+                                .computeIfAbsent(row.resultId(), id -> new ArrayList<>())
+                                .add(citation));
         for (var result : content) {
             if (!permitted.contains(result.getId())) continue;
-            var elements = result.citations().stream()
+            var elements = Stream.concat(
+                            result.citations().stream(),
+                            problemCitations.getOrDefault(result.getId(), List.of()).stream())
                     .map(citation -> citedElement(citation.path("anchor"), result.getItemVersion()))
                     .filter(Objects::nonNull)
                     .distinct()

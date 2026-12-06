@@ -162,6 +162,7 @@ public class TeamStorageData {
                 person,
                 recordedAt,
                 false,
+                null,
                 null);
     }
 
@@ -180,7 +181,32 @@ public class TeamStorageData {
                 null,
                 at,
                 false,
-                evidence);
+                evidence,
+                null);
+    }
+
+    /** A submitted version's observation that is not met, whose only citations are on its one problem. */
+    @Transactional
+    public UUID resultWithProblemCitations(
+            ReviewIntegrationData.Scenario scenario,
+            UUID team,
+            long item,
+            UUID version,
+            Instant at,
+            String problemCitations) {
+        return copy(
+                scenario,
+                ResultOutcome.NOT_MET,
+                "TEAM",
+                team,
+                "SUBMITTED_VERSION",
+                item,
+                version.toString(),
+                null,
+                at,
+                false,
+                "{\"citations\":[]}",
+                problemCitations);
     }
 
     /** A team review's result on {@code itemVersion} whose review is still running: it has no seal and no close. */
@@ -196,6 +222,7 @@ public class TeamStorageData {
                 null,
                 Instant.now(),
                 true,
+                null,
                 null);
     }
 
@@ -224,6 +251,7 @@ public class TeamStorageData {
                 person,
                 recordedAt,
                 false,
+                null,
                 null);
     }
 
@@ -246,7 +274,8 @@ public class TeamStorageData {
             @Nullable Long person,
             Instant recordedAt,
             boolean open,
-            @Nullable String evidence) {
+            @Nullable String evidence,
+            @Nullable String problemCitations) {
         Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
@@ -307,10 +336,13 @@ public class TeamStorageData {
                 .update();
         jdbc.sql("""
                 INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
-                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text)))).*
+                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text))
+                  || CASE WHEN CAST(:citations AS jsonb) IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object('citations', CAST(:citations AS jsonb)) END)).*
                 FROM problem p WHERE p.result_id = :base AND p.workspace_id = :ws
                 """)
                 .param("result", result.toString())
+                .param("citations", problemCitations)
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();

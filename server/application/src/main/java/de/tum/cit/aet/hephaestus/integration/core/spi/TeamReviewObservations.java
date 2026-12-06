@@ -57,8 +57,9 @@ public interface TeamReviewObservations {
      * delivered feedback.
      *
      * @param outcome one of {@link #OUTCOMES}
-     * @param anchors the elements of the reviewed submitted version that the observation's citations name, as the
-     *     server admitted them, without duplicates and in citation order. Empty when the summary is withheld or no
+     * @param anchors the elements of the reviewed submitted version that the observation's citations and its
+     *     problems' citations name, as the server admitted them, without duplicates and in citation order (the
+     *     observation's own first, then each problem's in its order). Empty when the summary is withheld or no
      *     snapshot id resolves.
      */
     record Observation(

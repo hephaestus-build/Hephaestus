@@ -151,6 +151,34 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(observed.anchors()).isEmpty();
     }
 
+    /**
+     * A problem's citations name elements too: an observation whose only citations are on its problem has their
+     * anchors, on the member route and at the port.
+     */
+    @Test
+    void shouldReadTheAnchorsOfAProblemsCitationsWhenTheObservationItselfCitesNothing() {
+        var capture = teams.capturedBoard(course, board, a);
+        UUID version = capture.versionId();
+        String problemCitations = "[%s,%s]"
+                .formatted(
+                        citation(version, "team.work.elements", "board", "sticky"),
+                        citation(version, "team.work.supporting", "notes", "note"));
+        UUID result = teams.resultWithProblemCitations(scenario, team, item, version, SECOND, problemCitations);
+        UUID review = reviewOf(result);
+        close(review, SECOND);
+        pair(review, result, "JUDGED");
+        completeCustody(review, result, true);
+        var fixture = new AnchoredObservation(
+                result,
+                review,
+                List.of(
+                        new TeamReviewObservations.Anchor(version, capture.boardSnapshotId(), "sticky"),
+                        new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")));
+
+        assertThat(memberResult(fixture).path("anchors")).isEqualTo(json.valueToTree(fixture.anchors()));
+        assertThat(portObservation(fixture).anchors()).containsExactlyElementsOf(fixture.anchors());
+    }
+
     /** The port that a host reads through (H1d), with the route's guard and answers. */
     @Test
     void shouldReadTheSameGuardedPageThroughThePortAndAnswerAnUnreadableReviewAsUnknown() {
@@ -367,19 +395,24 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         UUID review = reviewOf(result);
         close(review, SECOND);
         pair(review, result, "JUDGED");
-        jdbc.update("""
-                UPDATE review_item
-                SET detail = jsonb_set(detail, '{custody}', jsonb_build_object(
-                  'complete', CAST(? AS boolean), 'refused', false, 'repositoryIds', '[]'::jsonb,
-                  'sourceJobIds', '[]'::jsonb))
-                WHERE workspace_id = ? AND review_id = ? AND result_id = ?
-                """, completeCustody, id(), review, result);
+        completeCustody(review, result, completeCustody);
         return new AnchoredObservation(
                 result,
                 review,
                 List.of(
                         new TeamReviewObservations.Anchor(version, capture.boardSnapshotId(), "sticky"),
                         new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")));
+    }
+
+    /** Records whether the review read every source of the observation, which the delivery gate checks. */
+    private void completeCustody(UUID review, UUID result, boolean complete) {
+        jdbc.update("""
+                UPDATE review_item
+                SET detail = jsonb_set(detail, '{custody}', jsonb_build_object(
+                  'complete', CAST(? AS boolean), 'refused', false, 'repositoryIds', '[]'::jsonb,
+                  'sourceJobIds', '[]'::jsonb))
+                WHERE workspace_id = ? AND review_id = ? AND result_id = ?
+                """, complete, id(), review, result);
     }
 
     private static String citation(UUID version, String sourceKind, String snapshotKey, String elementId) {
