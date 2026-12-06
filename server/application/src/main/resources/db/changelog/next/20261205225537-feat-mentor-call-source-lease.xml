@@ -29,4 +29,25 @@ CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
             ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1796511337900-2" author="hephaestus">
+        <comment>The mentor's review runner takes the accounts whose live review request ends first, across accounts, so a busy pass cannot leave the oldest sealed reviews to expire. Row-level security shows mentor rows only to their owner, so only a definer function can list them. It returns account ids only and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_review_due(lim integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT account_id FROM public.mentor_request
+            WHERE owner_kind = 'PERSONAL' AND kind = 'REVIEW' AND state IN ('OPEN', 'RUNNING')
+                AND deadline > statement_timestamp()
+            GROUP BY account_id
+            ORDER BY min(deadline), account_id
+            LIMIT $1
+    $$;
+ALTER FUNCTION public.mentor_review_due(integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_due(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_due(integer) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.mentor_review_due(integer)</sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

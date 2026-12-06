@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -22,11 +24,15 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -54,6 +60,7 @@ class MentorReviewRunnerTest {
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorReviewRepository reviews = mock(MentorReviewRepository.class);
+    private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
     private final TransactionTemplate transactions = new TransactionTemplate() {
@@ -62,8 +69,16 @@ class MentorReviewRunnerTest {
             return action.doInTransaction(new SimpleTransactionStatus());
         }
     };
-    private final MentorReviewRunner runner =
-            new MentorReviewRunner(attempts, reviews, mock(OwnerScope.class), transactions, workPlaces, calls);
+    private final MentorReviewRunner runner = new MentorReviewRunner(
+            attempts,
+            reviews,
+            intake,
+            mock(OwnerScope.class),
+            transactions,
+            workPlaces,
+            calls,
+            new MentorReviewProperties(true),
+            new SimpleMeterRegistry());
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -76,7 +91,7 @@ class MentorReviewRunnerTest {
 
     @BeforeEach
     void setUp() {
-        when(attempts.claim(ACCOUNT, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+        when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
                 .thenReturn(List.of(lease));
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         var sealed = mock(MentorReviewRepository.Sealed.class);
@@ -224,8 +239,8 @@ class MentorReviewRunnerTest {
     @ParameterizedTest
     @CsvSource({
         "AI_CHOICE, true, CONSENT_CHANGED",
-        "TEAM_AI_NOT_PERMITTED, true, CONSENT_CHANGED",
-        "ROUTE_CHANGED, true, LIMITS_CHANGED",
+        "TEAM_AI_NOT_PERMITTED, true, AUTHORIZATION_CHANGED",
+        "ROUTE_CHANGED, true, NOT_ADMITTED",
         "ATTEMPT_ENDED, true, STALE_ATTEMPT",
         "CAPACITY, false, ",
         "STATUS_502, false, "
@@ -237,6 +252,58 @@ class MentorReviewRunnerTest {
 
         if (refusal == null) verify(attempts, never()).commit(any(), any());
         else verify(attempts).commit(lease, new Outcome.Failed(refusal));
+    }
+
+    /**
+     * Opus P2-1: a stalled model call holds only its own account. The tick returns at once, starts no second attempt
+     * of the stalled account, and starts at most {@link MentorReviewRunner#SLOTS} accounts at once, the account whose
+     * request ends first leading.
+     */
+    @Test
+    void shouldReturnAtOnceAndRunAtMostTheSlotsWhileACallStalls() throws Exception {
+        var stalled = new CountDownLatch(1);
+        var started = new CountDownLatch(MentorReviewRunner.SLOTS);
+        when(attempts.claim(anyLong(), eq(MentorRequest.Kind.REVIEW), eq(WorkClass.BACKGROUND), eq(1), any()))
+                .thenAnswer(call -> {
+                    started.countDown();
+                    stalled.await(10, TimeUnit.SECONDS);
+                    return List.of();
+                });
+        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenReturn(List.of(11L, 12L, 13L, 14L, 15L, 16L));
+        try {
+            long before = System.nanoTime();
+            runner.tick();
+            runner.tick();
+            assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(2));
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+            verify(attempts, never()).claim(eq(15L), any(), any(), anyInt(), any());
+            verify(attempts, never()).claim(eq(16L), any(), any(), anyInt(), any());
+            for (long account = 11; account <= 14; account++)
+                verify(attempts, times(1)).claim(eq(account), any(), any(), anyInt(), any());
+        } finally {
+            stalled.countDown();
+            runner.stop();
+        }
+    }
+
+    /** The tick starts nothing while the mentor's reviews are off. */
+    @Test
+    void shouldStartNothingWhileTheReviewsAreOff() {
+        var off = new MentorReviewRunner(
+                attempts,
+                reviews,
+                intake,
+                mock(OwnerScope.class),
+                transactions,
+                workPlaces,
+                calls,
+                new MentorReviewProperties(false),
+                new SimpleMeterRegistry());
+
+        off.tick();
+
+        verifyNoInteractions(intake, reviews);
     }
 
     private Outcome.Reviewed committed() {

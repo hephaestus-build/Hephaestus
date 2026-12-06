@@ -116,7 +116,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private OnWorkFeedback onWork;
 
     @Autowired
-    private MentorDispatchFence dispatch;
+    private MentorCallSourceRepository callSourceRows;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -495,6 +495,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldSendOnlyWhileTheFenceHoldsTheAttempt() {
+        // The fence on this test's runtime, whose route port admits the test's made-up model.
+        MentorDispatchFence dispatch =
+                new MentorReviewDispatch(callSourceRows, reviews, copies, new TransactionTemplate(transactions));
         AttemptLease lease = leased();
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
@@ -621,9 +624,14 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldHoldACallsLedgerRowOnlyWhileTheOwnersWritesAreAdmitted() throws Exception {
-        AttemptLease lease = leased();
+        AttemptLease lapsed = leased();
+        assertThat(holdForCall(lapsed)).isTrue();
+        lapse(lapsed);
+        assertThat(holdForCall(lapsed)).as("a lapsed lease").isFalse();
+        AttemptLease lease = claim();
         assertThat(holdForCall(lease)).isTrue();
 
+        // An erasure admits last, because an account that is being deleted never becomes active again.
         var held = new CountDownLatch(1);
         var erasure =
                 CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -643,11 +651,6 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofMillis(300));
         erasure.get(10, TimeUnit.SECONDS);
-
-        owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", seeds.account());
-        assertThat(holdForCall(lease)).isTrue();
-        lapse(lease);
-        assertThat(holdForCall(lease)).isFalse();
     }
 
     private boolean holdForCall(AttemptLease lease) {

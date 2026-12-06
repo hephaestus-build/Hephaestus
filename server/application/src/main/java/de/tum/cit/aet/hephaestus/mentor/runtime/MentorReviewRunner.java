@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -12,20 +14,34 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs one account's due review attempts (RV3a2-1): the work call of a sealed review. Each step runs in its own
- * transaction and the runner holds none: the claim, the prepare, the work-place read, the model call, the check and the
- * commit. A caller that held one while the model answers could hold the person's fences for minutes and deadlock with
- * an erasure.
+ * Runs the due review attempts (RV3a2-1): the work call of a sealed review. It has its own schedule, apart from the
+ * review pass, so a slow model call never delays intake, the timeouts or the team endings. Each tick takes the accounts
+ * whose live review request ends first, across every account, and runs at most {@link #SLOTS} of them at once, each on
+ * its own virtual thread. An account that still runs is not started again.
+ *
+ * <p>Each step runs in its own transaction and the runner holds none: the claim, the prepare, the work-place read, the
+ * model call, the check and the commit. A caller that held one while the model answers could hold the person's fences
+ * for minutes and deadlock with an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
  * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted),
@@ -36,22 +52,66 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnAgentRuntime
 @OwnerScope.StoredOwnerOperation
+@WorkspaceAgnostic("It iterates accounts, not workspaces: each account's work runs bound to that account alone")
 @RequiredArgsConstructor
 class MentorReviewRunner {
+    private static final Logger log = LoggerFactory.getLogger(MentorReviewRunner.class);
+
     /** How long a claim holds an attempt: the work-place read, the model call and the check fit in it. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
+    /** At most this many accounts' review attempts run at once on one replica. */
+    static final int SLOTS = 4;
+
     private final MentorAttempts attempts;
     private final MentorReviewRepository reviews;
+    private final MentorReviewIntakePass intake;
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
     private final WorkPlaceCompositions workPlaces;
     private final ReviewModelCalls calls;
+    private final MentorReviewProperties properties;
+    private final MeterRegistry meters;
+    private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+
+    /**
+     * Starts the next accounts' review attempts, the account whose request ends first leading, while fewer than
+     * {@link #SLOTS} run. It returns at once: each attempt runs on its own thread, and a failed one is counted and left
+     * for a later claim.
+     */
+    @Scheduled(fixedDelay = 15, initialDelay = 45, timeUnit = TimeUnit.SECONDS)
+    public void tick() {
+        if (!properties.enabled()) return;
+        for (long account : intake.due(SLOTS * 4)) {
+            if (running.size() >= SLOTS) return;
+            if (!running.add(account)) continue;
+            threads.execute(() -> {
+                try {
+                    var _ = run(account);
+                } catch (RuntimeException failed) {
+                    meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
+                            .increment();
+                    log.warn(
+                            "The mentor's review attempt failed for one account; its lease lapses and a later claim"
+                                    + " tries it again",
+                            failed);
+                } finally {
+                    running.remove(account);
+                }
+            });
+        }
+    }
+
+    @PreDestroy
+    void stop() {
+        threads.shutdownNow();
+    }
 
     /** Runs the account's next due review attempt, if any; the number of attempts it ended. */
     int run(long account) {
         int ended = 0;
-        for (var lease : attempts.claim(account, WorkClass.BACKGROUND, 1, LEASE))
+        for (var lease : attempts.claim(account, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
             if (answer(lease) instanceof CommitResult.Settled) ended++;
         return ended;
     }
@@ -116,8 +176,9 @@ class MentorReviewRunner {
     private @Nullable CommitResult refused(AttemptLease lease, String reason, boolean ended) {
         if (!ended) return null;
         var refusal = switch (reason) {
-            case "AI_CHOICE", "TEAM_AI_NOT_PERMITTED" -> Refusal.CONSENT_CHANGED;
-            case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> Refusal.LIMITS_CHANGED;
+            case "AI_CHOICE" -> Refusal.CONSENT_CHANGED;
+            case "TEAM_AI_NOT_PERMITTED" -> Refusal.AUTHORIZATION_CHANGED;
+            case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> Refusal.NOT_ADMITTED;
             default -> Refusal.STALE_ATTEMPT;
         };
         return attempts.commit(lease, new Outcome.Failed(refusal));

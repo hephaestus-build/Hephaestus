@@ -11,18 +11,17 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
  * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
- * account with review work, the intake of its sealed reviews, the control pass over its review requests, then its next
- * due review attempt; then the control pass of each project team with mentor work. Intake and control are database
- * only. The review attempt calls a model, so it runs only with the agent runtime ({@link MentorReviewRunner}). Each
- * step skips a row that another transaction holds, so every replica can run them at once. A step that fails for an
- * owner is counted ({@link MentorMetrics#REVIEW_PASS_FAILURES}) and passed over until the next run, and the account's
- * other steps still run.
+ * account with review work, the intake of its sealed reviews, then the control pass over its review requests; then the
+ * control pass of each project team with mentor work. All are database only and skip a row that another transaction
+ * holds, so every replica can run them at once. The review attempts, which call a model, run on their own schedule
+ * ({@link MentorReviewRunner}), so a slow call never delays this pass. A step that fails for an owner is counted
+ * ({@link MentorMetrics#REVIEW_PASS_FAILURES}) and passed over until the next run, and the account's other step still
+ * runs.
  */
 @Component
 @ConditionalOnServerRole
@@ -38,7 +37,6 @@ public class MentorReviewPass {
     private final MentorReviewIntakePass intake;
     private final MentorAttempts attempts;
     private final MentorTeamAttempts teamAttempts;
-    private final ObjectProvider<MentorReviewRunner> runner;
     private final MeterRegistry meters;
 
     @Scheduled(fixedDelay = 15, initialDelay = 30, timeUnit = TimeUnit.SECONDS)
@@ -67,18 +65,6 @@ public class MentorReviewPass {
                     failed("timeouts");
                     log.warn(
                             "The mentor's review timeouts failed for one account; the next run tries it again", failed);
-                }
-                @Nullable MentorReviewRunner reviews = runner.getIfAvailable();
-                if (reviews != null) {
-                    try {
-                        var _ = reviews.run(account);
-                    } catch (RuntimeException failed) {
-                        failed("run");
-                        log.warn(
-                                "The mentor's review attempt failed for one account; its lease lapses and a later"
-                                        + " claim tries it again",
-                                failed);
-                    }
                 }
             }
             if (!page.isEmpty()) after = page.getLast();

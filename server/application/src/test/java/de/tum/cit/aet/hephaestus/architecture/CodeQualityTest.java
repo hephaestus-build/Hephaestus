@@ -493,8 +493,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // without one, or with Git mirrors off, still serves the folder's documents
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
-                    "MentorReviewPass", // The review runner calls a model, so it runs only with the agent runtime;
-                    // without it the control pass still ends the review work
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal

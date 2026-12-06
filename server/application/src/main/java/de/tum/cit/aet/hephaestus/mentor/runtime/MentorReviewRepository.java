@@ -24,6 +24,13 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     @Query(value = "SELECT public.mentor_review_owners(:after, :limit)", nativeQuery = true)
     List<Long> owners(@Param("after") long after, @Param("limit") int limit);
 
+    /**
+     * Up to {@code limit} accounts with a live review request, the one whose request ends first leading, across every
+     * account. IDs only: the caller binds each account before it reads a row of it.
+     */
+    @Query(value = "SELECT public.mentor_review_due(:limit)", nativeQuery = true)
+    List<Long> due(@Param("limit") int limit);
+
     /** The account's serialization row; a review-only account gets it at its first intake. */
     @Modifying
     @Query(value = """

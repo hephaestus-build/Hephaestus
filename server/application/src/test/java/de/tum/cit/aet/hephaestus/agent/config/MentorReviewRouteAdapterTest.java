@@ -134,8 +134,8 @@ class MentorReviewRouteAdapterTest {
                 .as("a narrowed choice that reaches no model")
                 .isFalse();
 
-        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT))
-                .thenReturn(Optional.of(binding(31L, 32L)));
+        var moved = binding(31L, 32L);
+        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.of(moved));
         assertThat(routes.routes(person, REVIEW, frozen))
                 .as("a choice or binding now on another model")
                 .isFalse();

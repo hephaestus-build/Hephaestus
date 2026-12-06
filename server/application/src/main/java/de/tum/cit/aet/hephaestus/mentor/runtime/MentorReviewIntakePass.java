@@ -57,6 +57,14 @@ public class MentorReviewIntakePass {
         return rows.owners(after, limit);
     }
 
+    /**
+     * Up to {@code limit} accounts with a live review request, the one whose request ends first leading, across every
+     * account, for the review runner. IDs only.
+     */
+    public List<Long> due(int limit) {
+        return rows.due(limit);
+    }
+
     /** Takes up to {@code limit} of the account's waiting events; returns how many it opened or recorded. */
     @Transactional
     public int admit(long account, int limit) {

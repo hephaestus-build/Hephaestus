@@ -63,6 +63,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
      */
     @Transactional
     public List<AttemptLease> claim(long account, WorkClass workClass, int limit, Duration lease) {
+        return claimOf(account, null, workClass, limit, lease);
+    }
+
+    /** {@link #claim}, of the requests of one kind only, so a runner never takes work that another kind owns. */
+    @Transactional
+    public List<AttemptLease> claim(
+            long account, MentorRequest.Kind kind, WorkClass workClass, int limit, Duration lease) {
+        return claimOf(account, kind, workClass, limit, lease);
+    }
+
+    // Self-invocation bypasses Spring's transactional proxy, so both claims share this one body.
+    private List<AttemptLease> claimOf(
+            long account, MentorRequest.@Nullable Kind kind, WorkClass workClass, int limit, Duration lease) {
         // A lease that is already over would spend one of the attempt's claims on nothing.
         if (!lease.isPositive()) throw new IllegalArgumentException("A lease must last: " + lease);
         if (limit <= 0 || !fence.holdForAccountWrite(account)) return List.of();
@@ -75,7 +88,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
         // A few more candidates than room, so a skipped row does not leave a lease unclaimed this pass.
         var candidates = room <= 0
                 ? List.<MentorAttemptRepository.Due>of()
-                : attempts.due(account, workClass.name(), MentorAttempt.MAX_CLAIMS, (int) room * 2);
+                : attempts.due(
+                        account,
+                        workClass.name(),
+                        kind == null ? null : kind.name(),
+                        MentorAttempt.MAX_CLAIMS,
+                        (int) room * 2);
         for (var due : candidates) {
             if (leases.size() == room) break;
             if (attempts.lockLiveRequestOrSkip(account, due.getRequest(), due.getVersion())
@@ -224,7 +242,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * <p>Lock order: the copy fence shared, the account's write fence, the owner row, what the kind locks before the
      * request ({@link MentorRequestKindRules#holdSources}), the request, the attempt, then what the kind takes. The
      * lease is checked before the kind's guards, so a holder that lost it learns only that. The time that decides is
-     * read after every guard. An outcome of another kind than the request's is refused before any lock.
+     * read after every guard. An outcome of another kind than the request's is refused before the owner row.
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
@@ -404,6 +422,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     failed(
                             switch (refusal) {
                                 case CONSENT_CHANGED, PERSON_UNAVAILABLE -> MentorRequest.EndReason.CONSENT_CHANGED;
+                                case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
+                                case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };

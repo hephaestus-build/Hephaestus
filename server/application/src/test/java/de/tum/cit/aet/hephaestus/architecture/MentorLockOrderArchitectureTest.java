@@ -85,7 +85,14 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
         var teamAttempts = classes.get(MentorTeamAttempts.class);
         assertThat(both)
                 .contains(
-                        attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class)
+                        // Both claims share this body.
+                        attempts.getMethod(
+                                        "claimOf",
+                                        long.class,
+                                        MentorRequest.Kind.class,
+                                        WorkClass.class,
+                                        int.class,
+                                        Duration.class)
                                 .getFullName(),
                         attempts.getMethod("renew", AttemptLease.class, Duration.class)
                                 .getFullName(),

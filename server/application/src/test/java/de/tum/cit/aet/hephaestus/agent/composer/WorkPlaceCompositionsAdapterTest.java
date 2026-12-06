@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -74,9 +75,12 @@ class WorkPlaceCompositionsAdapterTest {
         when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
                         eq(WORKSPACE), eq(REVIEW), eq(WorkPlaceHandoffRow.Producer.COMPOSER), any()))
                 .thenReturn(Optional.of(handoff));
-        var job = mock(ReviewJob.class);
-        when(job.getReviewId()).thenReturn(REVIEW);
-        when(job.getAdmissionDigest()).thenReturn("admission");
+        var job = new ReviewJob();
+        job.setId(JOB);
+        job.setReviewId(REVIEW);
+        RuntimeJobTestData.initialize(job, WORKSPACE);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("admission");
         when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job));
 
         assertThat(adapter.prompt(SEALED)).isEmpty();

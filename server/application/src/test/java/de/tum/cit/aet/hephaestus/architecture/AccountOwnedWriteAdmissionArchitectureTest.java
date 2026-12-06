@@ -293,7 +293,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
         fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));
-        fenced(attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class));
+        // Both claims share this body.
+        fenced(attempts.getMethod(
+                "claimOf", long.class, MentorRequest.Kind.class, WorkClass.class, int.class, Duration.class));
         fenced(attempts.getMethod("renew", AttemptLease.class, Duration.class));
         fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));

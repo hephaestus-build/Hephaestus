@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -318,22 +317,12 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         UUID event = seeds.event(review, "now() - interval '3 hours'");
 
         new MentorReviewPass(
-                        new MentorReviewProperties(false),
-                        intake,
-                        attempts,
-                        teamAttempts,
-                        new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorReviewRunner.class),
-                        new SimpleMeterRegistry())
+                        new MentorReviewProperties(false), intake, attempts, teamAttempts, new SimpleMeterRegistry())
                 .run();
         assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
 
         new MentorReviewPass(
-                        new MentorReviewProperties(true),
-                        intake,
-                        attempts,
-                        teamAttempts,
-                        new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorReviewRunner.class),
-                        new SimpleMeterRegistry())
+                        new MentorReviewProperties(true), intake, attempts, teamAttempts, new SimpleMeterRegistry())
                 .run();
         assertThat(row("mentor_event", event))
                 .containsEntry("disposition", "RECORDED")
