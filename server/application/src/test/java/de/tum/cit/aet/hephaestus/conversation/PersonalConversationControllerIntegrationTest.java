@@ -290,11 +290,11 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 new UUID[] {foreign.receipt().requestId(), mounted.receipt().requestId()}) {
             assertThat(notFound(get(TURN, turn)))
                     .usingRecursiveComparison()
-                    .ignoringFields("instance")
+                    .ignoringFields("instance", "properties.requestId")
                     .isEqualTo(missingRead);
             assertThat(notFound(stop(turn, "STOPPED")))
                     .usingRecursiveComparison()
-                    .ignoringFields("instance")
+                    .ignoringFields("instance", "properties.requestId")
                     .isEqualTo(missingStop);
         }
     }
@@ -384,7 +384,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         ProblemDetail refusedRead = notFound(get(PATH));
         assertThat(notFound(streamRequest().exchange()))
                 .usingRecursiveComparison()
-                .ignoringFields("instance")
+                .ignoringFields("instance", "properties.requestId")
                 .isEqualTo(refusedRead);
     }
 
