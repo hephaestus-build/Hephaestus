@@ -883,6 +883,8 @@ The situation message gives these facts:
   For a version, it holds the title.
   For a selected element, it holds the element's kind, label and text lines.
   They come from the version's main snapshot, by the element's id, never from text that the client sent.
+  The situation keeps at most 8 KiB of each element's text and 32 KiB in all, cut at a character.
+  A cut text ends with `…`, and its entry holds `textCut: true`.
   For an observation, it holds the practice, outcome, summary, explanation and problems.
   An entry is available only to an active current member of the team.
   It also needs the course's model, the team mentor on, and no erasure that froze it.

@@ -33,6 +33,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -116,6 +118,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private SubmittedElements snapshotElements;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -243,7 +248,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         ELEMENT_AFTER_AN_OBSERVATION,
         ELEMENT_DUPLICATE,
         TOO_MANY_ELEMENTS,
-        ELEMENT_ID_TOO_LONG
+        ELEMENT_ID_TOO_LONG,
+        ELEMENT_OF_ANOTHER_TEAMS_VERSION,
+        ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM
     }
 
     /** Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. */
@@ -303,6 +310,24 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 // Every id is held by the version, so only the limit can refuse.
                 String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS + 1);
                 anchors = elementsOf(submitted(teamItem, teammate, ids), ids);
+            }
+            case ELEMENT_OF_ANOTHER_TEAMS_VERSION, ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM -> {
+                UUID otherTeam = team(teammate);
+                long otherItem = teamItem(otherTeam);
+                UUID otherVersion = submitted(otherItem, teammate, "11:500");
+                // The element exists in that team's version: only the team boundary can refuse it.
+                assertThat(snapshotElements.elements(
+                                id(course), new SubmittedVersions.Ref(otherItem, otherVersion), List.of("11:500")))
+                        .containsKey("11:500");
+                UUID named = refused == Refused.ELEMENT_OF_ANOTHER_TEAMS_VERSION ? team : otherTeam;
+                anchors = List.of(
+                        new ConversationAnchors.Anchor(
+                                ConversationAnchors.Kind.WORK_ITEM,
+                                String.valueOf(otherItem),
+                                otherVersion.toString(),
+                                named),
+                        new ConversationAnchors.Anchor(
+                                ConversationAnchors.Kind.ELEMENT, "11:500", otherVersion.toString(), named));
             }
             case ELEMENT_ID_TOO_LONG ->
                 anchors = List.of(

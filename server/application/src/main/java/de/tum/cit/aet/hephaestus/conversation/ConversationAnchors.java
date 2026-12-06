@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -63,6 +64,18 @@ public class ConversationAnchors {
 
     /** The longest reference id: an element id, as long as the indexer allows. */
     public static final int MAX_ID_LENGTH = SnapshotIndex.Element.MAX_ID_LENGTH;
+
+    /**
+     * The UTF-8 bytes of one element's text that the situation carries. The indexer allows an element far more, and the
+     * situation goes into every model call of the turn.
+     */
+    static final int MAX_ELEMENT_TEXT_BYTES = 8 * 1024;
+
+    /** The UTF-8 bytes of all the elements' text that one situation carries. */
+    static final int MAX_ELEMENTS_TEXT_BYTES = 32 * 1024;
+
+    /** What ends text that the situation cut, so that the model sees the cut. */
+    static final String CUT_MARK = "…";
 
     private static final Logger log = LoggerFactory.getLogger(ConversationAnchors.class);
 
@@ -223,7 +236,15 @@ public class ConversationAnchors {
         if (anchors.isEmpty()) return Optional.empty();
         ArrayNode attached = mapper.createArrayNode();
         boolean missing = false;
-        for (Checked checked : check(workspaceId, accountId, anchors, () -> onTeamModel)) {
+        boolean cut = false;
+        List<Checked> all = check(workspaceId, accountId, anchors, () -> onTeamModel);
+        var texts = all.stream()
+                .map(Checked::element)
+                .filter(Objects::nonNull)
+                .map(SubmittedElements.Element::text)
+                .toList();
+        var cuts = cuts(texts).iterator();
+        for (Checked checked : all) {
             var entry = attached.addObject().put("kind", checked.kind().name()).put("available", checked.available());
             if (!checked.available()) {
                 missing = true;
@@ -239,8 +260,13 @@ public class ConversationAnchors {
             var element = checked.element();
             if (element != null) {
                 entry.put("elementKind", element.kind()).put("label", element.label());
+                Cut text = cuts.next();
                 var lines = entry.putArray("text");
-                element.text().forEach(lines::add);
+                text.lines().forEach(lines::add);
+                if (text.cut()) {
+                    entry.put("textCut", true);
+                    cut = true;
+                }
                 continue;
             }
             var observation = checked.observation();
@@ -264,7 +290,68 @@ public class ConversationAnchors {
                 + (missing
                         ? "An attachment with available false is no longer available to them. Say so, and do not"
                                 + " say or guess what it held.\n"
+                        : "")
+                + (cut
+                        ? "An element with textCut true shows only the start of its text, which ends with " + CUT_MARK
+                                + ". Do not guess the rest.\n"
                         : ""));
+    }
+
+    /** Text lines cut to a byte budget: the lines kept, the UTF-8 bytes they use, and whether anything was left out. */
+    record Cut(List<String> lines, int bytes, boolean cut) {}
+
+    /**
+     * Each element's text, in order, cut to {@link #MAX_ELEMENT_TEXT_BYTES} and to what is left of
+     * {@link #MAX_ELEMENTS_TEXT_BYTES} after the elements before it.
+     */
+    static List<Cut> cuts(List<List<String>> texts) {
+        List<Cut> cuts = new ArrayList<>();
+        int left = MAX_ELEMENTS_TEXT_BYTES;
+        for (List<String> text : texts) {
+            Cut cut = cut(text, Math.min(MAX_ELEMENT_TEXT_BYTES, left));
+            left -= cut.bytes();
+            cuts.add(cut);
+        }
+        return cuts;
+    }
+
+    /**
+     * The start of {@code text} that fits in {@code budget} UTF-8 bytes, counting one byte for each line break between
+     * two lines. A line that does not fit whole is cut at a character, never inside one, and ends with
+     * {@link #CUT_MARK}; nothing after it is kept. The mark itself is not counted.
+     */
+    static Cut cut(List<String> text, int budget) {
+        List<String> kept = new ArrayList<>();
+        int used = 0;
+        for (String line : text) {
+            int separator = kept.isEmpty() ? 0 : 1;
+            int bytes = line.getBytes(StandardCharsets.UTF_8).length;
+            if (used + separator + bytes <= budget) {
+                kept.add(line);
+                used += separator + bytes;
+                continue;
+            }
+            int room = budget - used - separator;
+            if (room <= 0) {
+                // Not even the line break fits: the mark goes on the last line kept.
+                if (kept.isEmpty()) kept.add(CUT_MARK);
+                else kept.set(kept.size() - 1, kept.getLast() + CUT_MARK);
+                return new Cut(List.copyOf(kept), used, true);
+            }
+            StringBuilder start = new StringBuilder();
+            for (int index = 0; index < line.length(); ) {
+                int codePoint = line.codePointAt(index);
+                int size = new String(Character.toChars(codePoint)).getBytes(StandardCharsets.UTF_8).length;
+                if (size > room) break;
+                start.appendCodePoint(codePoint);
+                room -= size;
+                used += size;
+                index += Character.charCount(codePoint);
+            }
+            kept.add(start + CUT_MARK);
+            return new Cut(List.copyOf(kept), used + separator, true);
+        }
+        return new Cut(List.copyOf(kept), used, false);
     }
 
     /** The anchors as the turn stores them: ids only, an empty array for none. */
