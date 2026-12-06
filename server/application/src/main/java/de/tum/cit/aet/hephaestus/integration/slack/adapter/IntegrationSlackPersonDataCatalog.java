@@ -24,7 +24,11 @@ import tools.jackson.databind.ObjectMapper;
     "slack_monitored_channel",
     "slack_personal_context_grant"
 })
-@ErasesColumns({"slack_message.author_slack_user_id", "slack_participant_consent.slack_user_id"})
+@ErasesColumns({
+    "slack_message.author_slack_user_id",
+    "slack_participant_consent.slack_user_id",
+    "slack_personal_context_grant.slack_user_id"
+})
 public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;

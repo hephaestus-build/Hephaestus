@@ -45,7 +45,7 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
     /** Every change of a workspace membership publishes this event inside its transaction. */
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    void onDeparture(RoleChangedEvent event) {
+    public void onDeparture(RoleChangedEvent event) {
         Long account = event.accountId();
         Long workspace = event.workspaceId();
         if (account == null || workspace == null || event.role() != null) return;
@@ -54,7 +54,7 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    void onUnlink(AccountSecurityChangedEvent event) {
+    public void onUnlink(AccountSecurityChangedEvent event) {
         if (event.kind() != AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED) return;
         long slack = providers.resolveProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         Set<String> linked = identities.activeLinksForAccount(event.accountId()).stream()

@@ -20,6 +20,8 @@
             // auth SPI ports only (GitProviderRegistry + AccountIdentityQuery + AccountMembershipQuery) —
             // never core.auth domain types.
             "core::auth-spi",
+            // The grant of ADR 0161 is written under the authority guards that the mentor's capture holds.
+            "core::authority-spi",
             // A paused or revoked channel tells running Hephaestus turns that their context changed.
             "core::event",
             // SlackChannelConsentService throws the shared EntityNotFoundException (→ 404) for an unknown /

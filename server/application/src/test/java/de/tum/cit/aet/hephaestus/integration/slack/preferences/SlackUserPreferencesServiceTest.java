@@ -13,9 +13,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AccountGenerations;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
-import de.tum.cit.aet.hephaestus.core.authority.spi.BindingGenerations;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -30,9 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsen
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -40,7 +35,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 class SlackUserPreferencesServiceTest extends BaseUnitTest {
@@ -75,15 +69,6 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Mock
     private SlackPersonalContextGrantRepository grants;
 
-    @Mock
-    private AccountGenerations accounts;
-
-    @Mock
-    private AuthorityGenerations memberships;
-
-    @Mock
-    private BindingGenerations bindings;
-
     private SlackUserPreferencesService service;
 
     @BeforeEach
@@ -97,11 +82,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 monitoredChannelRepository,
                 participantConsentService,
                 workspaceSummaryQuery,
-                grants,
-                accounts,
-                memberships,
-                bindings,
-                Clock.fixed(Instant.parse("2026-12-06T10:00:00Z"), ZoneOffset.UTC));
+                grants);
         when(gitProviderRegistry.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
                 .thenReturn(SLACK_PROVIDER_ID);
     }
@@ -220,7 +201,6 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 teamId,
                 new ConnectionConfig.SlackConfig(teamId, teamName, null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        ReflectionTestUtils.setField(connection, "id", 100L + workspaceId);
         connection.setDisplayName(teamName);
         return connection;
     }

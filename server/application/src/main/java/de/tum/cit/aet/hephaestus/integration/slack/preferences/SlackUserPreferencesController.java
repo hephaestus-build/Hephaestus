@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.slack.preferences;
 
+import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
@@ -106,10 +107,12 @@ class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesContro
 @Tag(name = "Slack User Preferences", description = "Current user's Slack privacy preferences")
 class SlackPersonalContextController {
 
-    private final SlackUserPreferencesService service;
+    private final SlackPersonalContextService service;
+    private final SlackUserPreferencesService preferences;
 
-    SlackPersonalContextController(SlackUserPreferencesService service) {
+    SlackPersonalContextController(SlackPersonalContextService service, SlackUserPreferencesService preferences) {
         this.service = service;
+        this.preferences = preferences;
     }
 
     @PutMapping
@@ -126,15 +129,20 @@ class SlackPersonalContextController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<SlackUserWorkspacePreferencesDTO> grant(
             WorkspaceContext workspace, @Valid @RequestBody GrantSlackPersonalContextRequestDTO request) {
-        return ResponseEntity.ok(service.grantPersonalContext(workspace.id(), owner(), request.termsVersion()));
+        long account = owner();
+        service.grant(workspace.id(), account, request.termsVersion());
+        return ResponseEntity.ok(preferences.forWorkspace(account, workspace.slug()));
     }
 
     @DeleteMapping
+    @RecentSignInExempt(reason = "turns personal context off, which narrows access; the person can turn it on again")
     @Operation(
             summary = "Stop using your personal context in this workspace's Slack direct messages",
             operationId = "revokeSlackPersonalContext")
     ResponseEntity<SlackUserWorkspacePreferencesDTO> revoke(WorkspaceContext workspace) {
-        return ResponseEntity.ok(service.revokePersonalContext(workspace.id(), owner()));
+        long account = owner();
+        service.revoke(workspace.id(), account);
+        return ResponseEntity.ok(preferences.forWorkspace(account, workspace.slug()));
     }
 
     /** The grant is chosen in the web app: not by an installed client, and not by anyone acting for the person. */

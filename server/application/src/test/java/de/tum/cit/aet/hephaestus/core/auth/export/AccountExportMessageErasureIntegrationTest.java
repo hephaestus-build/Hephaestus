@@ -679,11 +679,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
                 repository,
                 accounts,
                 assembler,
-                messages,
-                accountId -> List.of(),
-                feedback,
-                ignored -> null,
-                ignored -> List.of(),
+                new ErasableExportSources(
+                        messages, accountId -> List.of(), feedback, ignored -> null, ignored -> List.of()),
                 objectMapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),

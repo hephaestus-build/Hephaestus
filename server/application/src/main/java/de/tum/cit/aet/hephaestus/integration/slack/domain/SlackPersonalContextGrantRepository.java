@@ -42,8 +42,10 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
             @Param("slackUserId") String slackUserId,
             @Param("terms") int terms);
 
-    Optional<SlackPersonalContextGrant> findByWorkspaceIdAndAccountIdAndConnectionId(
-            long workspaceId, long accountId, long connectionId);
+    List<SlackPersonalContextGrant> findByWorkspaceIdAndAccountId(long workspaceId, long accountId);
+
+    /** One binding as the owner grants it. */
+    record NewGrant(long workspaceId, long accountId, long connectionId, String teamId, String slackUserId) {}
 
     /** Grants again, with a new generation; a grant that is already active under these terms stays as it is. */
     @Modifying
@@ -51,7 +53,8 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
             INSERT INTO slack_personal_context_grant
                 (workspace_id, account_id, connection_id, team_id, slack_user_id, generation, terms_version,
                     granted_at, revoked_at)
-            VALUES (:workspaceId, :accountId, :connectionId, :teamId, :slackUserId,
+            VALUES (:#{#g.workspaceId()}, :#{#g.accountId()}, :#{#g.connectionId()}, :#{#g.teamId()},
+                :#{#g.slackUserId()},
                 nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id')), :terms, :now, NULL)
             ON CONFLICT (account_id, connection_id) DO UPDATE SET team_id = excluded.team_id,
                 slack_user_id = excluded.slack_user_id, generation = excluded.generation,
@@ -62,14 +65,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
                     OR slack_personal_context_grant.slack_user_id <> excluded.slack_user_id
                     OR slack_personal_context_grant.terms_version <> excluded.terms_version)
             """, nativeQuery = true)
-    int grant(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("connectionId") long connectionId,
-            @Param("teamId") String teamId,
-            @Param("slackUserId") String slackUserId,
-            @Param("terms") int terms,
-            @Param("now") Instant now);
+    int grant(@Param("g") NewGrant g, @Param("terms") int terms, @Param("now") Instant now);
 
     /** Revokes one binding's grant and advances its generation in the same statement. */
     @Modifying

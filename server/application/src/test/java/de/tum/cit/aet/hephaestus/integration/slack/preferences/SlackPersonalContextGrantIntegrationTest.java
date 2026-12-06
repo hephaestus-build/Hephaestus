@@ -94,7 +94,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     private SlackWorkspaceContentEraser contentEraser;
 
     @Autowired
-    private SlackUserPreferencesService preferences;
+    private SlackPersonalContextService personalContext;
 
     private Workspace workspace;
     private long account;
@@ -262,7 +262,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);
         link("UOTHERMEMBER", otherAccount);
-        preferences.grantPersonalContext(workspace.getId(), otherAccount, 1);
+        personalContext.grant(workspace.getId(), otherAccount, 1);
 
         assertThat(granted(delete().expectStatus().isOk())).isFalse();
         var own = Objects.requireNonNull(http.get()

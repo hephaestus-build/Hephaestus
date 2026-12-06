@@ -264,6 +264,24 @@ final class PersonErasureAllStoresFixture {
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
         row(
+                "slack_personal_context_grant",
+                "workspace_id",
+                workspace,
+                "account_id",
+                account,
+                "connection_id",
+                connection,
+                "team_id",
+                "T1",
+                "slack_user_id",
+                "UTARGET",
+                "generation",
+                1,
+                "terms_version",
+                1,
+                "granted_at",
+                now);
+        row(
                 "connection_audit",
                 "workspace_id",
                 workspace,

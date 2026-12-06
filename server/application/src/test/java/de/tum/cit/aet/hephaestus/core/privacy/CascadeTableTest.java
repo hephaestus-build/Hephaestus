@@ -824,6 +824,7 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_message",
             "slack_monitored_channel",
             "slack_participant_consent",
+            "slack_personal_context_grant",
             "slack_thread",
             "support_share",
             "support_share_received",

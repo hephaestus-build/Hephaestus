@@ -324,11 +324,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 repository,
                 accountRepository,
                 assembler,
-                conversations,
-                accountId -> List.of(),
-                feedback,
-                ignored -> null,
-                ignored -> List.of(),
+                new ErasableExportSources(
+                        conversations, accountId -> List.of(), feedback, ignored -> null, ignored -> List.of()),
                 objectMapper,
                 new AccountExportWriter(repository, accountRepository, clock),
                 new PrivacyJobMetrics(registry),
