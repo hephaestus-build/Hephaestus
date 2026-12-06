@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
-import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -99,12 +99,7 @@ class PersonalConversationAccess {
             throw rejected(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE);
         }
         Ask ask = orBusy(() -> questions.ask(new Question(
-                account,
-                null,
-                request.requestId(),
-                request.text(),
-                request.parentEntryId(),
-                request.pageContext())));
+                account, null, request.requestId(), request.text(), request.parentEntryId(), request.pageContext())));
         return switch (ask) {
             case Ask.Asked(UUID requestId, var _, var _, var _) ->
                 new ConversationSubmissionDTO(
@@ -149,12 +144,15 @@ class PersonalConversationAccess {
     private static ErrorResponseException rejected(ConversationRejectedException.Reason reason) {
         HttpStatus status = HttpStatus.CONFLICT;
         return new ErrorResponseException(
-                status, ProblemType.CONVERSATION_REJECTED.labelledProblem(status, "Conversation conflict", reason.label()), null);
+                status,
+                ProblemType.CONVERSATION_REJECTED.labelledProblem(status, "Conversation conflict", reason.label()),
+                null);
     }
 
     /** The personal readiness codes of B10-B11-CONTRACT § 2.4. An account that cannot be served reads as missing. */
     private static ErrorResponseException refused(PersonalReadiness reason) {
-        @Nullable String code = switch (reason) {
+        @Nullable
+        String code = switch (reason) {
             case CHOOSE_AI -> "conversation.refused.choice-required";
             case AI_OFF -> "conversation.refused.no-ai";
             case CONFIRM_SCOPE -> "conversation.refused.confirm-scope";
@@ -166,7 +164,8 @@ class PersonalConversationAccess {
         HttpStatus status = HttpStatus.CONFLICT;
         return new ErrorResponseException(
                 status,
-                ProblemType.CONVERSATION_REFUSED.labelledProblem(status, "Hephaestus cannot reply", MentoringCopy.label(code)),
+                ProblemType.CONVERSATION_REFUSED.labelledProblem(
+                        status, "Hephaestus cannot reply", MentoringCopy.label(code)),
                 null);
     }
 

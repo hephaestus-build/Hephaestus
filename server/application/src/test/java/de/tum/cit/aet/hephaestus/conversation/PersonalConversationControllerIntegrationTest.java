@@ -465,7 +465,12 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo("Goals")
                 .returnResult()
                 .getResponseBody();
-        var again = submit(body).expectStatus().isAccepted().expectBody().returnResult().getResponseBody();
+        var again = submit(body)
+                .expectStatus()
+                .isAccepted()
+                .expectBody()
+                .returnResult()
+                .getResponseBody();
 
         assertThat(again).as("a retry returns the first submission").isEqualTo(first);
         owned(() -> assertThat(jdbc.queryForObject(
@@ -477,14 +482,24 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     void shouldRefuseAnAnchorAThreadAndAReusedRequestIdAndStoreNothingForThem() {
         setUpPersonalModel();
         ready(account);
-        rejected(submit(Map.of(
+        rejected(
+                submit(Map.of(
                         "requestId", UUID.randomUUID(),
                         "text", "With evidence",
-                        "anchors", List.of(Map.of(
-                                "kind", "WORK_ITEM", "id", "1", "revision", "1", "teamId", UUID.randomUUID())))),
+                        "anchors",
+                                List.of(Map.of(
+                                        "kind",
+                                        "WORK_ITEM",
+                                        "id",
+                                        "1",
+                                        "revision",
+                                        "1",
+                                        "teamId",
+                                        UUID.randomUUID())))),
                 "conversation.rejected.anchor-unavailable");
         rejected(
-                submit(Map.of("requestId", UUID.randomUUID(), "text", "In a thread", "parentEntryId", UUID.randomUUID())),
+                submit(Map.of(
+                        "requestId", UUID.randomUUID(), "text", "In a thread", "parentEntryId", UUID.randomUUID())),
                 "conversation.rejected.not-a-thread-parent");
         owned(() -> assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM mentor_source WHERE account_id = ?", Integer.class, account))
@@ -498,7 +513,9 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldRefuseWithTheReadinessCodeOfThePersonalConversation() {
         jdbc.update("UPDATE account SET status = 'ACTIVE', ai_choice = NULL WHERE id = ?", account);
-        refused(submit(Map.of("requestId", UUID.randomUUID(), "text", "Hello")), "conversation.refused.choice-required");
+        refused(
+                submit(Map.of("requestId", UUID.randomUUID(), "text", "Hello")),
+                "conversation.refused.choice-required");
         jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", account);
         refused(submit(Map.of("requestId", UUID.randomUUID(), "text", "Hello")), "conversation.refused.confirm-scope");
         jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", account);
@@ -519,7 +536,12 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .expectHeader()
                 .valueEquals(ConversationController.SCOPE_EPOCH_HEADER, "0");
 
-        get(PATH + "/entries").expectStatus().isOk().expectBody().jsonPath("$.content").isEmpty();
+        get(PATH + "/entries")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty();
         notFound(delete(PATH + "/entries/{id}", asked.receipt().questionId()));
         notFound(delete(PATH + "/entries/{id}", UUID.randomUUID()));
     }
@@ -542,7 +564,8 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                             "SELECT count(*) FROM mentor_message WHERE account_id = ?", Integer.class, account))
                     .isZero();
             assertThat(jdbc.queryForMap(
-                            "SELECT state, end_reason FROM mentor_request WHERE id = ?", open.receipt().requestId()))
+                            "SELECT state, end_reason FROM mentor_request WHERE id = ?",
+                            open.receipt().requestId()))
                     .as("the open request is fenced, so nothing more is sent for it")
                     .containsEntry("state", "STOPPED")
                     .containsEntry("end_reason", "SOURCE_DELETED");
