@@ -185,7 +185,11 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(joined.teamId()).isEqualTo(team);
         assertThat(joined.name()).isEqualTo("Cups");
         assertThat(joined.joinedAt()).isBetween(before, rows.databaseTime());
-        assertThat(joined.disclosures()).containsExactly(TeamProjectDisclosure.values());
+        assertThat(joined.disclosures())
+                .containsExactly(
+                        TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
+                        TeamProjectDisclosure.COURSE_AI_RULE,
+                        TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
         assertThat(rows.members(team)).containsExactly(student);
         assertThat(rows.audit(team)).hasSize(audited);
     }

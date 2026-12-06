@@ -28,6 +28,11 @@ public final class TeamReviewRows {
                 .param("ws", workspaceId)
                 .param("name", team.toString())
                 .update();
+        join(workspaceId, team, member);
+        return team;
+    }
+
+    public void join(long workspaceId, UUID team, long member) {
         jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (:id, :ws, :team, :account, now())")
                 .param("id", UUID.randomUUID())
@@ -35,7 +40,6 @@ public final class TeamReviewRows {
                 .param("team", team)
                 .param("account", member)
                 .update();
-        return team;
     }
 
     /** Gives {@code review} the audience of {@code team}. */

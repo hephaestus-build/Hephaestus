@@ -134,10 +134,14 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveTheGuidanceToTheWorkspaceOwnerAndAdminsOutsideTheTeam() {
+    void shouldGiveGuidanceToWorkspaceAdministratorsOnlyAsTeamMembers() {
         UUID revision = guidance(sealedResult(teams.version(course, board, a), SEALED), SEALED);
 
         for (long staff : new long[] {account(WorkspaceRole.OWNER), account(WorkspaceRole.ADMIN)}) {
+            assertHidden(reads.revision(id(course), team, revision, staff), State.MISSING);
+            assertThat(reads.current(id(course), team, practice, staff)).isEmpty();
+
+            teams.join(course, team, staff, JOINED);
             assertReadable(reads.revision(id(course), team, revision, staff));
             assertThat(reads.current(id(course), team, practice, staff)).hasValueSatisfying(this::assertReadable);
         }
