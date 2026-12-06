@@ -39,7 +39,13 @@ public enum PrivacyJournalKind {
     EXPERIMENT_KEY_DESTROYED("experimentId"),
     TEAM_VERSION_WITHDRAWN("workspaceId", "versionId"),
     TEAM_REMOVED("workspaceId", "teamId"),
-    TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId");
+    TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
+    /**
+     * Conversation rows that one transaction deleted, by id only: a person's own delete ({@code PERSON_DELETE}), or the
+     * end of the source that they used ({@code SOURCE_ENDED}). Every id list is optional, and a fact names at least one
+     * id; {@code workspaceId} comes with the legacy conversation's ids.
+     */
+    CONVERSATION_ENTRIES_DELETED("reason");
 
     private final String requiredReferences;
 

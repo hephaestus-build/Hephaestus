@@ -48,6 +48,7 @@ class RecoverySteps {
         // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
         content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));
+        content.deleteConversationsAgain(RecoveryOrder.conversationDeletions(replays));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {
             Instant erasedAt = Objects.requireNonNullElse((Instant) fact.refs().get("erasedAt"), restorePoint);
             slackChannels.eraseAgain(

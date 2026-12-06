@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
@@ -2096,7 +2097,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         beans.getBean(RestoredMessageDeletions.class),
                                         (owner, ids) -> {},
                                         beans.getBean(RestoredTeamWork.class),
-                                        beans.getBean(RestoredTeamProjects.class)),
+                                        beans.getBean(RestoredTeamProjects.class),
+                                        beans.getBean(RestoredConversationDeletions.class),
+                                        (account, deletion) -> {}),
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class)),

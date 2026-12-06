@@ -2,11 +2,14 @@ package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -24,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -54,6 +58,25 @@ public class ConversationController {
     private final ConversationTimeline timeline;
     private final ConversationService conversations;
     private final ConversationRequestScope scope;
+    private final ConversationEntryService entries;
+    private final AppQuestions questions;
+
+    @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
+    @DeleteMapping
+    @Operation(
+            summary = "Delete your conversation in this workspace",
+            description = "Erases every message in it and its threads, with every entry Hephaestus derived from them. "
+                    + "A question Hephaestus has not answered yet is not answered. Deleting a conversation that has "
+                    + "nothing in it changes nothing.")
+    @ApiResponse(responseCode = "204", description = "The conversation is deleted")
+    public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
+        long workspaceId = workspace.id();
+        return scope.write(account -> {
+            entries.deleteConversation(workspaceId, account);
+            var _ = questions.deleteConversation(account, workspaceId);
+            return ResponseEntity.noContent().build();
+        });
+    }
 
     @GetMapping
     @Operation(summary = "The developer's conversation: what runs now, its threads and how far it reached")

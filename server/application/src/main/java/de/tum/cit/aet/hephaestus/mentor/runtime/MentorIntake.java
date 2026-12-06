@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -81,6 +84,7 @@ public class MentorIntake implements MentorIngress, AppQuestions {
     private final PersonalModelAdmission personalModel;
     private final MentorEffects effects;
     private final ApplicationEventPublisher events;
+    private final PrivacyJournal journal;
 
     /**
      * Every route stays legacy, so intake stays dark. No route cuts over before the transport fence and the live ports
@@ -437,11 +441,19 @@ public class MentorIntake implements MentorIngress, AppQuestions {
             var _ = rows.markDeleted(question.sourceId(), account);
             var _ = rows.stop(question.requestId(), account, DeliveryFence.SOURCE_DELETED.name());
         }
-        var _ = questions.deleteMessages(
-                account,
+        List<UUID> requests = withdrawn.stream()
+                .map(MentorAppQuestionRepository.Withdrawn::requestId)
+                .toList();
+        List<UUID> messages = questions.messageIds(account, requests);
+        var _ = questions.deleteMessages(account, requests);
+        record(ConversationEntriesDeleted.mentor(
+                mount,
+                messages,
+                List.of(),
                 withdrawn.stream()
-                        .map(MentorAppQuestionRepository.Withdrawn::requestId)
-                        .toList());
+                        .map(MentorAppQuestionRepository.Withdrawn::sourceId)
+                        .toList(),
+                requests));
         return true;
     }
 
@@ -454,11 +466,30 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         if (rows.lockOwner(account).isEmpty()) return false;
         Optional<UUID> place = place(account, mount);
         if (place.isEmpty()) return false;
-        for (var question : questions.withdrawnInPlace(account, place.get())) {
+        List<MentorAppQuestionRepository.Withdrawn> withdrawn = questions.withdrawnInPlace(account, place.get());
+        for (var question : withdrawn) {
             var _ = rows.markDeleted(question.sourceId(), account);
             var _ = rows.stop(question.requestId(), account, DeliveryFence.SOURCE_DELETED.name());
         }
-        return places.deleteOwn(account, place.get()) > 0;
+        List<UUID> messages = questions.messageIdsInPlace(account, place.get());
+        boolean deleted = places.deleteOwn(account, place.get()) > 0;
+        record(ConversationEntriesDeleted.mentor(
+                mount,
+                messages,
+                List.of(place.get()),
+                withdrawn.stream()
+                        .map(MentorAppQuestionRepository.Withdrawn::sourceId)
+                        .toList(),
+                withdrawn.stream()
+                        .map(MentorAppQuestionRepository.Withdrawn::requestId)
+                        .toList()));
+        return deleted;
+    }
+
+    /** Records the person's delete for erasure recovery, in the transaction that deletes, so a restore deletes it again. */
+    private void record(ConversationEntriesDeleted deletion) {
+        deletion.facts(ConversationEntriesDeleted.Reason.PERSON_DELETE)
+                .forEach(refs -> journal.record(PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED, refs));
     }
 
     private Optional<UUID> place(long account, @Nullable Long mount) {

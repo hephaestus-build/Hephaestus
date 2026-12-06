@@ -760,6 +760,15 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> lockTreesOf(@Param("ids") UUID[] ids);
 
+    /** The entries of the conversation tree in the workspace that still hold words: its main conversation's and its threads'. */
+    @Query(value = """
+            SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id = e.conversation_id
+            WHERE e.workspace_id = :workspaceId AND c.workspace_id = :workspaceId
+              AND (c.id = :mainId OR c.parent_conversation_id = :mainId) AND e.redacted_at IS NULL
+            ORDER BY e.id
+            """, nativeQuery = true)
+    List<UUID> findUnredactedIdsInTree(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
+
     /** The entries among these that still hold words. */
     @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
     @Query(value = """

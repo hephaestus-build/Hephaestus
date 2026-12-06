@@ -18,6 +18,10 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorConversationRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
@@ -1044,7 +1048,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                                             .orderedStream()
                                                             .toList()),
                                             beans.getBean(RestoredTeamWork.class),
-                                            beans.getBean(RestoredTeamProjects.class)),
+                                            beans.getBean(RestoredTeamProjects.class),
+                                            beans.getBean(RestoredConversationDeletions.class),
+                                            new MentorConversationRecoveryAdapter(
+                                                    new NamedParameterJdbcTemplate(jdbc),
+                                                    beans.getBean(OwnerScope.class),
+                                                    beans.getBean(MentorSourceRepository.class),
+                                                    beans.getBean(PlatformTransactionManager.class))),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class)),

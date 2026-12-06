@@ -110,6 +110,18 @@ public interface MentorAppQuestionRepository extends Repository<MentorMessage, U
             """, nativeQuery = true)
     List<Withdrawn> withdrawnInPlace(@Param("account") long account, @Param("place") UUID place);
 
+    /** The ids of the requests' messages: each question with its answer. */
+    @Query(
+            value = "SELECT id FROM mentor_message WHERE account_id = :account AND request_id IN (:requests) ORDER BY id",
+            nativeQuery = true)
+    List<UUID> messageIds(@Param("account") long account, @Param("requests") Collection<UUID> requests);
+
+    /** The ids of every message of the place. */
+    @Query(
+            value = "SELECT id FROM mentor_message WHERE account_id = :account AND place_id = :place ORDER BY id",
+            nativeQuery = true)
+    List<UUID> messageIdsInPlace(@Param("account") long account, @Param("place") UUID place);
+
     /** The messages of the requests: each question with its answer. */
     @Modifying
     @Query(

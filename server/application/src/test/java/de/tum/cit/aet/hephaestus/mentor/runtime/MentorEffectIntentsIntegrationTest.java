@@ -186,7 +186,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
                 effects,
-                event -> {});
+                event -> {}, (kind, refs) -> {});
         attempts = wiring(effects);
     }
 

@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,30 @@ final class PrivacyJournalReferences {
             "copiesErasedThrough");
     private static final Set<String> LONGS =
             Set.of("workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId");
+    /** The id lists of {@link PrivacyJournalKind#CONVERSATION_ENTRIES_DELETED}. */
+    static final Set<String> CONVERSATION_ID_LISTS = Set.of(
+            "entryIds",
+            "residueIds",
+            "conversationIds",
+            "mentorMessageIds",
+            "mentorPlaceIds",
+            "mentorSourceIds",
+            "mentorRequestIds");
+
+    /** The legacy conversation's id lists, which name rows of {@code workspaceId}. */
+    private static final Set<String> LEGACY_CONVERSATION_ID_LISTS = Set.of("entryIds", "residueIds", "conversationIds");
+
+    private static final Set<String> CONVERSATION_DELETION_OPTIONAL = Set.of(
+            "workspaceId",
+            "entryIds",
+            "residueIds",
+            "conversationIds",
+            "mentorMessageIds",
+            "mentorPlaceIds",
+            "mentorSourceIds",
+            "mentorRequestIds");
+
+
     private static final Set<String> BOOLEANS =
             Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected");
     private static final Set<String> TEXTS = Set.of(
@@ -98,6 +124,16 @@ final class PrivacyJournalReferences {
         return switch (name) {
             case "rowKeys", "replyDigests" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
+            case "entryIds",
+                    "residueIds",
+                    "conversationIds",
+                    "mentorMessageIds",
+                    "mentorPlaceIds",
+                    "mentorSourceIds",
+                    "mentorRequestIds" ->
+                elements(value).stream()
+                        .map(id -> UUID.fromString(text(id)))
+                        .toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -136,9 +172,10 @@ final class PrivacyJournalReferences {
         if (!refs.keySet().containsAll(required)
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
+                || (kind == PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED && !validConversationDeletion(refs))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
-                                || !valid(field.getKey(), field.getValue()))
+                                || !valid(kind, field.getKey(), field.getValue()))
                 || (kind == PrivacyJournalKind.PERSON_ERASED
                         && Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
                         && refs.containsKey("externalCopiesUnconfirmed"))
@@ -168,8 +205,25 @@ final class PrivacyJournalReferences {
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED -> Set.of("keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
+            case CONVERSATION_ENTRIES_DELETED -> CONVERSATION_DELETION_OPTIONAL;
             default -> Set.of();
         };
+    }
+
+    /**
+     * A fact names at least one id and at most {@link ConversationEntriesDeleted#MAX_IDS}. Legacy conversation rows belong to a
+     * workspace, so their lists come with it; the person's own mentor rows have none.
+     */
+    private static boolean validConversationDeletion(Map<String, Object> refs) {
+        int ids = 0;
+        boolean legacy = false;
+        for (String list : CONVERSATION_ID_LISTS) {
+            if (refs.get(list) instanceof List<?> named) {
+                ids += named.size();
+                legacy |= LEGACY_CONVERSATION_ID_LISTS.contains(list) && !named.isEmpty();
+            }
+        }
+        return ids > 0 && ids <= ConversationEntriesDeleted.MAX_IDS && (!legacy || refs.containsKey("workspaceId"));
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
@@ -190,7 +244,15 @@ final class PrivacyJournalReferences {
         };
     }
 
-    private static boolean valid(String name, Object value) {
+    private static boolean valid(PrivacyJournalKind kind, String name, Object value) {
+        if (kind == PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED && name.equals("reason")) {
+            return value instanceof String reason
+                    && Arrays.stream(ConversationEntriesDeleted.Reason.values())
+                            .anyMatch(known -> known.name().equals(reason));
+        }
+        if (CONVERSATION_ID_LISTS.contains(name)) {
+            return value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
+        }
         return switch (name) {
             case "through",
                     "releasedAt",

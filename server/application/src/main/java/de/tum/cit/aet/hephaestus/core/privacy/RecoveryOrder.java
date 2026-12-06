@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCO
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
@@ -19,6 +20,7 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
 import java.util.Comparator;
@@ -45,6 +47,8 @@ final class RecoveryOrder {
             MEMBERSHIP_ENDED,
             TEAM_REMOVED,
             TEAM_MEMBER_REMOVED,
+            // After the team steps and the single message deletes, whose rows it may name again.
+            CONVERSATION_ENTRIES_DELETED,
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
             // Names the replies that the people step may settle, by digest; it has no step of its own.
@@ -87,6 +91,27 @@ final class RecoveryOrder {
         return of(replays, ENTRY_DELETED).stream()
                 .map(fact -> new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId")))
                 .toList();
+    }
+
+    static List<ConversationEntriesDeleted> conversationDeletions(List<Replay> replays) {
+        return of(replays, CONVERSATION_ENTRIES_DELETED).stream()
+                .map(fact -> new ConversationEntriesDeleted(
+                        (Long) fact.refs().get("workspaceId"),
+                        uuids(fact, "entryIds"),
+                        uuids(fact, "residueIds"),
+                        uuids(fact, "conversationIds"),
+                        uuids(fact, "mentorMessageIds"),
+                        uuids(fact, "mentorPlaceIds"),
+                        uuids(fact, "mentorSourceIds"),
+                        uuids(fact, "mentorRequestIds")))
+                .toList();
+    }
+
+    /** A listed id reference, or none when the fact does not name that list. */
+    private static List<UUID> uuids(Replay fact, String name) {
+        return fact.refs().get(name) instanceof List<?> ids
+                ? ids.stream().map(UUID.class::cast).toList()
+                : List.of();
     }
 
     static Set<UUID> recordDeletions(List<Replay> replays) {
