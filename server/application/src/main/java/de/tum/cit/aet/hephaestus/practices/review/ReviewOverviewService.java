@@ -45,7 +45,7 @@ public class ReviewOverviewService {
 
     public ReviewOverviewDTO overview(long ws, TimeBuckets buckets) {
         var range = buckets.range();
-        // Staff count a team's results and feedback, as they read them (ADR 0167 decision 3); no figure names a person.
+        // Run totals cover the workspace. Outcome and feedback counts follow the reader's team memberships.
         var content = teamContent.read(ws);
         var outcomes = counts.outcomes(
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());

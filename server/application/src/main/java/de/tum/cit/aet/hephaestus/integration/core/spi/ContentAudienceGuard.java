@@ -7,11 +7,11 @@ import java.util.UUID;
 /**
  * Who may read the content of a {@code TEAM} review (ADR 0167 decision 3), for a module that does not own reviews.
  * {@link #mayReadTeam} holds the one rule, and the other reads apply it to the review's team: the reader is a current
- * member of the team with an active account, or staff of its workspace (an active owner or admin). A current member
- * reads the team's whole history, also the reviews sealed before they joined; a rejoin restores it.
+ * member of the team with an active account. A current member reads the team's whole history, including reviews
+ * sealed before they joined. A rejoin restores access.
  *
  * <p>Every other case reads the same, as not readable: a workspace member outside the team, a removed member, a member
- * or staff whose account is not active, a removed team, a review, a team or an observation of another workspace, an
+ * whose account is not active, a removed team, a review, a team or an observation of another workspace, an
  * unknown id, and a review that is not a team review. A caller answers the other audiences by their own rule. This port
  * reads the account's status, so a caller adds no status check of its own. It does not read the cited sources, which
  * the caller checks at each read. A reader that finds no implementation refuses.
@@ -25,8 +25,7 @@ public interface ContentAudienceGuard {
 
     /**
      * Every team of the workspace whose reviews the account may read, in one call: each team that {@link #mayReadTeam}
-     * accepts for it. Staff get every standing team, and a member the teams of their current memberships. A reader that
-     * filters many reviews at once asks this once.
+     * accepts for it. A reader that filters many reviews at once asks this once.
      */
     Set<UUID> readableTeams(long workspaceId, long accountId);
 

@@ -33,17 +33,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * A team project's reviews, for its current members and the workspace's staff (ADR 0167 decision 3). Each read decides
- * through the content audience guard. A review that the reader may not read, of another workspace or unknown,
- * answers 404. Only a current member asks for a review; staff read the team's reviews but do not start them.
- * Instance-admin elevation gives no access.
+ * A team project's reviews, for its current members (ADR 0167 decision 3). Each route checks the content audience
+ * guard. A review outside the reader's audience or workspace answers with the same 404 as an unknown review. Only a
+ * current member asks for a review. Instance-admin elevation gives no access.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController
 @TeamOnly
-@Tag(
-        name = "Team reviews",
-        description = "A team project's reviews, as its current members and the workspace's staff read them")
+@Tag(name = "Team reviews", description = "A team project's reviews, as its current members read them")
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequiredArgsConstructor
 @Validated
@@ -56,7 +53,7 @@ public class TeamReviewController {
             operationId = "listTeamReviews",
             summary = "List a team project's reviews",
             description = "Open reviews come first, then the others by when they sealed, else closed, newest first."
-                    + " A current member of the team and the workspace's staff read every review of the team.")
+                    + " Current team members can read every review of the team.")
     @ApiResponse(responseCode = "200", description = "A page of the team's reviews")
     @ApiResponse(
             responseCode = "404",

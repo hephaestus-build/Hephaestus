@@ -36,8 +36,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * item or team, a reader who is no longer an active member of the team, an observation that an erasure froze, a
  * workspace whose team mentor is off (the team AI rule of ADR 0165), and a turn on another model than the course's read
  * as unavailable, with no content. A current member reads the team's whole history, also what came before they joined
- * (ADR 0167 decision 3). Workspace staff outside the team read team content on their own routes, not here. A refused
- * send gives one fixed answer, whatever failed, so that a caller cannot learn what exists.
+ * (ADR 0167 decision 3). A refused send gives one fixed answer, whatever failed, so that a caller cannot learn what
+ * exists.
  */
 @Component
 @ConditionalOnServerRole

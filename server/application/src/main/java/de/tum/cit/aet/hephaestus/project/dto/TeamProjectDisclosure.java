@@ -8,8 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @Schema(description = "A fact that the page states before and after a person joins a team project")
 public enum TeamProjectDisclosure {
-    /** Course staff read the team's versions, reviews, feedback and decisions. Students hear so at course start. */
-    STAFF_CAN_READ_TEAM_WORK,
     /** A new member reads the team's whole history, as in any shared team tool (ADR 0165). */
     TEAM_HISTORY_IS_SHARED,
     /** The course sets the AI for team work. Joining asks no AI question (ADR 0165). */

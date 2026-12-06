@@ -42,18 +42,18 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
                   ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
                 WHERE f.workspace_id=r.workspace_id AND f.review_id=r.id AND f.destination='ON_WORK'
                   AND NOT EXISTS(SELECT 1 FROM feedback_decision d WHERE d.workspace_id=f.workspace_id
-                    AND d.feedback_id=f.id AND d.action='APPROVE') AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
+                    AND d.feedback_id=f.id AND d.action='APPROVE') AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstPostedAt,
                (SELECT MIN(f.delivered_at) FROM feedback f WHERE f.workspace_id=r.workspace_id
                   AND f.review_id=r.id AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
-                  AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
+                  AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstReadAt
         FROM review r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id
         LEFT JOIN item_event e ON e.id=r.event_id AND e.workspace_id=r.workspace_id AND e.item_id=r.item_id
         WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) ORDER BY r.id::text
         """,
             nativeQuery = true)
-    List<TimelineRow> timelines(long workspaceId, Collection<UUID> ids, String endedReviews);
+    List<TimelineRow> timelines(long workspaceId, Collection<UUID> ids, String readableTeams, String endedReviews);
 
     interface CursorRow {
         UUID getId();
