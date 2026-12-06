@@ -1019,6 +1019,35 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /**
+     * An attempt of an older version that commits after the newer version's attempt answered is fenced: the request
+     * keeps the one answer that the newer attempt wrote, and the late commit neither writes a second one nor fails.
+     */
+    @Test
+    void shouldFenceALateCommitOfAnOlderVersionAfterTheNewerVersionAnswered() {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease older = claimOne(WorkClass.INTERACTIVE);
+        prepare(older);
+        observe(older);
+        admit(IngressKind.MESSAGE_EDITED, "a" + message, message, "1700000000.000300");
+        AttemptLease newer = claimOne(WorkClass.INTERACTIVE);
+        assertThat(newer.requestVersion()).isEqualTo(2);
+        prepare(newer);
+        observe(newer);
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+
+        assertThat(commit(wiring, newer, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The newer answer")))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(commit(wiring, older, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The older answer")))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.ANSWERED));
+
+        assertThat(owner.queryForList(
+                        "SELECT text FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", String.class, request))
+                .containsExactly("The newer answer");
+        assertThat(attempt(request, 1)).containsEntry("state", "ENDED").containsEntry("end_reason", "FENCED");
+    }
+
     /** B1: an answer committed before a Stop stays answered; the later Stop only fences the answer's delivery. */
     @Test
     void shouldKeepTheAnswerAndFenceOnlyItsDeliveryWhenAStopArrivesAfterTheCommit() {

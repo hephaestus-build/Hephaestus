@@ -64,7 +64,12 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     /** A silent decision writes nothing but the request's outcome codes, which the commit records. */
     @Override
-    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {}
+    public void committed(
+            MentorRequest request,
+            MentorAttempt attempt,
+            Outcome outcome,
+            MentorAttempt.EndReason end,
+            MentorRequest.State state) {}
 
     /** A review that settled with no outcome records it as not run, which the settlement writes. */
     @Override

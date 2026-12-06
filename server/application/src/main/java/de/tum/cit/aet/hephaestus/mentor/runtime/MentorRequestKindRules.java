@@ -30,10 +30,16 @@ interface MentorRequestKindRules {
 
     /**
      * Writes what the commit's outcome carries, inside the commit's transaction and after its writes: on every end of a
-     * held attempt, never on a lost one. {@code state} is the request's state after the commit, which a fenced end
-     * leaves as another writer settled it. Throwing rolls the whole commit back.
+     * held attempt, never on a lost one. {@code end} is how this commit ended the attempt, and {@code state} is the
+     * request's state after the commit, which a fenced end leaves as another writer settled it: only an attempt that
+     * this commit ended {@code ANSWERED} wrote the request's answer. Throwing rolls the whole commit back.
      */
-    void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state);
+    void committed(
+            MentorRequest request,
+            MentorAttempt attempt,
+            Outcome outcome,
+            MentorAttempt.EndReason end,
+            MentorRequest.State state);
 
     /**
      * Writes what a request carries when it settled with no outcome: the control pass ended it, or its prepare was
