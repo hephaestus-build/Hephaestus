@@ -819,6 +819,16 @@ export function observeScopeEpoch(
 }
 
 /**
+ * The person deleted the whole conversation. The next one starts again from the empty conversation's
+ * scope, so the newer scope this client saw goes too; keeping it would refuse every read of the new
+ * one as older.
+ */
+export async function clearConversation(queryClient: QueryClient, place: ConversationPlace) {
+	seenEpochs.get(queryClient)?.delete(placeId(place));
+	await forgetConversation(queryClient, place);
+}
+
+/**
  * A state older than the one the cache shows, from a snapshot, a read or the live stream, such as a
  * send's answer that arrives after the turn started or ended.
  */

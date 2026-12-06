@@ -13,7 +13,9 @@ import { markConversationReadMutation } from "@/api/@tanstack/react-query.gen";
 import {
 	clearConversationVote,
 	clearPersonalConversationVote,
+	deleteConversation,
 	deleteConversationEntry,
+	deletePersonalConversation,
 	deletePersonalConversationEntry,
 	setConversationVote,
 	setPersonalConversationVote,
@@ -22,7 +24,11 @@ import {
 	updateConversationTurnStatus,
 	updatePersonalConversationTurnStatus,
 } from "@/api/sdk.gen";
-import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationSubmission,
+	ConversationTurnRequest,
+} from "@/api/types.gen";
 import type {
 	EarlierMessages,
 	ConversationThreadState,
@@ -36,6 +42,7 @@ import {
 	applyTurn,
 	applyVote,
 	cancelScope,
+	clearConversation,
 	entriesOf,
 	hasUnreadAnswer,
 	inOrder,
@@ -80,19 +87,46 @@ async function waitMs(ms: number): Promise<void> {
 	});
 }
 
-/** One attempt to send a question in this place; the answer, or the problem, as data. */
-async function submitTurn<ThrowOnError extends boolean = false>(
+/** One attempt of a write, with its answer or its problem as data. */
+type Attempt<Data> = Promise<
+	({ data: Data; error: undefined } | { data: undefined; error: object }) & {
+		response?: Response;
+	}
+>;
+
+/**
+ * A busy server stored nothing, so the same write goes once more after the wait it names, with no
+ * error on screen. Only a second failure reaches the caller, as the parsed problem.
+ */
+async function onceMoreWhenBusy<Data>(
+	attempt: (options: { fetch?: RequestFetch }) => Attempt<Data>,
+): Promise<Data> {
+	const first = await attempt({ fetch: fetchFirstAttempt });
+	if (first.error === undefined) {
+		return first.data;
+	}
+	if (!isProblemType(first.error, "conversation-busy")) {
+		// oxlint-disable-next-line typescript/only-throw-error -- As the generated client throws with `throwOnError`: the parsed problem, which the unsent message and `refusalReadiness` read.
+		throw first.error;
+	}
+	await waitMs(retryAfterMs(first.response));
+	const again = await attempt({});
+	if (again.error === undefined) {
+		return again.data;
+	}
+	// oxlint-disable-next-line typescript/only-throw-error -- As above.
+	throw again.error;
+}
+
+/** One attempt to send a question in this place. */
+async function submitTurn(
 	place: ConversationPlace,
 	body: ConversationTurnRequest,
-	options: { fetch?: RequestFetch; throwOnError?: ThrowOnError } = {},
+	options: { fetch?: RequestFetch },
 ) {
 	return place.kind === "workspace"
-		? submitConversationTurn<ThrowOnError>({
-				path: { workspaceSlug: place.workspaceSlug },
-				body,
-				...options,
-			})
-		: submitPersonalConversationTurn<ThrowOnError>({ body, ...options });
+		? submitConversationTurn({ path: { workspaceSlug: place.workspaceSlug }, body, ...options })
+		: submitPersonalConversationTurn({ body, ...options });
 }
 
 /** Attempts after the first for a read marker the server did not take. */
@@ -333,21 +367,9 @@ export function useConversationActions(
 		}
 	};
 	const submit = useMutation({
-		// A busy server stored nothing, so the same request goes once more after the wait it names,
-		// with no error on screen. Only a second failure leaves the message unsent, with Retry.
-		mutationFn: async ({ body }: { body: ConversationTurnRequest }) => {
-			const first = await submitTurn(place, body, { fetch: fetchFirstAttempt });
-			if (first.error === undefined) {
-				return first.data;
-			}
-			if (!isProblemType(first.error, "conversation-busy")) {
-				// oxlint-disable-next-line typescript/only-throw-error -- As the generated client throws with `throwOnError`: the parsed problem, which the unsent message and `refusalReadiness` read.
-				throw first.error;
-			}
-			await waitMs(retryAfterMs(first.response));
-			const { data } = await submitTurn(place, body, { throwOnError: true });
-			return data;
-		},
+		// Only a second busy answer leaves the message unsent, with Retry.
+		mutationFn: async ({ body }: { body: ConversationTurnRequest }) =>
+			onceMoreWhenBusy<ConversationSubmission>(async (options) => submitTurn(place, body, options)),
 		mutationKey: submitKey(place),
 		// A message the server did not store, unreachable or refused, stays on screen with Retry until
 		// the developer deletes it or the page reloads.
@@ -459,6 +481,30 @@ export function useConversationActions(
 		onVote: vote,
 		onDelete: (entry) => remove.mutate(entry),
 	};
+}
+
+/**
+ * Deletes the person's whole conversation in this place (OPS-APLUS privacy memo § 4). Its messages the
+ * server never stored go too, and every read of it starts again from the empty conversation.
+ */
+export function useDeleteConversation(place: ConversationPlace, onDeleted: () => void) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async () =>
+			onceMoreWhenBusy<unknown>(async (options) =>
+				place.kind === "workspace"
+					? deleteConversation({ path: { workspaceSlug: place.workspaceSlug }, ...options })
+					: deletePersonalConversation(options),
+			),
+		onSuccess: async () => {
+			const sends = queryClient.getMutationCache();
+			for (const send of sends.findAll({ mutationKey: submitKey(place) })) {
+				sends.remove(send);
+			}
+			onDeleted();
+			await clearConversation(queryClient, place);
+		},
+	});
 }
 
 const readKey = (id: string) => ["markConversationRead", id] as const;

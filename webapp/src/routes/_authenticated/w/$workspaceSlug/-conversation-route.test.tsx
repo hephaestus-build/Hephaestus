@@ -778,6 +778,28 @@ it("deletes the developer's own message once they confirm", async () => {
 	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
 });
 
+it("deletes the whole workspace conversation, with its running answer, once the developer confirms", async () => {
+	const fake = new ConversationFake();
+	const turn = fake.addTurn({
+		status: "RUNNING",
+		partial: { activity: "WRITING", stage: "Writing", text: "Words still being written" },
+	});
+	fake.add({ kind: "USER", text: "A question about the team's work", turnId: turn.id });
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("Words still being written", {}, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await screen.findByText("Ask Hephaestus about your work");
+	expect(fake.conversationDeletes).toBe(1);
+	expect(screen.queryByText("A question about the team's work")).toBeNull();
+	expect(screen.queryByText("Words still being written")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
+});
+
 it("clears a revoked partial on DELETE while an older read is still in flight", async () => {
 	const fake = new ConversationFake();
 	const turn = fake.addTurn({

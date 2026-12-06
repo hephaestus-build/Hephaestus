@@ -11,6 +11,7 @@ import {
 	type TimelineThreads,
 } from "@/components/conversation/ConversationTimeline";
 import { ConversationTimelineSkeleton } from "@/components/conversation/ConversationTimelineSkeleton";
+import { DeleteConversationAction } from "@/components/conversation/DeleteConversationAction";
 import { Greeting } from "@/components/conversation/Greeting";
 import { PersonalConversationNotice } from "@/components/conversation/PersonalConversationNotice";
 import { ThreadGone } from "@/components/conversation/ThreadPanel";
@@ -24,6 +25,7 @@ import {
 	useConversationActions,
 	useConversationThread,
 	useConversationTimeline,
+	useDeleteConversation,
 	useMarkConversationRead,
 } from "@/hooks/use-conversation";
 import { useSupportShare } from "@/hooks/use-support-share";
@@ -37,6 +39,7 @@ import {
 } from "@/lib/composer-drafts";
 import type { PersonalReadiness } from "@/lib/conversation-availability";
 import { type ConversationPlace, workspaceOf, workspacePlace } from "@/lib/conversation-place";
+import { problemDetailOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -46,6 +49,8 @@ import { useAuth } from "@/runtime/auth/AuthContext";
  */
 
 const copy = (text: string) => copyToClipboard(text, "Message copied");
+
+const NOT_DELETED = "We could not delete your conversation. Try again.";
 
 // A person shares a question with support rarely, so the dialog's code loads on its first open, not with the
 // conversation.
@@ -199,6 +204,16 @@ export function MainConversation({
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
 	// header button's dot, for answers in its threads too. The person's own place has no read marker.
 	useMarkConversationRead(place);
+	// Once the conversation is deleted, the empty one shows and its composer takes focus, so the
+	// person can ask again at once.
+	const [deleting, setDeleting] = useState(false);
+	const deletion = useDeleteConversation(place, () => {
+		setDeleting(false);
+		setRefusal(undefined);
+		setExampleFocusRequest((request) => request + 1);
+	});
+	const hasMessages =
+		state.status === "ready" && (state.entries.length > 0 || state.pending.length > 0);
 	const stoppable = stoppableTurn(state);
 	const question =
 		state.status === "ready" && jumpToTurn !== undefined
@@ -206,6 +221,20 @@ export function MainConversation({
 			: undefined;
 	return (
 		<>
+			{hasMessages && (
+				<div className="flex shrink-0 justify-end px-4 pt-2">
+					<DeleteConversationAction
+						open={deleting}
+						onOpenChange={(open) => {
+							deletion.reset();
+							setDeleting(open);
+						}}
+						pending={deletion.isPending}
+						failure={deletion.isError ? problemDetailOf(deletion.error, NOT_DELETED) : undefined}
+						onConfirm={() => deletion.mutate()}
+					/>
+				</div>
+			)}
 			<ConversationTimeline
 				label="Your conversation"
 				workspace={workspace}

@@ -240,3 +240,83 @@ it("keeps a question in the person's own place unsent, with Retry, when Hephaest
 	expect(attempts).toHaveLength(2);
 	expect(fake.submissions).toStrictEqual([]);
 });
+
+/** The person's own conversation with one question and its answer, seen in a later scope. */
+function seedAnsweredQuestion() {
+	const turn = fake.addTurn({ status: "DONE" });
+	fake.add({ kind: "USER", text: QUESTION, turnId: turn.id });
+	fake.add({ kind: "ANSWER", text: "Name what works before what to change.", turnId: turn.id });
+	fake.scopeEpoch = 3;
+}
+
+async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(
+		await screen.findByRole("button", { name: "Delete this conversation" }, ROUTE_RENDER_WAIT),
+	);
+	return screen.findByRole("alertdialog");
+}
+
+it("deletes the whole conversation after the confirm step, and the person can ask again at once", async () => {
+	seedAnsweredQuestion();
+	serve(fake);
+	const user = userEvent.setup();
+	renderRouteAt("/ask");
+
+	await openDeleteDialog(user);
+	expect(fake.conversationDeletes).toBe(0);
+	await user.click(screen.getByRole("button", { name: "Delete conversation" }));
+
+	await screen.findByText("Ask Hephaestus about your work");
+	expect(fake.conversationDeletes).toBe(1);
+	expect(screen.queryByText(QUESTION)).toBeNull();
+	expect(screen.queryByText("Name what works before what to change.")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Delete this conversation" })).toBeNull();
+	const composer = screen.getByRole("textbox", { name: "Message Hephaestus" });
+	await waitFor(() => expect(document.activeElement).toBe(composer));
+
+	await user.type(composer, "A new question{Enter}");
+	await screen.findByText("A new question");
+	expect(fake.submissions.map(({ text }) => text)).toStrictEqual(["A new question"]);
+});
+
+it("deletes nothing when the person cancels", async () => {
+	seedAnsweredQuestion();
+	serve(fake);
+	const user = userEvent.setup();
+	renderRouteAt("/ask");
+
+	await openDeleteDialog(user);
+	await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+	expect(fake.conversationDeletes).toBe(0);
+	screen.getByText(QUESTION);
+});
+
+it("keeps the conversation and shows the server's words when the delete fails, and Try again deletes it", async () => {
+	seedAnsweredQuestion();
+	serve(fake);
+	server.use(
+		http.delete(
+			"*/user/conversation",
+			() =>
+				HttpResponse.json(
+					{ status: 500, title: "Internal Server Error", detail: "The delete did not finish." },
+					{ status: 500 },
+				),
+			{ once: true },
+		),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/ask");
+
+	const dialog = await openDeleteDialog(user);
+	await user.click(screen.getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(dialog.textContent).toContain("The delete did not finish."));
+	screen.getByText(QUESTION);
+	await user.click(screen.getByRole("button", { name: "Try again" }));
+
+	await screen.findByText("Ask Hephaestus about your work");
+	expect(fake.conversationDeletes).toBe(1);
+});

@@ -47,6 +47,10 @@ export class ConversationFake {
 	committedAnswer: string | undefined;
 	readonly votes: { entryId: string; vote: ConversationVoteRequest["vote"] | null }[] = [];
 	readonly deletes: string[] = [];
+	/** How often the whole conversation was deleted. */
+	conversationDeletes = 0;
+	/** False after a whole delete, until the next question starts a new conversation. */
+	private started = true;
 	/** The read marker the server keeps for the developer, on every device. */
 	lastReadAt: string | undefined;
 	scopeEpoch = 0;
@@ -139,7 +143,7 @@ export class ConversationFake {
 
 	conversation(): Wire<Conversation> {
 		return {
-			id: MAIN_CONVERSATION_ID,
+			...(this.started ? { id: MAIN_CONVERSATION_ID } : {}),
 			latestSeq: this.scope(undefined).at(-1)?.seq ?? 0,
 			scopeEpoch: this.scopeEpoch,
 			canAsk: true,
@@ -210,6 +214,7 @@ export class ConversationFake {
 			http.post<PathParams, ConversationTurnRequest>(`${base}/turns`, async ({ request }) => {
 				const body = await request.json();
 				this.submissions.push(body);
+				this.started = true;
 				const turn = this.addTurn({
 					status: "QUEUED",
 					requestId: body.requestId,
@@ -250,6 +255,15 @@ export class ConversationFake {
 			http.delete<{ entryId: string }>(`${base}/entries/:entryId/vote`, ({ params }) =>
 				this.vote(params.entryId, null),
 			),
+			// As the contract's empty state: the conversation goes with its scope, which starts again at 0.
+			http.delete(base, () => {
+				this.conversationDeletes += 1;
+				this.entries.length = 0;
+				this.turns.length = 0;
+				this.scopeEpoch = 0;
+				this.started = false;
+				return new HttpResponse(null, { status: 204 });
+			}),
 			http.delete<{ entryId: string }>(`${base}/entries/:entryId`, ({ params }) => {
 				const entry = this.entries.find(({ id }) => id === params.entryId);
 				if (entry && !entry.deleted) {
