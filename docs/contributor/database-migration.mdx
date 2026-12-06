@@ -451,6 +451,10 @@ and it does not exercise rollback. Preconditions run during replay, but only aga
 replay reaches. The JPA diff cannot establish equivalence for objects Hibernate does not model, such
 as triggers, partitioning and partial-index predicates. Verify those through database-level tests.
 
+When the [upgrade floor](#the-10-baseline) contains a change set, no installation runs that change set on populated tables, and no supported rollback goes back past it.
+Then delete the focused migration tests that start before that change set, and its conversion seed.
+Keep a test that checks the migrated schema.
+
 ### Conversion seeds
 
 A change set that converts rows of the previous release ships a conversion seed in the directory that `CUTOVER_SEEDS` names in `scripts/lib/cutover-seeds.ts`.

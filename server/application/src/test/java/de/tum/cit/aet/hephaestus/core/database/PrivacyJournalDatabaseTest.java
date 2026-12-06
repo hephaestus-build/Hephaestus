@@ -11,13 +11,6 @@ import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.exception.LiquibaseException;
-import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.images.builder.Transferable;
@@ -137,53 +130,6 @@ class PrivacyJournalDatabaseTest {
                 {"timestamp":{"start":%d}},{"timestamp":{"start":%d}}
             ]}]
             """.formatted(oldest + 100, oldest);
-    }
-
-    @Test
-    void shouldPreserveTheJournalDuringFullAndStagedRollbacks() throws Exception {
-        var database = TestDatabaseCleanup.createDatabase("privacy_journal_rollback");
-        var changelog = "feat-kr-12-journal-migration.xml";
-        PracticeMigrationFixture.upgradeBefore(database, "prod", changelog);
-        try (var connection =
-                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
-                var liquibase = new Liquibase(
-                        "db/master.xml",
-                        new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance()
-                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", changelog);
-            var fact = """
-                INSERT INTO privacy_journal(entry_id, kind, refs)
-                VALUES ('91b965c9-791c-438d-8446-cc33c0309afd', 'ACCOUNT_ERASED', '{"accountId":37}')
-                """;
-            PracticeMigrationFixture.execute(database, fact);
-            assertRollbackKeepsJournal(liquibase, changelog);
-            liquibase.getDatabase().rollback();
-
-            PracticeMigrationFixture.execute(database, """
-                DELETE FROM privacy_journal WHERE entry_id = '91b965c9-791c-438d-8446-cc33c0309afd'
-                """);
-            liquibase.rollback(1, new Contexts("prod"), new LabelExpression());
-
-            // A staged rollback reaches the table's own protection with an empty journal.
-            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", changelog))
-                    .isInstanceOf(LiquibaseException.class)
-                    .hasMessageContaining("Keep the privacy journal. Follow the erasure recovery guide.");
-            liquibase.getDatabase().rollback();
-
-            // The protection also holds if a fact arrives after the earlier rollback.
-            PracticeMigrationFixture.execute(database, fact);
-            assertRollbackKeepsJournal(liquibase, changelog);
-        }
-        assertThat(PracticeMigrationFixture.column(database, """
-            SELECT count(*)::text FROM privacy_journal WHERE entry_id='91b965c9-791c-438d-8446-cc33c0309afd'
-            """)).containsExactly("1");
-    }
-
-    private static void assertRollbackKeepsJournal(Liquibase liquibase, String changelog) {
-        assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", changelog))
-                .isInstanceOf(LiquibaseException.class)
-                .hasMessageContaining("privacy journal. Follow the erasure recovery guide.");
     }
 
     @Test
