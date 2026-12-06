@@ -149,6 +149,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     /** Whether a writer holds an authority guard through every read of a recheck. */
     private volatile boolean busy;
 
+    /** Whether intake's capture admits the asker; false refuses an edit. */
+    private volatile boolean capturing = true;
+
     @BeforeEach
     void setUp() {
         workspace = Objects.requireNonNull(workspaces
@@ -157,6 +160,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         account = linkedAccount();
         authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
+            if (!capturing) return new MentorAuthorization.Capture.Refused();
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
             return new MentorAuthorization.Capture.Stamped(new ScopeStamp(
@@ -685,6 +689,71 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = held();
         assertThat(lease.requestId()).isEqualTo(request);
         return commit(lease, outcome);
+    }
+
+    /**
+     * B1b: an edit that authority refused moves the question's revision but not its version. The answer to the older
+     * text records nothing, and the request fails with its fixed notice (R2 § 2.1).
+     */
+    @Test
+    void shouldFailTheQuestionWithItsNoticeWhenARefusedEditMovedItAfterTheClaim() {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease lease = held();
+        capturing = false;
+        edit(message, "1700000000.000200");
+
+        assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
+                .isEqualTo(new CommitResult.Settled(
+                        MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
+
+        assertThat(owner.queryForMap("SELECT state, end_reason, version FROM mentor_request WHERE id = ?", request))
+                .containsEntry("state", "FAILED")
+                .containsEntry("end_reason", "AUTHORIZATION_CHANGED")
+                .containsEntry("version", 1);
+        assertThat(answerCount(request)).isZero();
+        assertThat(effect("request:" + request + ":terminal")).containsEntry("kind", "TERMINAL_FAILURE");
+    }
+
+    /**
+     * B1b: an attempt of an older version that commits after the newer version's attempt answered is fenced. The
+     * request keeps the one answer that the newer attempt wrote, and the late commit neither writes a second one nor
+     * fails.
+     */
+    @Test
+    void shouldFenceALateCommitOfAnOlderVersionAfterTheNewerVersionAnswered() {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease older = held();
+        edit(message, "1700000000.000300");
+        AttemptLease newer = held();
+        assertThat(newer.requestVersion()).isEqualTo(2);
+
+        assertThat(commit(newer, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The newer answer")))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(commit(older, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The older answer")))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.ANSWERED));
+
+        assertThat(owner.queryForList(
+                        "SELECT text FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", String.class, request))
+                .containsExactly("The newer answer");
+        assertThat(effectCount("request:" + request + ":terminal")).isOne();
+    }
+
+    /** An edit of the question to {@code revision}; intake admits it while {@link #capturing} holds. */
+    private void edit(String message, String revision) {
+        Instant now = Instant.now();
+        var envelope = new IngressEnvelope(
+                IngressKind.MESSAGE_EDITED,
+                new ProviderEventKey(binding, "e" + revision + message),
+                new VerifiedActor("U" + account, account),
+                new Binding(workspace, binding, "T" + binding),
+                new Audience(Transport.SLACK, binding, "D" + binding, null),
+                new MessageRef(message, revision),
+                "provider-event:1",
+                now,
+                now);
+        new TransactionTemplate(transactions).execute(status -> intake.admit(envelope, Producer.MENTOR));
     }
 
     private AttemptLease held() {
