@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -442,6 +444,130 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         }
     }
 
+    @Test
+    void shouldStoreTheQuestionAndAnswer202WithItsRequestAndTheSameBodyOnARetry() {
+        setUpPersonalModel();
+        ready(account);
+        UUID event = UUID.randomUUID();
+        Map<String, Object> body = Map.of("requestId", event, "text", "How do I start?", "pageContext", "Goals");
+
+        var first = submit(body)
+                .expectStatus()
+                .isAccepted()
+                .expectBody()
+                .jsonPath("$.turn.requestId")
+                .isEqualTo(event.toString())
+                .jsonPath("$.turn.status")
+                .isEqualTo("QUEUED")
+                .jsonPath("$.question.text")
+                .isEqualTo("How do I start?")
+                .jsonPath("$.question.pageContext")
+                .isEqualTo("Goals")
+                .returnResult()
+                .getResponseBody();
+        var again = submit(body).expectStatus().isAccepted().expectBody().returnResult().getResponseBody();
+
+        assertThat(again).as("a retry returns the first submission").isEqualTo(first);
+        owned(() -> assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM mentor_request WHERE account_id = ?", Integer.class, account))
+                .isOne());
+    }
+
+    @Test
+    void shouldRefuseAnAnchorAThreadAndAReusedRequestIdAndStoreNothingForThem() {
+        setUpPersonalModel();
+        ready(account);
+        rejected(submit(Map.of(
+                        "requestId", UUID.randomUUID(),
+                        "text", "With evidence",
+                        "anchors", List.of(Map.of(
+                                "kind", "WORK_ITEM", "id", "1", "revision", "1", "teamId", UUID.randomUUID())))),
+                "conversation.rejected.anchor-unavailable");
+        rejected(
+                submit(Map.of("requestId", UUID.randomUUID(), "text", "In a thread", "parentEntryId", UUID.randomUUID())),
+                "conversation.rejected.not-a-thread-parent");
+        owned(() -> assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM mentor_source WHERE account_id = ?", Integer.class, account))
+                .isZero());
+
+        UUID event = UUID.randomUUID();
+        submit(Map.of("requestId", event, "text", "First words")).expectStatus().isAccepted();
+        rejected(submit(Map.of("requestId", event, "text", "Other words")), "conversation.rejected.request-id-reused");
+    }
+
+    @Test
+    void shouldRefuseWithTheReadinessCodeOfThePersonalConversation() {
+        jdbc.update("UPDATE account SET status = 'ACTIVE', ai_choice = NULL WHERE id = ?", account);
+        refused(submit(Map.of("requestId", UUID.randomUUID(), "text", "Hello")), "conversation.refused.choice-required");
+        jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", account);
+        refused(submit(Map.of("requestId", UUID.randomUUID(), "text", "Hello")), "conversation.refused.confirm-scope");
+        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", account);
+        refused(submit(Map.of("requestId", UUID.randomUUID(), "text", "Hello")), "conversation.refused.not-set-up");
+        owned(() -> assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM mentor_source WHERE account_id = ?", Integer.class, account))
+                .isZero());
+    }
+
+    @Test
+    void shouldDeleteTheOwnQuestionOnceAndAnswerTheSameNotFoundAfterwards() {
+        setUpPersonalModel();
+        Asked asked = ask(account, null, "Take this back", null);
+
+        delete(PATH + "/entries/{id}", asked.receipt().questionId())
+                .expectStatus()
+                .isNoContent()
+                .expectHeader()
+                .valueEquals(ConversationController.SCOPE_EPOCH_HEADER, "0");
+
+        get(PATH + "/entries").expectStatus().isOk().expectBody().jsonPath("$.content").isEmpty();
+        notFound(delete(PATH + "/entries/{id}", asked.receipt().questionId()));
+        notFound(delete(PATH + "/entries/{id}", UUID.randomUUID()));
+    }
+
+    @Test
+    void shouldDeleteTheWholeConversationFenceItsOpenRequestAndChangeNothingTheSecondTime() {
+        setUpPersonalModel();
+        Asked first = ask(account, null, "First", null);
+        Asked open = ask(account, null, "Still open", null);
+        answer(first);
+
+        delete(PATH).expectStatus().isNoContent();
+
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY, JsonCompareMode.STRICT);
+        owned(() -> {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM mentor_place WHERE account_id = ?", Integer.class, account))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM mentor_message WHERE account_id = ?", Integer.class, account))
+                    .isZero();
+            assertThat(jdbc.queryForMap(
+                            "SELECT state, end_reason FROM mentor_request WHERE id = ?", open.receipt().requestId()))
+                    .as("the open request is fenced, so nothing more is sent for it")
+                    .containsEntry("state", "STOPPED")
+                    .containsEntry("end_reason", "SOURCE_DELETED");
+        });
+        delete(PATH).expectStatus().isNoContent();
+    }
+
+    @Test
+    void shouldAnswerBusyForAnAskAndADeleteWhileAWriterHoldsTheAccountGuard() {
+        setUpPersonalModel();
+        Asked asked = ask(account, null, "A question", null);
+        owned(() -> {
+            jdbc.queryForObject("SELECT id FROM account WHERE id = ? FOR UPDATE", Long.class, account);
+            assertBusy(submit(Map.of("requestId", UUID.randomUUID(), "text", "Another")));
+            assertBusy(delete(PATH + "/entries/{id}", asked.receipt().questionId()));
+            assertBusy(delete(PATH));
+        });
+        get(PATH + "/entries")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1);
+    }
+
     private ServerSentEvent<String> firstEvent() {
         var event = stream().next().block(Duration.ofSeconds(5));
         assertNotNull(event);
@@ -502,6 +628,47 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(Map.of("status", status))
                 .exchange();
+    }
+
+    private WebTestClient.ResponseSpec submit(Map<String, Object> body) {
+        return client.post()
+                .uri(PATH + "/turns")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec delete(String path, Object... args) {
+        return client.delete()
+                .uri(path, args)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
+    }
+
+    private static void rejected(WebTestClient.ResponseSpec response, String code) {
+        labelled(response, ProblemType.CONVERSATION_REJECTED, code);
+    }
+
+    private static void refused(WebTestClient.ResponseSpec response, String code) {
+        labelled(response, ProblemType.CONVERSATION_REFUSED, code);
+    }
+
+    private static void labelled(WebTestClient.ResponseSpec response, ProblemType type, String code) {
+        response.expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(type.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo(code);
+    }
+
+    /** The account chose cloud AI and confirmed it for its own conversation. */
+    private void ready(long owner) {
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
+                        + " ai_personal_scope_at = now() WHERE id = ?",
+                owner);
     }
 
     private Asked ask(long owner, @Nullable Long workspace, String text, @Nullable String page) {
