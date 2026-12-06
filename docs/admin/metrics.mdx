@@ -799,6 +799,7 @@ Each replica counts its own events.
 ## Mentor metrics
 
 The mentor checks the account, workspace and Slack binding of a request without waiting for a lock.
+In a Slack DM, it also checks the person's personal context grant in the same way.
 A check that finds the row held by a write reads it again after a short pause, up to three times.
 
 | Prometheus name | Type | Labels | Meaning |

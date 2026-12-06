@@ -80,9 +80,8 @@ public interface MentorAuthorization {
         BUSY,
         /**
          * Every other guard proves the stamp, and the caller's transaction holds them, but the personal grant that the
-         * stamp names no longer holds: revoked, granted again at another generation, or held by a writer that ended
-         * it. Not a refusal: the request goes on with the default closed list, and nothing read under the grant may
-         * reach the answer.
+         * stamp names no longer holds: revoked, or granted again at another generation. Not a refusal: the request goes
+         * on with the default closed list, and nothing read under the grant may reach the answer.
          */
         GRANT_ENDED
     }
