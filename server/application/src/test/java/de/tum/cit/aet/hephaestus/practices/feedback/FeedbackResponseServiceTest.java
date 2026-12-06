@@ -102,7 +102,7 @@ class FeedbackResponseServiceTest {
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.createdAt()).isEqualTo(now);
         assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE)
-                        .tag("resolution", "disagree")
+                        .tag("resolution", "other")
                         .counter()
                         .count())
                 .isEqualTo(1);
