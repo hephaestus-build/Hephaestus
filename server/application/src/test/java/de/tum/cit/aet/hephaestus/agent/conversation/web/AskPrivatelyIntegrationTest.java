@@ -61,6 +61,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Ask privately (#5411, proof rows 7b and 7c): a member attaches the team's work at one version and observations of its
@@ -113,6 +114,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
@@ -158,8 +162,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         teammate = account();
         team = team(member, teammate);
         teamItem = teamItem(team);
-        version = version(teamItem, teammate);
-        elements(version);
+        version = submitted(teamItem, teammate);
         item = item(teamItem);
         observation = teamObservation(version);
     }
@@ -276,8 +279,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
             case ELEMENT_FORGED_FROM_A_STICKY ->
                 anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
             case ELEMENT_OF_ANOTHER_VERSION -> {
-                UUID other = version(teamItem, teammate);
-                elements(other, "11:77");
+                submitted(teamItem, teammate, "11:77");
                 anchors = List.of(anchors.getFirst(), element("11:77", version));
             }
             case ELEMENT_REVISION_DIFFERS ->
@@ -671,8 +673,20 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A new version of the item with its main snapshot and elements, in one transaction, as a submission writes them:
+     * the database takes a snapshot and its elements only with their new version.
+     */
+    private UUID submitted(long teamItemId, long account, String... only) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            UUID id = version(teamItemId, account);
+            elements(id, only);
+            return id;
+        }));
+    }
+
+    /**
      * A main snapshot of the version with a table, one of its cells and a sticky note whose text reads like another
-     * cell, or with the given element ids only.
+     * cell, or with the given element ids only. It runs in the version's own transaction.
      */
     private void elements(UUID versionId, String... only) {
         UUID snapshot = UUID.randomUUID();
