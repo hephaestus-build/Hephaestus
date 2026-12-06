@@ -244,10 +244,10 @@ public class ReviewCompositionContinuation {
     public void forget(ReviewJob job) {
         var output = job.getOutput();
         if (job.compositionUnrecorded()
-                || output != null
+                || (output != null
                         && RefusalOutcome.PROVIDER_UNAVAILABLE
                                 .name()
-                                .equals(output.path("outcome").asString())) {
+                                .equals(output.path("outcome").asString()))) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
             return;
         }
