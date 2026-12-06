@@ -2101,7 +2101,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private ReviewJob claimCompositionAgain(ReviewJob job) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            assertThat(reviewStart.compose(job.getWorkspaceId(), job.getReviewId())).isTrue();
+            assertThat(reviewStart.compose(job.getWorkspaceId(), job.getReviewId()))
+                    .isTrue();
             return claimAgain(job);
         }));
     }
