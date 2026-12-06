@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
@@ -62,6 +64,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.ErrorResponseException;
 
 /**
  * A trial of a pinned submitted version of team work (ADR 0165, amendment of 2026-12-06): it reviews exactly that
@@ -107,6 +110,11 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
     UUID team;
     Submitted submitted;
     Item board;
+    long student;
+    long outsider;
+
+    @Autowired
+    PracticeTrialService trials;
 
     @BeforeEach
     void setUp() {
@@ -114,18 +122,24 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
         scenario = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
         long workspace = scenario.workspace().getId();
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
-        long student = Objects.requireNonNull(data.member(workspace).getId());
+        student = Objects.requireNonNull(data.member(workspace).getId());
+        // An admin outside the team: the admin role alone reads no team content (ADR 0165, amendment of 2026-12-06).
+        outsider = Objects.requireNonNull(data.member(workspace).getId());
+        jdbc.update(
+                "UPDATE membership SET role = 'ADMIN' WHERE workspace_id = ? AND account_id = ?", workspace, outsider);
         team = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
                 team,
                 workspace);
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                workspace,
-                team,
-                student);
+        // The scenario's admin coaches the team, so it is a member and reads what members read.
+        for (long account : List.of(student, Objects.requireNonNull(scenario.account().getId())))
+            jdbc.update(
+                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                    workspace,
+                    team,
+                    account);
         submitted = submissions.submit(
                 new Sender(workspace, team, student),
                 CaptureRoute.PLUGIN_CAPTURE,
@@ -163,7 +177,10 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
                         new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
     }
 
-    /** The trial pins the version that it names, and stays operational: team members never see it. */
+    /**
+     * An admin who is a member of the team starts the trial. It pins the version that it names and stays operational:
+     * team members never see it.
+     */
     @Test
     void shouldRecordATrialOfThePinnedSubmittedVersionForAdminsOnly() {
         var trial = start(trialOfBoard(submitted.versionId().toString()))
@@ -205,6 +222,63 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
                         Long.class,
                         scenario.workspace().getId()))
                 .isZero();
+    }
+
+    /**
+     * An admin outside the team neither starts a trial of its work nor reads one, on the web route or through the read
+     * that the MCP trial tools use. The refusal is the same for an available and a gone version, so it says nothing
+     * about the team's versions. A team member who is no admin reads no trial at all.
+     */
+    @Test
+    void shouldRefuseAnAdminOutsideTheTeamAtStartAndAtRead() {
+        assertTeamWorkNotReadable(start(trialOfBoard(submitted.versionId().toString()), outsider));
+        jdbc.update(
+                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?",
+                submitted.versionId());
+        assertTeamWorkNotReadable(start(trialOfBoard(submitted.versionId().toString()), outsider));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review WHERE workspace_id = ? AND origin = 'TRIAL'",
+                        Long.class,
+                        scenario.workspace().getId()))
+                .isZero();
+
+        var pending = pendingTrial();
+        admit(pending, anchored());
+        assertTeamWorkNotReadable(http.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practice-trials/"
+                        + pending.review().getId())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + outsider))
+                .exchange());
+        assertThatThrownBy(() -> trials.get(scenario.workspace().getId(), pending.review().getId(), outsider))
+                .isInstanceOfSatisfying(ErrorResponseException.class, refused -> assertThat(
+                                refused.getBody().getType())
+                        .isEqualTo(ProblemType.TEAM_WORK_NOT_READABLE.uri()));
+        http.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practice-trials/"
+                        + pending.review().getId())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + student))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.outcome")
+                .doesNotExist();
+        // The admin who is a member reads it.
+        assertThat(read(pending.review().getId()).outcome()).isNotNull();
+    }
+
+    private static void assertTeamWorkNotReadable(WebTestClient.ResponseSpec response) {
+        response.expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.TEAM_WORK_NOT_READABLE.uri().toString())
+                .jsonPath("$.detail")
+                .value(String.class, detail -> assertThat(detail).contains("synthetic or demo team"))
+                .jsonPath("$.outcome")
+                .doesNotExist()
+                .jsonPath("$.withheldReason")
+                .doesNotExist();
     }
 
     /** Team work names its version, and other work names none. */
@@ -308,9 +382,13 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
     }
 
     private WebTestClient.ResponseSpec start(Map<String, String> body) {
+        return start(body, Objects.requireNonNull(scenario.account().getId()));
+    }
+
+    private WebTestClient.ResponseSpec start(Map<String, String> body, long account) {
         return http.post()
                 .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practice-trials")
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -66,6 +67,8 @@ public class PracticeTrialService {
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
         boolean team = item.kind().isTeamWork();
+        // Before any version check, so a refused admin learns nothing about the team's versions.
+        if (team) readers.requireTeamReader(workspaceId, item, accountId);
         // ADR 0118 decision 8, as ADR 0165 amended it on 2026-12-06: a trial reads GitHub and GitLab work, or one
         // pinned submitted version of team work. A kind without roles, such as a repository, has nobody to review, so
         // it is refused before its pin fetches anything.
@@ -122,12 +125,21 @@ public class PracticeTrialService {
         return items.require(workspaceId, Long.parseLong(Objects.requireNonNull(request.itemId())));
     }
 
+    /**
+     * The trial and what it found. A trial of team work quotes its version, so only a reader of the team's work reads
+     * it (ADR 0165, amendments of 2026-12-06).
+     */
     @Transactional(readOnly = true)
-    public TrialDTO get(long workspaceId, UUID trialId) {
+    public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
         var review = reviewRows
                 .findByIdAndWorkspaceId(trialId, workspaceId)
                 .filter(found -> found.getOrigin() == ReviewOrigin.TRIAL)
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
+        var tried = items.find(workspaceId, review.getItemId()).orElse(null);
+        // A team trial reads a submitted version; one whose item is gone still refuses an outsider.
+        if (tried == null
+                ? review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
+                : tried.kind().isTeamWork()) readers.requireTeamReader(workspaceId, tried, accountId);
         var assignment = assignments
                 .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, trialId)
                 .getFirst();
@@ -164,7 +176,7 @@ public class PracticeTrialService {
                 member == null ? null : member.getReason(),
                 candidate == null ? null : outcome(candidate),
                 outcomeRemoved,
-                runs.run(workspaceId, review, items.find(workspaceId, review.getItemId()).orElse(null)),
+                runs.run(workspaceId, review, tried),
                 runs.cost(workspaceId, review));
     }
 
