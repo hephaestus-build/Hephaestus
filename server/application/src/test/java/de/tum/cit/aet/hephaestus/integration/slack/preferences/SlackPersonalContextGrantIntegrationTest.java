@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.adapter.SlackAccountAbsorptio
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -91,6 +92,9 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @Autowired
     private SlackWorkspaceContentEraser contentEraser;
 
+    @Autowired
+    private SlackUserPreferencesService preferences;
+
     private Workspace workspace;
     private long account;
     private long connection;
@@ -112,7 +116,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connection = Objects.requireNonNull(connections.saveAndFlush(slack).getId());
-        link = link("UOWNER");
+        link = link("UOWNER", account);
     }
 
     @Test
@@ -249,6 +253,39 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithMentorUser
+    void shouldShowAndChangeOnlyTheCallersOwnGrant() {
+        User other = persistUser("grant-other-" + System.nanoTime());
+        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, other);
+        ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
+        long otherAccount = accountId(other);
+        link("UOTHERMEMBER", otherAccount);
+        preferences.grantPersonalContext(workspace.getId(), otherAccount, 1);
+
+        assertThat(granted(delete().expectStatus().isOk())).isFalse();
+        var own = Objects.requireNonNull(http.get()
+                .uri("/user/slack/preferences")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(SlackUserPreferencesDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        assertThat(own.workspaces())
+                .filteredOn(entry -> entry.slackTeamId().equals(team))
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.personalContext().granted()).isFalse());
+        assertThat(jdbc.queryForObject(
+                        "SELECT revoked_at IS NULL FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ?",
+                        Boolean.class,
+                        otherAccount,
+                        workspace.getId()))
+                .isTrue();
+    }
+
+    @Test
+    @WithMentorUser
     void shouldDeleteTheGrantWhenSlackIsDisconnected() {
         put(1).expectStatus().isOk().expectBody(Void.class);
 
@@ -257,13 +294,13 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(rows()).isZero();
     }
 
-    private long link(String slackUserId) {
+    private long link(String slackUserId, long owner) {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         var identity = new Identity();
-        identity.setAccount(accountRepository.findById(account).orElseThrow());
+        identity.setAccount(accountRepository.findById(owner).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setTeamKey(team);
         identity.setProviderUserKey(slackUserId);
