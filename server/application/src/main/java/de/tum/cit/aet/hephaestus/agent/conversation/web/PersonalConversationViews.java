@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PersonalConversationViews {
 
-    private static final long SCOPE_EPOCH = 0;
+    static final long SCOPE_EPOCH = 0;
 
     private final PersonalConversationQuery rows;
 

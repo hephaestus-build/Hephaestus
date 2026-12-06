@@ -5,6 +5,8 @@
   "conversation.person-erased": "Hephaestus kann nicht antworten, weil deine personenbezogenen Daten gelöscht wurden. Wende dich an den Datenschutzkontakt dieser Instanz.",
   "conversation.refused.choice-required": "Wähle aus, welche KI deine Arbeit verarbeiten darf. Du findest die Einstellung unter „Deine KI-Auswahl“ in Hephaestus.",
   "conversation.refused.no-ai": "Du hast „Keine KI“ gewählt. Um Hephaestus zu nutzen, ändere „Deine KI-Auswahl“ in Hephaestus.",
+  "conversation.refused.confirm-scope": "Bestätige, dass deine KI-Auswahl auch für deine eigene Unterhaltung mit Hephaestus gilt. Du findest die Einstellung unter „Deine KI-Auswahl“ in Hephaestus.",
+  "conversation.refused.not-set-up": "Hephaestus ist für deine eigene Unterhaltung noch nicht eingerichtet. Bitte deine Hephaestus-Administration, ein KI-Modell einzurichten, das zu deiner KI-Auswahl passt.",
   "conversation.refused.unavailable": "In diesem Workspace ist Hephaestus noch nicht für deine KI-Auswahl eingerichtet. Frage einen Workspace-Eigentümer oder ändere „Deine KI-Auswahl“.",
   "conversation.rejected.anchor-unavailable": "Etwas, das du angehängt hast, ist für dich gerade nicht verfügbar. Entferne es und sende deine Nachricht noch einmal.",
   "conversation.rejected.follow-ups-full": "Hephaestus antwortet noch. Warte auf die Antwort, bevor du weitere Nachrichten sendest.",

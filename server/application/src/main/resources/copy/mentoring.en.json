@@ -5,6 +5,8 @@
   "conversation.person-erased": "Hephaestus cannot reply because your personal data was erased. Contact the instance privacy contact.",
   "conversation.refused.choice-required": "Choose which AI may handle your work before you use Hephaestus. You can do that under “Your AI choice” in Hephaestus.",
   "conversation.refused.no-ai": "Ask Hephaestus is off for you because you chose No AI. To use Hephaestus, change “Your AI choice” in Hephaestus.",
+  "conversation.refused.confirm-scope": "Confirm that your AI choice also covers your own conversation with Hephaestus. You can do that under “Your AI choice” in Hephaestus.",
+  "conversation.refused.not-set-up": "Hephaestus is not set up for your own conversation yet. Ask your Hephaestus administrator to set up an AI model that fits your AI choice.",
   "conversation.refused.unavailable": "Hephaestus is not set up for your AI choice in this workspace yet. Ask a workspace owner to set it up, or change “Your AI choice” in Hephaestus.",
   "conversation.rejected.anchor-unavailable": "Something you attached is not available to you now. Remove it and send your message again.",
   "conversation.rejected.follow-ups-full": "Hephaestus is still answering. Wait for an answer before you send more messages.",

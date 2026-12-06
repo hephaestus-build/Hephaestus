@@ -61,13 +61,12 @@ public class PersonalConversationController {
     @Operation(
             summary = "Ask Hephaestus in your own conversation",
             description = "Stores the question before anything is shown and opens one request. Repeating a requestId "
-                    + "returns the first submission. Anchors are not accepted here in 1.0.")
+                    + "returns the first submission. Anchors and threads are not accepted here in 1.0.")
     @ApiResponse(responseCode = "202", description = "The stored question and its request")
     @ApiResponse(
             responseCode = "409",
             description = "Hephaestus declines the person (conversation-refused), or the question is rejected "
-                    + "(conversation-rejected): an anchor, too many follow-ups, a reused requestId or a parent that "
-                    + "cannot have a thread",
+                    + "(conversation-rejected): an anchor, a reused requestId, a thread parent, or erased data",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -81,7 +80,31 @@ public class PersonalConversationController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     public ConversationSubmissionDTO submitPersonalConversationTurn(
             @Valid @RequestBody ConversationTurnRequestDTO request) {
-        throw notYet();
+        return scope.write(account -> access.submit(account, request));
+    }
+
+    @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
+    @DeleteMapping
+    @Operation(
+            summary = "Delete your own conversation",
+            description = "Erases every question in it and everything Hephaestus derived from them. A question "
+                    + "Hephaestus has not answered yet is not answered. Deleting a conversation that has nothing in it "
+                    + "changes nothing.")
+    @ApiResponse(responseCode = "204", description = "The conversation is deleted")
+    @ApiResponse(
+            responseCode = "503",
+            description = "Hephaestus is busy with this conversation (conversation-busy)",
+            headers =
+                    @Header(
+                            name = HttpHeaders.RETRY_AFTER,
+                            description = "Seconds to wait before trying again",
+                            required = true,
+                            schema = @Schema(type = "integer")))
+    public ResponseEntity<Void> deletePersonalConversation() {
+        return scope.write(account -> {
+            access.deleteConversation(account);
+            return ResponseEntity.noContent().build();
+        });
     }
 
     @GetMapping
@@ -230,7 +253,14 @@ public class PersonalConversationController {
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> deletePersonalConversationEntry(@PathVariable UUID entryId) {
-        throw notYet();
+        return scope.write(account -> {
+            access.deleteEntry(account, entryId);
+            return ResponseEntity.noContent()
+                    .header(
+                            ConversationController.SCOPE_EPOCH_HEADER,
+                            Long.toString(PersonalConversationViews.SCOPE_EPOCH))
+                    .build();
+        });
     }
 
     private static ResponseStatusException notYet() {

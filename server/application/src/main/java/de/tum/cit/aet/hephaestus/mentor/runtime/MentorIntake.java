@@ -445,6 +445,22 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         return true;
     }
 
+    @Override
+    public boolean deleteConversation(long verifiedAccountId, @Nullable Long mount) {
+        long account = verifiedAccountId;
+        if (!fence.holdForAccountWrite(account)) return false;
+        owners.ofJob(account);
+        // The owner row serializes the person's asks and deletes, so no question enters the place while it goes.
+        if (rows.lockOwner(account).isEmpty()) return false;
+        Optional<UUID> place = place(account, mount);
+        if (place.isEmpty()) return false;
+        for (var question : questions.withdrawnInPlace(account, place.get())) {
+            var _ = rows.markDeleted(question.sourceId(), account);
+            var _ = rows.stop(question.requestId(), account, DeliveryFence.SOURCE_DELETED.name());
+        }
+        return places.deleteOwn(account, place.get()) > 0;
+    }
+
     private Optional<UUID> place(long account, @Nullable Long mount) {
         return mount == null ? places.findPersonal(account) : places.findInWorkspace(account, mount);
     }

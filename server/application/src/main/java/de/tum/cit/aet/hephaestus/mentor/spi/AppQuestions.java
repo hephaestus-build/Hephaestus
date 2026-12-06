@@ -23,6 +23,13 @@ public interface AppQuestions {
     boolean delete(long verifiedAccountId, @Nullable Long mount, UUID questionId);
 
     /**
+     * Deletes the person's whole conversation in this mount: every question with what Hephaestus derived from it, and
+     * the place. Each request is fenced, so nothing more is sent for it. Each source keeps its tombstone, which holds no
+     * words, so a retried client event id does not ask again. False when the person has no conversation there.
+     */
+    boolean deleteConversation(long verifiedAccountId, @Nullable Long mount);
+
+    /**
      * @param mount null for the person's own conversation, else the workspace of the workspace route
      * @param clientEventId the id that the app chose for this message
      * @param parentQuestionId the top-level question whose thread this question is in; only in a workspace

@@ -60,8 +60,13 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
             String container,
             @Nullable String threadRoot) {}
 
-    /** Every account's Slack places of the workspace; each message goes with its place, and an app place stays. */
+    /** Deletes the account's own place; each message goes with it. */
+    @Modifying
+    @Query(value = "DELETE FROM mentor_place WHERE account_id = :account AND id = :place", nativeQuery = true)
+    int deleteOwn(@Param("account") long account, @Param("place") UUID place);
+
     // The released function keeps its Slack-only flag, so a server of the previous release still finds it.
+    /** Every account's Slack places of the workspace; each message goes with its place, and an app place stays. */
     @Query(value = "SELECT public.mentor_erase_places(:workspace, true)", nativeQuery = true)
     int eraseSlack(@Param("workspace") long workspace);
 }

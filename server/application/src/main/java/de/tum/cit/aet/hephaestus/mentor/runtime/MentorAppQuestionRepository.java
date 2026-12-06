@@ -100,6 +100,16 @@ public interface MentorAppQuestionRepository extends Repository<MentorMessage, U
             """, nativeQuery = true)
     List<Withdrawn> withdrawn(@Param("account") long account, @Param("question") UUID question);
 
+    /** Every question of the place with its request and source, in source id order: the order that a delete locks them. */
+    @Query(value = """
+            SELECT r.id AS requestId, r.source_id AS sourceId
+            FROM mentor_message m JOIN mentor_request r ON r.account_id = m.account_id AND r.owner_kind = 'PERSONAL'
+                AND r.id = m.request_id
+            WHERE m.account_id = :account AND m.place_id = :place AND m.kind = 'QUESTION'
+            ORDER BY r.source_id
+            """, nativeQuery = true)
+    List<Withdrawn> withdrawnInPlace(@Param("account") long account, @Param("place") UUID place);
+
     /** The messages of the requests: each question with its answer. */
     @Modifying
     @Query(
