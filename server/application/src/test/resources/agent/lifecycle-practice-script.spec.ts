@@ -1077,12 +1077,15 @@ void test("reviewer comments can be reviewed without a captured diff", async () 
 		},
 	});
 
-	assert.equal(result.facts?.reviewerComments, 1);
-	assert.equal(result.facts?.withAuthorReply, 1);
+	assert.ok(result.facts);
+	assert.equal(result.facts.reviewerComments, 1);
+	assert.equal(result.facts.withAuthorReply, 1);
 	assert.equal(result.leads.length, 1);
-	assert.equal(result.leads[0]?.facts?.authorReplied, true);
-	assert.equal(result.leads[0]?.facts?.fileInChange, undefined);
-	assert.equal(result.leads[0]?.facts?.changeNearLine, undefined);
+	const lead = result.leads[0];
+	assert.ok(lead?.facts);
+	assert.equal(lead.facts.authorReplied, true);
+	assert.equal(lead.facts.fileInChange, undefined);
+	assert.equal(lead.facts.changeNearLine, undefined);
 	assert.match(result.directions?.join("\n") ?? "", /pinned diff was not captured/u);
 });
 
