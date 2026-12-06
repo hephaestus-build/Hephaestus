@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
@@ -71,6 +72,7 @@ public class ConversationAnchors {
     private final TeamEvidenceModel teamModel;
     private final TeamItems teamItems;
     private final SubmittedVersions versions;
+    private final SubmittedElements snapshotElements;
     private final AssessmentPort assessments;
     private final ConversationTurnRepository turns;
     private final ObjectMapper mapper;
@@ -104,7 +106,7 @@ public class ConversationAnchors {
             Anchor anchor,
             boolean available,
             @Nullable String label,
-            SubmittedVersions.@Nullable Element element,
+            SubmittedElements.@Nullable Element element,
             AssessmentPort.@Nullable TeamObservation observation) {}
 
     /**
@@ -151,12 +153,12 @@ public class ConversationAnchors {
                         .isPresent()
                 && versions.states(workspaceId, List.of(work)).get(work) == SubmittedVersions.State.AVAILABLE;
         String title = null;
-        Map<String, SubmittedVersions.Element> elements = Map.of();
+        Map<String, SubmittedElements.Element> elements = Map.of();
         Map<UUID, AssessmentPort.TeamObservation> observations = Map.of();
         if (readable) {
             var version = Objects.requireNonNull(work);
             title = versions.titles(workspaceId, List.of(version)).get(version);
-            elements = versions.elements(
+            elements = snapshotElements.elements(
                     workspaceId,
                     version,
                     anchors.stream()

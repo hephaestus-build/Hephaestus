@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
@@ -41,6 +42,9 @@ class ConversationAnchorsTest extends BaseUnitTest {
 
     @Mock
     SubmittedVersions versions;
+
+    @Mock
+    SubmittedElements elements;
 
     @Mock
     AssessmentPort assessments;
@@ -80,6 +84,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 teamModel,
                 teamItems,
                 versions,
+                elements,
                 assessments,
                 turns,
                 JsonMapper.builder().build());
@@ -103,6 +108,6 @@ class ConversationAnchorsTest extends BaseUnitTest {
             assertThat(checked.label()).isNull();
             assertThat(checked.observation()).isNull();
         });
-        verifyNoInteractions(teams, audience, teamItems, versions, assessments, turns);
+        verifyNoInteractions(teams, audience, teamItems, versions, elements, assessments, turns);
     }
 }
