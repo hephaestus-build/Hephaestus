@@ -482,9 +482,11 @@ class CompositionClosedDestinationTest {
         UNPUBLISHED_CONVERSATION(true, false, FeedbackDestination.CONVERSATION),
         UNPUBLISHED_BOTH(true, false, FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
 
+        @SuppressWarnings("ImmutableEnumChecker") // assigned once from an unmodifiable Set.copyOf or Set.of
         final Set<CopyCapability> capabilities;
         final boolean onWork;
         final boolean published;
+        @SuppressWarnings("ImmutableEnumChecker") // assigned once from an unmodifiable Set.copyOf or Set.of
         final Set<FeedbackDestination> privateRoutes;
 
         DestinationKind(boolean onWork, boolean published, FeedbackDestination... privateRoutes) {
