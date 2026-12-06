@@ -1491,6 +1491,16 @@ export const zGitLabStoppedProject = z.object({
 	stopReceipt: z.uuid(),
 });
 
+/**
+ * The retention and export terms that the person read before they granted.
+ */
+export const zGrantSlackPersonalContextRequest = z.object({
+	termsVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
 export const zGroupDefinition = z.object({
 	color: z.string().nullable(),
 	description: z.string().nullable(),
@@ -5447,6 +5457,18 @@ export const zSlackMonitoredChannel = z.object({
 });
 
 /**
+ * The owner's grant to use their personal context in the DMs of this workspace's Slack app.
+ */
+export const zSlackPersonalContext = z.object({
+	granted: z.boolean(),
+	grantedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	termsVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
  * The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
  */
 export const zSlackScopes = z.object({
@@ -5456,6 +5478,7 @@ export const zSlackScopes = z.object({
 export const zSlackUserWorkspacePreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
+	personalContext: zSlackPersonalContext,
 	slackTeamId: z.string(),
 	slackTeamName: z.string().optional(),
 	workspaceName: z.string(),

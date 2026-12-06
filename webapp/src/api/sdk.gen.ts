@@ -249,6 +249,7 @@ export { getWorkspacePublicActivitySettings } from "./sdk/getWorkspacePublicActi
 export { getWorkspaceSupportResources } from "./sdk/getWorkspaceSupportResources.gen.js";
 export { getWorkspaceSyncProgress } from "./sdk/getWorkspaceSyncProgress.gen.js";
 export { gitLabPreflight } from "./sdk/gitLabPreflight.gen.js";
+export { grantSlackPersonalContext } from "./sdk/grantSlackPersonalContext.gen.js";
 export { initiate } from "./sdk/initiate.gen.js";
 export { joinTeamProject } from "./sdk/joinTeamProject.gen.js";
 export { keepMyProductFeedbackPrivate } from "./sdk/keepMyProductFeedbackPrivate.gen.js";
@@ -374,6 +375,7 @@ export { revokeHostGrant } from "./sdk/revokeHostGrant.gen.js";
 export { revokeMcpClientGrant } from "./sdk/revokeMcpClientGrant.gen.js";
 export { revokeOtherSessions } from "./sdk/revokeOtherSessions.gen.js";
 export { revokeSession } from "./sdk/revokeSession.gen.js";
+export { revokeSlackPersonalContext } from "./sdk/revokeSlackPersonalContext.gen.js";
 export { revokeSupportShare } from "./sdk/revokeSupportShare.gen.js";
 export { revokeTeamProjectJoinLink } from "./sdk/revokeTeamProjectJoinLink.gen.js";
 export { savePersonalGoal } from "./sdk/savePersonalGoal.gen.js";

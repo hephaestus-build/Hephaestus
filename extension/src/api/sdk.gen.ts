@@ -697,6 +697,9 @@ import type {
 	GitLabPreflightData,
 	GitLabPreflightErrors,
 	GitLabPreflightResponses,
+	GrantSlackPersonalContextData,
+	GrantSlackPersonalContextErrors,
+	GrantSlackPersonalContextResponses,
 	InitiateData,
 	InitiateErrors,
 	InitiateResponses,
@@ -1072,6 +1075,9 @@ import type {
 	RevokeSessionData,
 	RevokeSessionErrors,
 	RevokeSessionResponses,
+	RevokeSlackPersonalContextData,
+	RevokeSlackPersonalContextErrors,
+	RevokeSlackPersonalContextResponses,
 	RevokeSupportShareData,
 	RevokeSupportShareErrors,
 	RevokeSupportShareResponses,
@@ -10683,6 +10689,62 @@ export const listSlackChannelConsentEvents = <ThrowOnError extends boolean = fal
 		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
 		...options,
+	});
+
+/**
+ * Stop using your personal context in this workspace's Slack direct messages
+ */
+export const revokeSlackPersonalContext = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeSlackPersonalContextData, ThrowOnError>,
+): RequestResult<
+	RevokeSlackPersonalContextResponses,
+	RevokeSlackPersonalContextErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		RevokeSlackPersonalContextResponses,
+		RevokeSlackPersonalContextErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/me/personal-context",
+		...options,
+	});
+
+/**
+ * Use your personal context in this workspace's Slack direct messages
+ */
+export const grantSlackPersonalContext = <ThrowOnError extends boolean = false>(
+	options: Options<GrantSlackPersonalContextData, ThrowOnError>,
+): RequestResult<
+	GrantSlackPersonalContextResponses,
+	GrantSlackPersonalContextErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		GrantSlackPersonalContextResponses,
+		GrantSlackPersonalContextErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/me/personal-context",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

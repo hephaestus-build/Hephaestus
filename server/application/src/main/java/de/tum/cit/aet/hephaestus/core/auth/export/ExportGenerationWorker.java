@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportWriter.Generation;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -23,7 +24,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 
 /**
  * Generates the export that {@link AccountExportRequested} owes. The event publication registry

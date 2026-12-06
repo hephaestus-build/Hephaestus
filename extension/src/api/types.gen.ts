@@ -2833,6 +2833,13 @@ export type GitLabStoppedProject = {
 	stopReceipt: string;
 };
 
+/**
+ * The retention and export terms that the person read before they granted.
+ */
+export type GrantSlackPersonalContextRequest = {
+	termsVersion: number;
+};
+
 export type GroupDefinition = {
 	color: string | null;
 	description: string | null;
@@ -7729,6 +7736,24 @@ export type SlackMonitoredChannelConsentState =
 	| "REVOKED";
 
 /**
+ * The owner's grant to use their personal context in the DMs of this workspace's Slack app.
+ */
+export type SlackPersonalContext = {
+	/**
+	 * whether a grant under the current terms is active
+	 */
+	granted: boolean;
+	/**
+	 * when the active grant was given
+	 */
+	grantedAt?: string;
+	/**
+	 * the current retention and export terms
+	 */
+	termsVersion: number;
+};
+
+/**
  * The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
  */
 export type SlackScopes = {
@@ -7745,6 +7770,7 @@ export type SlackUserPreferences = {
 export type SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount?: number;
 	channelMessagesAllowed?: boolean;
+	personalContext: SlackPersonalContext;
 	slackTeamId: string;
 	slackTeamName?: string;
 	workspaceName: string;
@@ -25215,6 +25241,82 @@ export type ListSlackChannelConsentEventsResponses = {
 
 export type ListSlackChannelConsentEventsResponse =
 	ListSlackChannelConsentEventsResponses[keyof ListSlackChannelConsentEventsResponses];
+
+export type RevokeSlackPersonalContextData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/me/personal-context";
+};
+
+export type RevokeSlackPersonalContextErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RevokeSlackPersonalContextError =
+	RevokeSlackPersonalContextErrors[keyof RevokeSlackPersonalContextErrors];
+
+export type RevokeSlackPersonalContextResponses = {
+	/**
+	 * OK
+	 */
+	200: SlackUserWorkspacePreferences;
+};
+
+export type RevokeSlackPersonalContextResponse =
+	RevokeSlackPersonalContextResponses[keyof RevokeSlackPersonalContextResponses];
+
+export type GrantSlackPersonalContextData = {
+	body: GrantSlackPersonalContextRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/me/personal-context";
+};
+
+export type GrantSlackPersonalContextErrors = {
+	/**
+	 * The terms changed, or the account or workspace is changing
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GrantSlackPersonalContextError =
+	GrantSlackPersonalContextErrors[keyof GrantSlackPersonalContextErrors];
+
+export type GrantSlackPersonalContextResponses = {
+	/**
+	 * Granted
+	 */
+	200: SlackUserWorkspacePreferences;
+};
+
+export type GrantSlackPersonalContextResponse =
+	GrantSlackPersonalContextResponses[keyof GrantSlackPersonalContextResponses];
 
 export type UpdateSlackUserPreferencesData = {
 	body: UpdateSlackUserPreferencesRequest;

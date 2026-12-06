@@ -40,6 +40,7 @@ const ALPHA: SlackUserWorkspacePreferences = {
 	slackTeamName: "Alpha Slack",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
 };
 
 const BETA: SlackUserWorkspacePreferences = {
@@ -49,6 +50,7 @@ const BETA: SlackUserWorkspacePreferences = {
 	slackTeamName: "Beta Slack",
 	channelMessagesAllowed: false,
 	activeMonitoredChannelCount: 1,
+	personalContext: { granted: false, termsVersion: 1 },
 };
 
 const ALPHA_OFF = { workspaceSlug: ALPHA.workspaceSlug, body: { channelMessagesAllowed: false } };

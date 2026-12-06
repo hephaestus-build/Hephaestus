@@ -36,6 +36,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -206,8 +207,10 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         transactions.executeWithoutResult(status -> memberships.leave(workspace.getId(), account));
 
         assertThat(revokedRows()).isOne();
-        jdbc.update("UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
-                workspace.getId(), account);
+        jdbc.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
         assertThat(hold("UOWNER")).isInstanceOf(Hold.Missing.class);
     }
 
@@ -275,7 +278,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(own.workspaces())
                 .filteredOn(entry -> entry.slackTeamId().equals(team))
                 .singleElement()
-                .satisfies(entry -> assertThat(entry.personalContext().granted()).isFalse());
+                .satisfies(
+                        entry -> assertThat(entry.personalContext().granted()).isFalse());
         assertThat(jdbc.queryForObject(
                         "SELECT revoked_at IS NULL FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ?",
                         Boolean.class,
@@ -339,7 +343,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         throw new AssertionError("No active grant");
     }
 
-    private Hold<Long> inTransaction(java.util.function.Supplier<Hold<Long>> read) {
+    private Hold<Long> inTransaction(Supplier<Hold<Long>> read) {
         return Objects.requireNonNull(transactions.execute(status -> read.get()));
     }
 

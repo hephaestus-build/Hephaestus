@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -42,7 +43,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         -60),
-                new JdbcPersonDataStore(
+                new LiveJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "slack_personal_context_grant",

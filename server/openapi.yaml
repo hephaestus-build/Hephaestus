@@ -18233,6 +18233,87 @@ paths:
       summary: The immutable consent-transition audit trail of one Slack channel
       tags:
       - Slack channel activation
+  /workspaces/{workspaceSlug}/slack/me/personal-context:
+    delete:
+      operationId: revokeSlackPersonalContext
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackUserWorkspacePreferences"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop using your personal context in this workspace's Slack direct messages
+      tags:
+      - Slack User Preferences
+    put:
+      operationId: grantSlackPersonalContext
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantSlackPersonalContextRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackUserWorkspacePreferences"
+          description: Granted
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The terms changed, or the account or workspace is changing"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Use your personal context in this workspace's Slack direct messages
+      tags:
+      - Slack User Preferences
   /workspaces/{workspaceSlug}/slack/me/preferences:
     patch:
       operationId: updateSlackUserPreferences
@@ -24092,6 +24173,16 @@ components:
       - nameWithOwner
       - repositoryItemId
       - stopReceipt
+    GrantSlackPersonalContextRequest:
+      type: object
+      description: The retention and export terms that the person read before they
+        granted.
+      properties:
+        termsVersion:
+          type: integer
+          format: int32
+      required:
+      - termsVersion
     GroupDefinition:
       type: object
       properties:
@@ -33942,6 +34033,25 @@ components:
       - FAILED
       - PAUSED
       - REVOKED
+    SlackPersonalContext:
+      type: object
+      description: The owner's grant to use their personal context in the DMs of this
+        workspace's Slack app.
+      properties:
+        granted:
+          type: boolean
+          description: whether a grant under the current terms is active
+        grantedAt:
+          type: string
+          format: date-time
+          description: when the active grant was given
+        termsVersion:
+          type: integer
+          format: int32
+          description: the current retention and export terms
+      required:
+      - granted
+      - termsVersion
     SlackScopes:
       type: object
       description: The Slack scopes that Hephaestus requests and the workspace's Slack
@@ -33972,6 +34082,8 @@ components:
           format: int64
         channelMessagesAllowed:
           type: boolean
+        personalContext:
+          $ref: "#/components/schemas/SlackPersonalContext"
         slackTeamId:
           type: string
         slackTeamName:
@@ -33981,6 +34093,7 @@ components:
         workspaceSlug:
           type: string
       required:
+      - personalContext
       - slackTeamId
       - workspaceName
       - workspaceSlug

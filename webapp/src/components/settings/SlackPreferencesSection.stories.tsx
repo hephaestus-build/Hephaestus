@@ -27,6 +27,7 @@ const workspace = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
 };
 
 export const Linked = meta.story({

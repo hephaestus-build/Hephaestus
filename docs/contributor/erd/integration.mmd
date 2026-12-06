@@ -643,6 +643,19 @@ erDiagram
         TIMESTAMPTZ decided_at "NOT NULL"
     }
 
+    SlackPersonalContextGrant {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) team_id "NOT NULL"
+        VARCHAR(64) slack_user_id "NOT NULL"
+        BIGINT generation "NOT NULL"
+        INTEGER terms_version "NOT NULL"
+        TIMESTAMPTZ granted_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+    }
+
     SlackRequestClaim {
         VARCHAR(80) signature PK
         TIMESTAMPTZ claimed_at "NOT NULL"
@@ -898,6 +911,8 @@ erDiagram
     Workspace ||--o{ SlackMessage : has
     Workspace ||--o{ SlackMonitoredChannel : has
     Workspace ||--o{ SlackParticipantConsent : has
+    Account ||--o{ SlackPersonalContextGrant : has
+    Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
     Connection ||--o{ SyncJob : connection_id
     Connection ||--o{ SyncJob : connection_id

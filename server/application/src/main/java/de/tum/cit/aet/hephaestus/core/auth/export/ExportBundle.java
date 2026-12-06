@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.core.auth.export;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.NotificationPreferencesExportQuery;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 
 /**
  * The structured GDPR Art. 20 export document. Serialized to JSON as the {@link AccountExport}

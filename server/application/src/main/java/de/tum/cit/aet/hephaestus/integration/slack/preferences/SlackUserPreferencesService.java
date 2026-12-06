@@ -3,6 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.slack.preferences;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.BindingGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -10,16 +14,12 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrant;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
-import java.time.Instant;
 import java.time.Clock;
-import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
-import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrant;
-import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.core.authority.spi.BindingGenerations;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AccountGenerations;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -144,8 +144,7 @@ public class SlackUserPreferencesService {
             throw conflict("The terms changed. Reload Hephaestus to read the new terms.");
         }
         long connectionId = Objects.requireNonNull(own.connection().getId());
-        require(accounts.holdLinked(
-                accountId, slackProviderId(), own.link().providerUserKey(), own.teamId()));
+        require(accounts.holdLinked(accountId, slackProviderId(), own.link().providerUserKey(), own.teamId()));
         require(memberships.holdMember(workspaceId, accountId));
         if (!require(bindings.holdActive(workspaceId, connectionId)).teamId().equals(own.teamId())) {
             throw notFound("Slack is not connected for this workspace.");
@@ -165,7 +164,8 @@ public class SlackUserPreferencesService {
     @Transactional
     public SlackUserWorkspacePreferencesDTO revokePersonalContext(long workspaceId, long accountId) {
         OwnBinding own = ownBinding(workspaceId, accountId);
-        var _ = grants.revoke(workspaceId, accountId, Objects.requireNonNull(own.connection().getId()), clock.instant());
+        var _ = grants.revoke(
+                workspaceId, accountId, Objects.requireNonNull(own.connection().getId()), clock.instant());
         return requireDto(accountId, own, null);
     }
 
@@ -264,7 +264,9 @@ public class SlackUserPreferencesService {
                         && grant.getTeamId().equals(connection.getInstanceKey())
                         && grant.getSlackUserId().equals(slackUserId));
         return new SlackPersonalContextDTO(
-                active.isPresent(), active.map(SlackPersonalContextGrant::getGrantedAt).orElse(null), terms);
+                active.isPresent(),
+                active.map(SlackPersonalContextGrant::getGrantedAt).orElse(null),
+                terms);
     }
 
     private long slackProviderId() {

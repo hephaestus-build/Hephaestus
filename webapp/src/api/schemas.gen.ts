@@ -5447,6 +5447,18 @@ export const GitLabStoppedProjectSchema = {
 	required: ["nameWithOwner", "repositoryItemId", "stopReceipt"],
 } as const;
 
+export const GrantSlackPersonalContextRequestSchema = {
+	type: "object",
+	description: "The retention and export terms that the person read before they granted.",
+	properties: {
+		termsVersion: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["termsVersion"],
+} as const;
+
 export const GroupDefinitionSchema = {
 	type: "object",
 	properties: {
@@ -17556,6 +17568,29 @@ export const SlackMonitoredChannelConsentStateSchema = {
 	enum: ["PENDING", "ACTIVATING", "ACTIVE", "FAILED", "PAUSED", "REVOKED"],
 } as const;
 
+export const SlackPersonalContextSchema = {
+	type: "object",
+	description:
+		"The owner's grant to use their personal context in the DMs of this workspace's Slack app.",
+	properties: {
+		granted: {
+			type: "boolean",
+			description: "whether a grant under the current terms is active",
+		},
+		grantedAt: {
+			type: "string",
+			format: "date-time",
+			description: "when the active grant was given",
+		},
+		termsVersion: {
+			type: "integer",
+			format: "int32",
+			description: "the current retention and export terms",
+		},
+	},
+	required: ["granted", "termsVersion"],
+} as const;
+
 export const SlackScopesSchema = {
 	type: "object",
 	description:
@@ -17595,6 +17630,9 @@ export const SlackUserWorkspacePreferencesSchema = {
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
+		personalContext: {
+			$ref: "#/components/schemas/SlackPersonalContext",
+		},
 		slackTeamId: {
 			type: "string",
 		},
@@ -17608,7 +17646,7 @@ export const SlackUserWorkspacePreferencesSchema = {
 			type: "string",
 		},
 	},
-	required: ["slackTeamId", "workspaceName", "workspaceSlug"],
+	required: ["personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
 } as const;
 
 export const StandingSchema = {

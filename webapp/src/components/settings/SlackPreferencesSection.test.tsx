@@ -15,6 +15,7 @@ const workspace: SlackUserWorkspacePreferences = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
 };
 
 describe("SlackPreferencesSection", () => {
