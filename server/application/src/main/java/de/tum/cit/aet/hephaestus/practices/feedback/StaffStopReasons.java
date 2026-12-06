@@ -52,9 +52,7 @@ final class StaffStopReasons {
      * </ul>
      */
     static boolean hidesCopy(
-            FeedbackDestination destination,
-            @Nullable FeedbackStopReason feedback,
-            @Nullable FeedbackStopReason copy) {
+            FeedbackDestination destination, @Nullable FeedbackStopReason feedback, @Nullable FeedbackStopReason copy) {
         if (heldForAnswer(feedback)) return destination == FeedbackDestination.ON_WORK;
         return heldForAnswer(copy);
     }

@@ -361,7 +361,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
         assertThat(current(held.id()).getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
         assertThat(staffShape(held.id()))
-                .isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
+                .isEqualTo(new StaffShape(
+                        "NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
     }
 
     @Test
@@ -376,7 +377,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         store.prepareAll(workspace.getId(), reviewId, List.of(quiet));
 
         assertThat(staffShape(quiet.id()))
-                .isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
+                .isEqualTo(new StaffShape(
+                        "NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
     }
 
     /** What a staff read of one piece shows of the way it was held back. */
