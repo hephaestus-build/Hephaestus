@@ -28,13 +28,13 @@ People who change the code need the [Contributor guide](/contributor/overview).
 | Capacity | One host with practice reviews needs 4 vCPU, 16 GiB of memory, and 150 GiB of disk. | [Sizing and scaling](./sizing) |
 | Database | Use the bundled PostgreSQL 18 or operate an external PostgreSQL 18 with the required extensions. | [External database](./external-database) |
 | Review sandboxes | Review Pods need a restricted namespace, a compatible runtime, enforced NetworkPolicy, and encrypted node storage. | [Sandbox prerequisites](./sandboxes#sandbox-prerequisites) |
-| GitHub | The GitHub App needs read access to repository contents and organization members, and write access to pull requests and issues. | [GitHub App permissions](./github-app-permissions) |
+| GitHub | The GitHub App needs read access to sync work and write access to deliver feedback. | [Full GitHub App permissions](./github-app-permissions) |
 | GitLab access | Connect one gitlab.com or self-managed instance. Use `read_user` for OAuth and an Owner group token with `api` for the workspace. | [Connect GitLab](./connect-gitlab), [Create a workspace](/user/workspace#create-a-workspace) |
 | GitLab webhooks | Free and Community Edition need project webhooks. GitLab 18.6 adds reviewer state to merge request events. | [GitLab without group webhooks](./connect-gitlab#gitlab-without-group-webhooks) |
 | AI provider | Connect a provider with a supported API. Assign an active, priced model for practice reviews or conversations. | [Connect an AI provider](./ai-providers) |
 | Network paths | Allow inbound HTTPS webhooks and outbound HTTPS to the services you use, including Git and AI providers. | [Webhook setup](./github-integration#github-app-mode), [Network egress](./network-egress), [Private network](./private-network) |
 | Login provider | Configure GitHub, GitLab, or an OpenID Connect provider such as university single sign-on. | [First steps](./first-steps#1-configure-a-login-provider), [GitLab sign-in](./connect-gitlab), [OpenID Connect](./sign-in-with-openid-connect) |
-| Release | Until 1.0.0, use the latest release candidate, also in production. | [Compatibility policy](./compatibility-policy#release-candidates-before-100) |
+| Release | Run the latest release. | [Compatibility policy](./compatibility-policy#support-statement) |
 
 ## Choose an install path
 
