@@ -116,6 +116,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
                     "AgentRuns",
+                    // The one Slack Web API gateway. OutboundEgressArchitectureTest keeps every Slack SDK call in a
+                    // declared gateway that consults the write guard, so a read split out of it would need a second
+                    // gateway that guards reads.
+                    "SlackMessageService",
                     // Its public methods are the composite SyncTargetProvider and RepositoryScopeProvider SPIs that the
                     // GitHub and GitLab adapters inject.
                     "WorkspaceSyncTargetProvider");

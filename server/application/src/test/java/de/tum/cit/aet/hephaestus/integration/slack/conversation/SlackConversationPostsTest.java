@@ -223,8 +223,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
 
                         > The tests cover the cache.
 
-            What do you make of it?\
-            """);
+                        What do you make of it?""");
         // Only shown prepared feedback is delivery; a result link is discussion.
         assertThat(reply.shownIn(reply.text()).whole()).containsExactly(feedbackId);
         assertThat(reply.shownIn(reply.text()).partly()).isEmpty();
