@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.core.action.ActionKind;
+import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -18,16 +21,21 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorConversationRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPlacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Ask;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Question;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Rejection;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -37,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,6 +53,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +64,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The app's intake on the database: the rows of a question in the person's own conversation (no workspace) and in a
@@ -81,6 +93,18 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttemptRepository attempts;
+
+    @Autowired
+    private MentorAttempts runtime;
+
+    @Autowired
+    private AgentActions actions;
+
+    @Autowired
+    private MentorPersonDataCatalog requestExport;
+
+    @Autowired
+    private MentorPlacePersonDataCatalog messageExport;
 
     @Autowired
     private MentorAnswers answers;
@@ -384,10 +408,10 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         long binding = 7;
         assertThatThrownBy(() ->
                         tableOwner.update("""
-                        INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id,
-                            native_message_id, producer, revision, state, transport)
-                        VALUES (gen_random_uuid(), ?, ?, NULL, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
-                        """, owner, binding, UUID.randomUUID().toString()))
+                            INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id,
+                                native_message_id, producer, revision, state, transport)
+                            VALUES (gen_random_uuid(), ?, ?, NULL, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
+                            """, owner, binding, UUID.randomUUID().toString()))
                 .as("a Slack question keeps its workspace")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_mentor_source_workspace");
@@ -397,10 +421,10 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                 team,
                 workspaceId);
         assertThatThrownBy(() -> tableOwner.update("""
-                        INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id,
-                            producer, revision, state, transport, owner_kind, team_id)
-                        VALUES (gen_random_uuid(), ?, NULL, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
-                        """, owner, UUID.randomUUID().toString(), team))
+            INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id,
+                producer, revision, state, transport, owner_kind, team_id)
+            VALUES (gen_random_uuid(), ?, NULL, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
+            """, owner, UUID.randomUUID().toString(), team))
                 .as("a team question keeps its workspace")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_mentor_source_workspace");
@@ -423,12 +447,151 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
      * question, its place, its source and its request. The workspace conversation no longer reads them.
      */
     @Test
-    void shouldKeepThePersonsHistoryWhenTheWorkspaceIsPurged() {
+    void shouldKeepTheQuestionAndEndItsRequestAndEffectWhenTheWorkspaceIsPurged() {
         Ask.Asked asked = asked(questions.ask(question(workspaceId, "Before the purge")));
+        UUID effect = queuedEffect(asked);
+        tableOwner.update(
+                "UPDATE mentor_request SET deadline = opened_at - interval '59 minutes',"
+                        + " opened_at = opened_at - interval '1 hour' WHERE id = ?",
+                asked.requestId());
 
-        lifecycle.purgeWorkspace(workspaces.findById(workspaceId).orElseThrow().getWorkspaceSlug());
+        purgeWorkspace();
 
         assertKept(asked, "Before the purge");
+        assertEnded(asked);
+        assertThat(count("SELECT count(*) FROM mentor_effect WHERE id = ?", effect))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", "purge:" + effect))
+                .isZero();
+        assertThat(runtime.control(owner, MentorRequest.Kind.MESSAGE, 10)).isZero();
+        assertEnded(asked);
+        assertNoReply(asked);
+
+        assertThat(exported(messageExport, "mentor_message")).singleElement().satisfies(message -> {
+            assertThat(message.path("text").asString()).isEqualTo("Before the purge");
+            assertThat(message.path("request_id").asString())
+                    .isEqualTo(asked.requestId().toString());
+        });
+        assertThat(exported(requestExport, "mentor_request")).singleElement().satisfies(request -> {
+            assertThat(request.path("id").asString())
+                    .isEqualTo(asked.requestId().toString());
+            assertThat(request.path("state").asString()).isEqualTo("FAILED");
+            assertThat(request.path("end_reason").asString()).isEqualTo("AUTHORIZATION_CHANGED");
+        });
+    }
+
+    @Test
+    void shouldFenceAWorkerThatTriesToCommitWhileThePurgeHoldsItsRunningRequest() throws Exception {
+        Ask.Asked asked = asked(questions.ask(question(workspaceId, "Answer in flight")));
+        AttemptLease lease = runtime.claim(owner, MentorAttempt.WorkClass.INTERACTIVE, 1, Duration.ofMinutes(5))
+                .getFirst();
+        assertThat(lease.requestId()).isEqualTo(asked.requestId());
+        assertThat(row("SELECT state FROM mentor_request WHERE id = ?", asked.requestId()))
+                .containsEntry("state", "RUNNING");
+
+        var purge = HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, this::purgeWorkspace);
+        var commit = CompletableFuture.supplyAsync(
+                () -> runtime.commit(lease, new Outcome.Answered(null, "The late answer")));
+        purge.commitAfter(commit);
+
+        assertThat(commit.join())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.FAILED));
+        assertEnded(asked);
+        assertNoReply(asked);
+    }
+
+    @Test
+    void shouldKeepTheRequestOfAnotherWorkspaceOpen() {
+        Ask.Asked purged = asked(questions.ask(question(workspaceId, "Purged workspace")));
+        Ask.Asked live = asked(questions.ask(question(memberOfNewWorkspace(owner), "Live workspace")));
+
+        purgeWorkspace();
+
+        assertEnded(purged);
+        assertThat(row("SELECT state FROM mentor_request WHERE id = ?", live.requestId()))
+                .containsEntry("state", "OPEN");
+    }
+
+    private void purgeWorkspace() {
+        lifecycle.purgeWorkspace(workspaces.findById(workspaceId).orElseThrow().getWorkspaceSlug());
+    }
+
+    private void assertEnded(Ask.Asked asked) {
+        var request = row(
+                "SELECT state, end_reason, settled_at, delivery_fence, delivery_generation FROM mentor_request WHERE"
+                        + " id = ?",
+                asked.requestId());
+        assertThat(request)
+                .containsEntry("state", "FAILED")
+                .containsEntry("end_reason", "AUTHORIZATION_CHANGED")
+                .containsEntry("delivery_fence", "STOPPED")
+                .containsEntry("delivery_generation", 1L);
+        assertThat(request.get("settled_at")).isNotNull();
+    }
+
+    private void assertNoReply(Ask.Asked asked) {
+        assertThat(count(
+                        "SELECT count(*) FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'",
+                        asked.requestId()))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM mentor_effect WHERE request_id = ?", asked.requestId()))
+                .isZero();
+        assertThat(count(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'MENTOR_EFFECT'",
+                        workspaceId))
+                .isZero();
+    }
+
+    private List<JsonNode> exported(PersonDataCatalog catalog, String store) {
+        var contributor = catalog.contributors().stream()
+                .filter(candidate -> candidate.store().equals(store))
+                .findFirst()
+                .orElseThrow();
+        var person = new PersonScope(owner, List.of(), List.of());
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            owners.ofJob(owner);
+            return contributor.export(contributor.select(person), person);
+        }));
+    }
+
+    /** App intake writes no outbox effect yet. Give the open request one that the purge must withdraw. */
+    private UUID queuedEffect(Ask.Asked asked) {
+        UUID id = UUID.randomUUID();
+        String key = "purge:" + id;
+        UUID action = actions.enqueueNew(
+                        new ActionRequest(
+                                ActionKind.MENTOR_EFFECT,
+                                workspaceId,
+                                key,
+                                key,
+                                JsonNodeFactory.instance.objectNode().put("effectId", id.toString()),
+                                owner,
+                                1,
+                                Instant.now().plusSeconds(600),
+                                null),
+                        Duration.ofMinutes(5))
+                .orElseThrow();
+        tableOwner.update(
+                """
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id, request_version,
+                    effect_key, kind, audience_transport, audience_container_id, transport, route_team_id,
+                    route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
+                    route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
+                    scope_consent_epoch, scope_authority, deadline, marker, action_id, delivery_generation, created_at)
+                VALUES (?, ?, 'PERSONAL', ?, ?, 1, ?, 'RECEIPT', 'APP', ?, 'APP', 'T1', 'D1', '1700000000.000100',
+                    7, ?, 'U1', ?, 1, 1, 1, 'WORKSPACE', now() + interval '10 minutes', ?, ?, 0, now())
+                """,
+                id,
+                owner,
+                workspaceId,
+                asked.requestId(),
+                key,
+                asked.placeId().toString(),
+                owner,
+                "f".repeat(64),
+                "m".repeat(64),
+                action);
+        return id;
     }
 
     @Test
@@ -497,7 +660,8 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", deleted.questionId()))
                 .isZero();
         assertThat(row(
-                        "SELECT s.state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
+                        "SELECT s.state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id ="
+                                + " ?",
                         deleted.requestId()))
                 .containsEntry("state", "DELETED");
         assertThat(row("SELECT state, end_reason FROM mentor_request WHERE id = ?", deleted.requestId()))
@@ -560,21 +724,21 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     /** Brings the rows back as they were before the delete, as a database restore does. */
     private void restore(Map<String, String> before) {
         tableOwner.update("""
-                INSERT INTO mentor_place SELECT * FROM jsonb_populate_record(NULL::mentor_place, ?::jsonb)
-                ON CONFLICT (id) DO NOTHING
-                """, before.get("mentor_place"));
+            INSERT INTO mentor_place SELECT * FROM jsonb_populate_record(NULL::mentor_place, ?::jsonb)
+            ON CONFLICT (id) DO NOTHING
+            """, before.get("mentor_place"));
         tableOwner.update("""
-                UPDATE mentor_source t SET state = b.state
-                FROM jsonb_populate_record(NULL::mentor_source, ?::jsonb) b WHERE t.id = b.id
-                """, before.get("mentor_source"));
+            UPDATE mentor_source t SET state = b.state
+            FROM jsonb_populate_record(NULL::mentor_source, ?::jsonb) b WHERE t.id = b.id
+            """, before.get("mentor_source"));
         tableOwner.update("""
-                UPDATE mentor_request t SET state = b.state, end_reason = b.end_reason, settled_at = b.settled_at,
-                    delivery_fence = b.delivery_fence, delivery_generation = b.delivery_generation
-                FROM jsonb_populate_record(NULL::mentor_request, ?::jsonb) b WHERE t.id = b.id
-                """, before.get("mentor_request"));
+            UPDATE mentor_request t SET state = b.state, end_reason = b.end_reason, settled_at = b.settled_at,
+                delivery_fence = b.delivery_fence, delivery_generation = b.delivery_generation
+            FROM jsonb_populate_record(NULL::mentor_request, ?::jsonb) b WHERE t.id = b.id
+            """, before.get("mentor_request"));
         tableOwner.update("""
-                INSERT INTO mentor_message SELECT * FROM jsonb_populate_record(NULL::mentor_message, ?::jsonb)
-                """, before.get("mentor_message"));
+            INSERT INTO mentor_message SELECT * FROM jsonb_populate_record(NULL::mentor_message, ?::jsonb)
+            """, before.get("mentor_message"));
     }
 
     /** The id lists of the recorded fact that names this id. */

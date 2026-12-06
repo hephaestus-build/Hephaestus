@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,8 +52,8 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     private static final String PATH = "/user/conversation";
     private static final String TURN = PATH + "/turns/{id}";
     private static final String EMPTY = """
-            {"latestSeq":0,"scopeEpoch":0,"activeTurns":[],"threads":[]}
-            """;
+        {"latestSeq":0,"scopeEpoch":0,"activeTurns":[],"threads":[]}
+        """;
 
     @Autowired
     private WebTestClient client;
@@ -83,6 +84,9 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private LlmModelPriceRepository prices;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     private long account;
     private User developer;
@@ -228,10 +232,10 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         if ("LIVE".equals(reason) || "LAPSED".equals(reason)) {
             long leaseSeconds = "LIVE".equals(reason) ? 60 : -1;
             owned(() -> jdbc.update("""
-                    UPDATE mentor_attempt SET state = 'LEASED', lease_epoch = 1, lease_token = gen_random_uuid(),
-                        leased_until = now() + make_interval(secs => ?), claims = ?
-                    WHERE request_id = ?
-                    """, leaseSeconds, claims, asked.receipt().requestId()));
+                UPDATE mentor_attempt SET state = 'LEASED', lease_epoch = 1, lease_token = gen_random_uuid(),
+                    leased_until = now() + make_interval(secs => ?), claims = ?
+                WHERE request_id = ?
+                """, leaseSeconds, claims, asked.receipt().requestId()));
             setState(asked, state, null);
         } else {
             owned(() -> jdbc.update(
@@ -273,6 +277,74 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                     .jsonPath("$.error")
                     .isNotEmpty();
         }
+    }
+
+    @Test
+    void shouldShowTheKeptQuestionAndItsEndedTurnInTheAccountAfterPurge() {
+        setUpPersonalModel();
+        var workspace =
+                createWorkspace("mentor-purge", "Mentor", "mentor-purge", AccountType.ORG, persistUser("mentor"));
+        ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
+        Asked kept = ask(account, workspace.getId(), "Keep this question", null);
+
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+
+        get(PATH)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(kept.receipt().placeId().toString())
+                .jsonPath("$.latestSeq")
+                .isEqualTo(1)
+                .jsonPath("$.activeTurns")
+                .isEmpty();
+        get(TURN, kept.receipt().requestId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.status")
+                .isEqualTo("FAILED")
+                .jsonPath("$.finishedAt")
+                .isNotEmpty();
+
+        var live = createWorkspace("mentor-live", "Live", "mentor-live", AccountType.ORG, developer);
+        Asked hidden = ask(account, live.getId(), "Live workspace question", null);
+        Asked personal = ask(account, null, "Ask again in my account", null);
+        notFound(get(TURN, hidden.receipt().requestId()));
+        get(PATH)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(personal.receipt().placeId().toString())
+                .jsonPath("$.activeTurns.length()")
+                .isEqualTo(1)
+                .jsonPath("$.activeTurns[0].id")
+                .isEqualTo(personal.receipt().requestId().toString());
+        get(PATH + "/entries?size=1")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(personal.receipt().questionId().toString())
+                .jsonPath("$.nextCursor")
+                .isEqualTo("3");
+        get(PATH + "/entries?size=1&cursor=3")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(kept.receipt().questionId().toString())
+                .jsonPath("$.content[0].turnStatus")
+                .isEqualTo("FAILED")
+                .jsonPath("$.nextCursor")
+                .doesNotHaveJsonPath();
+
+        delete(PATH + "/entries/{id}", kept.receipt().questionId())
+                .expectStatus()
+                .isNoContent();
+        notFound(get(TURN, kept.receipt().requestId()));
     }
 
     @Test
@@ -714,10 +786,10 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
     private void setState(Asked asked, String state, @Nullable String reason) {
         owned(() -> jdbc.update("""
-                UPDATE mentor_request SET state = ?, end_reason = ?,
-                    settled_at = CASE WHEN ? IN ('OPEN', 'RUNNING') THEN NULL ELSE now() END
-                WHERE id = ?
-                """, state, reason, state, asked.receipt().requestId()));
+            UPDATE mentor_request SET state = ?, end_reason = ?,
+                settled_at = CASE WHEN ? IN ('OPEN', 'RUNNING') THEN NULL ELSE now() END
+            WHERE id = ?
+            """, state, reason, state, asked.receipt().requestId()));
     }
 
     private UUID answer(Asked asked) {
@@ -758,15 +830,15 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         price.setEffectiveFrom(Instant.now());
         prices.save(price);
         jdbc.update("""
-                INSERT INTO personal_model_assignment(tier, llm_model_id, changed_at) VALUES ('CLOUD', ?, now())
-                ON CONFLICT (tier) DO UPDATE SET llm_model_id = EXCLUDED.llm_model_id, changed_at = EXCLUDED.changed_at
-                """, model.getId());
+            INSERT INTO personal_model_assignment(tier, llm_model_id, changed_at) VALUES ('CLOUD', ?, now())
+            ON CONFLICT (tier) DO UPDATE SET llm_model_id = EXCLUDED.llm_model_id, changed_at = EXCLUDED.changed_at
+            """, model.getId());
         jdbc.update("""
-                INSERT INTO instance_llm_settings(id, allow_workspace_connections, personal_monthly_budget_usd,
-                    personal_account_monthly_budget_usd)
-                VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET
-                    personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5
-                """);
+            INSERT INTO instance_llm_settings(id, allow_workspace_connections, personal_monthly_budget_usd,
+                personal_account_monthly_budget_usd)
+            VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET
+                personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5
+            """);
     }
 
     private record Asked(UUID event, AppQuestions.Ask.Asked receipt) {}
