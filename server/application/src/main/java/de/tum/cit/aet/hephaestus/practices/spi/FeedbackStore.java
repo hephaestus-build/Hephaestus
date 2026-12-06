@@ -8,6 +8,15 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 public interface FeedbackStore {
+    /** Preparation would exceed the review's cumulative history budget. */
+    final class ChecksFull extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public ChecksFull(String detail) {
+            super(detail);
+        }
+    }
+
     /** The plan's response cutoff and the practice-page occurrences it could use at preparation. */
     record PageAnswerWindow(Instant asOf, Set<UUID> occurrenceIds) {
         public PageAnswerWindow {

@@ -108,21 +108,24 @@ public class ReviewJobTerminal {
     }
 
     /**
-     * Ends an attempt that composed its review’s feedback. Its run’s end settles open model calls. The job keeps
-     * what its measuring attempt recorded under {@link #MEASURED}; only a completed measurement waits for delivery.
+     * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
+     * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
+     * keeps what its measuring attempt recorded under {@link #MEASURED}.
      * After the commit, {@link CompositionInputsRelease} releases what the review kept for its composition.
      *
      * @return false when the attempt no longer owns the job
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean completeComposed(UUID jobId, AgentRunFence fence) {
-        JsonNode measured = jobs.findById(jobId)
-                .map(ReviewJob::getOutput)
+        var job = jobs.findById(jobId);
+        JsonNode measured = job.map(ReviewJob::getOutput)
                 .map(output -> output.path(MEASURED))
                 .orElse(MissingNode.getInstance());
-        ReviewJobStatus status = measured.isObject()
-                ? ReviewJobStatus.valueOf(measured.path("status").asString())
-                : ReviewJobStatus.COMPLETED;
+        ReviewJobStatus status = job.filter(ReviewJob::compositionUnrecorded).isPresent()
+                ? ReviewJobStatus.FAILED
+                : measured.isObject()
+                        ? ReviewJobStatus.valueOf(measured.path("status").asString())
+                        : ReviewJobStatus.COMPLETED;
         String error =
                 measured.path("error").isString() ? measured.path("error").asString() : null;
         if (end(jobId, fence, status, Instant.now(), error) == 0) return false;

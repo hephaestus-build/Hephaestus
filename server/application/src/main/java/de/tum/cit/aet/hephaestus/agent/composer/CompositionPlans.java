@@ -121,6 +121,7 @@ public class CompositionPlans {
             ResultAdmissionService.AdmissionIdentity identity,
             Map<String, Set<String>> own,
             boolean beforeAnswers) {
+        if (job.compositionUnrecorded()) return null;
         var review = assignments.review(job);
         var capabilities = items.descriptorFor(review.item().kind())
                 .map(ItemDescriptor::copyCapabilities)

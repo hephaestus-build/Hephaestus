@@ -27,6 +27,17 @@ function stream(text: string): Response {
 	return new Response(text, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
+void test("close accepts a retryable refusal or terminal unrecorded completion", async () => {
+	const retry = client(Response.json({ handedOn: "UNEXPECTED" }));
+	const terminal = client(Response.json({}));
+	const old = client(Response.json({ handedOn: "NO_DECISION" }));
+
+	assert.equal(await retry.gateway.close(new Map()), "UNEXPECTED");
+	assert.equal(await terminal.gateway.close(new Map()), null);
+	assert.deepEqual(JSON.parse(String(terminal.sent[0]?.body)), { stops: {} });
+	await assert.rejects(old.gateway.close(new Map()), /unreadable hand-on cause/);
+});
+
 void test("a streamed call answers with the gateway's recorded answer, not with the provider's events", async () => {
 	const { gateway } = client(
 		stream(

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.ChecksFull;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
@@ -302,8 +303,10 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     private static void requireChecksSpace(ObjectNode checks, String history) {
-        if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES)
-            throw conflict(history + " exceeds the review checks limit.");
+        if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES) {
+            String detail = history + " exceeds the review checks limit.";
+            throw new ResponseStatusException(HttpStatus.CONFLICT, detail, new ChecksFull(detail));
+        }
     }
 
     private PreparedFeedback preparePiece(

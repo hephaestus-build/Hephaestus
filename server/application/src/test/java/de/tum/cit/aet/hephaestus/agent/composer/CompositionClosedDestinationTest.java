@@ -5,14 +5,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -24,6 +27,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -39,19 +44,74 @@ class CompositionClosedDestinationTest {
 
     @Test
     void shouldRecordARefusedCloseWhenTheCumulativeReviewChecksAreFull() throws Exception {
-        var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("resumed-private")));
-        doThrow(new ResponseStatusException(
-                        HttpStatus.CONFLICT, "Composition history exceeds the review checks limit."))
-                .when(server.admission)
-                .publishPackage(any(), any());
+        var server = allPending();
+        refuse(server, CloseRefusal.CHECKS_FULL);
         var meters = new SimpleMeterRegistry();
         assertThat(server.closing(meters).close(server.job, identity(server), Map.of()))
-                .isEqualTo(CompositionStop.NO_DECISION);
+                .isNull();
         assertThat(meters.get(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
-                        .tags("cause", "no_decision", "outcome", "refused")
+                        .tags("cause", "no_decision", "outcome", "unrecorded")
                         .counter()
                         .count())
                 .isGreaterThan(0);
+        verify(server.admission).markCompositionUnrecorded(identity(server));
+    }
+
+    private enum CloseRefusal {
+        RETRYABLE,
+        CHECKS_FULL,
+        LAST_ATTEMPT
+    }
+
+    @ParameterizedTest
+    @EnumSource(CloseRefusal.class)
+    void shouldCloseAllPendingWorkThroughTheGateway(CloseRefusal refusal) throws Exception {
+        var server = allPending();
+        refuse(server, refusal);
+        var outcome = ComposerReplay.node(server, request -> new ModelAnswer(503, new byte[0], null), false);
+
+        assertThat(outcome.calls().isEmpty()).isTrue();
+        assertThat(outcome.packages().isEmpty()).isTrue();
+        if (refusal == CloseRefusal.RETRYABLE) {
+            assertThat(outcome.handedOn()).isEqualTo("UNEXPECTED");
+            verify(server.admission, never()).markCompositionUnrecorded(any());
+        } else {
+            assertThat(outcome.handedOn()).isNull();
+            verify(server.admission).markCompositionUnrecorded(identity(server));
+        }
+    }
+
+    private static ComposerReplay.Server allPending() throws Exception {
+        var replay = ComposerReplay.load("resumed-private");
+        replay.putObject("earlierDecisions");
+        var basis = ComposerReplay.basis(replay);
+        ((ObjectNode) basis.admission()).withObject("/practicePageSupport").put("state", "REFUSED");
+        var server = new ComposerReplay.Server(basis);
+        var read = server.compositionAdmissions.compositionAdmission(server.job);
+        var eligible = read.response().admitted().stream()
+                .filter(row -> row.outcome() == ResultOutcome.NOT_MET)
+                .toList();
+        when(server.compositionAdmissions.compositionAdmission(server.job))
+                .thenReturn(new CompositionAdmissions.CompositionAdmission(
+                        read.response(),
+                        eligible.stream()
+                                .flatMap(row -> row.problems().stream())
+                                .map(problem -> problem.id())
+                                .collect(Collectors.toSet()),
+                        Map.of(
+                                FeedbackDestination.CONVERSATION,
+                                eligible.stream().map(row -> row.resultId()).toList())));
+        return server;
+    }
+
+    private static void refuse(ComposerReplay.Server server, CloseRefusal refusal) {
+        if (refusal == CloseRefusal.LAST_ATTEMPT) RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
+        var bound = refusal == CloseRefusal.CHECKS_FULL
+                ? new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.")
+                : null;
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Could not record the feedback.", bound))
+                .when(server.admission)
+                .publishPackage(any(), any());
     }
 
     @Test
