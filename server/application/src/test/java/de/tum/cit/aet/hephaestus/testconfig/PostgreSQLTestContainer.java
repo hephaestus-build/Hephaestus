@@ -33,6 +33,7 @@ import org.testcontainers.containers.ExecConfig;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.ImageNameSubstitutor;
 import org.testcontainers.utility.MountableFile;
 
 public final class PostgreSQLTestContainer {
@@ -277,9 +278,14 @@ public final class PostgreSQLTestContainer {
         return build.get();
     }
 
+    // Testcontainers starts the name its image name substitutor returns, such as one with a configured hub prefix, so
+    // the check reads that name too.
     private static boolean isLocalImage(String image) {
+        String started = ImageNameSubstitutor.instance()
+                .apply(DockerImageName.parse(image))
+                .asCanonicalNameString();
         try {
-            DockerClientFactory.instance().client().inspectImageCmd(image).exec();
+            DockerClientFactory.instance().client().inspectImageCmd(started).exec();
             return true;
         } catch (NotFoundException missing) {
             return false;
