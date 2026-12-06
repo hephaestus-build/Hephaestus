@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
@@ -377,6 +378,7 @@ final class ComposerReplay {
     /** The server side of one case: the sealed basis, and what preparation accepted. */
     static final class Server {
         final ResultAdmissionService admission = mock(ResultAdmissionService.class);
+        final CompositionAdmissions compositionAdmissions = mock(CompositionAdmissions.class);
         final ReviewCompositionContinuation continuation = mock(ReviewCompositionContinuation.class);
         final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
         final ItemDescriptorRegistry items = mock(ItemDescriptorRegistry.class);
@@ -437,9 +439,9 @@ final class ComposerReplay {
             when(descriptor.copyCapabilities()).thenReturn(basis.capabilities());
             when(items.descriptorFor(any())).thenReturn(Optional.of(descriptor));
             when(admission.privateProgress(job)).thenAnswer(invocation -> progress());
-            when(admission.compositionAdmission(job))
+            when(compositionAdmissions.compositionAdmission(job))
                     .thenAnswer(invocation ->
-                            new ResultAdmissionService.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
             JsonNode history = basis.history();
             if (history != null)
                 when(admission.publicFeedbackHistory(any()))
@@ -461,7 +463,8 @@ final class ComposerReplay {
         }
 
         CompositionSessions sessions() {
-            return new CompositionSessions(admission, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
+            return new CompositionSessions(
+                    admission, compositionAdmissions, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
         }
 
         CompositionClosing closing() {
@@ -470,7 +473,15 @@ final class ComposerReplay {
 
         private CompositionPlans plans() {
             return new CompositionPlans(
-                    admission, continuation, assignments, items, MAPPER, trace, custody, new SimpleMeterRegistry());
+                    admission,
+                    compositionAdmissions,
+                    continuation,
+                    assignments,
+                    items,
+                    MAPPER,
+                    trace,
+                    custody,
+                    new SimpleMeterRegistry());
         }
 
         private PreparedPackage accept(FeedbackPackage request) {

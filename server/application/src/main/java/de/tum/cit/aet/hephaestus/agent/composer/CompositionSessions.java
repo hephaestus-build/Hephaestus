@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -67,6 +68,7 @@ public class CompositionSessions {
             + " this turn supplied; correct the package and check it again.";
 
     private final ResultAdmissionService admission;
+    private final CompositionAdmissions compositionAdmissions;
     private final PracticeReviewProperties properties;
     private final ObjectMapper mapper;
     private final FeedbackRepair repairs;
@@ -79,16 +81,18 @@ public class CompositionSessions {
     @Autowired
     public CompositionSessions(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
-        this(admission, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
+        this(admission, compositionAdmissions, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
     }
 
     CompositionSessions(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
             FeedbackRepair repairs,
@@ -96,6 +100,7 @@ public class CompositionSessions {
             CompositionPlans plans,
             Duration readbackPause) {
         this.admission = admission;
+        this.compositionAdmissions = compositionAdmissions;
         this.properties = properties;
         this.mapper = mapper;
         this.repairs = repairs;
@@ -544,7 +549,7 @@ public class CompositionSessions {
             ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, FeedbackStopReason reason, String text) {
         var decision = new CompositionToolTrace.Decision(FeedbackDestination.ON_WORK, null, null, false, reason);
         if (reason == FeedbackStopReason.PUBLIC_HISTORY_CHANGED) {
-            admission.restartCompositionPlan(identity);
+            compositionAdmissions.restartCompositionPlan(identity);
             return new Answered(
                     new ToolResult(text, false, Ending.RECOMPOSE, CompositionStop.PUBLICATION_REFUSED), decision);
         }

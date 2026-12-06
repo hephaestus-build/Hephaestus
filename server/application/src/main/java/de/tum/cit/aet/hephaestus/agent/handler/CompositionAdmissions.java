@@ -1,0 +1,59 @@
+package de.tum.cit.aet.hephaestus.agent.handler;
+
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Component
+@ConditionalOnServerRole
+public class CompositionAdmissions {
+    private final ResultAdmissionService admission;
+    private final AgentRuns runs;
+    private final TransactionTemplate transactions;
+
+    public CompositionAdmissions(ResultAdmissionService admission, AgentRuns runs, PlatformTransactionManager manager) {
+        this.admission = admission;
+        this.runs = runs;
+        this.transactions = new TransactionTemplate(manager);
+    }
+
+    /** Internal composition inputs and closing decisions, outside the seal's response contract. */
+    public record CompositionAdmission(
+            AdmissionResponseDTO response,
+            Set<UUID> answeredProblems,
+            Map<FeedbackDestination, List<UUID>> nothingNew) {}
+
+    public CompositionAdmission compositionAdmission(ReviewJob job) {
+        var run = runs.find(job.run()).orElseThrow(StaleAttemptException::new);
+        // A plan's first admission is the composition run's first claim. A lost lease carries that time forward.
+        var firstAdmission = Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());
+        return admission.answer(job, () -> {}, firstAdmission);
+    }
+
+    public void restartCompositionPlan(AdmissionIdentity identity) {
+        transactions.executeWithoutResult(status -> {
+            var job = admission.ownedJob(identity);
+            try {
+                runs.restartCompositionPlan(
+                        new AgentRunFence(job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt())));
+            } catch (StaleRunException lost) {
+                throw new StaleAttemptException(lost);
+            }
+        });
+    }
+}

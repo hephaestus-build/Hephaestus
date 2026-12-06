@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerSelection;
@@ -287,6 +288,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultAdmissionService admission;
+
+    @Autowired
+    private CompositionAdmissions compositionAdmissions;
 
     @Autowired
     private JobEvidenceFiles files;
@@ -2763,6 +2767,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     trace,
                     new CompositionPlans(
                             admission,
+                            compositionAdmissions,
                             continuation,
                             assignments,
                             descriptors,
@@ -3837,7 +3842,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(inputOnWork(continued)).contains(problem.toString());
 
             // A recompose after the response takes a new cutoff, even under the same lease.
-            admission.restartCompositionPlan(identity(continued));
+            compositionAdmissions.restartCompositionPlan(identity(continued));
             try (var restored = continuation.restore(continued)) {
                 assertThat(restored.retained()).isNotNull();
                 assertThat(sessions()
@@ -4785,7 +4790,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionSessions sessions() {
-        return new CompositionSessions(admission, reviewProperties, mapper, repairs, toolTrace, plans());
+        return new CompositionSessions(
+                admission, compositionAdmissions, reviewProperties, mapper, repairs, toolTrace, plans());
     }
 
     private CompositionClosing closing() {
@@ -4795,6 +4801,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private CompositionPlans plans() {
         return new CompositionPlans(
                 admission,
+                compositionAdmissions,
                 continuation,
                 assignments,
                 descriptors,

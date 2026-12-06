@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
@@ -125,6 +126,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
 
         Fixture(FeedbackRepairStatus.State state) {
             var admission = mock(ResultAdmissionService.class);
+            var compositionAdmissions = mock(CompositionAdmissions.class);
             var assignments = mock(ReviewJobAssignments.class);
             when(assignments.review(job))
                     .thenReturn(
@@ -135,8 +137,8 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             var items = new ItemDescriptorRegistry(List.of(descriptor));
             var published = new AtomicBoolean();
             when(admission.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
-            when(admission.compositionAdmission(job))
-                    .thenAnswer(call -> new ResultAdmissionService.CompositionAdmission(
+            when(compositionAdmissions.compositionAdmission(job))
+                    .thenAnswer(call -> new CompositionAdmissions.CompositionAdmission(
                             admitted(published.get()), Set.of(), Map.of()));
             when(admission.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
@@ -164,12 +166,14 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                     .thenReturn(new FeedbackRepairStatus(FEEDBACK, state, 0, copies));
             sessions = new CompositionSessions(
                     admission,
+                    compositionAdmissions,
                     new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
                     JSON,
                     repairs,
                     trace,
                     new CompositionPlans(
                             admission,
+                            compositionAdmissions,
                             mock(ReviewCompositionContinuation.class),
                             assignments,
                             items,

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackCompositionInputs;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -38,6 +39,7 @@ public class CompositionPlans {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     private final ResultAdmissionService admission;
+    private final CompositionAdmissions compositionAdmissions;
     private final ReviewCompositionContinuation continuation;
     private final ReviewJobAssignments assignments;
     private final ItemDescriptorRegistry items;
@@ -48,6 +50,7 @@ public class CompositionPlans {
 
     public CompositionPlans(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             ReviewCompositionContinuation continuation,
             ReviewJobAssignments assignments,
             ItemDescriptorRegistry items,
@@ -56,6 +59,7 @@ public class CompositionPlans {
             ReviewAttemptCustody custody,
             MeterRegistry meters) {
         this.admission = admission;
+        this.compositionAdmissions = compositionAdmissions;
         this.continuation = continuation;
         this.assignments = assignments;
         this.items = items;
@@ -177,7 +181,7 @@ public class CompositionPlans {
             ids.removeAll(own.getOrDefault(destination.name(), Set.of()));
             decided.put(destination.name(), ids);
         });
-        var read = admission.compositionAdmission(job);
+        var read = compositionAdmissions.compositionAdmission(job);
         return Admission.of(mapper.valueToTree(read.response()), decided)
                 .forComposition(read.answeredProblems(), read.nothingNew());
     }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions.CompositionAdmission;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
@@ -183,7 +183,7 @@ public class ResultAdmissionService {
         ReviewJob sealed = withAttemptFolder(identity, open -> seal(open, identity, request))
                 .job();
         beforeAnswer.run();
-        return answer(sealed, beforeAnswer);
+        return answer(sealed, beforeAnswer, null).response();
     }
 
     /**
@@ -361,40 +361,11 @@ public class ResultAdmissionService {
     }
 
     public AdmissionResponseDTO admittedResponse(ReviewJob job) {
-        return answer(job, () -> {});
-    }
-
-    /** Internal composition inputs and closing decisions, outside the seal's response contract. */
-    public record CompositionAdmission(
-            AdmissionResponseDTO response,
-            Set<UUID> answeredProblems,
-            Map<FeedbackDestination, List<UUID>> nothingNew) {}
-
-    public CompositionAdmission compositionAdmission(ReviewJob job) {
-        var run = runs.find(job.run()).orElseThrow(StaleAttemptException::new);
-        // A plan's first admission is the composition run's first claim. A lost lease carries that time forward.
-        var firstAdmission = Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());
-        return answer(job, () -> {}, firstAdmission);
-    }
-
-    public void restartCompositionPlan(AdmissionIdentity identity) {
-        transactions.executeWithoutResult(status -> {
-            var job = ownedJob(identity);
-            try {
-                runs.restartCompositionPlan(
-                        new AgentRunFence(job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt())));
-            } catch (StaleRunException lost) {
-                throw new StaleAttemptException(lost);
-            }
-        });
+        return answer(job, () -> {}, null).response();
     }
 
     /** {@code beforeRead} runs once the private read holds its copy admission and its job, before it reads. */
-    private AdmissionResponseDTO answer(ReviewJob job, Runnable beforeRead) {
-        return answer(job, beforeRead, null).response();
-    }
-
-    private CompositionAdmission answer(ReviewJob job, Runnable beforeRead, @Nullable Instant firstAdmission) {
+    CompositionAdmission answer(ReviewJob job, Runnable beforeRead, @Nullable Instant firstAdmission) {
         if (!isAdmitted(job)) throw new AdmissionConflictException();
         var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
         var results = projection.results(job, admitted);
