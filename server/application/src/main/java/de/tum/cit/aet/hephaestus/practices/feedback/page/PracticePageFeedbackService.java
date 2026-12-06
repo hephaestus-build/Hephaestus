@@ -188,6 +188,14 @@ public class PracticePageFeedbackService {
         var withdrawn = visibility.withdrawnAt(workspaceId, ids);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+        var replaced = feedback.stream()
+                .filter(row -> row.getState() == FeedbackState.REPLACED)
+                .map(Feedback::getId)
+                .toList();
+        var answersAtReplacement = replaced.isEmpty()
+                ? Map.<UUID, FeedbackResponseDTO>of()
+                : responses.findAtReplacement(workspaceId, replaced).stream()
+                        .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
         FeedbackMode workspaceMode = defaults.forWorkspace(workspaceId).defaultFeedbackMode();
         return feedback.stream()
                 .filter(piece -> evidence.containsKey(piece.getId()))
@@ -207,9 +215,12 @@ public class PracticePageFeedbackService {
                     }
                     var resolution = resolutions.getOrDefault(piece.getId(), WorkResolution.NONE);
                     var answer = answers.get(piece.getId());
+                    var closureAnswer = piece.getState() == FeedbackState.REPLACED
+                            ? answersAtReplacement.get(piece.getId())
+                            : answer;
                     FeedbackClosure closure = FeedbackClosure.of(
                             resolution.resolvedAt(),
-                            PracticePageFeedbackBasis.resolvedByDeveloperAt(answer),
+                            PracticePageFeedbackBasis.resolvedByDeveloperAt(closureAnswer),
                             changed.get(piece.getId()));
                     if (!hidden
                             && closure != null

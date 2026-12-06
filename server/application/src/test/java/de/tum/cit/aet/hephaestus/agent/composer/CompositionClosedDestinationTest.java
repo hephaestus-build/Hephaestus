@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +24,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -30,6 +36,23 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Tag("unit")
 class CompositionClosedDestinationTest {
+
+    @Test
+    void shouldRecordARefusedCloseWhenTheCumulativeReviewChecksAreFull() throws Exception {
+        var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("resumed-private")));
+        doThrow(new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Composition history exceeds the review checks limit."))
+                .when(server.admission)
+                .publishPackage(any(), any());
+        var meters = new SimpleMeterRegistry();
+        assertThat(server.closing(meters).close(server.job, identity(server), Map.of()))
+                .isEqualTo(CompositionStop.NO_DECISION);
+        assertThat(meters.get(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
+                        .tags("cause", "no_decision", "outcome", "refused")
+                        .counter()
+                        .count())
+                .isGreaterThan(0);
+    }
 
     @Test
     void shouldPublishTheAnsweredWithholdingInTheSamePrivatePackage() throws Exception {

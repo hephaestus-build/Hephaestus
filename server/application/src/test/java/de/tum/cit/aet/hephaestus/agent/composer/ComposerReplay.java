@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -471,7 +472,11 @@ final class ComposerReplay {
         }
 
         CompositionClosing closing() {
-            return new CompositionClosing(admission, capacity, new SimpleMeterRegistry(), repairs, trace, plans());
+            return closing(new SimpleMeterRegistry());
+        }
+
+        CompositionClosing closing(MeterRegistry meters) {
+            return new CompositionClosing(admission, capacity, meters, repairs, trace, plans());
         }
 
         private CompositionPlans plans() {

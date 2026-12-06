@@ -35,7 +35,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -67,6 +70,10 @@ import tools.jackson.databind.node.ObjectNode;
 public class FeedbackPreparationStore implements PreparedReviewQuery {
     private static final String PREPARATION_RECEIPTS = "feedbackPreparationReceipts";
     private static final int MAX_REVIEW_CHECK_BYTES = 65_536;
+    private static final DateTimeFormatter RECEIPT_TIME =
+            new DateTimeFormatterBuilder().appendInstant(6).toFormatter();
+    // A package digest has 64 hexadecimal characters. This key stands in for a new receipt during check.
+    private static final String CHECK_RECEIPT_KEY = "_".repeat(64);
     private final FeedbackRepository feedback;
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
@@ -101,10 +108,14 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot publish developer feedback.");
+        var checks = (ObjectNode) review.getChecks().deepCopy();
+        var existingDigests = new ArrayList<String>();
         for (var draft : drafts) {
             var existing = feedback.findByIdAndWorkspaceId(draft.id(), workspaceId);
             if (!repair && review.getStatus() != ReviewStatus.RUNNING && existing.isEmpty())
                 throw conflict("This review is no longer running.");
+            appendComposition(checks, draft);
+            if (existing.isPresent()) existingDigests.add(digests.current(workspaceId, draft.id()));
             // Builds and discards the rows that publication would write, so a check refuses what publication refuses.
             draft.copies().forEach(input -> planned(draft, input));
             var checked = preparation.prepare(draft, existing, repair, window);
@@ -112,6 +123,10 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 throw conflict("This package is no longer publishable: "
                         + StaffStopReasons.shown(checked.draft().stopReason()));
         }
+        String key = existingDigests.size() == drafts.size()
+                ? digests.orderedPackageDigest(existingDigests)
+                : CHECK_RECEIPT_KEY;
+        appendReceipt(checks, key, clock.instant(), repair ? Mode.REPAIR : Mode.RUNNING, review.getStatus());
     }
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
@@ -181,7 +196,12 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
-        Instant preparedAt = preparationReceipt(review, packageDigest, acceptedAt, mode);
+        var checks = (ObjectNode) review.getChecks().deepCopy();
+        Instant preparedAt = appendReceipt(checks, packageDigest, acceptedAt, mode, review.getStatus());
+        if (!checks.equals(review.getChecks())) {
+            review.setChecks(checks);
+            reviews.saveAndFlush(review);
+        }
         return new PreparedPackage(
                 packageDigest,
                 preparedAt,
@@ -250,8 +270,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 byDestination);
     }
 
-    private Instant preparationReceipt(Review review, String packageDigest, Instant acceptedAt, Mode mode) {
-        var checks = (ObjectNode) review.getChecks().deepCopy();
+    private static Instant appendReceipt(
+            ObjectNode checks, String packageDigest, Instant acceptedAt, Mode mode, ReviewStatus status) {
         var recorded = checks.path(PREPARATION_RECEIPTS);
         if (!recorded.isMissingNode() && !recorded.isObject())
             throw conflict("Preparation receipt history is not an object.");
@@ -262,15 +282,28 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             if (!existing.isString()) throw conflict("The preparation receipt has no recorded timestamp.");
             return Instant.parse(existing.asString());
         }
-        if (mode == Mode.RUNNING && review.getStatus() != ReviewStatus.RUNNING)
+        if (mode == Mode.RUNNING && status != ReviewStatus.RUNNING)
             throw conflict("This preparation was not accepted before closure.");
-        receipts.put(packageDigest, acceptedAt.toString());
+        receipts.put(packageDigest, RECEIPT_TIME.format(acceptedAt));
         checks.set(PREPARATION_RECEIPTS, receipts);
-        if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES)
-            throw conflict("Preparation receipt history exceeds the review checks limit.");
-        review.setChecks(checks);
-        reviews.saveAndFlush(review);
+        requireChecksSpace(checks, "Preparation receipt history");
         return acceptedAt;
+    }
+
+    private static void appendComposition(ObjectNode checks, FeedbackDraft proposal) {
+        if (proposal.composition() == null) return;
+        var compositions = checks.withObject("feedbackComposition");
+        var incoming = new JsonMapper().valueToTree(proposal.composition());
+        var retained = compositions.path(proposal.id().toString());
+        if (!retained.isMissingNode() && !retained.equals(incoming))
+            throw conflict("The prepared composition support and quiet decisions are immutable.");
+        compositions.set(proposal.id().toString(), incoming);
+        requireChecksSpace(checks, "Composition history");
+    }
+
+    private static void requireChecksSpace(ObjectNode checks, String history) {
+        if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES)
+            throw conflict(history + " exceeds the review checks limit.");
     }
 
     private PreparedFeedback preparePiece(
@@ -282,14 +315,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var existing = feedback.findByIdAndWorkspaceId(proposal.id(), proposal.workspaceId());
         if (proposal.composition() != null) {
             var checks = (ObjectNode) review.getChecks().deepCopy();
-            var compositions = checks.withObject("feedbackComposition");
-            var incoming = new JsonMapper().valueToTree(proposal.composition());
-            var retained = compositions.path(proposal.id().toString());
-            if (!retained.isMissingNode() && !retained.equals(incoming))
-                throw conflict("The prepared composition support and quiet decisions are immutable.");
-            compositions.set(proposal.id().toString(), incoming);
-            if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES)
-                throw conflict("Composition history exceeds the review checks limit.");
+            appendComposition(checks, proposal);
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }

@@ -49,7 +49,7 @@ public class PracticePageFeedbackBasis {
         return evidence(workspaceId, feedbackIds, Map.of());
     }
 
-    Map<UUID, List<Result>> cardEvidence(long workspaceId, List<Feedback> cards) {
+    public Map<UUID, List<Result>> cardEvidence(long workspaceId, List<Feedback> cards) {
         var byId = cards.stream().collect(Collectors.toMap(Feedback::getId, card -> card));
         return evidence(workspaceId, byId.keySet(), byId);
     }

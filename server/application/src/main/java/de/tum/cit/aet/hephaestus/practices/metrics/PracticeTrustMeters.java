@@ -50,7 +50,11 @@ public class PracticeTrustMeters {
     }
 
     private Counter respondedCounter(FeedbackResolution resolution) {
-        return registry.counter(PracticeMetrics.FEEDBACK_RESPONSE, "resolution", label(resolution));
+        String shown = switch (resolution) {
+            case ADDRESSED -> "addressed";
+            case DISAGREE, NOT_APPLICABLE -> "other";
+        };
+        return registry.counter(PracticeMetrics.FEEDBACK_RESPONSE, "resolution", shown);
     }
 
     private static String label(Enum<?> value) {

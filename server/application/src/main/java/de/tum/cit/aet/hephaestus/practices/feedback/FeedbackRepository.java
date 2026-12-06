@@ -190,9 +190,9 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
               JOIN LATERAL (
                 SELECT r.resolution, r.created_at FROM feedback_response r
                 WHERE r.workspace_id = f.workspace_id AND r.feedback_id = f.id
+                  AND r.created_at < successor.created_at
                 ORDER BY r.created_at DESC, r.id DESC LIMIT 1
               ) answer ON answer.resolution IN ('ADDRESSED','NOT_APPLICABLE')
-                AND answer.created_at < successor.created_at
               WHERE successor.workspace_id = f.workspace_id AND successor.replaces_id = f.id)))
           AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC

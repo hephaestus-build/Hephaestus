@@ -26,7 +26,9 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Closes what a composition left open. Each destination that the server routes and no prepared row decides is
@@ -261,14 +263,26 @@ public class CompositionClosing {
             if (stop.reason() != FeedbackStopReason.NOTHING_NEW) count(stop.cause(), "withheld", pieces);
             return true;
         } catch (AdmissionConflictException | PublicationContextRefusedException refused) {
-            count(stop.cause(), "refused", pieces);
-            log.error(
-                    "The server refused to record a withheld {} piece, so it stays open: jobId={}, reason={}",
-                    destination,
-                    plan.identity().jobId(),
-                    refused.getClass().getSimpleName());
-            return false;
+            return refused(plan, destination, stop, pieces, refused);
+        } catch (ResponseStatusException refused) {
+            if (refused.getStatusCode().value() != HttpStatus.CONFLICT.value()) throw refused;
+            return refused(plan, destination, stop, pieces, refused);
         }
+    }
+
+    private boolean refused(
+            CompositionPlans.Plan plan,
+            FeedbackDestination destination,
+            Stop stop,
+            int pieces,
+            RuntimeException cause) {
+        count(stop.cause(), "refused", pieces);
+        log.error(
+                "The server refused to record a withheld {} piece, so it stays open: jobId={}, reason={}",
+                destination,
+                plan.identity().jobId(),
+                cause.getClass().getSimpleName());
+        return false;
     }
 
     private void count(CompositionStop cause, String outcome, int pieces) {
