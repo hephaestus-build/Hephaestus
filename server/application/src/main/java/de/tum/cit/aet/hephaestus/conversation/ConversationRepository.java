@@ -22,6 +22,14 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     Optional<Conversation> findByIdAndWorkspaceId(UUID id, Long workspaceId);
 
+    @Modifying
+    @Query(value = """
+            DELETE FROM conversation c
+            WHERE c.workspace_id = :workspaceId AND c.id IN (:ids)
+              AND NOT EXISTS (SELECT 1 FROM conversation_entry e WHERE e.conversation_id = c.id)
+            """, nativeQuery = true)
+    int deleteEmptyConversations(@Param("workspaceId") long workspaceId, @Param("ids") List<UUID> ids);
+
     /** The account's main conversation in the workspace; the partial unique index allows at most one. */
     @Query("""
             SELECT c FROM Conversation c

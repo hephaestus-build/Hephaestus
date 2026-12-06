@@ -22,6 +22,20 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     @Query("SELECT e.accountId FROM ConversationEntry e WHERE e.id = :id AND e.workspaceId = :workspaceId")
     Optional<Long> findAccountIdByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    @Query(value = """
+            SELECT id FROM conversation_entry
+            WHERE workspace_id = :workspaceId AND id IN (:ids)
+            ORDER BY id
+            """, nativeQuery = true)
+    List<UUID> findPresentIds(@Param("workspaceId") long workspaceId, @Param("ids") List<UUID> ids);
+
+    @Modifying
+    @Query(value = """
+            UPDATE conversation_entry SET text = '', search_text = '', payload = NULL, request_id = NULL
+            WHERE workspace_id = :workspaceId AND id IN (:ids)
+            """, nativeQuery = true)
+    int clearDeletionResidues(@Param("workspaceId") long workspaceId, @Param("ids") List<UUID> ids);
+
     /** One entry without its payload: what the context path orders, selects and marks. */
     interface Head {
         UUID getId();
