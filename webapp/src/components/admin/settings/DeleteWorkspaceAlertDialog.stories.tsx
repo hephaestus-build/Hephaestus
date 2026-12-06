@@ -3,6 +3,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { expectSettledVisible } from "@/stories/overlay";
 
 import { DeleteWorkspaceAlertDialog } from "./DeleteWorkspaceAlertDialog";
 
@@ -39,6 +40,11 @@ function FocusStory(args: ComponentProps<typeof DeleteWorkspaceAlertDialog>) {
 export const EnterToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
+		await expectSettledVisible(
+			dialog.getByText(
+				"Your own questions to Hephaestus stay in your account, where you can delete them.",
+			),
+		);
 		const gate = dialog.getByLabelText("Enter acme-corp to confirm");
 		const submit = dialog.getByRole("button", { name: /delete workspace/iu });
 
