@@ -39,6 +39,12 @@ public class PreviousPracticePageFeedback {
 
     @Transactional(readOnly = true)
     public Optional<Previous> find(long workspaceId, long developerId, String practiceSlug, Instant now) {
+        return find(workspaceId, developerId, practiceSlug, now, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Previous> find(
+            long workspaceId, long developerId, String practiceSlug, Instant now, @Nullable Instant answerAsOf) {
         var previous = feedbackRepository.findLatestPracticePage(workspaceId, developerId, practiceSlug);
         if (previous.isEmpty()) {
             return Optional.empty();
@@ -51,8 +57,9 @@ public class PreviousPracticePageFeedback {
         var changedAt = basis.practiceChangedAt(evidence);
         var work = basis.workResolutions(workspaceId, List.of(feedback), evidence, changedAt, now)
                 .getOrDefault(feedback.getId(), WorkResolution.NONE);
-        var answer = responses
-                .findCurrent(workspaceId, feedback.getId())
+        var answer = (answerAsOf == null
+                        ? responses.findCurrent(workspaceId, feedback.getId())
+                        : responses.findCurrentBefore(workspaceId, feedback.getId(), answerAsOf))
                 .map(FeedbackResponseDTO::from)
                 .orElse(null);
         var closure = FeedbackClosure.of(

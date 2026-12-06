@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
@@ -16,6 +17,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageSupport;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemHistoryEntry;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -52,14 +55,19 @@ public class FeedbackCompositionContextService {
     private final FeedbackGate gate;
     private final ResultHistoryQuery history;
     private final ConversationReadinessQuery conversation;
+    private final AnsweredProblems answers;
     private final Clock clock;
 
     public FeedbackCompositionContext read(long workspaceId, UUID reviewId, List<UUID> admittedResultIds) {
-        return read(workspaceId, reviewId, admittedResultIds, Set.of());
+        return read(workspaceId, reviewId, admittedResultIds, Set.of(), null);
     }
 
     public FeedbackCompositionContext read(
-            long workspaceId, UUID reviewId, List<UUID> admittedResultIds, Set<UUID> answeredResultIds) {
+            long workspaceId,
+            UUID reviewId,
+            List<UUID> admittedResultIds,
+            Set<UUID> answeredResultIds,
+            @Nullable Instant answerAsOf) {
         var now = clock.instant();
         var review = reviews.find(workspaceId, reviewId).orElseThrow();
         if (review.kind() != ReviewKind.ITEM) return refused(now, "SCAN_HAS_NO_DEVELOPER_FEEDBACK");
@@ -101,22 +109,14 @@ public class FeedbackCompositionContextService {
                     .orElseThrow();
             var practice =
                     practices.findByIdAndWorkspaceId(practiceId, workspaceId).orElseThrow();
-            var selection = pageSupport.select(workspaceId, developer, practiceId, now);
+            var selection = answerAsOf == null
+                    ? pageSupport.select(workspaceId, developer, practiceId, now)
+                    : pageSupport.select(workspaceId, developer, practiceId, now, answerAsOf);
             var support = selection.evidence();
             var decision = pageDecision(about, support, selection, now);
-            if (decision.decision() == PracticePageDecision.ADMIT) {
-                var candidates = negatives.stream()
-                        .filter(row -> row.getPracticeId() == practiceId)
-                        .toList();
-                if (candidates.stream().allMatch(row -> answeredResultIds.contains(row.getId()))) {
-                    candidates.forEach(row -> closedPage.add(row.getId()));
-                    decision =
-                            new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
-                }
-            }
             List<PracticePageSupport.Occurrence> occurrences = List.of();
             if (decision.decision() == PracticePageDecision.ADMIT) {
-                var copied = new ArrayList<PracticePageSupport.Occurrence>();
+                var authorized = new ArrayList<ResultHistoryEntry>();
                 for (var row : support) {
                     var entry = history.find(
                                     workspaceId, row.getId(), developer, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
@@ -133,22 +133,64 @@ public class FeedbackCompositionContextService {
                         pageUnavailable = true;
                         break;
                     }
-                    var e = entry.orElseThrow();
-                    Long versionId = row.getPracticeVersionId();
-                    copied.add(new PracticePageSupport.Occurrence(
-                            e.resultId(),
-                            e.itemKind(),
-                            Long.toString(e.itemId()),
-                            e.outcome(),
-                            e.origin(),
-                            Objects.requireNonNull(e.summary()),
-                            e.explanation(),
-                            e.evidence(),
-                            versionId == null ? null : versionId.toString(),
-                            e.recordedAt()));
+                    authorized.add(entry.orElseThrow());
                 }
-                if (!pageUnavailable) occurrences = List.copyOf(copied);
+                if (pageUnavailable) break;
+                var candidates = negatives.stream()
+                        .filter(row -> row.getPracticeId() == practiceId)
+                        .toList();
+                var answered = answerAsOf == null
+                        ? Set.<UUID>of()
+                        : answers.answered(
+                                workspaceId,
+                                developer,
+                                authorized.stream()
+                                        .flatMap(entry -> entry.problems().stream())
+                                        .map(ProblemHistoryEntry::problemId)
+                                        .distinct()
+                                        .toList(),
+                                answerAsOf,
+                                reviewId);
+                // An occurrence carries result-level words. Keep them out if they could include an answered problem.
+                var visible = authorized.stream()
+                        .filter(entry ->
+                                entry.problems().stream().noneMatch(problem -> answered.contains(problem.problemId())))
+                        .toList();
+                var byResult = support.stream().collect(Collectors.toMap(Result::getId, row -> row));
+                if (candidates.stream().allMatch(row -> answeredResultIds.contains(row.getId()))
+                        || (visible.size() < authorized.size()
+                                && !pageRouter.supportsPattern(
+                                        about,
+                                        visible.stream()
+                                                .map(entry -> Objects.requireNonNull(byResult.get(entry.resultId())))
+                                                .toList()))) {
+                    decision =
+                            new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
+                } else {
+                    occurrences = visible.stream()
+                            .map(e -> {
+                                Long versionId = Objects.requireNonNull(byResult.get(e.resultId()))
+                                        .getPracticeVersionId();
+                                return new PracticePageSupport.Occurrence(
+                                        e.resultId(),
+                                        e.itemKind(),
+                                        Long.toString(e.itemId()),
+                                        e.outcome(),
+                                        e.origin(),
+                                        Objects.requireNonNull(e.summary()),
+                                        e.explanation(),
+                                        e.evidence(),
+                                        versionId == null ? null : versionId.toString(),
+                                        e.recordedAt());
+                            })
+                            .toList();
+                }
             }
+            if (decision.stopReason() == FeedbackStopReason.NOTHING_NEW)
+                negatives.stream()
+                        .filter(row -> row.getPracticeId() == practiceId)
+                        .map(Result::getId)
+                        .forEach(closedPage::add);
             page.add(new PracticePageSupport.PracticeSupport(
                     practice.getSlug(), decision.decision(), decision.stopReason(), occurrences));
         }

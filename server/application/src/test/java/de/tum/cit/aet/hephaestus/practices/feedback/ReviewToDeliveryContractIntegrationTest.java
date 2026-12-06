@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -148,6 +150,7 @@ import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
@@ -174,6 +177,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -202,6 +206,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -249,6 +254,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.BootstrapUtils;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -279,6 +286,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private WebTestClient http;
+
+    @MockitoSpyBean
+    private Clock clock;
 
     @Autowired
     private ReviewAdmissionData admissions;
@@ -3734,6 +3747,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         sessions.next(job, identity, Set.of()).orElseThrow();
                 assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
                 assertThat(session.input()).contains(unanswered.toString()).doesNotContain(answered.toString());
+                assertThat(session.input())
+                        .contains("A separate failure handling problem", QUOTE)
+                        .doesNotContain(
+                                "The export handler drops the failure cause",
+                                "so an operator cannot trace a failed export");
                 Instant deadline = Instant.now().plusSeconds(2);
                 var invalid = mapper.readTree("""
                     {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
@@ -3753,6 +3771,285 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var published =
                         sessions.tool(job, identity, toolCall(session, "publish_package", draft(draftId), deadline));
                 assertThat(published.published()).as(published.text()).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldGiveTheSameTwoResultStaffBasisWhenOneResultWasAnsweredAndTheOtherWasQuiet() {
+        assertThat(quietReview(false, true)).isEqualTo(quietReview(true, true));
+    }
+
+    @Test
+    void shouldShowAComposeAttemptForBothQuietAndAllAnsweredReviews() {
+        assertThat(quietReview(false, false)).isEqualTo(quietReview(true, false));
+    }
+
+    private ObjectNode quietReview(boolean answered, boolean sibling) {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var request = request(review);
+            if (sibling) {
+                var other = versions.create(new PracticeVersionService.NewPractice(
+                        review.workspaceId(),
+                        "z-sibling",
+                        review.item().kind(),
+                        DefinitionTestFixtures.definition(),
+                        null,
+                        1,
+                        review.developerId()));
+                admissions.assigned(review.pending(), other);
+                jdbc.update(
+                        "UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ? AND id = ?",
+                        review.workspaceId(),
+                        other.getId());
+                var submitted = request.results().getFirst();
+                request = new AdmissionRequestDTO(
+                        3,
+                        request.reviewId(),
+                        request.jobId(),
+                        request.attempt(),
+                        List.of(
+                                submitted,
+                                new SubmittedResultDTO(
+                                        other.getSlug(),
+                                        submitted.itemId(),
+                                        submitted.itemVersion(),
+                                        submitted.candidate(),
+                                        submitted.readReceipts())),
+                        List.of());
+            }
+            var admitted = admitStaged(review.identity(), request).admitted();
+            var first = admitted.getFirst();
+            if (answered) {
+                UUID prior = earlierFeedback(
+                        review, first.resultId(), first.problems().getFirst().id());
+                answer(review, prior, FeedbackResolution.DISAGREE, Instant.now().minusSeconds(1));
+            }
+            review.inputs().close();
+            var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
+            UUID run = composeRun(sealed);
+            var job = claimCompositionAgain(sealed);
+            assertThat(job.getRunId()).isEqualTo(run);
+            try (var restored = continuation.restore(job)) {
+                assertThat(restored.retained()).isNotNull();
+                var sessions = sessions();
+                var next = sessions.next(job, identity(job), Set.of())
+                        .filter(value -> value instanceof CompositionSessions.Session session
+                                && session.destination() == FeedbackDestination.ON_WORK);
+                if (answered && !sibling) {
+                    assertThat(next).isEmpty();
+                    assertThat(closing().close(job, identity(job), Map.of())).isNull();
+                } else {
+                    var session = (CompositionSessions.Session) next.orElseThrow();
+                    var arguments = mapper.createObjectNode().putNull("summary");
+                    var decisions = arguments.putArray("decisions");
+                    (answered ? admitted.subList(1, admitted.size()) : admitted)
+                            .forEach(row -> decisions
+                                    .addObject()
+                                    .put("resultId", row.resultId().toString())
+                                    .put("disposition", "BELOW_BAR"));
+                    measuredCall(job, 0, 0, 0, 0);
+                    var deadline = Instant.now().plusSeconds(2);
+                    var checked =
+                            sessions.tool(job, identity(job), toolCall(session, "check_package", arguments, deadline));
+                    assertThat(checked.text()).startsWith("{");
+                    var draftId =
+                            mapper.readTree(checked.text()).path("draftId").asString();
+                    var published = sessions.tool(
+                            job, identity(job), toolCall(session, "publish_package", draft(draftId), deadline));
+                    assertThat(published.published()).as(published.text()).isTrue();
+                }
+            }
+            int calls = answered && !sibling ? 0 : 1;
+            var usage = context.getBean(ReviewRuntimeQuery.class).usage(review.workspaceId(), review.reviewId());
+            assertThat(usage.attempts()).singleElement().satisfies(attempt -> {
+                assertThat(attempt.jobId()).isEqualTo(job.getId());
+                assertThat(attempt.attempt()).isEqualTo(job.getAttempt());
+                assertThat(attempt.calls()).isEqualTo(calls);
+                assertThat(attempt.inputTokens()).isZero();
+                assertThat(attempt.outputTokens()).isZero();
+                assertThat(attempt.costUsd()).isEqualByComparingTo("0.000000");
+                assertThat(attempt.includesUpperBound()).isFalse();
+            });
+            var scenario = review.pending().scenario();
+            http.get()
+                    .uri(
+                            "/workspaces/{slug}/practices/reviews/{id}",
+                            scenario.workspace().getWorkspaceSlug(),
+                            review.reviewId())
+                    .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.usage.attempts.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.usage.attempts[0].attempt")
+                    .isEqualTo(job.getAttempt())
+                    .jsonPath("$.usage.attempts[0].calls")
+                    .isEqualTo(calls)
+                    .jsonPath("$.usage.attempts[0].costUsd")
+                    .isEqualTo("0.000000");
+
+            UUID id = FeedbackIds.withheld(
+                    review.workspaceId(),
+                    review.reviewId(),
+                    review.developerId(),
+                    FeedbackDestination.ON_WORK,
+                    first.resultId());
+            assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(review.workspaceId(), id))
+                    .extracting(FeedbackBasis::getResultId)
+                    .containsExactlyElementsOf(
+                            admitted.stream().map(AdmittedResultDTO::resultId).toList());
+            var storedTrace =
+                    jdbc.queryForObject("""
+                        SELECT (checks -> 'feedbackComposition' -> CAST(? AS text))::text
+                          FROM review WHERE workspace_id = ? AND id = ?
+                        """, String.class, id.toString(), review.workspaceId(), review.reviewId());
+            var trace = mapper.treeToValue(
+                    mapper.readTree(Objects.requireNonNull(storedTrace)), FeedbackCompositionTrace.class);
+            assertThat(trace.withheld()).anySatisfy(decision -> {
+                assertThat(decision.basedOn()).contains(new FeedbackCompositionTrace.Support(first.resultId(), null));
+                assertThat(decision.reason())
+                        .isEqualTo(answered ? FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED : "BELOW_BAR");
+            });
+            var detail = Objects.requireNonNull(http.get()
+                    .uri(
+                            "/workspaces/{slug}/practices/reviews/feedback/{id}",
+                            scenario.workspace().getWorkspaceSlug(),
+                            id)
+                    .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(ObjectNode.class)
+                    .returnResult()
+                    .getResponseBody());
+            assertThat(detail.path("stopReason").asString()).isEqualTo("NOT_SENT_AGAIN");
+            assertThat(detail.path("basis").size()).isEqualTo(admitted.size());
+            detail.remove(List.of("id", "reviewId", "createdAt"));
+            maskQuietReviewItem(detail.path("item"));
+            if (detail.path("person") instanceof ObjectNode person)
+                person.remove(List.of("accountId", "providerLogin", "displayName"));
+            detail.path("basis").forEach(edge -> {
+                ((ObjectNode) edge).remove("resultId");
+                var result = (ObjectNode) edge.path("result");
+                result.remove(List.of("id", "reviewId", "recordedAt", "capturedAt"));
+                if (review.practiceSlug().equals(result.path("practiceSlug").asString()))
+                    result.put("practiceSlug", "original");
+                maskQuietReviewItem(result.path("item"));
+            });
+            return detail;
+        }
+    }
+
+    private static void maskQuietReviewItem(JsonNode item) {
+        if (item instanceof ObjectNode object) object.remove(List.of("id", "parentId", "label", "url", "container"));
+    }
+
+    @Test
+    void shouldSealTheSameRowsWhenEitherAnswerAlreadyExists() {
+        var noAnswer = sealWithEarlierAnswer(null);
+        assertThat(sealWithEarlierAnswer(FeedbackResolution.DISAGREE)).isEqualTo(noAnswer);
+        assertThat(sealWithEarlierAnswer(FeedbackResolution.NOT_APPLICABLE)).isEqualTo(noAnswer);
+    }
+
+    private List<ObjectNode> sealWithEarlierAnswer(@Nullable FeedbackResolution resolution) {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var earlier = data.result(
+                    review.pending().scenario(),
+                    ResultOutcome.NOT_MET,
+                    Instant.now().minusSeconds(60));
+            var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(review.workspaceId(), earlier.getId())
+                    .getFirst();
+            jdbc.update("UPDATE problem SET key = ? WHERE id = ?", "failure-cause-dropped", problem.getId());
+            UUID prior = earlierFeedback(review, earlier.getId(), problem.getId());
+            if (resolution != null)
+                answer(review, prior, resolution, Instant.now().minusSeconds(1));
+
+            var result =
+                    admitStaged(review.identity(), request(review)).admitted().getFirst();
+            var problemIds = List.of(result.problems().getFirst().id());
+            assertThat(context.getBean(AnsweredProblems.class)
+                            .answered(
+                                    review.workspaceId(),
+                                    review.developerId(),
+                                    problemIds,
+                                    Instant.now(),
+                                    review.reviewId()))
+                    .containsExactlyElementsOf(resolution == null ? List.of() : problemIds);
+            return sealedRows(review, result.resultId()).stream()
+                    .map(row -> {
+                        var observation = (ObjectNode) mapper.readTree(Objects.toString(row.get("result")));
+                        var finding = (ObjectNode) mapper.readTree(Objects.toString(row.get("problem")));
+                        observation.remove(List.of(
+                                "id",
+                                "workspace_id",
+                                "review_id",
+                                "practice_id",
+                                "practice_version_id",
+                                "item_id",
+                                "person_account_id",
+                                "recorded_at"));
+                        finding.remove(List.of("id", "workspace_id", "result_id"));
+                        var normalized = mapper.createObjectNode();
+                        normalized.set("result", observation);
+                        normalized.set("problem", finding);
+                        return normalized;
+                    })
+                    .toList();
+        }
+    }
+
+    @Test
+    void shouldKeepTheCheckedOfferWhenAnAnswerCommitsAfterNext() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var result =
+                    admitStaged(review.identity(), request(review)).admitted().getFirst();
+            UUID problem = result.problems().getFirst().id();
+            UUID prior = earlierFeedback(review, result.resultId(), problem);
+            review.inputs().close();
+            var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
+            composeRun(sealed);
+            var job = claimCompositionAgain(sealed);
+            try (var restored = continuation.restore(job)) {
+                assertThat(restored.retained()).isNotNull();
+                var sessions = sessions();
+                var session = (CompositionSessions.Session)
+                        sessions.next(job, identity(job), Set.of()).orElseThrow();
+                assertThat(session.input()).contains(problem.toString());
+                var cutoff = Objects.requireNonNull(
+                        agentRuns.find(job.run()).orElseThrow().getStartedAt());
+                // A server clock behind the database must not put this response inside the plan's answer window.
+                doReturn(cutoff.minusSeconds(1)).when(clock).instant();
+                try {
+                    var response = context.getBean(FeedbackResponseService.class)
+                            .respond(
+                                    review.workspaceId(),
+                                    prior,
+                                    review.developerId(),
+                                    FeedbackResolution.DISAGREE,
+                                    null,
+                                    null);
+                    assertThat(response.createdAt()).isAfter(cutoff);
+                } finally {
+                    doCallRealMethod().when(clock).instant();
+                }
+                var arguments = mapper.readTree("""
+                    {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
+                     "summary":{"basedOn":["%2$s"],"body":"%3$s"}}
+                    """.formatted(result.resultId(), problem, SUMMARY));
+                var checked = sessions.tool(
+                        job,
+                        identity(job),
+                        toolCall(
+                                session,
+                                "check_package",
+                                arguments,
+                                Instant.now().plusSeconds(2)));
+                assertThat(checked.text()).startsWith("{");
+                assertThat(mapper.readTree(checked.text()).path("draftId").asString())
+                        .isNotBlank();
             }
         }
     }

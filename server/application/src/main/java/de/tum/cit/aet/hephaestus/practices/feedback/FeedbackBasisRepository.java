@@ -210,7 +210,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
            AND r.created_at<:asOf
            ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) answer ON true
         WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds) AND fresh.key IS NOT NULL
-          AND current_result.person_account_id=:developerId AND current_result.review_id=:reviewId
+          AND current_result.person_account_id=:developerId
           AND answer.resolution IN ('DISAGREE','NOT_APPLICABLE')
         """, nativeQuery = true)
     List<UUID> findAnsweredProblems(

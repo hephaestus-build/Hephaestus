@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import java.time.Clock;
@@ -59,6 +60,11 @@ public class FeedbackPreparationService {
     }
 
     public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing, boolean repair) {
+        return prepare(draft, existing, repair, null);
+    }
+
+    public Preparation prepare(
+            FeedbackDraft draft, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
         var page = draft.page();
         String rendered = page == null
                 ? draft.body()
@@ -131,8 +137,11 @@ public class FeedbackPreparationService {
                         .filter(Objects::nonNull)
                         .toList();
             } else {
-                var selection = pageSupport.select(
-                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), clock.instant());
+                var now = clock.instant();
+                var selection = window == null
+                        ? pageSupport.select(draft.workspaceId(), draft.developerId(), primary.getPracticeId(), now)
+                        : pageSupport.select(
+                                draft.workspaceId(), draft.developerId(), primary.getPracticeId(), now, window.asOf());
                 var selectedIds =
                         selection.evidence().stream().map(Result::getId).toList();
                 if (support.stream()
@@ -141,7 +150,7 @@ public class FeedbackPreparationService {
                     throw conflict("Historical support must come from the selected practice-page window.");
                 support = selection.evidence();
                 var prior = selection.previous();
-                var decision = composition.pageDecision(primary, support, selection, clock.instant());
+                var decision = composition.pageDecision(primary, support, selection, now);
                 if (decision.stopReason() != null) reason = decision.stopReason();
                 else if (ids.stream().anyMatch(id -> !selectedIds.contains(id)))
                     reason = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
@@ -153,6 +162,10 @@ public class FeedbackPreparationService {
                                             .isAfter(prior.get().nextEvidenceSince(Instant.EPOCH))))
                         reason = FeedbackStopReason.NOTHING_NEW;
                 }
+                if (window != null && reason == null)
+                    support = support.stream()
+                            .filter(row -> window.occurrenceIds().contains(row.getId()))
+                            .toList();
             }
         }
         if (draft.destination() == FeedbackDestination.CONVERSATION && existing.isEmpty()) {

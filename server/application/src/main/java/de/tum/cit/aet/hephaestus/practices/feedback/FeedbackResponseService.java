@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
-import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +30,6 @@ public class FeedbackResponseService {
     private final FeedbackRepository feedbackRepository;
     private final FeedbackVisibilityService visibility;
     private final CurrentDeveloperLookup currentDeveloperLookup;
-    private final Clock clock;
     private final PersonDataWriteFence privacy;
     private final PracticeTrustMeters trust;
 
@@ -101,15 +99,16 @@ public class FeedbackResponseService {
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment) {
-        return FeedbackResponseDTO.from(responses.save(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .feedbackId(feedbackId)
-                .resolution(resolution)
-                .usefulness(usefulness)
-                .comment(comment)
-                .createdAt(clock.instant())
-                .build()));
+        var id = UUID.randomUUID();
+        responses.append(
+                id,
+                workspaceId,
+                feedbackId,
+                resolution == null ? null : resolution.name(),
+                usefulness == null ? null : usefulness.name(),
+                comment);
+        return FeedbackResponseDTO.from(
+                responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }
 
     /** A team review's feedback reads as unknown, as in every reader that exists today (ADR 0167 decision 3). */

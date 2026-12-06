@@ -60,6 +60,20 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
     }
 
     @Test
+    void shouldFindAnAnsweredOccurrenceFromAnEarlierReview() {
+        answer(
+                FeedbackDestination.ON_WORK,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId());
+
+        assertThat(answers.answered(
+                        workspace.getId(), developerId, List.of(problem.getId()), AT.plusSeconds(1), UUID.randomUUID()))
+                .containsExactly(problem.getId());
+    }
+
+    @Test
     void shouldIgnoreAnAnswerToThisReviewsOwnFeedback() {
         answer(
                 FeedbackDestination.ON_WORK,

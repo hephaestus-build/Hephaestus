@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Builds packages by the same calls the composer and closing use. */
 public final class FeedbackPackageFixtures {
@@ -12,6 +15,43 @@ public final class FeedbackPackageFixtures {
 
     public static FeedbackPackage nothingNew(FeedbackDestination destination, UUID result) {
         return CompositionPackages.withheld(destination, FeedbackStopReason.NOTHING_NEW, List.of(result));
+    }
+
+    public static FeedbackPackage mixedPrivateWithholding(FeedbackDestination destination, UUID result, String slug) {
+        var sibling = UUID.randomUUID();
+        var problem = UUID.randomUUID();
+        return CompositionPackages.withheld(
+                destination,
+                FeedbackStopReason.NOTHING_NEW,
+                mixedPrivate(result, slug, sibling, problem)
+                        .nothingNew()
+                        .getOrDefault(destination, List.of())
+                        .getFirst());
+    }
+
+    static Admission mixedPrivate(UUID result, String slug, UUID sibling, UUID problem) {
+        var response = new JsonMapper().readTree("""
+            {
+              "admitted": [
+                {"resultId":"%1$s","practiceSlug":"%2$s","outcome":"NOT_MET","problems":[{"id":"%4$s"}]},
+                {"resultId":"%3$s","practiceSlug":"offered","outcome":"NOT_MET","problems":[{"id":"%5$s"}]}
+              ],
+              "practicePageSupport": {"state":"COMPLETE","readAt":"2026-10-14T00:00:00Z","practices":[
+                {"practiceSlug":"%2$s","decision":"RECENTLY_SURFACED","occurrences":[]},
+                {"practiceSlug":"offered","decision":"ADMIT","occurrences":[]}
+              ]},
+              "conversationEligibility": {"state":"COMPLETE","readAt":"2026-10-14T00:00:00Z","results":[
+                {"resultId":"%1$s","decision":"GATE_REFUSED","stopReason":"NOTHING_NEW"},
+                {"resultId":"%3$s","decision":"ADMIT"}
+              ]}
+            }
+            """.formatted(result, slug, sibling, problem, UUID.randomUUID()));
+        return Admission.of(response, Map.of())
+                .forComposition(
+                        Set.of(problem),
+                        Map.of(
+                                FeedbackDestination.PRACTICE_PAGE, List.of(result),
+                                FeedbackDestination.CONVERSATION, List.of(result)));
     }
 
     public static FeedbackPackage quiet(FeedbackDestination destination, UUID result) {

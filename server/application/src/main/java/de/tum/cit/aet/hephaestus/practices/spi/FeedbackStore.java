@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -7,18 +8,33 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 public interface FeedbackStore {
+    /** The plan's response cutoff and the practice-page occurrences it could use at preparation. */
+    record PageAnswerWindow(Instant asOf, Set<UUID> occurrenceIds) {
+        public PageAnswerWindow {
+            occurrenceIds = Set.copyOf(occurrenceIds);
+        }
+    }
+
     FeedbackCompositionContext compositionContext(long workspaceId, UUID reviewId, List<UUID> admittedResultIds);
 
     FeedbackCompositionContext compositionContext(
-            long workspaceId, UUID reviewId, List<UUID> admittedResultIds, Set<UUID> answeredResultIds);
+            long workspaceId,
+            UUID reviewId,
+            List<UUID> admittedResultIds,
+            Set<UUID> answeredResultIds,
+            Instant answerAsOf);
 
     PrivateFeedbackProgress privateProgress(
             long workspaceId, UUID reviewId, long developerId, Collection<UUID> admittedResultIds);
 
     PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
 
+    PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window);
+
     /** Checks a complete package without creating feedback, copies or delivery work. Publication checks it again. */
     void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
+
+    void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window);
 
     FeedbackDecisionOutcome decide(long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionInput input);
 

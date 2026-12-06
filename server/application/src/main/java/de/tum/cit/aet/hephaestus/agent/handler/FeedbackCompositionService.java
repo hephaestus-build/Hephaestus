@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +44,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -71,7 +74,10 @@ public class FeedbackCompositionService {
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
         var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted);
-        var prepared = feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts);
+        var window = context.pageAnswerWindow();
+        var prepared = window == null
+                ? feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts)
+                : feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts, window);
         if (request.publicComposition()
                 && publicAlreadyAccepted
                 && !prepared.packageDigest().equals(job.getPublicReviewDigest()))
@@ -168,7 +174,9 @@ public class FeedbackCompositionService {
                         request.publicationContext());
                 if (refusal.isPresent()) throw new PublicationContextRefusedException(refusal.get());
             }
-        feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts);
+        var window = context.pageAnswerWindow();
+        if (window == null) feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts);
+        else feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts, window);
         return drafts;
     }
 
@@ -179,16 +187,20 @@ public class FeedbackCompositionService {
 
     /** What private composition is given: its routing, its page support, and the earlier feedback on its open routes. */
     public Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, Set.of());
+        return read(job, admitted, true, Set.of(), null);
     }
 
-    Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<UUID> answeredResultIds) {
-        return read(job, admitted, true, answeredResultIds);
+    Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<UUID> answeredResultIds, Instant answerAsOf) {
+        return read(job, admitted, true, answeredResultIds, answerAsOf);
     }
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
     public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, false, Set.of());
+        return readForPreparation(job, admitted, null);
+    }
+
+    Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
+        return read(job, admitted, false, Set.of(), answerAsOf);
     }
 
     /** The private feedback this review already prepared on these admitted results, for the one person they name. */
@@ -206,18 +218,24 @@ public class FeedbackCompositionService {
     }
 
     private Read read(
-            ReviewJob job, List<AdmittedResultSnapshot> admitted, boolean withHistory, Set<UUID> answeredResultIds) {
+            ReviewJob job,
+            List<AdmittedResultSnapshot> admitted,
+            boolean withHistory,
+            Set<UUID> answeredResultIds,
+            @Nullable Instant answerAsOf) {
         var people = admitted.stream()
                 .map(row -> row.candidate().developerId())
                 .distinct()
                 .toList();
         if (people.size() != 1 || people.getFirst() == null)
-            return new Read(new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of());
+            return new Read(
+                    new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), answerAsOf);
         long developer = Objects.requireNonNull(people.getFirst());
         var resultIds = admitted.stream().map(AdmittedResultSnapshot::id).toList();
-        var context = answeredResultIds.isEmpty()
+        var context = answerAsOf == null
                 ? feedback.compositionContext(job.getWorkspaceId(), job.getReviewId(), resultIds)
-                : feedback.compositionContext(job.getWorkspaceId(), job.getReviewId(), resultIds, answeredResultIds);
+                : feedback.compositionContext(
+                        job.getWorkspaceId(), job.getReviewId(), resultIds, answeredResultIds, answerAsOf);
         var support = context.practicePageSupport();
         var retained = new ArrayList<ResultHistoryEntry>();
         if (support != null && support.state() == PracticePageSupport.State.COMPLETE) {
@@ -283,7 +301,7 @@ public class FeedbackCompositionService {
                                 .distinct()
                                 .toList())
                 : Map.of();
-        return new Read(context, readCopies, retained, said, items);
+        return new Read(context, readCopies, retained, said, items, answerAsOf);
     }
 
     /**
@@ -413,17 +431,37 @@ public class FeedbackCompositionService {
     /**
      * @param privateHistory null when it was not read: no single developer, no open private route, a preparation
      *     read, or no membership
+     * @param answerAsOf the composition plan's database cutoff for answers, if this read belongs to a plan
      */
     public record Read(
             FeedbackCompositionContext context,
             List<HistoryCopy> copies,
             List<ResultHistoryEntry> support,
             @Nullable PrivateFeedbackHistory privateHistory,
-            Map<Long, ItemRefDTO> supportItems) {
+            Map<Long, ItemRefDTO> supportItems,
+            @Nullable Instant answerAsOf) {
+        public Read(
+                FeedbackCompositionContext context,
+                List<HistoryCopy> copies,
+                List<ResultHistoryEntry> support,
+                @Nullable PrivateFeedbackHistory privateHistory,
+                Map<Long, ItemRefDTO> supportItems) {
+            this(context, copies, support, privateHistory, supportItems, null);
+        }
+
         public Read {
             copies = List.copyOf(copies);
             support = List.copyOf(support);
             supportItems = Map.copyOf(supportItems);
+        }
+
+        @Nullable
+        PageAnswerWindow pageAnswerWindow() {
+            return answerAsOf == null
+                    ? null
+                    : new PageAnswerWindow(
+                            answerAsOf,
+                            support.stream().map(ResultHistoryEntry::resultId).collect(Collectors.toUnmodifiableSet()));
         }
     }
 }

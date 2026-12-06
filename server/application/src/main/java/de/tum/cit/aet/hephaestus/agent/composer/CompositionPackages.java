@@ -24,12 +24,18 @@ final class CompositionPackages {
     private CompositionPackages() {}
 
     static FeedbackPackage review(ReviewOnWork.ComposedReview review, @Nullable String publicationContext) {
+        return review(review, publicationContext, List.of());
+    }
+
+    static FeedbackPackage review(
+            ReviewOnWork.ComposedReview review, @Nullable String publicationContext, List<UUID> quietBasis) {
         var refs = new ArrayList<Evidence.Ref>();
         if (review.summary() != null) refs.addAll(review.summary().basedOn());
         review.inline().forEach(note -> refs.addAll(note.basedOn()));
         review.withheld().forEach(decision -> refs.addAll(decision.basedOn()));
-        var resultIds = distinct(refs);
         boolean quiet = review.summary() == null && review.inline().isEmpty();
+        var composedIds = distinct(refs);
+        var resultIds = quiet && !quietBasis.isEmpty() ? quietBasis : composedIds;
         var composition = new ArrayList<ComposedFeedback>();
         if (!resultIds.isEmpty()) {
             var copies = new ArrayList<CopySupport>();
@@ -41,6 +47,16 @@ final class CompositionPackages {
                         FeedbackCopyKind.LINE_NOTE,
                         index + (review.summary() == null ? 0 : 1),
                         support(review.inline().get(index).basedOn())));
+            var withheld = new ArrayList<QuietDecision>();
+            review.withheld()
+                    .forEach(decision -> withheld.add(
+                            new QuietDecision(support(decision.basedOn()), decision.reason(), decision.witnessIds())));
+            var notOffered = resultIds.stream()
+                    .filter(id -> !composedIds.contains(id))
+                    .map(id -> new Support(id, null))
+                    .toList();
+            if (!notOffered.isEmpty())
+                withheld.add(new QuietDecision(notOffered, QuietDecision.NOT_COMPOSED, List.of()));
             composition.add(new ComposedFeedback(
                     FeedbackDestination.ON_WORK,
                     resultIds,
@@ -52,14 +68,7 @@ final class CompositionPackages {
                                     note.body()))
                             .toList(),
                     quiet ? FeedbackStopReason.COMPOSER_WITHHELD : null,
-                    new FeedbackCompositionTrace(
-                            copies,
-                            review.withheld().stream()
-                                    .map(decision -> new QuietDecision(
-                                            support(decision.basedOn()), decision.reason(), decision.witnessIds()))
-                                    .toList(),
-                            null,
-                            null),
+                    new FeedbackCompositionTrace(copies, withheld, null, null),
                     null));
         }
         return request(composition, true, publicationContext);

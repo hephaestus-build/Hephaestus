@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
@@ -398,9 +399,9 @@ public class ResultAdmissionService {
                     () -> Objects.requireNonNull(transactions.execute(status -> {
                         ownedJob(identity);
                         beforeRead.run();
-                        return answeredResultIds.isEmpty()
+                        return firstAdmission == null
                                 ? composition.read(job, admitted)
-                                : composition.read(job, admitted, answeredResultIds);
+                                : composition.read(job, admitted, answeredResultIds, firstAdmission);
                     })),
                     read -> new AttemptCopyReceipts.LateCopies(read.copies()));
         }
@@ -480,13 +481,15 @@ public class ResultAdmissionService {
                     var owned = ownedJob(identity);
                     if (!isAdmitted(owned) || assignments.review(owned).kind() != ReviewKind.ITEM)
                         throw new AdmissionConflictException();
+                    var cutoff = runs.find(owned.run())
+                            .filter(run -> run.getKind() == AgentRunKind.REVIEW_COMPOSE)
+                            .map(CompositionAdmissions::firstAdmission)
+                            .orElse(null);
                     return composition.readForPreparation(
                             owned,
                             proof.forAttempt(
-                                    owned.getWorkspaceId(),
-                                    owned.getReviewId(),
-                                    owned.getId(),
-                                    citationAttempt(owned)));
+                                    owned.getWorkspaceId(), owned.getReviewId(), owned.getId(), citationAttempt(owned)),
+                            cutoff);
                 })),
                 read -> new AttemptCopyReceipts.LateCopies(read.copies()));
         return transactions.execute(status -> {

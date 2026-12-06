@@ -18,13 +18,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Closes what a composition left open. Each destination that the server routes and no prepared row decides is
@@ -178,17 +176,16 @@ public class CompositionClosing {
         var state = plan.state();
         var request = plan.request();
         var open = new ArrayList<Open>();
-        var reviewable = ReviewOnWork.publicResults(state.results());
-        if (request.open("ON_WORK") && !state.publicReviewed() && !reviewable.isEmpty())
-            open.add(new Open(FeedbackDestination.ON_WORK, ids(reviewable), false));
-        var unavailable = new ArrayList<String>();
-        var routes = PrivateFeedback.closeUnrouted(request, state, unavailable);
+        if (request.open("ON_WORK")
+                && !state.publicReviewed()
+                && state.results().stream().anyMatch(ReviewOnWork::publicNotMet))
+            open.add(new Open(FeedbackDestination.ON_WORK, state.publicBasis(), false));
         // A destination whose routing read failed is still owed a decision. If it is withheld, preparation reads its
         // routing again and records the server's own reason when the destination is not eligible.
-        for (String destination : unavailable)
-            for (String slug : Evidence.notMetPractices(state.results()))
-                if (!state.decided().getOrDefault(destination, Set.of()).contains(slug))
-                    open.add(new Open(FeedbackDestination.valueOf(destination), notMet(state, slug), true));
+        state.unavailablePrivate().forEach((destination, bases) -> {
+            if (request.open(destination.name())) bases.forEach(ids -> open.add(new Open(destination, ids, true)));
+        });
+        var routes = PrivateFeedback.closeUnrouted(request, state, new ArrayList<>());
         routes.forEach((slug, destinations) -> {
             for (String destination : destinations)
                 open.add(new Open(FeedbackDestination.valueOf(destination), notMet(state, slug), false));
@@ -225,12 +222,6 @@ public class CompositionClosing {
         return state.results().stream()
                 .filter(result -> slug.equals(Js.string(result.path("practiceSlug")))
                         && "NOT_MET".equals(Js.string(result.path("outcome"))))
-                .map(result -> UUID.fromString(Evidence.text(result.path("resultId"))))
-                .toList();
-    }
-
-    private static List<UUID> ids(List<ObjectNode> results) {
-        return results.stream()
                 .map(result -> UUID.fromString(Evidence.text(result.path("resultId"))))
                 .toList();
     }

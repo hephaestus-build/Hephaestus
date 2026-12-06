@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttem
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,9 +42,12 @@ public class CompositionAdmissions {
 
     public CompositionAdmission compositionAdmission(ReviewJob job) {
         var run = runs.find(job.run()).orElseThrow(StaleAttemptException::new);
+        return admission.answer(job, () -> {}, firstAdmission(run));
+    }
+
+    static Instant firstAdmission(AgentRun run) {
         // A plan's first admission is the composition run's first claim. A lost lease carries that time forward.
-        var firstAdmission = Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());
-        return admission.answer(job, () -> {}, firstAdmission);
+        return Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());
     }
 
     public void restartCompositionPlan(AdmissionIdentity identity) {

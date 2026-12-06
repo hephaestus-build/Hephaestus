@@ -70,8 +70,12 @@ public class FeedbackStoreService implements FeedbackStore {
     @Override
     @Transactional(readOnly = true)
     public FeedbackCompositionContext compositionContext(
-            long workspaceId, UUID reviewId, List<UUID> admittedResultIds, Set<UUID> answeredResultIds) {
-        return composition.read(workspaceId, reviewId, admittedResultIds, answeredResultIds);
+            long workspaceId,
+            UUID reviewId,
+            List<UUID> admittedResultIds,
+            Set<UUID> answeredResultIds,
+            Instant answerAsOf) {
+        return composition.read(workspaceId, reviewId, admittedResultIds, answeredResultIds, answerAsOf);
     }
 
     @Override
@@ -87,9 +91,21 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     @Override
+    public PreparedPackage prepareAll(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window) {
+        return prepared.prepareAll(workspaceId, reviewId, drafts, window);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         prepared.checkPackage(workspaceId, reviewId, drafts);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window) {
+        prepared.checkPackage(workspaceId, reviewId, drafts, window);
     }
 
     @Override

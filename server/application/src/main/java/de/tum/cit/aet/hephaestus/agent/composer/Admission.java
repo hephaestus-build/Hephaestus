@@ -33,6 +33,8 @@ import tools.jackson.databind.node.ObjectNode;
  * @param conversationEligibility the conversation routing read, or null when it is missing or does not match
  * @param privateHistory the bounded read of earlier private feedback, or null when it was not read
  * @param admittedPractices the practices whose results the seal recorded
+ * @param publicBasis the original public candidates, in admission order, for a withholding without copy
+ * @param unavailablePrivate the original undecided basis per practice where routing could not be read
  * @param nothingNew the results for each withholding where no candidate remained at a destination
  */
 record Admission(
@@ -45,6 +47,8 @@ record Admission(
         @Nullable JsonNode conversationEligibility,
         @Nullable JsonNode privateHistory,
         Set<String> admittedPractices,
+        List<UUID> publicBasis,
+        Map<FeedbackDestination, List<List<UUID>>> unavailablePrivate,
         Map<FeedbackDestination, List<List<UUID>>> nothingNew) {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -81,6 +85,11 @@ record Admission(
                 "CONVERSATION", practicesOf(results, decidedResults.getOrDefault("CONVERSATION", Set.of())));
         JsonNode progress = response.path("privateProgress");
         JsonNode history = response.path("privateHistory");
+        var page = practicePageSupport(response.path("practicePageSupport"), results);
+        var conversation = conversationEligibility(response.path("conversationEligibility"), results);
+        var unavailable = new EnumMap<FeedbackDestination, List<List<UUID>>>(FeedbackDestination.class);
+        unavailablePrivate(unavailable, FeedbackDestination.PRACTICE_PAGE, page, results, decided);
+        unavailablePrivate(unavailable, FeedbackDestination.CONVERSATION, conversation, results, decided);
         return new Admission(
                 results,
                 Evidence.text(response.path("admissionDigest")),
@@ -89,28 +98,55 @@ record Admission(
                 Map.of(
                         "PRACTICE_PAGE", progress.path("practicePageDeliveries").asInt(0),
                         "CONVERSATION", progress.path("conversationDeliveries").asInt(0)),
-                practicePageSupport(response.path("practicePageSupport"), results),
-                conversationEligibility(response.path("conversationEligibility"), results),
+                page,
+                conversation,
                 history.isObject() ? history : null,
                 results.stream()
                         .map(result -> Evidence.text(result.path("practiceSlug")))
                         .collect(Collectors.toUnmodifiableSet()),
+                results.stream()
+                        .filter(ReviewOnWork::publicNotMet)
+                        .map(Admission::resultId)
+                        .toList(),
+                Map.copyOf(unavailable),
                 Map.of());
+    }
+
+    private static void unavailablePrivate(
+            Map<FeedbackDestination, List<List<UUID>>> unavailable,
+            FeedbackDestination destination,
+            @Nullable JsonNode read,
+            List<ObjectNode> results,
+            Map<String, Set<String>> decided) {
+        if (read != null && !"UNAVAILABLE".equals(string(read.path("state")))) return;
+        var byPractice = new LinkedHashMap<String, List<UUID>>();
+        for (var result : results) {
+            String slug = Evidence.text(result.path("practiceSlug"));
+            if ("NOT_MET".equals(string(result.path("outcome")))
+                    && !decided.getOrDefault(destination.name(), Set.of()).contains(slug))
+                byPractice.computeIfAbsent(slug, ignored -> new ArrayList<>()).add(resultId(result));
+        }
+        if (!byPractice.isEmpty())
+            unavailable.put(
+                    destination, byPractice.values().stream().map(List::copyOf).toList());
+    }
+
+    private static UUID resultId(ObjectNode result) {
+        return UUID.fromString(Evidence.text(result.path("resultId")));
     }
 
     /** Narrows the covered admission to the problems this plan can use. The original rows stay at the seal. */
     Admission forComposition(Set<UUID> answered, Map<FeedbackDestination, List<UUID>> closedPrivateRoutes) {
-        if (answered.isEmpty()) return this;
+        if (answered.isEmpty() && closedPrivateRoutes.isEmpty()) return this;
         var excluded = answered.stream().map(UUID::toString).collect(Collectors.toSet());
         var available = new ArrayList<ObjectNode>();
-        var removedPublic = new ArrayList<UUID>();
         var slugsById = new LinkedHashMap<UUID, String>();
         for (var result : results) {
             if (!"NOT_MET".equals(string(result.path("outcome")))) {
                 available.add(result);
                 continue;
             }
-            UUID id = UUID.fromString(Evidence.text(result.path("resultId")));
+            UUID id = resultId(result);
             slugsById.put(id, Evidence.text(result.path("practiceSlug")));
             var problems = listOf(result.path("problems"));
             var remaining = problems.stream()
@@ -119,26 +155,27 @@ record Admission(
             if (remaining.size() == problems.size()) available.add(result);
             else if (!remaining.isEmpty()) {
                 var filtered = result.deepCopy();
+                filtered.remove(List.of("summary", "explanation"));
                 filtered.putArray("problems").addAll(remaining);
                 available.add(filtered);
-            } else if (ReviewOnWork.publicNotMet(result)) removedPublic.add(id);
+            }
         }
         var survivingSlugs = Set.copyOf(Evidence.notMetPractices(available));
         var survivingIds = available.stream()
                 .map(result -> Evidence.text(result.path("resultId")))
                 .collect(Collectors.toSet());
         var pending = new EnumMap<FeedbackDestination, List<List<UUID>>>(FeedbackDestination.class);
-        if (!removedPublic.isEmpty() && available.stream().noneMatch(ReviewOnWork::publicNotMet))
-            pending.put(FeedbackDestination.ON_WORK, List.of(List.copyOf(removedPublic)));
+        if (!publicBasis.isEmpty() && available.stream().noneMatch(ReviewOnWork::publicNotMet))
+            pending.put(FeedbackDestination.ON_WORK, List.of(publicBasis));
         for (var route : closedPrivateRoutes.entrySet()) {
             var destination = route.getKey();
             var alreadyDecided = decided.getOrDefault(destination.name(), Set.of());
-            if (survivingSlugs.stream()
-                    .anyMatch(slug -> !alreadyDecided.contains(slug) && routedTo(destination.name(), slug))) continue;
             var byPractice = new LinkedHashMap<String, List<UUID>>();
             for (var id : route.getValue()) {
                 String slug = slugsById.get(id);
-                if (slug != null && !alreadyDecided.contains(slug))
+                if (slug != null
+                        && !alreadyDecided.contains(slug)
+                        && !(survivingSlugs.contains(slug) && routedTo(destination.name(), slug)))
                     byPractice
                             .computeIfAbsent(slug, ignored -> new ArrayList<>())
                             .add(id);
@@ -161,6 +198,8 @@ record Admission(
                 narrowed(conversationEligibility, "results", "resultId", survivingIds),
                 privateHistory,
                 admittedPractices,
+                publicBasis,
+                unavailablePrivate,
                 Map.copyOf(pending));
     }
 

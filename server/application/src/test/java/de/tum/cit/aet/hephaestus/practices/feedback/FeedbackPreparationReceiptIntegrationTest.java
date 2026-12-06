@@ -341,6 +341,35 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
+    void shouldReadAClosedPracticeLikeAQuietPieceWhenAnotherPrivatePracticeRemains() {
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        permitStaffBasis();
+        doReturn(AT.plusSeconds(60)).when(clock).instant();
+        for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
+            UUID result = supportingResult.getId();
+            var answered = compositionDraft(
+                    FeedbackPackageFixtures.mixedPrivateWithholding(destination, result, "focused-tests"));
+            var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
+            assertThat(firstStaffRead(answered)).isEqualTo(firstStaffRead(quiet));
+        }
+    }
+
+    @Test
+    void shouldPrepareNothingNewWhenAPreviousCardAlreadyCoveredTheResultWithoutAnAnswer() throws IOException {
+        var now = AT.plusSeconds(60);
+        doReturn(now).when(clock).instant();
+        UUID result = supportingResult.getId();
+        UUID previous = preparedCard(cardFixture());
+        assertThat(responses.findCurrent(workspace.getId(), previous)).isEmpty();
+        var routing = store.compositionContext(workspace.getId(), reviewId, List.of(result), Set.of(), now);
+        assertThat(routing.nothingNew()).containsEntry(FeedbackDestination.PRACTICE_PAGE, List.of(result));
+
+        var draft = compositionDraft(FeedbackPackageFixtures.nothingNew(FeedbackDestination.PRACTICE_PAGE, result));
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW);
+    }
+
+    @Test
     void shouldGiveStaffTheSameBytesWithNeitherAnswerAndWithEachPrivateAnswer() {
         permitStaffBasis();
         var draft = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.delivery.RepeatedSummaryChec
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
@@ -118,6 +119,7 @@ class FeedbackAdmissionReasonsTest {
             gate,
             mock(ResultHistoryQuery.class),
             mock(ConversationReadinessQuery.class),
+            mock(AnsweredProblems.class),
             clock);
     private final FeedbackPreparationService preparation = new FeedbackPreparationService(
             reviews,

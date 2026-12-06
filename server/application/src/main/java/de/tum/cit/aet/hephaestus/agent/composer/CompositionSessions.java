@@ -496,7 +496,8 @@ public class CompositionSessions {
                                             .toList()));
         try {
             String context = call.publicationContext();
-            var proposal = CompositionPackages.review(review, context);
+            var proposal = CompositionPackages.review(
+                    review, context, editOf == null ? plan.state().publicBasis() : List.of());
             if (editOf != null) {
                 var target = UUID.fromString(editOf);
                 var observed = repairs.readback(job.getWorkspaceId(), job.getReviewId(), target);

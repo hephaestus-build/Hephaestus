@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
@@ -80,15 +81,26 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     @Transactional(readOnly = true)
     public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        check(workspaceId, reviewId, drafts, false);
+        checkPackage(workspaceId, reviewId, drafts, null);
+    }
+
+    @Transactional(readOnly = true)
+    public void checkPackage(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
+        check(workspaceId, reviewId, drafts, false, window);
     }
 
     @Transactional(readOnly = true)
     public void checkRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        check(workspaceId, reviewId, List.of(draft), true);
+        check(workspaceId, reviewId, List.of(draft), true, null);
     }
 
-    private void check(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean repair) {
+    private void check(
+            long workspaceId,
+            UUID reviewId,
+            List<FeedbackDraft> drafts,
+            boolean repair,
+            @Nullable PageAnswerWindow window) {
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
@@ -99,7 +111,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 throw conflict("This review is no longer running.");
             // Builds and discards the rows that publication would write, so a check refuses what publication refuses.
             draft.copies().forEach(input -> planned(draft, input));
-            var checked = preparation.prepare(draft, existing, repair);
+            var checked = preparation.prepare(draft, existing, repair, window);
             if (draft.state() != FeedbackState.WITHHELD && checked.draft().state() == FeedbackState.WITHHELD)
                 throw conflict("This package is no longer publishable: "
                         + StaffStopReasons.shown(checked.draft().stopReason()));
@@ -117,11 +129,16 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     public PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepare(workspaceId, reviewId, drafts, Mode.RUNNING);
+        return prepareAll(workspaceId, reviewId, drafts, null);
+    }
+
+    public PreparedPackage prepareAll(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
+        return prepare(workspaceId, reviewId, drafts, Mode.RUNNING, window);
     }
 
     public PreparedPackage prepareRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        return prepare(workspaceId, reviewId, List.of(draft), Mode.REPAIR);
+        return prepare(workspaceId, reviewId, List.of(draft), Mode.REPAIR, null);
     }
 
     /**
@@ -130,7 +147,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
      * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
      */
     public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepare(workspaceId, reviewId, drafts, Mode.SEALED);
+        return prepare(workspaceId, reviewId, drafts, Mode.SEALED, null);
     }
 
     /** Whether a newer review of the review's item, not a trial, has sealed (RV3 V6). */
@@ -143,7 +160,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).isPresent();
     }
 
-    private PreparedPackage prepare(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, Mode mode) {
+    private PreparedPackage prepare(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, Mode mode, @Nullable PageAnswerWindow window) {
         boolean repair = mode == Mode.REPAIR;
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
@@ -162,7 +180,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                 .isEmpty())) throw conflict("This review is no longer running.");
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var pieces = drafts.stream()
-                .map(draft -> preparePiece(review, draft, acceptedAt, repair))
+                .map(draft -> preparePiece(review, draft, acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -258,7 +276,12 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return acceptedAt;
     }
 
-    private PreparedFeedback preparePiece(Review review, FeedbackDraft proposal, Instant preparedAt, boolean repair) {
+    private PreparedFeedback preparePiece(
+            Review review,
+            FeedbackDraft proposal,
+            Instant preparedAt,
+            boolean repair,
+            @Nullable PageAnswerWindow window) {
         var existing = feedback.findByIdAndWorkspaceId(proposal.id(), proposal.workspaceId());
         if (proposal.composition() != null) {
             var checks = (ObjectNode) review.getChecks().deepCopy();
@@ -285,7 +308,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(proposal, existing, repair);
+        var prepared = preparation.prepare(proposal, existing, repair, window);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))

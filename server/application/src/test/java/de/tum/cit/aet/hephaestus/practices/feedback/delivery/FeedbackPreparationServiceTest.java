@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
@@ -130,6 +131,21 @@ class FeedbackPreparationServiceTest {
         assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
         assertThat(prepared.itemId()).isNull();
         assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, previous);
+    }
+
+    @Test
+    void shouldKeepAnsweredHistoryOutOfThePreparedCardsEvidence() {
+        UUID answered = UUID.randomUUID(), visible = UUID.randomUUID();
+        var cutoff = now.minusSeconds(1);
+        when(support.select(1, 7, 5, now, cutoff))
+                .thenReturn(new PracticePageSupportReader.Selection(
+                        Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
+        var window = new FeedbackStore.PageAnswerWindow(cutoff, Set.of(resultId, visible));
+
+        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window)
+                .draft();
+        assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
+        assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, visible);
     }
 
     @Test

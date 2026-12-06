@@ -124,7 +124,9 @@ public class CompositionPlans {
         var request = PrivateFeedback.Request.of(mapper.readTree(requestBytes)).orElse(null);
         if (request == null) return null;
         var state = admitted(job, own);
-        if (state.results().isEmpty() && state.nothingNew().isEmpty()) return null;
+        if (state.results().isEmpty()
+                && state.nothingNew().isEmpty()
+                && state.unavailablePrivate().isEmpty()) return null;
         return new Plan(identity, requestBytes, request, state);
     }
 
