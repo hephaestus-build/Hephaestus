@@ -3721,11 +3721,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         sessions.next(job, identity, Set.of()).orElseThrow();
                 assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
                 assertThat(session.input()).contains(unanswered.toString()).doesNotContain(answered.toString());
+                Instant deadline = Instant.now().plusSeconds(2);
+                var invalid = mapper.readTree("""
+                    {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
+                     "summary":{"basedOn":["%2$s"],"body":"%3$s"}}
+                    """.formatted(result.resultId(), answered, SUMMARY));
+                assertThat(sessions.tool(job, identity, toolCall(session, "check_package", invalid, deadline))
+                                .text())
+                        .contains("review refused", answered.toString());
                 var arguments = mapper.readTree("""
                     {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
                      "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
                     """.formatted(result.resultId(), SUMMARY));
-                Instant deadline = Instant.now().plusSeconds(2);
                 var checked = sessions.tool(job, identity, toolCall(session, "check_package", arguments, deadline));
                 var draftId = mapper.readTree(checked.text()).path("draftId").asString();
                 assertThat(draftId).isNotBlank();
@@ -3781,6 +3788,27 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReplayTheSameSealedResultAndProblemsWithEitherAnswer() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var response = admitStaged(review.identity(), request(review));
+            var result = response.admitted().getFirst();
+            UUID prior = earlierFeedback(
+                    review, result.resultId(), result.problems().getFirst().id());
+            var rows = sealedRows(review, result.resultId());
+            var seal = SealResultsRequestDTO.ofServer(
+                    review.reviewId(),
+                    review.identity().jobId(),
+                    review.identity().attempt());
+            for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
+                answer(review, prior, resolution, Instant.now());
+                var replay = admission.admit(review.identity(), seal, () -> {});
+                assertThat(replay.admitted()).isEqualTo(response.admitted());
+                assertThat(sealedRows(review, result.resultId())).isEqualTo(rows);
+            }
+        }
+    }
+
+    @Test
     void shouldKeepTheSameOfferAfterALostLeaseAndLeaveAnAnsweredProblemOutOfNewComposition() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
@@ -3808,18 +3836,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var continued = claimAgain(queued);
             assertThat(inputOnWork(continued)).contains(problem.toString());
 
-            // A recompose after the response takes a new cutoff. The same result no longer opens a work session.
-            Boolean retried = transactions.execute(tx -> reviewRuns.retryComposition(
-                            continued.getId(),
-                            RuntimeJobTestData.fence(jdbc, continued),
-                            AgentRuns.Charge.FREE,
-                            Duration.ZERO));
-            assertThat(retried).isTrue();
-            var fresh = claimAgain(continued);
-            try (var restored = continuation.restore(fresh)) {
+            // A recompose after the response takes a new cutoff, even under the same lease.
+            admission.restartCompositionPlan(identity(continued));
+            try (var restored = continuation.restore(continued)) {
                 assertThat(restored.retained()).isNotNull();
                 assertThat(sessions()
-                                .next(fresh, identity(fresh), Set.of())
+                                .next(continued, identity(continued), Set.of())
                                 .filter(next -> next instanceof CompositionSessions.Session session
                                         && session.destination() == FeedbackDestination.ON_WORK))
                         .isEmpty();
@@ -3838,7 +3860,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         FeedbackDestination.ON_WORK,
                         result.resultId());
                 try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-                    assertThat(closing().close(fresh, identity(fresh), Map.of()))
+                    assertThat(closing().close(continued, identity(continued), Map.of()))
                             .isNull();
                     assertThat(logs.events("feedback.copy.settled"))
                             .filteredOn(fields -> withheld.toString().equals(fields.get("feedback.id")))

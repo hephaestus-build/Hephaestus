@@ -26,9 +26,11 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
@@ -46,6 +48,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -361,11 +364,47 @@ public class ResultAdmissionService {
         return answer(job, () -> {});
     }
 
+    /** Internal composition inputs and closing decisions, outside the seal's response contract. */
+    public record CompositionAdmission(
+            AdmissionResponseDTO response,
+            Set<UUID> answeredProblems,
+            Map<FeedbackDestination, List<UUID>> nothingNew) {}
+
+    public CompositionAdmission compositionAdmission(ReviewJob job) {
+        var run = runs.find(job.run()).orElseThrow(StaleAttemptException::new);
+        // A plan's first admission is the composition run's first claim. A lost lease carries that time forward.
+        var firstAdmission = Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());
+        return answer(job, () -> {}, firstAdmission);
+    }
+
+    public void restartCompositionPlan(AdmissionIdentity identity) {
+        transactions.executeWithoutResult(status -> {
+            var job = ownedJob(identity);
+            try {
+                runs.restartCompositionPlan(
+                        new AgentRunFence(job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt())));
+            } catch (StaleRunException lost) {
+                throw new StaleAttemptException(lost);
+            }
+        });
+    }
+
     /** {@code beforeRead} runs once the private read holds its copy admission and its job, before it reads. */
     private AdmissionResponseDTO answer(ReviewJob job, Runnable beforeRead) {
+        return answer(job, beforeRead, null).response();
+    }
+
+    private CompositionAdmission answer(ReviewJob job, Runnable beforeRead, @Nullable Instant firstAdmission) {
         if (!isAdmitted(job)) throw new AdmissionConflictException();
         var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
         var results = projection.results(job, admitted);
+        var answered =
+                firstAdmission == null ? Set.<UUID>of() : projection.answeredProblems(job, admitted, firstAdmission);
+        var answeredResultIds = admitted.stream()
+                .filter(row -> !row.problems().isEmpty()
+                        && row.problems().stream().allMatch(problem -> answered.contains(problem.id())))
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toUnmodifiableSet());
         var withheld = new ArrayList<AdmissionResponseDTO.Withheld>();
         JsonNode capture = job.getCapture();
         if (capture != null)
@@ -388,11 +427,13 @@ public class ResultAdmissionService {
                     () -> Objects.requireNonNull(transactions.execute(status -> {
                         ownedJob(identity);
                         beforeRead.run();
-                        return composition.read(job, admitted);
+                        return answeredResultIds.isEmpty()
+                                ? composition.read(job, admitted)
+                                : composition.read(job, admitted, answeredResultIds);
                     })),
                     read -> new AttemptCopyReceipts.LateCopies(read.copies()));
         }
-        return new AdmissionResponseDTO(
+        var response = new AdmissionResponseDTO(
                 AdmissionResponseDTO.CONTRACT_VERSION,
                 job.getReviewId(),
                 job.getId(),
@@ -410,6 +451,10 @@ public class ResultAdmissionService {
                                 .toList(),
                         progress.practicePageDeliveries(),
                         progress.conversationDeliveries()));
+        return new CompositionAdmission(
+                response,
+                answered,
+                privateRead == null ? Map.of() : privateRead.context().nothingNew());
     }
 
     public void checkPackage(AdmissionIdentity identity, FeedbackPackage request) {

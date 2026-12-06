@@ -46,20 +46,14 @@ final class StaffStopReasons {
      * <ul>
      *   <li>Feedback on the work that an answer held back keeps none: the composer's quiet review on the work has no
      *       summary and no note. A quiet conversation piece keeps its chat turn, as the composer's does.
-     *   <li>A copy that an answer held back while its feedback went on is left out. Since #5715 an answer holds back
-     *       only whole feedback, but a piece stored before that can hold back one note, and a held note beside posted
-     *       ones would say that the developer answered.
+     *   <li>A copy that an answer held back while its feedback went on is left out. Pre-#5715 rows can hold back one
+     *       note, and a held note beside posted ones would say that the developer answered.
      * </ul>
      */
     static boolean hidesCopy(
             FeedbackDestination destination, @Nullable FeedbackStopReason feedback, @Nullable FeedbackStopReason copy) {
         if (heldForAnswer(feedback)) return destination == FeedbackDestination.ON_WORK;
         return heldForAnswer(copy);
-    }
-
-    /** Whether staff read the content digest: never for a reason that reads as {@link #NOT_SENT_AGAIN}. */
-    static boolean showsDigest(@Nullable FeedbackStopReason stored) {
-        return shown(stored) != FeedbackStopReason.NOT_SENT_AGAIN;
     }
 
     static @Nullable FeedbackStopReason shown(@Nullable FeedbackStopReason stored) {

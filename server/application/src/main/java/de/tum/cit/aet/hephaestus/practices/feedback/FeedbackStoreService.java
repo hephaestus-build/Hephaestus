@@ -68,6 +68,13 @@ public class FeedbackStoreService implements FeedbackStore {
 
     @Override
     @Transactional(readOnly = true)
+    public FeedbackCompositionContext compositionContext(
+            long workspaceId, UUID reviewId, List<UUID> admittedResultIds, Set<UUID> answeredResultIds) {
+        return composition.read(workspaceId, reviewId, admittedResultIds, answeredResultIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PrivateFeedbackProgress privateProgress(
             long workspaceId, UUID reviewId, long developerId, Collection<UUID> admittedResultIds) {
         return prepared.privateProgress(workspaceId, reviewId, developerId, admittedResultIds);

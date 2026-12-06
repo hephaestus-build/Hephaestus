@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckFactsDTO;
@@ -127,7 +128,7 @@ public class FeedbackReadService {
                 activeSend,
                 history(workspaceId, id),
                 checks(row),
-                readable && StaffStopReasons.showsDigest(row.getStopReason())
+                readable && FeedbackDecisionService.acceptsApprovalDecision(row.getState())
                         ? digests.current(workspaceId, id)
                         : null);
     }

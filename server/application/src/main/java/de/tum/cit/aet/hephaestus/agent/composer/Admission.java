@@ -4,13 +4,18 @@ import static de.tum.cit.aet.hephaestus.agent.composer.Js.isRecord;
 import static de.tum.cit.aet.hephaestus.agent.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.agent.composer.Js.string;
 
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -27,6 +32,8 @@ import tools.jackson.databind.node.ObjectNode;
  * @param practicePageSupport the page support read, or null when it is missing or does not match the results
  * @param conversationEligibility the conversation routing read, or null when it is missing or does not match
  * @param privateHistory the bounded read of earlier private feedback, or null when it was not read
+ * @param admittedPractices the practices whose results the seal recorded
+ * @param nothingNew the results for each withholding where no candidate remained at a destination
  */
 record Admission(
         List<ObjectNode> results,
@@ -36,7 +43,9 @@ record Admission(
         Map<String, Integer> deliveries,
         @Nullable JsonNode practicePageSupport,
         @Nullable JsonNode conversationEligibility,
-        @Nullable JsonNode privateHistory) {
+        @Nullable JsonNode privateHistory,
+        Set<String> admittedPractices,
+        Map<FeedbackDestination, List<List<UUID>>> nothingNew) {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     private static final List<String> PRACTICE_PAGE_DECISIONS = List.of(
@@ -82,7 +91,87 @@ record Admission(
                         "CONVERSATION", progress.path("conversationDeliveries").asInt(0)),
                 practicePageSupport(response.path("practicePageSupport"), results),
                 conversationEligibility(response.path("conversationEligibility"), results),
-                history.isObject() ? history : null);
+                history.isObject() ? history : null,
+                results.stream()
+                        .map(result -> Evidence.text(result.path("practiceSlug")))
+                        .collect(Collectors.toUnmodifiableSet()),
+                Map.of());
+    }
+
+    /** Narrows the covered admission to the problems this plan can use. The original rows stay at the seal. */
+    Admission forComposition(Set<UUID> answered, Map<FeedbackDestination, List<UUID>> closedPrivateRoutes) {
+        if (answered.isEmpty()) return this;
+        var excluded = answered.stream().map(UUID::toString).collect(Collectors.toSet());
+        var available = new ArrayList<ObjectNode>();
+        var removedPublic = new ArrayList<UUID>();
+        var slugsById = new LinkedHashMap<UUID, String>();
+        for (var result : results) {
+            if (!"NOT_MET".equals(string(result.path("outcome")))) {
+                available.add(result);
+                continue;
+            }
+            UUID id = UUID.fromString(Evidence.text(result.path("resultId")));
+            slugsById.put(id, Evidence.text(result.path("practiceSlug")));
+            var problems = listOf(result.path("problems"));
+            var remaining = problems.stream()
+                    .filter(problem -> !excluded.contains(Evidence.text(problem.path("problemId"))))
+                    .toList();
+            if (remaining.size() == problems.size()) available.add(result);
+            else if (!remaining.isEmpty()) {
+                var filtered = result.deepCopy();
+                filtered.putArray("problems").addAll(remaining);
+                available.add(filtered);
+            } else if (ReviewOnWork.publicNotMet(result)) removedPublic.add(id);
+        }
+        var survivingSlugs = Set.copyOf(Evidence.notMetPractices(available));
+        var survivingIds = available.stream()
+                .map(result -> Evidence.text(result.path("resultId")))
+                .collect(Collectors.toSet());
+        var pending = new EnumMap<FeedbackDestination, List<List<UUID>>>(FeedbackDestination.class);
+        if (!removedPublic.isEmpty() && available.stream().noneMatch(ReviewOnWork::publicNotMet))
+            pending.put(FeedbackDestination.ON_WORK, List.of(List.copyOf(removedPublic)));
+        for (var route : closedPrivateRoutes.entrySet()) {
+            var destination = route.getKey();
+            var alreadyDecided = decided.getOrDefault(destination.name(), Set.of());
+            if (survivingSlugs.stream()
+                    .anyMatch(slug -> !alreadyDecided.contains(slug) && routedTo(destination.name(), slug))) continue;
+            var byPractice = new LinkedHashMap<String, List<UUID>>();
+            for (var id : route.getValue()) {
+                String slug = slugsById.get(id);
+                if (slug != null && !alreadyDecided.contains(slug))
+                    byPractice
+                            .computeIfAbsent(slug, ignored -> new ArrayList<>())
+                            .add(id);
+            }
+            if (!byPractice.isEmpty())
+                pending.put(
+                        destination,
+                        byPractice.values().stream().map(List::copyOf).toList());
+        }
+        var survivingDecisions = new LinkedHashMap<String, Set<String>>();
+        decided.forEach((destination, slugs) -> survivingDecisions.put(
+                destination, slugs.stream().filter(survivingSlugs::contains).collect(Collectors.toUnmodifiableSet())));
+        return new Admission(
+                List.copyOf(available),
+                digest,
+                publicReviewed,
+                Map.copyOf(survivingDecisions),
+                deliveries,
+                narrowed(practicePageSupport, "practices", "practiceSlug", survivingSlugs),
+                narrowed(conversationEligibility, "results", "resultId", survivingIds),
+                privateHistory,
+                admittedPractices,
+                Map.copyOf(pending));
+    }
+
+    private static @Nullable JsonNode narrowed(
+            @Nullable JsonNode read, String entries, String key, Set<String> available) {
+        if (!(read instanceof ObjectNode object) || !read.path(entries).isArray()) return read;
+        var filtered = object.deepCopy();
+        listOf(read.path(entries)).stream()
+                .filter(entry -> available.contains(Evidence.text(entry.path(key))))
+                .forEach(filtered.putArray(entries)::add);
+        return filtered;
     }
 
     private static Set<String> practicesOf(List<ObjectNode> results, Set<String> resultIds) {

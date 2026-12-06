@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -178,12 +179,16 @@ public class FeedbackCompositionService {
 
     /** What private composition is given: its routing, its page support, and the earlier feedback on its open routes. */
     public Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, true);
+        return read(job, admitted, Set.of());
+    }
+
+    Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<UUID> answeredResultIds) {
+        return read(job, admitted, true, answeredResultIds);
     }
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
     public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, false);
+        return read(job, admitted, false, Set.of());
     }
 
     /** The private feedback this review already prepared on these admitted results, for the one person they name. */
@@ -200,7 +205,8 @@ public class FeedbackCompositionService {
                 admitted.stream().map(AdmittedResultSnapshot::id).toList());
     }
 
-    private Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, boolean withHistory) {
+    private Read read(
+            ReviewJob job, List<AdmittedResultSnapshot> admitted, boolean withHistory, Set<UUID> answeredResultIds) {
         var people = admitted.stream()
                 .map(row -> row.candidate().developerId())
                 .distinct()
@@ -208,10 +214,10 @@ public class FeedbackCompositionService {
         if (people.size() != 1 || people.getFirst() == null)
             return new Read(new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of());
         long developer = Objects.requireNonNull(people.getFirst());
-        var context = feedback.compositionContext(
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                admitted.stream().map(AdmittedResultSnapshot::id).toList());
+        var resultIds = admitted.stream().map(AdmittedResultSnapshot::id).toList();
+        var context = answeredResultIds.isEmpty()
+                ? feedback.compositionContext(job.getWorkspaceId(), job.getReviewId(), resultIds)
+                : feedback.compositionContext(job.getWorkspaceId(), job.getReviewId(), resultIds, answeredResultIds);
         var support = context.practicePageSupport();
         var retained = new ArrayList<ResultHistoryEntry>();
         if (support != null && support.state() == PracticePageSupport.State.COMPLETE) {
@@ -235,13 +241,17 @@ public class FeedbackCompositionService {
                             || !Objects.equals(occurrence.explanation(), result.explanation())
                             || !Objects.equals(occurrence.evidence(), result.evidence())
                             || !occurrence.recordedAt().equals(result.recordedAt())) {
+                        var conversationOnly = context.nothingNew().get(FeedbackDestination.CONVERSATION);
                         context = new FeedbackCompositionContext(
                                 new PracticePageSupport(
                                         PracticePageSupport.State.REFUSED,
                                         support.readAt(),
                                         List.of(),
                                         "Copy authority for historical support is unavailable"),
-                                context.conversationEligibility());
+                                context.conversationEligibility(),
+                                conversationOnly == null
+                                        ? Map.of()
+                                        : Map.of(FeedbackDestination.CONVERSATION, conversationOnly));
                         retained.clear();
                         break supported;
                     }

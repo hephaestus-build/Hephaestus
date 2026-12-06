@@ -26,8 +26,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +55,11 @@ public class FeedbackCompositionContextService {
     private final Clock clock;
 
     public FeedbackCompositionContext read(long workspaceId, UUID reviewId, List<UUID> admittedResultIds) {
+        return read(workspaceId, reviewId, admittedResultIds, Set.of());
+    }
+
+    public FeedbackCompositionContext read(
+            long workspaceId, UUID reviewId, List<UUID> admittedResultIds, Set<UUID> answeredResultIds) {
         var now = clock.instant();
         var review = reviews.find(workspaceId, reviewId).orElseThrow();
         if (review.kind() != ReviewKind.ITEM) return refused(now, "SCAN_HAS_NO_DEVELOPER_FEEDBACK");
@@ -81,6 +88,7 @@ public class FeedbackCompositionContextService {
                     new ConversationEligibility(ConversationEligibility.State.UNAVAILABLE, now, List.of()));
         long developer = Objects.requireNonNull(developers.getFirst());
         var page = new ArrayList<PracticePageSupport.PracticeSupport>();
+        var closedPage = new ArrayList<UUID>();
         boolean pageUnavailable = false;
         for (long practiceId : negatives.stream()
                 .map(Result::getPracticeId)
@@ -96,6 +104,16 @@ public class FeedbackCompositionContextService {
             var selection = pageSupport.select(workspaceId, developer, practiceId, now);
             var support = selection.evidence();
             var decision = pageDecision(about, support, selection, now);
+            if (decision.decision() == PracticePageDecision.ADMIT) {
+                var candidates = negatives.stream()
+                        .filter(row -> row.getPracticeId() == practiceId)
+                        .toList();
+                if (candidates.stream().allMatch(row -> answeredResultIds.contains(row.getId()))) {
+                    candidates.forEach(row -> closedPage.add(row.getId()));
+                    decision =
+                            new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
+                }
+            }
             List<PracticePageSupport.Occurrence> occurrences = List.of();
             if (decision.decision() == PracticePageDecision.ADMIT) {
                 var copied = new ArrayList<PracticePageSupport.Occurrence>();
@@ -134,19 +152,30 @@ public class FeedbackCompositionContextService {
             page.add(new PracticePageSupport.PracticeSupport(
                     practice.getSlug(), decision.decision(), decision.stopReason(), occurrences));
         }
-        var routes = negatives.stream()
-                .map(row -> {
-                    var admission = conversationDecision(review, row);
-                    return new ConversationEligibility.ResultDecision(
-                            row.getId(), admission.decision(), admission.stopReason());
-                })
-                .toList();
-        if (pageUnavailable)
-            return new FeedbackCompositionContext(
-                    new PracticePageSupport(
-                            PracticePageSupport.State.UNAVAILABLE, now, List.of(), "HISTORY_UNAVAILABLE"),
-                    new ConversationEligibility(ConversationEligibility.State.COMPLETE, now, routes));
-        return complete(now, page, routes);
+        var routes = new ArrayList<ConversationEligibility.ResultDecision>();
+        var closedConversation = new ArrayList<UUID>();
+        for (var row : negatives) {
+            var admission = conversationDecision(review, row);
+            if (admission.decision() == ConversationDecision.ADMIT && answeredResultIds.contains(row.getId())) {
+                closedConversation.add(row.getId());
+                admission =
+                        new ConversationAdmission(ConversationDecision.GATE_REFUSED, FeedbackStopReason.NOTHING_NEW);
+            }
+            routes.add(new ConversationEligibility.ResultDecision(
+                    row.getId(), admission.decision(), admission.stopReason()));
+        }
+        var nothingNew = new EnumMap<FeedbackDestination, List<UUID>>(FeedbackDestination.class);
+        if (!pageUnavailable && !closedPage.isEmpty())
+            nothingNew.put(FeedbackDestination.PRACTICE_PAGE, List.copyOf(closedPage));
+        if (!closedConversation.isEmpty())
+            nothingNew.put(FeedbackDestination.CONVERSATION, List.copyOf(closedConversation));
+        return new FeedbackCompositionContext(
+                pageUnavailable
+                        ? new PracticePageSupport(
+                                PracticePageSupport.State.UNAVAILABLE, now, List.of(), "HISTORY_UNAVAILABLE")
+                        : new PracticePageSupport(PracticePageSupport.State.COMPLETE, now, page, null),
+                new ConversationEligibility(ConversationEligibility.State.COMPLETE, now, routes),
+                nothingNew);
     }
 
     public record PageAdmission(

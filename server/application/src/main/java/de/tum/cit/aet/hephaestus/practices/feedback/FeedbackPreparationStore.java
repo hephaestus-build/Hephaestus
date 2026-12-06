@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
@@ -101,7 +100,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             // Builds and discards the rows that publication would write, so a check refuses what publication refuses.
             draft.copies().forEach(input -> planned(draft, input));
             var checked = preparation.prepare(draft, existing, repair);
-            if (!checked.withheldCopies().isEmpty()) throw unpublishable(checked.withheldCopies());
             if (draft.state() != FeedbackState.WITHHELD && checked.draft().state() == FeedbackState.WITHHELD)
                 throw conflict("This package is no longer publishable: "
                         + StaffStopReasons.shown(checked.draft().stopReason()));
@@ -369,25 +367,12 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         "This feedback id already has different content.");
             return preparedReceipt(existing.get(), preparedAt);
         }
-        // An answer that arrives after the check is refused as the check refuses it. A stored piece never holds back
-        // a single note for an answer, so its other notes cannot be read as the developer's answer.
-        if (draft.state() != FeedbackState.WITHHELD
-                && !prepared.withheldCopies().isEmpty()) throw unpublishable(prepared.withheldCopies());
         ledger.record(row, edges, planned, draft.model(), preparedAt);
         policy.prepared(row, repair ? null : copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
         return preparedReceipt(row, preparedAt);
-    }
-
-    /**
-     * The refusal names the entries but not why: the composer that reads it writes on the work, and an answer of the
-     * developer is private (ADR 0121 decision 3, ADR 0164 amendment of 2026-12-05).
-     */
-    private static ResponseStatusException unpublishable(Map<UUID, FeedbackStopReason> withheld) {
-        return conflict("Some entries are no longer publishable: "
-                + withheld.keySet().stream().map(UUID::toString).sorted().toList());
     }
 
     private static boolean sealedForMentor(Review review) {

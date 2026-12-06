@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 public interface FeedbackStore {
     FeedbackCompositionContext compositionContext(long workspaceId, UUID reviewId, List<UUID> admittedResultIds);
+
+    FeedbackCompositionContext compositionContext(
+            long workspaceId, UUID reviewId, List<UUID> admittedResultIds, Set<UUID> answeredResultIds);
 
     PrivateFeedbackProgress privateProgress(
             long workspaceId, UUID reviewId, long developerId, Collection<UUID> admittedResultIds);

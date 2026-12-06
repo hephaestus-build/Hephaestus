@@ -87,7 +87,18 @@ public class CompositionClosing {
         boolean last = lastAttempt(job);
         var confirmed = confirmed(job, plan, stops);
         CompositionStop handedOn = null;
-        for (var open : open(job, plan)) {
+        for (var pending : plan.state().nothingNew().entrySet()) {
+            if (pending.getKey() == FeedbackDestination.ON_WORK && plan.state().publicReviewed()) {
+                if (repairs.pending(job.getWorkspaceId(), job.getReviewId()))
+                    repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.NO_DECISION.name());
+                continue;
+            }
+            if (!plan.request().open(pending.getKey().name())) continue;
+            var stop = new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW);
+            for (var results : pending.getValue())
+                if (!withhold(plan, pending.getKey(), stop, results)) handedOn = stop.cause();
+        }
+        for (var open : open(plan)) {
             var stop = open.routingUnavailable()
                     ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
                     : stop(
@@ -163,8 +174,8 @@ public class CompositionClosing {
     /** A destination no prepared row decides, with the results a withholding there rests on. */
     private record Open(FeedbackDestination destination, List<UUID> resultIds, boolean routingUnavailable) {}
 
-    private List<Open> open(ReviewJob job, CompositionPlans.Plan plan) {
-        var state = plans.admitted(job);
+    private List<Open> open(CompositionPlans.Plan plan) {
+        var state = plan.state();
         var request = plan.request();
         var open = new ArrayList<Open>();
         var reviewable = ReviewOnWork.publicResults(state.results());
@@ -192,7 +203,7 @@ public class CompositionClosing {
         try {
             admission.publishPackage(
                     plan.identity(), CompositionPackages.withheld(destination, stop.reason(), resultIds));
-            count(stop.cause(), "withheld");
+            if (stop.reason() != FeedbackStopReason.NOTHING_NEW) count(stop.cause(), "withheld");
             return true;
         } catch (AdmissionConflictException | PublicationContextRefusedException refused) {
             count(stop.cause(), "refused");

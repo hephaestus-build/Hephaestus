@@ -225,10 +225,12 @@ public class CompositionSessions {
         var state = plan.state();
         if (!finished.contains(FeedbackDestination.ON_WORK)) {
             var reviewable = ReviewOnWork.publicResults(state.results());
-            boolean due = state.publicReviewed()
-                    ? repairs.status(job.getWorkspaceId(), job.getReviewId()).state()
-                            == FeedbackRepairStatus.State.READBACK
-                    : plan.request().open("ON_WORK") && !reviewable.isEmpty();
+            boolean due = !reviewable.isEmpty()
+                    && (state.publicReviewed()
+                            ? repairs.status(job.getWorkspaceId(), job.getReviewId())
+                                            .state()
+                                    == FeedbackRepairStatus.State.READBACK
+                            : plan.request().open("ON_WORK"));
             if (due) return Optional.of(reviewing(job, () -> reviewSession(job, identity, plan, basis, reviewable)));
         }
         var routes = PrivateFeedback.closeUnrouted(plan.request(), state, new ArrayList<>());
@@ -451,6 +453,7 @@ public class CompositionSessions {
         } catch (PublicationContextRefusedException refused) {
             return refusedPublication(
                     job,
+                    identity,
                     refused.reason(),
                     "Publication refused; nothing was accepted. Read the current history and check a new draft.");
         } catch (FeedbackTextRefusedException
@@ -473,7 +476,8 @@ public class CompositionSessions {
         // A review written for another history is composed again, before its witnesses are read against this one.
         // An accepted review's own copy changes the history, so after acceptance only the refusal below answers.
         if (!accepted && editOf == null && !Objects.equals(turn.publicationContext(), call.publicationContext()))
-            return refusedPublication(job, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, "The review was not stored.");
+            return refusedPublication(
+                    job, identity, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, "The review was not stored.");
         var read = ReviewOnWork.read(call.arguments(), turn.restable(), turn.lineNotes(), turn.witnesses());
         var review = read.review();
         if (review == null)
@@ -511,7 +515,7 @@ public class CompositionSessions {
                             checkedReceipt(id, ReviewOnWork.repeats(review, turn.earlierNotes(), turn.restable()))),
                     new CompositionToolTrace.Decision(destination, id, mapper.valueToTree(proposal), false, null));
         } catch (PublicationContextRefusedException refused) {
-            return refusedPublication(job, refused.reason(), "The review was not stored.");
+            return refusedPublication(job, identity, refused.reason(), "The review was not stored.");
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(
                     destination,
@@ -536,11 +540,14 @@ public class CompositionSessions {
      * A publication the server refused for its context. A changed history composes the review again; any other reason
      * stops the review with it. The trace keeps the reason, which the withholding records.
      */
-    private Answered refusedPublication(ReviewJob job, FeedbackStopReason reason, String text) {
+    private Answered refusedPublication(
+            ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, FeedbackStopReason reason, String text) {
         var decision = new CompositionToolTrace.Decision(FeedbackDestination.ON_WORK, null, null, false, reason);
-        if (reason == FeedbackStopReason.PUBLIC_HISTORY_CHANGED)
+        if (reason == FeedbackStopReason.PUBLIC_HISTORY_CHANGED) {
+            admission.restartCompositionPlan(identity);
             return new Answered(
                     new ToolResult(text, false, Ending.RECOMPOSE, CompositionStop.PUBLICATION_REFUSED), decision);
+        }
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), reason.name());
         return new Answered(new ToolResult(text, false, Ending.STOPPED, CompositionStop.PUBLICATION_REFUSED), decision);
     }

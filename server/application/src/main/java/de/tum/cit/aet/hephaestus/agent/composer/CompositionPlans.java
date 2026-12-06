@@ -120,7 +120,7 @@ public class CompositionPlans {
         var request = PrivateFeedback.Request.of(mapper.readTree(requestBytes)).orElse(null);
         if (request == null) return null;
         var state = admitted(job, own);
-        if (state.results().isEmpty()) return null;
+        if (state.results().isEmpty() && state.nothingNew().isEmpty()) return null;
         return new Plan(identity, requestBytes, request, state);
     }
 
@@ -168,11 +168,6 @@ public class CompositionPlans {
         }
     }
 
-    /** The admitted results with the private feedback each destination's prepared pieces already decide. */
-    Admission admitted(ReviewJob job) {
-        return admitted(job, Map.of());
-    }
-
     /** The admitted results with what each destination's prepared pieces decide, without the results in {@code own}. */
     private Admission admitted(ReviewJob job, Map<String, Set<String>> own) {
         var decided = new LinkedHashMap<String, Set<String>>();
@@ -182,6 +177,8 @@ public class CompositionPlans {
             ids.removeAll(own.getOrDefault(destination.name(), Set.of()));
             decided.put(destination.name(), ids);
         });
-        return Admission.of(mapper.valueToTree(admission.admittedResponse(job)), decided);
+        var read = admission.compositionAdmission(job);
+        return Admission.of(mapper.valueToTree(read.response()), decided)
+                .forComposition(read.answeredProblems(), read.nothingNew());
     }
 }
