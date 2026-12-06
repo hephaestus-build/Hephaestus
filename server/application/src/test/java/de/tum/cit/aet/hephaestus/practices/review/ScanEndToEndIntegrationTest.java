@@ -184,7 +184,12 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(firstDetail.audience().kind()).isEqualTo(ReviewAudience.OPERATIONAL);
             assertThat(firstDetail.practices())
                     .extracting(ReviewPracticeDTO::practiceSlug, ReviewPracticeDTO::level)
-                    .containsExactlyInAnyOrder(tuple(FILES, PracticeLevel.MEMBER), tuple(REPOSITORY, PracticeLevel.ITEM));
+                    .containsExactlyInAnyOrder(
+                            tuple(FILES, PracticeLevel.MEMBER), tuple(REPOSITORY, PracticeLevel.ITEM));
+            assertThat(firstDetail.coverage())
+                    .containsExactlyInAnyOrder(
+                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)),
+                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0, 0)));
             var firstReport = read(upstream, reportPath(first), ScanReportDTO.class);
             assertThat(firstReport.comparison()).isEqualTo(Comparison.FIRST_SCAN);
             assertThat(firstReport.baselineScanId()).isNull();
@@ -208,27 +213,38 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                                 assertThat(pair.status()).isEqualTo(ReviewPairStatus.JUDGED);
                                 assertThat(pair.resultId()).isNotNull();
                             });
-            assertThat(firstCoverage.files()).extracting(ReviewCoverageFileDTO::path).containsExactly(MAIN, UTIL);
-            assertThat(firstCoverage.files()).allSatisfy(file -> assertThat(file.pairs())
-                    .extracting(ReviewPairDTO::practiceSlug, ReviewPairDTO::status)
-                    .containsExactly(tuple(FILES, ReviewPairStatus.JUDGED)));
+            assertThat(firstCoverage.files())
+                    .extracting(ReviewCoverageFileDTO::path)
+                    .containsExactly(MAIN, UTIL);
+            assertThat(firstCoverage.files())
+                    .allSatisfy(file -> assertThat(file.pairs())
+                            .extracting(ReviewPairDTO::practiceSlug, ReviewPairDTO::status)
+                            .containsExactly(tuple(FILES, ReviewPairStatus.JUDGED)));
 
             // Both file contents change, so the scan must judge them again to know which problems remain.
-            String commit = push(
-                    upstream, Map.of(MAIN, "class Main { /* Runs the program. */ }\n", UTIL, "class Util { }\n"));
+            String commit =
+                    push(upstream, Map.of(MAIN, "class Main { /* Runs the program. */ }\n", UTIL, "class Util { }\n"));
             jdbc.update("UPDATE review_setup SET budget_usd = ? WHERE id = ?", oneFileBudget(), setup);
-            sandbox.judgeFiles((slug, path) -> path.equals(MAIN)
-                    ? Judgement.met()
-                    : Judgement.notMet("Name what the file is for"));
+            sandbox.judgeFiles((slug, path) ->
+                    path.equals(MAIN) ? Judgement.met() : Judgement.notMet("Name what the file is for"));
 
             var second = request(upstream, setup);
             awaitClosed(second);
             var secondDetail = read(upstream, reviewPath(second), ReviewDetailDTO.class);
             assertThat(secondDetail.status()).isEqualTo(ReviewStatus.PARTIAL);
             assertThat(secondDetail.stopReason()).isEqualTo(ReviewStopReason.BUDGET);
+            // The budget ends after the first file, so the repository pair is not reviewed either.
             assertThat(secondDetail.coverage())
-                    .contains(new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 0, 1)));
-            assertThat(coverage(upstream, secondDetail).files())
+                    .containsExactlyInAnyOrder(
+                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 0, 1)),
+                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 1)));
+            var secondCoverage = coverage(upstream, secondDetail);
+            assertThat(secondCoverage.practices())
+                    .filteredOn(practice -> practice.level() == PracticeLevel.ITEM)
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.item())
+                            .isEqualTo(new ReviewPairDTO(REPOSITORY, ReviewPairStatus.NOT_REVIEWED, "BUDGET", null)));
+            assertThat(secondCoverage.files())
                     .satisfiesExactly(
                             judged -> {
                                 assertThat(judged.path()).isEqualTo(MAIN);
@@ -243,6 +259,14 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                                                 FILES, ReviewPairStatus.NOT_REVIEWED, "BUDGET", null));
                             });
 
+            assertThat(reportItems(upstream, second))
+                    .filteredOn(item -> item.path("practiceSlug").asString().equals(FILES))
+                    .extracting(
+                            item -> item.path("item").path("path").asString(),
+                            item -> item.path("status").asString(),
+                            item -> item.path("reason").asString(""))
+                    .containsExactlyInAnyOrder(tuple(MAIN, "JUDGED", ""), tuple(UTIL, "NOT_REVIEWED", "BUDGET"));
+
             var secondReport = read(upstream, reportPath(second), ScanReportDTO.class);
             assertThat(secondReport.baselineScanId()).isEqualTo(first.id());
             assertThat(secondReport.problemChanges().absent()).isOne();
@@ -253,7 +277,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                             ScanReportProblemDTO::baselineState)
                     .containsExactly(tuple(MAIN, FILES, ProblemBaselineState.ABSENT));
 
-            String historyPath = "/practices/reviews?itemId=" + upstream.repository().itemId();
+            String historyPath =
+                    "/practices/reviews?itemId=" + upstream.repository().itemId();
             var history = Objects.requireNonNull(get(upstream, historyPath)
                     .expectBody(new ParameterizedTypeReference<OffsetPageDTO<ReviewSummaryDTO>>() {})
                     .returnResult()
@@ -280,7 +305,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         }
 
         private ReviewFileCoverageDTO coverage(Upstream upstream, ReviewDetailDTO detail) {
-            var coverage = read(upstream, "/practices/reviews/" + detail.id() + "/coverage", ReviewFileCoverageDTO.class);
+            var coverage =
+                    read(upstream, "/practices/reviews/" + detail.id() + "/coverage", ReviewFileCoverageDTO.class);
             // There is one practice at each level, so each practice's counts equal that level's totals.
             assertThat(coverage.practices())
                     .map(practice -> new ReviewCoverageDTO(practice.level(), practice.counts()))
@@ -296,6 +322,14 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                     .content();
         }
 
+        private List<JsonNode> reportItems(Upstream upstream, Scan scan) {
+            return Objects.requireNonNull(get(upstream, reportPath(scan) + "/items")
+                            .expectBody(new ParameterizedTypeReference<CursorPageDTO<JsonNode>>() {})
+                            .returnResult()
+                            .getResponseBody())
+                    .content();
+        }
+
         private static String reviewPath(Scan scan) {
             return "/practices/reviews/" + scan.id();
         }
@@ -305,7 +339,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         }
 
         private <T> T read(Upstream upstream, String path, Class<T> type) {
-            return Objects.requireNonNull(get(upstream, path).expectBody(type).returnResult().getResponseBody());
+            return Objects.requireNonNull(
+                    get(upstream, path).expectBody(type).returnResult().getResponseBody());
         }
 
         private WebTestClient.ResponseSpec get(Upstream upstream, String path) {
