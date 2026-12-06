@@ -81,6 +81,40 @@ Comments and strings do not match, unless you set `comments: true`.
 Which lines match is not part of the [compatibility policy](./compatibility-policy).
 Each lead is a place for the review to read, never a verdict.
 
+### Read structure only from a kit
+
+A kit gives a script typed views of the captured work.
+A typed view also states what the capture does not hold or could not resolve.
+Read structure, such as a table cell, a section, or a connector end, only from a typed view.
+Do not parse the text of a captured record to find structure.
+The work can contain the same words as a label, so a parser can find a structure that the work does not have.
+
+A kind of work without a kit has no typed view.
+For that kind, let `ctx.review` read the captured text as evidence.
+
+### Keep the meaning of a course in the practice
+
+A kit holds no meaning that belongs to one course or one template.
+The practice holds that meaning in its criteria and in the constants of its script:
+
+- The aliases of axis names, such as the names of the phases.
+- The section that the practice reads.
+- A declared legend and the roles that it names.
+- A threshold, such as the number of phases that an effect must cross.
+
+If the work does not match a declared alias or legend, the value is unknown.
+Do not choose the nearest match.
+State an unknown value in `limitations`. It is never a problem in the work.
+
+### What a script never infers
+
+A script never uses these as facts, and its leads never state them:
+
+- **A causal relation from proximity.** Two notes near each other are not linked. Use an explicit connector, or let the review read the text.
+- **A role from a color.** Use a declared legend. If one color has two roles, the role is unknown.
+- **Meaning from a label.** A heading or a section name is text. Map it through a declared alias.
+- **The success of a task from a graph.** Links and flows show structure. They do not show an outcome.
+
 ## The script API
 
 These names are the whole API. They hold for a major version of Hephaestus, as the [compatibility policy](./compatibility-policy) states.
@@ -118,6 +152,8 @@ You can still call `ctx.review` after such a failure. The coverage of its result
 ## Review model
 
 The script context has no model slots and no model helpers.
+A stored script makes no direct call to a model or an agent, and it makes no embedding call.
+[ADR 0055](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0055-practice-scripts-use-one-result-contract.md) records this decision.
 `ctx.review` uses the review model that the workspace assigns.
 The review follows the developer's AI choice.
 The workspace sets the model and its budget, as [AI models and spending](/user/ai-models) describes.
