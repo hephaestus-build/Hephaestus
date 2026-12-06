@@ -112,7 +112,8 @@ public interface MentorAppQuestionRepository extends Repository<MentorMessage, U
 
     /** The ids of the requests' messages: each question with its answer. */
     @Query(
-            value = "SELECT id FROM mentor_message WHERE account_id = :account AND request_id IN (:requests) ORDER BY id",
+            value =
+                    "SELECT id FROM mentor_message WHERE account_id = :account AND request_id IN (:requests) ORDER BY id",
             nativeQuery = true)
     List<UUID> messageIds(@Param("account") long account, @Param("requests") Collection<UUID> requests);
 

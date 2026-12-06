@@ -16,14 +16,12 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import tools.jackson.databind.json.JsonMapper;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import de.tum.cit.aet.hephaestus.mentor.adapter.MentorConversationRecoveryAdapter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorConversationRecoveryAdapter;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Ask;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions.Question;
@@ -53,8 +51,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The app's intake on the database: the rows of a question in the person's own conversation (no workspace) and in a
@@ -479,7 +479,8 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", deleted.questionId()))
                 .isZero();
-        assertThat(row("SELECT state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
+        assertThat(row(
+                        "SELECT state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
                         deleted.requestId()))
                 .containsEntry("state", "DELETED");
         assertThat(row("SELECT state, end_reason FROM mentor_request WHERE id = ?", deleted.requestId()))
@@ -489,7 +490,9 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("text", "A later question");
         assertThat(row("SELECT state FROM mentor_request WHERE id = ?", later.requestId()))
                 .containsEntry("state", "OPEN");
-        assertThat(fact).doesNotContainKey("workspaceId").containsEntry("mentorRequestIds", List.of(deleted.requestId()));
+        assertThat(fact)
+                .doesNotContainKey("workspaceId")
+                .containsEntry("mentorRequestIds", List.of(deleted.requestId()));
     }
 
     /** A whole conversation delete names the place too, and the replay deletes a restored place again. */
@@ -503,8 +506,10 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         restore(before);
         replay(fact);
 
-        assertThat(count("SELECT count(*) FROM mentor_place WHERE id = ?", asked.placeId())).isZero();
-        assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", asked.questionId())).isZero();
+        assertThat(count("SELECT count(*) FROM mentor_place WHERE id = ?", asked.placeId()))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", asked.questionId()))
+                .isZero();
         assertThat(row("SELECT state FROM mentor_request WHERE id = ?", asked.requestId()))
                 .containsEntry("state", "STOPPED");
     }
@@ -523,7 +528,9 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                         asked.requestId())),
                 "mentor_request",
                 Objects.requireNonNull(tableOwner.queryForObject(
-                        "SELECT to_jsonb(r)::text FROM mentor_request r WHERE id = ?", String.class, asked.requestId())),
+                        "SELECT to_jsonb(r)::text FROM mentor_request r WHERE id = ?",
+                        String.class,
+                        asked.requestId())),
                 "mentor_message",
                 Objects.requireNonNull(tableOwner.queryForObject(
                         "SELECT to_jsonb(m)::text FROM mentor_message m WHERE id = ?",

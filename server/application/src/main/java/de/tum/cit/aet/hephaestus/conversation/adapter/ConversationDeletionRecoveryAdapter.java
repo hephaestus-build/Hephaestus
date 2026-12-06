@@ -26,8 +26,7 @@ class ConversationDeletionRecoveryAdapter implements RestoredConversationDeletio
 
     @Override
     @Transactional
-    public void deleteAgain(
-            long workspaceId, List<UUID> entryIds, List<UUID> residueIds, List<UUID> conversationIds) {
+    public void deleteAgain(long workspaceId, List<UUID> entryIds, List<UUID> residueIds, List<UUID> conversationIds) {
         // The fact lists the final set, so no reader is added; every copy of a listed entry goes with it.
         List<UUID> entries = presentEntries(workspaceId, entryIds);
         if (!entries.isEmpty()) redaction.redact(entries);

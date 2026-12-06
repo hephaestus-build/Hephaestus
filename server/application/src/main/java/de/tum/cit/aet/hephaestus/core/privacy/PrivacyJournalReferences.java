@@ -80,7 +80,6 @@ final class PrivacyJournalReferences {
             "mentorSourceIds",
             "mentorRequestIds");
 
-
     private static final Set<String> BOOLEANS =
             Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected");
     private static final Set<String> TEXTS = Set.of(
@@ -131,9 +130,7 @@ final class PrivacyJournalReferences {
                     "mentorPlaceIds",
                     "mentorSourceIds",
                     "mentorRequestIds" ->
-                elements(value).stream()
-                        .map(id -> UUID.fromString(text(id)))
-                        .toList();
+                elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)

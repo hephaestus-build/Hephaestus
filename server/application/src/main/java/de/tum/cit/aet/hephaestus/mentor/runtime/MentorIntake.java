@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Disposition;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;

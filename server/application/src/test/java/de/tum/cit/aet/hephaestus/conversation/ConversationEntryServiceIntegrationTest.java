@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import jakarta.persistence.EntityManager;
 import java.sql.Types;
 import java.time.Instant;
@@ -293,16 +293,24 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         entries.deleteConversation(workspace.getId(), developerAccountId);
 
-        for (UUID id : List.of(asked.question().getId(), answer.getId(), inThread.question().getId())) {
-            assertThat(entryRepository.findById(id).orElseThrow().isRedacted()).as("%s", id).isTrue();
+        for (UUID id : List.of(
+                asked.question().getId(), answer.getId(), inThread.question().getId())) {
+            assertThat(entryRepository.findById(id).orElseThrow().isRedacted())
+                    .as("%s", id)
+                    .isTrue();
         }
-        assertThat(turnRepository.findById(inThread.turn().getId()).orElseThrow().getStatus())
+        assertThat(turnRepository
+                        .findById(inThread.turn().getId())
+                        .orElseThrow()
+                        .getStatus())
                 .isEqualTo(ConversationTurn.Status.STOPPED);
         assertThat(recordedDeletes(asked.question().getId())).isOne();
 
         entries.deleteConversation(workspace.getId(), developerAccountId);
 
-        assertThat(recordedDeletes(asked.question().getId())).as("a second delete records nothing").isOne();
+        assertThat(recordedDeletes(asked.question().getId()))
+                .as("a second delete records nothing")
+                .isOne();
     }
 
     @Test
@@ -311,11 +319,15 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         UUID question = asked.question().getId();
 
         restoredDeletes.deleteAgain(workspace.getId() + 1_000_000, List.of(question), List.of(question), List.of());
-        assertThat(stored(asked.question()).isRedacted()).as("another workspace's fact").isFalse();
+        assertThat(stored(asked.question()).isRedacted())
+                .as("another workspace's fact")
+                .isFalse();
 
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
         restoredDeletes.deleteAgain(workspace.getId(), List.of(question), List.of(), List.of(main.getId()));
-        assertThat(entryRepository.findById(question)).as("a purged workspace holds nothing to delete").isEmpty();
+        assertThat(entryRepository.findById(question))
+                .as("a purged workspace holds nothing to delete")
+                .isEmpty();
     }
 
     private int recordedDeletes(UUID entry) {

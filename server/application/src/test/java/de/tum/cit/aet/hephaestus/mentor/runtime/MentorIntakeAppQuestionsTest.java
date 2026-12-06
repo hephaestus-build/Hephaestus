@@ -44,7 +44,8 @@ class MentorIntakeAppQuestionsTest {
             places,
             personalModel,
             mock(MentorEffects.class),
-            event -> {}, (kind, refs) -> {});
+            event -> {},
+            (kind, refs) -> {});
 
     @Test
     void shouldAnswerBusyAndWriteNothingWhileAWriterHoldsAnAuthorityGuard() {

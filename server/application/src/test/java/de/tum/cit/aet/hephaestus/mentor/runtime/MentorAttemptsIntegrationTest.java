@@ -181,7 +181,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 mock(MentorPlaceRepository.class),
                 mock(PersonalModelAdmission.class),
                 mock(MentorEffects.class),
-                event -> {}, (kind, refs) -> {});
+                event -> {},
+                (kind, refs) -> {});
         attempts = wiring(authorization, store(), List.of());
     }
 
