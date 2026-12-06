@@ -191,6 +191,17 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(TITLE, CELL_LABEL, "Sticky note");
     }
 
+    /** EA1: as many elements as the limit allows, all held by the version, are all available. */
+    @Test
+    void shouldAnswerFromAsManyElementsAsTheLimitAllows() {
+        String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS);
+        var submitted = ask(member, elementsOf(submitted(teamItem, teammate, ids), ids));
+
+        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                .hasSize(1 + ConversationAnchors.MAX_ELEMENTS)
+                .allSatisfy(checked -> assertThat(checked.available()).isTrue());
+    }
+
     /** Row 7b: the reference is stored as ids only, and each context build loads it under the team's scope. */
     @Test
     void shouldStoreOnlyTheReferencesAndLoadTheTeamsEvidenceUnderTheTeamScope() {
@@ -289,10 +300,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
             case ELEMENT_DUPLICATE ->
                 anchors = List.of(anchors.getFirst(), element(CELL, version), element(CELL, version));
             case TOO_MANY_ELEMENTS -> {
-                List<ConversationAnchors.Anchor> many = new ArrayList<>(List.of(anchors.getFirst()));
-                for (int index = 0; index <= ConversationAnchors.MAX_ELEMENTS; index++)
-                    many.add(element("11:" + (100 + index), version));
-                anchors = many;
+                // Every id is held by the version, so only the limit can refuse.
+                String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS + 1);
+                anchors = elementsOf(submitted(teamItem, teammate, ids), ids);
             }
             case ELEMENT_ID_TOO_LONG ->
                 anchors = List.of(
@@ -666,6 +676,19 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     private List<ConversationAnchors.Anchor> selected() {
         return List.of(
                 work(String.valueOf(teamItem), version.toString()), element(CELL, version), observed(observation));
+    }
+
+    private static String[] elementIds(int count) {
+        String[] ids = new String[count];
+        for (int index = 0; index < count; index++) ids[index] = "11:" + (100 + index);
+        return ids;
+    }
+
+    /** The work at {@code versionId}, then each of the elements, as one question attaches them. */
+    private List<ConversationAnchors.Anchor> elementsOf(UUID versionId, String... ids) {
+        List<ConversationAnchors.Anchor> anchors = new ArrayList<>(List.of(work(String.valueOf(teamItem), versionId.toString())));
+        for (String id : ids) anchors.add(element(id, versionId));
+        return anchors;
     }
 
     private ConversationAnchors.Anchor element(String elementId, UUID versionId) {

@@ -879,13 +879,16 @@ The situation message gives these facts:
   It never contains the words of the feedback.
   It names the document that holds the feedback.
 - The team evidence that the developer attached to the question (`ConversationAnchors`), checked again at each build.
-  An attached element carries what the version's main snapshot stores for its id, never text that the client sent.
-  An available entry holds the version's title, or the observation's practice, outcome, summary, explanation and problems.
+  An available entry holds one of three things.
+  For a version, it holds the title.
+  For a selected element, it holds the element's kind, label and text lines.
+  They come from the version's main snapshot, by the element's id, never from text that the client sent.
+  For an observation, it holds the practice, outcome, summary, explanation and problems.
   An entry is available only to an active current member of the team.
   It also needs the course's model, the team mentor on, and no erasure that froze it.
   Otherwise it holds only its kind and `available: false`.
 - The line "Start with `read INDEX.md`: it lists what this turn can read."
-  The situation holds no other content of the work.
+  Apart from the elements that the developer attached, the situation holds no other content of the work.
   So Hephaestus must read the folder before it answers about the work.
 
 ### Context documents
