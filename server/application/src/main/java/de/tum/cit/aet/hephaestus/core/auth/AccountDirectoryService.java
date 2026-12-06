@@ -114,7 +114,7 @@ public class AccountDirectoryService
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean confirmAiPersonalScope(long accountId, AiChoice shown) {
-        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
+        var account = accounts.findById(accountId).orElseThrow();
         if (account.getAiChoice() != shown) return false;
         if (shown == AiChoice.NO_AI || account.getAiPersonalScopeAt() != null) return true;
         account.setAiPersonalScopeAt(clock.instant());

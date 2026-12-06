@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -19,10 +21,16 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
@@ -56,6 +64,12 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PersonalAiScope scope;
+
+    @Autowired
+    private PersonalAiScopeConfirmation confirmation;
 
     private long account;
 
@@ -153,6 +167,72 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "READY"));
         assertThat(scopeAt()).isNotNull();
+    }
+
+    @Test
+    void shouldReturnReadyForBothWhenConfirmationsRace() throws Exception {
+        choose("CLOUD", false);
+        var holder = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        // Pause the first request between the account fence and the scope write.
+        MethodInterceptor pauseBeforeWrite = invocation -> {
+            if (invocation.getMethod().getName().equals("confirmAiPersonalScope")
+                    && Objects.equals(invocation.getArguments()[0], account)
+                    && !holder.isDone()) {
+                holder.complete(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+            }
+            return invocation.proceed();
+        };
+        var proxy = (Advised) scope;
+        proxy.addAdvice(pauseBeforeWrite);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(() -> confirm("CLOUD"));
+            try {
+                int pid = holder.get(10, TimeUnit.SECONDS);
+                var second = executor.submit(() -> confirm("CLOUD"));
+                await().atMost(10, TimeUnit.SECONDS)
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                pid)));
+                release.countDown();
+
+                assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo(Map.of("readiness", "READY"));
+                assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo(Map.of("readiness", "READY"));
+            } finally {
+                release.countDown();
+            }
+        } finally {
+            proxy.removeAdvice(pauseBeforeWrite);
+        }
+        assertThat(scopeAt()).isNotNull();
+    }
+
+    @Test
+    void shouldReturnTheConfirmationReadinessWhenTheAccountIsBlockedAfterCommit() {
+        choose("CLOUD", false);
+        MethodInterceptor blockAfterCommit = invocation -> {
+            var result = invocation.proceed();
+            if (invocation.getMethod().getName().equals("confirm")
+                    && Objects.equals(invocation.getArguments()[0], account)) {
+                assertThat(scopeAt()).isNotNull();
+                assertThat(jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account))
+                        .isOne();
+            }
+            return result;
+        };
+        var proxy = (Advised) confirmation;
+        // Run outside the transaction advice so the block commits before the controller receives the result.
+        proxy.addAdvice(0, blockAfterCommit);
+        try {
+            assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "READY"));
+            assertThat(scopeAt()).isNotNull();
+            assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id = ?", String.class, account))
+                    .isEqualTo("BLOCKED");
+        } finally {
+            proxy.removeAdvice(blockAfterCommit);
+        }
     }
 
     @Test
