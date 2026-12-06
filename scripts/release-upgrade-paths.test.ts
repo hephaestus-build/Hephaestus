@@ -16,6 +16,13 @@ import { upgradeFloor } from "./lib/upgrade-floor.ts";
 
 const childProcessFixture = new URL("fixtures/stub-child-processes.ts", import.meta.url).href;
 
+/** The names of the settings that a `docker run` passes with `--env`, sorted. */
+const settings = (call: readonly unknown[]) =>
+	call
+		.flatMap((arg, index) => (call[index - 1] === "--env" ? [String(arg).split("=", 1)[0]] : []))
+		.toSorted((left, right) => String(left).localeCompare(String(right)))
+		.join(" ");
+
 await test("release and weekly runs use the supported seeded upgrade", () => {
 	const workflow = parseDocument(readFileSync(".github/workflows/release-upgrade.yml", "utf8"));
 	assert.equal(workflow.hasIn(["jobs", "upgrade", "strategy"]), false);
@@ -218,6 +225,13 @@ globalThis.fetch = async (input, init) => {
   const url = String(input);
   const after = /\\/calls\\?after=(\\d+)$/u.exec(url)?.[1];
   if (after !== undefined) return Response.json(recorded.filter(({ sequence }) => sequence > Number(after)));
+  if (url.endsWith("/readyz")) return Response.json({ status: "UP" });
+  // Every release from the upgrade floor on serves its API under /api and requires the CSRF token on a write.
+  if (!url.startsWith("http://127.0.0.1:18080/api/")) throw new Error("Unexpected HTTP request: " + url);
+  if ((init?.method ?? "GET") !== "GET" && !url.endsWith("/auth/dev-login")
+    && new Headers(init?.headers).get("x-xsrf-token") !== "fixture-csrf") {
+    return new Response(null, { status: 403 });
+  }
   if (url.endsWith("/workspaces/gitlab/preflight") && init?.method === "POST") {
     recorded.push({ sequence: 3, source: "running", method: "POST", host: "gitlab.com", path: "/api/graphql", body: "{}" });
     return Response.json({ valid: false });
@@ -229,8 +243,9 @@ globalThis.fetch = async (input, init) => {
   if (url.endsWith("/identity-providers")) return Response.json([{}]);
   if (url.endsWith("/workspaces") && init?.method === "POST") return new Response(null, { status: 201 });
   if (url.endsWith("/workspaces")) return Response.json([{ workspaceSlug: "upgrade-fixture" }]);
-  if (url.endsWith("/user")) return Response.json({ displayName: "Upgrade alice" });
-  if (url.endsWith("/readyz")) return Response.json({ status: "UP" });
+  if (url.endsWith("/user")) {
+    return Response.json({ displayName: "Upgrade alice" }, { headers: { "set-cookie": "XSRF-TOKEN=fixture-csrf; Path=/" } });
+  }
   if (url.endsWith("/admin/practice-catalog")) {
     return Response.json({ practices: [{ slug: "fixture", offered: true }] });
   }
@@ -314,10 +329,16 @@ stubChildProcesses((executable, args, options) => {
 							assert.match(String(call[index + 1]), /^[A-Z_]+=.+/u, JSON.stringify(call));
 						}
 					}
-					assert.equal(
-						call.includes("HEPHAESTUS_SYNC_NATS_ENABLED=false"),
-						call.at(-1) === "old-image",
-					);
+				}
+				// From the upgrade floor on, both releases read the same settings: a migration, and a server without
+				// the agent runtime, boot the previous release as they boot the candidate.
+				for (const role of ["SPRING_PROFILES_ACTIVE=e2e,migrate", "AGENT_ENABLED=false"]) {
+					const shapes = (image: string) =>
+						new Set(
+							boots.filter((call) => call.at(-1) === image && call.includes(role)).map(settings),
+						);
+					assert.equal(shapes("old-image").size, 1, role);
+					assert.deepEqual(shapes("old-image"), shapes("target-image"), role);
 				}
 				assert.equal(
 					calls.some((call) => call[0] === "pull" && call.includes("agent-image")),

@@ -582,8 +582,10 @@ The `tag-images` job does these steps in this order:
 
 The `publish-release` job then runs `scripts/check-previous-verifier.ts` against the signed draft.
 It runs the verifiers of the nearest published release and the latest stable release, from a tree with no installed packages.
-Only an immutable published release from 1.0.0-rc.5 on counts, so a pushed tag runs no code in this job.
-A host with older tooling is below the [upgrade floor](../admin/compatibility-policy#upgrade-path).
+Before a stable release exists, the verifier of the [upgrade floor](../admin/compatibility-policy#upgrade-path) replaces the latest stable release.
+Only an immutable published release from the upgrade floor on counts, so a pushed tag runs no code in this job.
+
+A host below the upgrade floor must upgrade to the floor release first, so its tooling never verifies a later release.
 A host adopts new tooling only after it applies a release, so an older verifier decides.
 The job stops before publication if one refuses.
 
@@ -603,9 +605,7 @@ These changes still show only at publication: the asset names, the signing ident
 
 A digest or tag change in the same image set does not trip this check.
 An added, removed, or renamed chart image does not trip it either.
-The verifiers from 1.0.0-rc.5 on read the images from the signed lock.
-Only tooling up to 1.0.0-rc.4 refuses such a change.
-A host on that tooling is below the [upgrade floor](../admin/compatibility-policy#upgrade-path).
+Each verifier from the upgrade floor on reads the images from the signed lock.
 A change to the lock schema, the evidence manifest, the asset names, or the signing identity does, for any older verifier.
 
 To release a planned break, add entries to `security/accepted-verifier-breaks.json` in a reviewed pull request, before the Version PR:

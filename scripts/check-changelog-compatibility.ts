@@ -11,9 +11,9 @@ import {
 } from "./lib/changelog-xml.ts";
 import { isRecord } from "./lib/json.ts";
 import { STOP_EVERY_ROLE_HEADING, stopEveryRoleEntries } from "./lib/migration-guide.ts";
-import { BASELINE_RELEASE, latestReleaseOf } from "./lib/previous-release.ts";
+import { latestReleaseOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { compareVersions, parseVersion } from "./lib/release-version.ts";
+import { parseVersion } from "./lib/release-version.ts";
 import {
 	UPGRADE_FLOOR_SOURCE,
 	parseUpgradeFloor,
@@ -522,21 +522,6 @@ function storeInventory(revision: string): StoreInventory {
 	return personDataStores(new Map(annotated.map((file) => [file, show(revision, file)])), constant);
 }
 
-/** The 1.0 baseline: a database on its release or later records it. Any other file stays checked. */
-const BASELINE_FILES = new Set(
-	["baseline.xml", "baseline.sql", "baseline-audit.sql"].map((file) => `${directory}1.0.0/${file}`),
-);
-
-/**
- * Whether a database on `release` already records the 1.0 baseline: it does from the baseline's release on, without
- * running its DDL, so the baseline is not new to it.
- */
-function recordsBaseline(release: string): boolean {
-	const version = parseVersion(release.replace(/^v/u, ""));
-	const baseline = parseVersion(BASELINE_RELEASE.slice(1));
-	return version !== undefined && baseline !== undefined && compareVersions(version, baseline) >= 0;
-}
-
 if (import.meta.main) {
 	const usage =
 		"Usage: node scripts/check-changelog-compatibility.ts [--base vX.Y.Z[-rc.N]] [head]";
@@ -560,9 +545,7 @@ if (import.meta.main) {
 	const released = new Set(files(release, directory));
 	const changelogs = new Map(
 		files(head, directory)
-			.filter(
-				(file) => !released.has(file) && !(recordsBaseline(release) && BASELINE_FILES.has(file)),
-			)
+			.filter((file) => !released.has(file))
 			.map((file) => [file, show(head, file)]),
 	);
 	// A stop-every-role entry waives change sets, never an unreachable floor.
