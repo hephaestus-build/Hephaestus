@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.core.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -14,6 +16,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.core.auth.AccountIdentityQueryService;
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -534,13 +537,33 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     void shouldRequireFreshCaptureWhenARegistrationReusesTheIssuerOfADeletedProvider() {
         String oldRegistration = providerWithClaim("old-registration", "uid");
         provider("retained-provider");
-        long accountId = holder(oldRegistration);
+        SignIn login = signIn(oldRegistration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(oldRegistration, login.subject());
+        long accountId = identity.accountId();
         assertThat(identityAttributes.identifierOf(accountId, oldRegistration)).contains("zz00aaa");
+        assertThat(identityAttributes.storedIdentifiers(accountId))
+                .containsExactly(new IdentityAttributes.StoredIdentifier(oldRegistration, "zz00aaa"));
 
-        loginProviders.delete(oldRegistration);
         String replacement = "replacement-" + UUID.randomUUID().toString().substring(0, 8);
         String realm = Objects.requireNonNull(realms.get(oldRegistration));
-        loginProviders.create(draft(replacement, realm));
+        var caller = new TransactionTemplate(transactionManager);
+        caller.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var outsideCaller = new TransactionTemplate(transactionManager);
+        outsideCaller.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+        var providers = mock(GitProviderRegistry.class);
+        when(providers.providerTypeName(identity.providerId())).thenReturn("OIDC");
+        // The issuer lookup is between discovery of the account's provider IDs and the lookup of its current pairs.
+        when(providers.providerServerUrl(identity.providerId())).thenAnswer(invocation -> {
+            outsideCaller.executeWithoutResult(status -> {
+                loginProviders.delete(oldRegistration);
+                loginProviders.create(draft(replacement, realm));
+            });
+            return IDP.issuer(realm);
+        });
+        var lookup = new AccountIdentityQueryService(identities, loginProviderRows, providers);
+        var stored = caller.execute(status -> lookup.storedIdentifiers(accountId));
+        assertThat(stored).isEmpty();
+
         patchProvider(administrator(), replacement, Map.of("identifierClaim", "uid"))
                 .expectStatus()
                 .isOk()
@@ -548,6 +571,10 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(identityAttributes.identifierOf(accountId, replacement)).isEmpty();
         assertThat(identityAttributes.holdersOf(replacement, "zz00aaa", 2)).isEmpty();
+
+        signIn(replacement, null, claims -> claims.claim("uid", "zz00aab"), login.subject());
+        assertThat(identityAttributes.storedIdentifiers(accountId))
+                .containsExactly(new IdentityAttributes.StoredIdentifier(replacement, "zz00aab"));
     }
 
     @Test
