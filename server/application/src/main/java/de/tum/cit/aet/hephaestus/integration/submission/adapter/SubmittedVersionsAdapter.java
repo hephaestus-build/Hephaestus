@@ -53,6 +53,23 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
 
     @Override
     @Transactional(readOnly = true)
+    public Map<String, Element> elements(long workspaceId, Ref version, Collection<String> elementIds) {
+        if (elementIds.isEmpty()) return Map.of();
+        return versions
+                .findAvailableMainElements(
+                        workspaceId, version.teamItemId(), version.versionId(), Set.copyOf(elementIds))
+                .stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        TeamItemVersionRepository.ElementText::getElementId,
+                        row -> new Element(
+                                row.getElementId(),
+                                row.getKind(),
+                                row.getLabel(),
+                                List.of(row.getText().split("\n", -1)))));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Ref, String> titles(long workspaceId, Collection<Ref> refs) {
         if (refs.isEmpty()) return Map.of();
         return only(

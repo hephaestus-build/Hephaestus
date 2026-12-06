@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
@@ -29,8 +30,14 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The team evidence that a person attaches to a question in their own conversation (Ask privately): the team's work at
- * one submitted version first, then at most three observations of the team's review of that version, all of one team
- * in the turn's workspace. The turn stores only the references, never their content.
+ * one submitted version first, then at most eight selected elements of that version, then at most three observations
+ * of the team's review of that version, all of one team in the turn's workspace. The turn stores only the references,
+ * never their content.
+ *
+ * <p>An element is named by its id alone, and the server reads it from the version's main snapshot as the indexer
+ * stored it. Text that a client shows for an element, such as a staged {@code "<label>: <text>"} line, is never read:
+ * a sticky note whose text looks like a table cell stays a sticky note. An id that the version does not hold is
+ * unavailable, like any other reference.
  *
  * <p>The send, each build of a turn's context and each read check every reference again. An ended version, a removed
  * item or team, a reader who is no longer an active member of the team, an observation that an erasure froze, a
@@ -44,8 +51,17 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @RequiredArgsConstructor
 public class ConversationAnchors {
 
-    /** The work and at most three of its observations. */
-    public static final int MAX = 4;
+    /** The elements of the work that one question may attach. */
+    public static final int MAX_ELEMENTS = 8;
+
+    /** The observations of the work that one question may attach. */
+    public static final int MAX_OBSERVATIONS = 3;
+
+    /** The work, its elements and its observations. */
+    public static final int MAX = 1 + MAX_ELEMENTS + MAX_OBSERVATIONS;
+
+    /** The longest reference id: an element id, as long as the indexer allows. */
+    public static final int MAX_ID_LENGTH = SnapshotIndex.Element.MAX_ID_LENGTH;
 
     private static final Logger log = LoggerFactory.getLogger(ConversationAnchors.class);
 
@@ -63,6 +79,8 @@ public class ConversationAnchors {
     public enum Kind {
         /** A submitted version of the team's work: the team item id and the version id. */
         WORK_ITEM("work_item"),
+        /** An element of that version's main snapshot: the element id, and the version id as the revision. */
+        ELEMENT("element"),
         /** An observation of the team's review of that version: the result id as both id and revision. */
         OBSERVATION("observation");
 
@@ -78,13 +96,15 @@ public class ConversationAnchors {
             Kind kind, String id, String revision, @Nullable UUID teamId) {}
 
     /**
-     * One reference as checked now. Only an available one carries a label, and an available observation its content.
+     * One reference as checked now. Only an available one carries a label, an available element its stored content and
+     * an available observation its content.
      */
     public record Checked(
             Kind kind,
             Anchor anchor,
             boolean available,
             @Nullable String label,
+            SubmittedVersions.@Nullable Element element,
             AssessmentPort.@Nullable TeamObservation observation) {}
 
     /**
@@ -131,10 +151,19 @@ public class ConversationAnchors {
                         .isPresent()
                 && versions.states(workspaceId, List.of(work)).get(work) == SubmittedVersions.State.AVAILABLE;
         String title = null;
+        Map<String, SubmittedVersions.Element> elements = Map.of();
         Map<UUID, AssessmentPort.TeamObservation> observations = Map.of();
         if (readable) {
             var version = Objects.requireNonNull(work);
             title = versions.titles(workspaceId, List.of(version)).get(version);
+            elements = versions.elements(
+                    workspaceId,
+                    version,
+                    anchors.stream()
+                            .skip(1)
+                            .filter(anchor -> element(anchor, first))
+                            .map(Anchor::id)
+                            .toList());
             observations = assessments.teamObservations(
                     workspaceId,
                     accountId,
@@ -143,22 +172,33 @@ public class ConversationAnchors {
                     version.versionId(),
                     anchors.stream()
                             .skip(1)
+                            .filter(anchor -> anchor.kind() == Kind.OBSERVATION)
                             .map(ConversationAnchors::observation)
                             .flatMap(Optional::stream)
                             .toList());
         }
         List<Checked> checked = new ArrayList<>();
-        for (int position = 0; position < anchors.size(); position++) {
-            Anchor anchor = anchors.get(position);
-            if (position == 0) {
-                checked.add(new Checked(Kind.WORK_ITEM, anchor, readable, readable ? title : null, null));
-                continue;
+        checked.add(new Checked(Kind.WORK_ITEM, first, readable, readable ? title : null, null, null));
+        for (Anchor anchor : anchors.subList(1, anchors.size())) {
+            switch (anchor.kind()) {
+                case ELEMENT -> {
+                    var element = element(anchor, first) ? elements.get(anchor.id()) : null;
+                    checked.add(new Checked(
+                            Kind.ELEMENT, anchor, element != null, element == null ? null : element.label(), element,
+                            null));
+                }
+                case OBSERVATION -> {
+                    var observation = observation(anchor).map(observations::get).orElse(null);
+                    String label = observation == null
+                            ? null
+                            : observation.practiceName() != null
+                                    ? observation.practiceName()
+                                    : observation.practiceSlug();
+                    checked.add(new Checked(Kind.OBSERVATION, anchor, observation != null, label, null, observation));
+                }
+                // The send admits the work only first; a stored turn holds no other.
+                case WORK_ITEM -> checked.add(new Checked(Kind.WORK_ITEM, anchor, false, null, null, null));
             }
-            var observation = observation(anchor).map(observations::get).orElse(null);
-            String label = observation == null
-                    ? null
-                    : observation.practiceName() != null ? observation.practiceName() : observation.practiceSlug();
-            checked.add(new Checked(Kind.OBSERVATION, anchor, observation != null, label, observation));
         }
         return checked;
     }
@@ -190,6 +230,13 @@ public class ConversationAnchors {
                     .put("id", anchor.id())
                     .put("revision", anchor.revision())
                     .put("teamId", String.valueOf(anchor.teamId()));
+            var element = checked.element();
+            if (element != null) {
+                entry.put("elementKind", element.kind()).put("label", element.label());
+                var lines = entry.putArray("text");
+                element.text().forEach(lines::add);
+                continue;
+            }
             var observation = checked.observation();
             if (observation == null) {
                 entry.put("title", checked.label());
@@ -250,11 +297,11 @@ public class ConversationAnchors {
 
     private Optional<String> refusal(long workspaceId, long accountId, List<Anchor> anchors) {
         if (anchors.isEmpty()) return Optional.empty();
-        if (anchors.size() > MAX) return Optional.of("TOO_MANY");
+        if (anchors.size() > MAX
+                || count(anchors, Kind.ELEMENT) > MAX_ELEMENTS
+                || count(anchors, Kind.OBSERVATION) > MAX_OBSERVATIONS) return Optional.of("TOO_MANY");
         Anchor first = anchors.getFirst();
-        if (first.kind() != Kind.WORK_ITEM
-                || anchors.stream().skip(1).anyMatch(anchor -> anchor.kind() != Kind.OBSERVATION))
-            return Optional.of("ORDER");
+        if (first.kind() != Kind.WORK_ITEM || !ordered(anchors)) return Optional.of("ORDER");
         UUID team = first.teamId();
         // A workspace source, such as a pull request, is not a team's: this check reads team sources only.
         if (team == null || anchors.stream().anyMatch(anchor -> !team.equals(anchor.teamId())))
@@ -262,11 +309,12 @@ public class ConversationAnchors {
         if (work(first) == null
                 || anchors.stream()
                         .skip(1)
-                        .anyMatch(anchor -> observation(anchor).isEmpty())) return Optional.of("MALFORMED");
-        var seen = new HashSet<UUID>();
-        if (anchors.stream()
-                .skip(1)
-                .anyMatch(anchor -> !seen.add(observation(anchor).orElseThrow()))) return Optional.of("DUPLICATE");
+                        .anyMatch(anchor -> anchor.kind() == Kind.ELEMENT
+                                ? !element(anchor, first)
+                                : observation(anchor).isEmpty())) return Optional.of("MALFORMED");
+        var seen = new HashSet<String>();
+        if (anchors.stream().skip(1).anyMatch(anchor -> !seen.add(anchor.kind() + ":" + anchor.id())))
+            return Optional.of("DUPLICATE");
         if (!teamAi.permitsTeamWork(workspaceId)) return Optional.of("TEAM_AI_OFF");
         if (!teamModel.admitsNow(workspaceId, accountId)) return Optional.of("TEAM_MODEL");
         if (check(workspaceId, accountId, anchors).stream().anyMatch(checked -> !checked.available()))
@@ -284,6 +332,38 @@ public class ConversationAnchors {
         } catch (NumberFormatException notAnId) {
             return null;
         }
+    }
+
+    /** After the work, every element comes before every observation. */
+    private static boolean ordered(List<Anchor> anchors) {
+        boolean observations = false;
+        for (Anchor anchor : anchors.subList(1, anchors.size())) {
+            switch (anchor.kind()) {
+                case WORK_ITEM -> {
+                    return false;
+                }
+                case ELEMENT -> {
+                    if (observations) return false;
+                }
+                case OBSERVATION -> observations = true;
+            }
+        }
+        return true;
+    }
+
+    private static long count(List<Anchor> anchors, Kind kind) {
+        return anchors.stream().filter(anchor -> anchor.kind() == kind).count();
+    }
+
+    /**
+     * Whether an element anchor names an element of the work's own version: an id of the indexer's length, and the
+     * work's version as its revision. Only the snapshot can say whether the id exists.
+     */
+    private static boolean element(Anchor anchor, Anchor work) {
+        return anchor.kind() == Kind.ELEMENT
+                && !anchor.id().isEmpty()
+                && anchor.id().length() <= MAX_ID_LENGTH
+                && anchor.revision().equals(work.revision());
     }
 
     /** The result that an observation anchor names: one canonical id, as both its id and its revision. */

@@ -24,6 +24,14 @@ public interface SubmittedVersions {
     Map<Ref, String> titles(long workspaceId, Collection<Ref> versions);
 
     /**
+     * The elements of {@code version}'s main snapshot that have one of {@code elementIds}, by id, while the version is
+     * {@link State#AVAILABLE} by the rule of {@link #states}. An id that the snapshot does not hold is absent, and so is
+     * every id of a version that is not available. Each element is read from what the indexer stored, never from text
+     * that a caller sends. It is team content: this port checks no membership, as for {@link #titles}.
+     */
+    Map<String, Element> elements(long workspaceId, Ref version, Collection<String> elementIds);
+
+    /**
      * The number of each of {@code versions} in its item, in any state: a review keeps naming the version it read after
      * the version ends. An unknown version is absent.
      */
@@ -69,6 +77,9 @@ public interface SubmittedVersions {
             }
         }
     }
+
+    /** One element of a snapshot, as the indexer stored it: its kind, its label and its text lines. */
+    record Element(String id, String kind, String label, List<String> text) {}
 
     enum State {
         AVAILABLE,
