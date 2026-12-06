@@ -117,6 +117,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -486,6 +487,43 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(second).containsExactlyElementsOf(first);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "PRACTICE_PAGE, NO_DECISION, false",
+        "PRACTICE_PAGE, NO_DECISION, true",
+        "CONVERSATION, NO_DECISION, false",
+        "CONVERSATION, NO_DECISION, true",
+        "PRACTICE_PAGE, UNEXPECTED, false",
+        "PRACTICE_PAGE, UNEXPECTED, true",
+        "CONVERSATION, UNEXPECTED, false",
+        "CONVERSATION, UNEXPECTED, true"
+    })
+    void shouldReadSilentOrUnconfirmedPrivateSessionsIdenticallyWithOrWithoutAnAnswer(
+            FeedbackDestination destination, CompositionStop cause, boolean lastAttempt) throws IOException {
+        var sibling = negativeResult();
+        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
+        var ids = List.of(supportingResult.getId(), sibling.getId());
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.copyOf(ids));
+        var unanswered = FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(), cause, lastAttempt);
+        var answered =
+                FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(ids.getFirst()), cause, lastAttempt);
+
+        assertThat(answered.handedOn()).isEqualTo(unanswered.handedOn());
+        if (cause.passing() && !lastAttempt) {
+            assertThat(answered.handedOn()).isEqualTo(cause);
+            assertThat(unanswered.packages()).isEmpty();
+            assertThat(answered.packages()).isEmpty();
+        } else {
+            assertThat(answered.handedOn()).isNull();
+            doReturn(AT.plusSeconds(60)).when(clock).instant();
+            var expected = refusedStaffReads(unanswered.packages(), snapshots);
+            assertThat(expected).hasSize(2);
+            assertThat(refusedStaffReads(answered.packages(), snapshots)).containsExactlyElementsOf(expected);
+        }
+    }
+
     private List<String> refusedStaffReads(List<FeedbackPackage> packages, List<AdmittedResultSnapshot> snapshots) {
         return packages.stream()
                 .flatMap(batch -> compositionDrafts(batch, snapshots).stream())
@@ -499,17 +537,23 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .toList();
     }
 
-    @Test
-    void shouldCheckAndPrepareAnAuthoredPieceWithThirtyServerDecisionsInOneBatch() {
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackDestination.class,
+            names = {"PRACTICE_PAGE", "CONVERSATION"})
+    void shouldCheckAndPrepareAnAuthoredPieceWithThirtyServerDecisionsInOneBatch(FeedbackDestination destination) {
         var pending = IntStream.range(0, 30).mapToObj(index -> negativeResult()).toList();
         var snapshots = new ArrayList<>(pending.stream().map(this::snapshot).toList());
         snapshots.add(snapshot(supportingResult));
         var packageToPublish = FeedbackPackageFixtures.withPending(
-                FeedbackDestination.CONVERSATION,
+                destination,
                 supportingResult.getId(),
                 pending.stream().map(Result::getId).toList());
+        var allAuthored = FeedbackPackageFixtures.quietBatch(destination, packageToPublish.basisResultIds());
         var drafts = compositionDrafts(packageToPublish, snapshots);
         var ws = workspace.getId();
+        assertThatThrownBy(() -> store.checkPackage(ws, reviewId, compositionDrafts(allAuthored, snapshots), null))
+                .isInstanceOf(IllegalArgumentException.class);
         store.checkPackage(ws, reviewId, drafts, null);
         var receipt = store.prepareAll(ws, reviewId, drafts);
         assertThat(receipt.pieces()).hasSize(31);
@@ -541,6 +585,28 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThatThrownBy(() -> store.checkPackage(ws, reviewId, drafts, null))
                 .hasMessageContaining("review checks limit");
         assertThatThrownBy(() -> store.prepareAll(ws, reviewId, drafts)).hasMessageContaining("review checks limit");
+        assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
+                .isEmpty();
+        assertThat(reviews.findByIdAndWorkspaceId(reviewId, ws).orElseThrow().getChecks())
+                .isEqualTo(checks);
+    }
+
+    @Test
+    void shouldApplyTheCumulativeByteCheckOnWorkAndDuringRepair() {
+        var proposal =
+                compositionDraft(FeedbackPackageFixtures.quiet(FeedbackDestination.ON_WORK, supportingResult.getId()));
+        var checks = mapper.createObjectNode().put("padding", "");
+        checks.put("padding", "x".repeat(65_536 - mapper.writeValueAsBytes(checks).length));
+        long ws = workspace.getId();
+        jdbc.update(
+                "UPDATE review SET checks = ?::jsonb WHERE workspace_id = ? AND id = ?",
+                checks.toString(),
+                ws,
+                reviewId);
+
+        assertThatThrownBy(() -> store.checkPackage(ws, reviewId, List.of(proposal), null))
+                .hasMessageContaining("review checks limit");
+        assertThatThrownBy(() -> store.checkRepair(ws, reviewId, proposal)).hasMessageContaining("review checks limit");
         assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
                 .isEmpty();
         assertThat(reviews.findByIdAndWorkspaceId(reviewId, ws).orElseThrow().getChecks())

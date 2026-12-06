@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.io.IOException;
@@ -45,20 +46,63 @@ public final class FeedbackPackageFixtures {
     /** Drives actual closing with the replay's eligible routes and the caller's two sealed result IDs. */
     public static List<FeedbackPackage> closeConversation(
             List<UUID> resultIds, Set<UUID> answered, @Nullable CompositionStop cause) throws IOException {
+        return closePrivate(FeedbackDestination.CONVERSATION, resultIds, answered, cause, false)
+                .packages();
+    }
+
+    public record PrivateClose(@Nullable CompositionStop handedOn, List<FeedbackPackage> packages) {}
+
+    public static PrivateClose closePrivate(
+            FeedbackDestination destination,
+            List<UUID> resultIds,
+            Set<UUID> answered,
+            @Nullable CompositionStop cause,
+            boolean lastAttempt)
+            throws IOException {
+        var server = privateServer(destination, resultIds, answered, lastAttempt);
+        var identity = new ResultAdmissionService.AdmissionIdentity(
+                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
+        var handedOn =
+                server.closing().close(server.job, identity, cause == null ? Map.of() : Map.of(destination, cause));
+        return new PrivateClose(handedOn, List.copyOf(server.accepted));
+    }
+
+    static ComposerReplay.Server privateServer(
+            FeedbackDestination destination, List<UUID> resultIds, Set<UUID> answered, boolean lastAttempt)
+            throws IOException {
         var replay = ComposerReplay.load("resumed-private");
         replay.putObject("earlierDecisions");
         var basis = ComposerReplay.basis(replay);
         var input = (ObjectNode) basis.admission();
-        input.withObject("/practicePageSupport").put("state", "REFUSED");
+        var page = input.withObject("/practicePageSupport");
+        var conversation = input.withObject("/conversationEligibility");
+        if (destination == FeedbackDestination.PRACTICE_PAGE) {
+            var practices = page.withArray("practices");
+            var supported = (ObjectNode) practices.get(0);
+            for (int i = 1; i < resultIds.size(); i++)
+                practices.set(
+                        i,
+                        supported
+                                .deepCopy()
+                                .put(
+                                        "practiceSlug",
+                                        practices.get(i).path("practiceSlug").asString()));
+        } else {
+            page.put("state", "REFUSED");
+        }
         var admitted = input.withArray("admitted");
-        var routes = input.withObject("/conversationEligibility").withArray("results");
+        var routes = conversation.withArray("results");
         for (int i = 0; i < resultIds.size(); i++) {
             ((ObjectNode) admitted.get(i)).put("resultId", resultIds.get(i).toString());
             ((ObjectNode) routes.get(i)).put("resultId", resultIds.get(i).toString());
         }
+        if (destination == FeedbackDestination.PRACTICE_PAGE) {
+            conversation.put("state", "REFUSED");
+            routes.removeAll();
+        }
         var server = new ComposerReplay.Server(basis);
+        if (lastAttempt) RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
         var read = server.compositionAdmissions.compositionAdmission(server.job);
-        var destination = FeedbackDestination.CONVERSATION;
         if (!answered.isEmpty()) {
             var problems = read.response().admitted().stream()
                     .filter(result -> answered.contains(result.resultId()))
@@ -75,12 +119,7 @@ public final class FeedbackPackageFixtures {
                                             .filter(answered::contains)
                                             .toList())));
         }
-        var identity = new ResultAdmissionService.AdmissionIdentity(
-                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
-        server.closing().close(server.job, identity, cause == null ? Map.of() : Map.of(destination, cause));
-        return server.accepted.stream()
-                .filter(batch -> batch.composition().getFirst().destination() == destination)
-                .toList();
+        return server;
     }
 
     public static FeedbackPackage pageCard(UUID result) {

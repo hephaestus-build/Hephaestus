@@ -92,20 +92,19 @@ public class CompositionClosing {
         var plan = plans.plan(job, identity);
         if (plan == null) return null;
         var confirmed = confirmed(job, plan, stops);
-        var original = confirmed.values().stream().anyMatch(CompositionClosing::failed)
+        var projected = routes(plan);
+        var original = (confirmed.values().stream().anyMatch(CompositionClosing::failed)
+                        || plan.state().nothingNew().keySet().stream()
+                                .anyMatch(destination -> followsPrivateSession(projected, destination, confirmed)))
                 ? plans.beforeAnswers(job, identity)
                 : null;
-        return close(job, plan, original, confirmed);
+        return close(job, projected, original == null ? projected : routes(original), confirmed);
     }
 
     private @Nullable CompositionStop close(
-            ReviewJob job,
-            CompositionPlans.Plan plan,
-            @Nullable CompositionPlans.Plan original,
-            Map<FeedbackDestination, CompositionStop> stops) {
+            ReviewJob job, Routes projected, Routes unfiltered, Map<FeedbackDestination, CompositionStop> stops) {
         boolean last = lastAttempt(job);
-        var projected = routes(plan);
-        var unfiltered = original == null ? projected : routes(original);
+        var plan = projected.plan();
         var destinations = new LinkedHashSet<>(projected.open().keySet());
         destinations.addAll(unfiltered.open().keySet());
         destinations.addAll(projected.plan().state().nothingNew().keySet());
@@ -116,7 +115,7 @@ public class CompositionClosing {
         boolean unrecorded = false;
         for (var destination : destinations) {
             var cause = stops.getOrDefault(destination, CompositionStop.NO_DECISION);
-            var routes = failed(cause) ? unfiltered : projected;
+            var routes = failed(cause) || followsPrivateSession(projected, destination, stops) ? unfiltered : projected;
             if (!routes.requested().contains(destination.name())) continue;
             var owed = routes.open().getOrDefault(destination, List.of());
             var pending = routes.plan().state().nothingNew().getOrDefault(destination, List.of());
@@ -198,6 +197,15 @@ public class CompositionClosing {
         return stop != CompositionStop.NO_DECISION;
     }
 
+    private static boolean followsPrivateSession(
+            Routes projected, FeedbackDestination destination, Map<FeedbackDestination, CompositionStop> stops) {
+        // A session that never published still owes every practice it would have seen without an answer.
+        // Keep the routing decision when the server closed the destination before any session.
+        return destination != FeedbackDestination.ON_WORK
+                && projected.plan().state().nothingNew().containsKey(destination)
+                && (stops.containsKey(destination) || projected.open().containsKey(destination));
+    }
+
     private record Routes(
             CompositionPlans.Plan plan, Set<String> requested, Map<FeedbackDestination, List<Open>> open) {}
 
@@ -241,7 +249,9 @@ public class CompositionClosing {
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
         var plan = plans.beforeAnswers(job, identity);
-        return plan == null ? null : close(job, plan, null, confirmed(job, plan, all));
+        if (plan == null) return null;
+        var routes = routes(plan);
+        return close(job, routes, routes, confirmed(job, plan, all));
     }
 
     /**
