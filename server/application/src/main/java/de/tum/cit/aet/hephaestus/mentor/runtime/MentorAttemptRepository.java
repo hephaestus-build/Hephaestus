@@ -377,7 +377,10 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT (a.state = 'LEASED' AND a.lease_epoch = :epoch AND a.lease_token = :token
                     AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()) AS held,
                 r.state IN ('OPEN', 'RUNNING') AS live, r.version = a.request_version AS current,
-                r.deadline <= clock_timestamp() AS expired, r.state AS "requestState"
+                r.deadline <= clock_timestamp() AS expired, r.state AS "requestState",
+                COALESCE((SELECT s.revision = r.admitted_revision FROM mentor_source s
+                    WHERE s.account_id = r.account_id AND s.owner_kind = 'PERSONAL' AND s.id = r.source_id),
+                    r.source_id IS NULL) AS admitted
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
@@ -465,6 +468,13 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         boolean getExpired();
 
         String getRequestState();
+
+        /**
+         * Whether the request's question still reads as the revision that its version admitted. An edit that
+         * authority refused moves the source's revision, not the version. A request with no source, such as a review,
+         * is admitted.
+         */
+        boolean getAdmitted();
     }
 
     interface Answers {

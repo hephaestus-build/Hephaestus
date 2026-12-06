@@ -987,6 +987,38 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(requestState(request)).isEqualTo("STOPPED");
     }
 
+    /**
+     * An edit that authority refused moves the question's revision but not its version. The holder's answer to the
+     * older text ends FENCED, records no answer and settles nothing; the request waits for an admitted edit.
+     */
+    @Test
+    void shouldFenceAnAnswerWhenARefusedEditMovedTheQuestionAfterTheClaim() {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        capturing = false;
+        admit(IngressKind.MESSAGE_EDITED, "u" + message, message, "1700000000.000200");
+
+        var result = commit(
+                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.RUNNING));
+        assertThat(attempt(request)).containsEntry("state", "ENDED").containsEntry("end_reason", "FENCED");
+        assertThat(owner.queryForMap("SELECT state, version FROM mentor_request WHERE id = ?", request))
+                .containsEntry("state", "RUNNING")
+                .containsEntry("version", 1);
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'",
+                        Integer.class,
+                        request))
+                .isZero();
+    }
+
     /** B1: an answer committed before a Stop stays answered; the later Stop only fences the answer's delivery. */
     @Test
     void shouldKeepTheAnswerAndFenceOnlyItsDeliveryWhenAStopArrivesAfterTheCommit() {

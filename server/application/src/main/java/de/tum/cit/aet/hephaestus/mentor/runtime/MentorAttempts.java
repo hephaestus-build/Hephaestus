@@ -311,6 +311,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private static @Nullable End precedence(MentorAttemptRepository.Held held) {
         if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
+        // A refused edit leaves the version and fences the delivery; the answer of the older text records nothing.
+        if (!held.getAdmitted()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (held.getExpired()) {
             return new End(
                     MentorAttempt.EndReason.REQUEST_EXPIRED,
