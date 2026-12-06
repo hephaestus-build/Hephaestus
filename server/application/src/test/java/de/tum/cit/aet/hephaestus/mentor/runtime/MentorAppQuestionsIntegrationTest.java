@@ -475,12 +475,17 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         Ask.Asked later = asked(questions.ask(question(null, "A later question")));
         restore(before);
         replay(fact);
+        Map<String, @Nullable Object> fenced =
+                row("SELECT delivery_generation, settled_at FROM mentor_request WHERE id = ?", deleted.requestId());
         replay(fact);
 
+        assertThat(row("SELECT delivery_generation, settled_at FROM mentor_request WHERE id = ?", deleted.requestId()))
+                .as("a second replay changes nothing")
+                .isEqualTo(fenced);
         assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", deleted.questionId()))
                 .isZero();
         assertThat(row(
-                        "SELECT state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
+                        "SELECT s.state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
                         deleted.requestId()))
                 .containsEntry("state", "DELETED");
         assertThat(row("SELECT state, end_reason FROM mentor_request WHERE id = ?", deleted.requestId()))

@@ -492,7 +492,9 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         for (UUID sourceId : sourceIds) {
             var _ = rows.markDeleted(sourceId, account);
         }
-        for (UUID requestId : requestIds) {
+        if (requestIds.isEmpty()) return;
+        // A replay runs again after a second restore; a request that it already stopped keeps its generation.
+        for (UUID requestId : rows.notFenced(account, requestIds, DeliveryFence.SOURCE_DELETED.name())) {
             var _ = rows.stop(requestId, account, DeliveryFence.SOURCE_DELETED.name());
         }
     }

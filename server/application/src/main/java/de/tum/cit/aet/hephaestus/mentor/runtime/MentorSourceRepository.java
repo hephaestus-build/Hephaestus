@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -175,6 +177,15 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
              WHERE id = :id AND account_id = :account AND owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int stop(@Param("id") UUID id, @Param("account") long account, @Param("fence") String fence);
+
+    /** The listed requests that do not carry this fence yet, so that a replay fences each one once. */
+    @Query(value = """
+            SELECT id FROM mentor_request
+             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id IN (:ids)
+               AND delivery_fence IS DISTINCT FROM :fence
+            """, nativeQuery = true)
+    List<UUID> notFenced(
+            @Param("account") long account, @Param("ids") Collection<UUID> ids, @Param("fence") String fence);
 
     /** Fences the request's delivery without changing its state. */
     @Modifying
