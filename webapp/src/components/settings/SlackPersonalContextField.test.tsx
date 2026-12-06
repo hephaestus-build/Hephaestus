@@ -78,7 +78,7 @@ describe("SlackPersonalContextField", () => {
 		const props = field({ granted: true, grantedAt: new Date(2026, 11, 2), paused: true });
 		const { rerender } = render(<SlackPersonalContextField {...props} />);
 
-		screen.getByText("Slack is paused in this workspace");
+		screen.getByText("Slack is paused");
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 		expect(props.onRevoke).toHaveBeenCalledOnce();
 

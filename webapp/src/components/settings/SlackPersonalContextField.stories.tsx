@@ -123,7 +123,7 @@ export const TermsNewerWhileOn = meta.story({
 export const PausedWhileOn = meta.story({
 	args: { granted: true, grantedAt: daysBefore(10), paused: true },
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByText("Slack is paused in this workspace")).toBeVisible();
+		await expect(canvas.getByText("Slack is paused")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", SWITCH));
 		await expect(args.onRevoke).toHaveBeenCalledOnce();
 	},

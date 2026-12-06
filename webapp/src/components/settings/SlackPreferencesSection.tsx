@@ -136,29 +136,41 @@ export function SlackPreferencesSection({
 	} else {
 		body = (
 			<div className="space-y-3">
-				{workspaces.map((workspace) => (
-					<WorkspacePreferenceRow
-						key={workspace.workspaceSlug}
-						workspace={workspace}
-						isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
-						onToggleChannelMessages={onToggleChannelMessages}
-						personalContext={
-							<SlackPersonalContextField
-								workspaceSlug={workspace.workspaceSlug}
-								slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
-								granted={workspace.personalContext.granted}
-								grantedAt={workspace.personalContext.grantedAt}
-								currentTermsVersion={workspace.personalContext.termsVersion}
-								pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
-								problem={personalContextProblems.get(workspace.workspaceSlug)}
-								onGrant={(termsVersion) =>
-									onGrantPersonalContext(workspace.workspaceSlug, termsVersion)
-								}
-								onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
-							/>
-						}
-					/>
-				))}
+				{workspaces.map((workspace) => {
+					// The server lists a paused workspace only while the person holds a grant there.
+					const { paused } = workspace;
+					const personalContext = (
+						<SlackPersonalContextField
+							workspaceSlug={workspace.workspaceSlug}
+							slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
+							granted={workspace.personalContext.granted}
+							grantedAt={workspace.personalContext.grantedAt}
+							currentTermsVersion={workspace.personalContext.termsVersion}
+							pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
+							paused={paused}
+							problem={personalContextProblems.get(workspace.workspaceSlug)}
+							onGrant={(termsVersion) =>
+								onGrantPersonalContext(workspace.workspaceSlug, termsVersion)
+							}
+							onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
+						/>
+					);
+					return paused ? (
+						<PausedWorkspaceRow
+							key={workspace.workspaceSlug}
+							workspace={workspace}
+							personalContext={personalContext}
+						/>
+					) : (
+						<WorkspacePreferenceRow
+							key={workspace.workspaceSlug}
+							workspace={workspace}
+							isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
+							onToggleChannelMessages={onToggleChannelMessages}
+							personalContext={personalContext}
+						/>
+					);
+				})}
 			</div>
 		);
 	}
@@ -210,6 +222,37 @@ function WorkspacePreferenceSkeleton() {
 				</div>
 				<Skeleton className="h-5 w-9 shrink-0" />
 			</div>
+		</div>
+	);
+}
+
+/**
+ * A workspace whose Slack an admin paused. The server lists it only while the person holds a
+ * personal-context grant there, so the row holds only that grant, which the person can turn off.
+ */
+function PausedWorkspaceRow({
+	workspace,
+	personalContext,
+}: {
+	workspace: SlackUserWorkspacePreferences;
+	personalContext: ReactNode;
+}) {
+	return (
+		<div
+			role="group"
+			aria-label={`${workspace.workspaceName} Slack preferences`}
+			className="space-y-4 rounded-lg border p-4"
+		>
+			<div className="space-y-1">
+				<div className="flex flex-wrap items-center gap-2">
+					<h3 className="text-sm font-medium">{workspace.workspaceName}</h3>
+					<Badge variant="outline">Slack paused</Badge>
+				</div>
+				<p className="text-xs text-muted-foreground">
+					Slack workspace {workspace.slackTeamName ?? workspace.slackTeamId}
+				</p>
+			</div>
+			{personalContext}
 		</div>
 	);
 }

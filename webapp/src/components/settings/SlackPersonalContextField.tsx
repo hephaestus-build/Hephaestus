@@ -31,7 +31,10 @@ export interface SlackPersonalContextFieldProps {
 	currentTermsVersion: number;
 	/** A change is on its way to the server. */
 	pending: boolean;
-	/** A workspace admin paused Slack: Hephaestus uses nothing from it, and only turning off is offered. */
+	/**
+	 * A workspace admin paused Slack: Hephaestus does not use the grant until Slack resumes, and only
+	 * turning off is offered.
+	 */
 	paused?: boolean;
 	problem?: SlackPersonalContextProblem;
 	/** Turns it on, for the version of the terms that this field shows. */
@@ -107,12 +110,12 @@ export function SlackPersonalContextField({
 					disconnected from Slack. You then turn it on again.
 				</p>
 			</div>
-			{paused && (
+			{paused && granted && (
 				<Alert>
-					<AlertTitle>Slack is paused in this workspace</AlertTitle>
+					<AlertTitle>Slack is paused</AlertTitle>
 					<AlertDescription>
-						While Slack is paused, Hephaestus uses nothing from your Slack DMs. You can still turn
-						this off.
+						Slack is paused by your workspace admin. Hephaestus does not use your personal context
+						until Slack resumes. You can still turn it off.
 					</AlertDescription>
 				</Alert>
 			)}
