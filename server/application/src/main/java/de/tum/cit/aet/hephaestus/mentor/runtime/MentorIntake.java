@@ -162,6 +162,8 @@ public class MentorIntake implements MentorIngress {
         return switch (envelope.kind()) {
             case MESSAGE -> {
                 if (request != null) yield Change.recorded(Reason.ALREADY_OPENED, request.id());
+                // The transport admits no diverted question; one that arrives anyway opens nothing.
+                if (envelope.diverted()) yield Change.recorded(Reason.DIVERTED, null);
                 boolean noticed = effects.holdNotice(
                         account, envelope.binding(), envelope.audience().containerId());
                 yield stamp(envelope, account)
@@ -174,6 +176,9 @@ public class MentorIntake implements MentorIngress {
                 }
                 if (request == null) yield Change.recorded(Reason.NO_REQUEST, null);
                 if (settled) yield Change.recorded(Reason.REQUEST_SETTLED, request.id());
+                // The guard kept the new text from the mentor: the request keeps its question, and its answer to the
+                // old text is fenced, as for an edit that the asker may no longer make.
+                if (envelope.diverted()) yield Change.recorded(Reason.DIVERTED, request.id());
                 yield stamp(envelope, account).isPresent()
                         ? new Change(Disposition.REVISED, null, request.id(), null, true)
                         : Change.recorded(Reason.UNAUTHORIZED, request.id());
@@ -205,7 +210,7 @@ public class MentorIntake implements MentorIngress {
         } else if (envelope.kind() == IngressKind.MESSAGE_EDITED
                 && newer(envelope.message().revision(), source.revision())) {
             var _ = rows.raiseRevision(source.id(), account, envelope.message().revision());
-            if (change.reason() == Reason.UNAUTHORIZED
+            if ((change.reason() == Reason.UNAUTHORIZED || change.reason() == Reason.DIVERTED)
                     && request != null
                     && !request.state().settled()) {
                 var _ = rows.fenceDelivery(request.id(), account, DeliveryFence.SOURCE_EDITED.name());
