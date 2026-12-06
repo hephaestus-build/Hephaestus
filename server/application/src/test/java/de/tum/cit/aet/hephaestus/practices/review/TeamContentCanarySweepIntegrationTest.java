@@ -608,7 +608,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Reader.class, names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
+    @EnumSource(
+            value = Reader.class,
+            names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
     void shouldApplyTeamMembershipToEachReadersApiCalls(Reader reader) {
         var seed = seed(true);
         var values = seed.shared();
@@ -622,8 +624,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         String history = root + "/team-projects/" + team + "/reviews";
 
         if (reader == Reader.MEMBER) {
-            for (String path : List.of(adminReviews, adminReviews + "/" + review,
-                    adminReviews + "/results/" + result, adminReviews + "/" + review + "/coverage"))
+            for (String path : List.of(
+                    adminReviews,
+                    adminReviews + "/" + review,
+                    adminReviews + "/results/" + result,
+                    adminReviews + "/" + review + "/coverage"))
                 assertThat(get(path, account).status()).as(path).isEqualTo(403);
         } else {
             var list = get(adminReviews + "?size=25", account);
@@ -633,15 +638,16 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             assertThat(detail.status()).isEqualTo(200);
             String state = reader.admitted() ? "SHOWN" : "HIDDEN";
             assertThat(row.path("contentState").asString()).isEqualTo(state);
-            assertThat(json.readTree(detail.body()).path("contentState").asString()).isEqualTo(state);
+            assertThat(json.readTree(detail.body()).path("contentState").asString())
+                    .isEqualTo(state);
             assertThat(get(adminReviews + "/results/" + result, account).status())
                     .isEqualTo(reader.admitted() ? 200 : 404);
             assertThat(get(adminReviews + "/" + review + "/coverage", account).status())
                     .isEqualTo(reader.admitted() ? 200 : 404);
         }
 
-        for (String path : List.of(
-                history, memberReview, memberReview + "/results", history + "/" + review + "/coverage")) {
+        for (String path :
+                List.of(history, memberReview, memberReview + "/results", history + "/" + review + "/coverage")) {
             var response = get(path, account);
             assertThat(response.status()).as(path).isEqualTo(reader.admitted() ? 200 : 404);
             if (!reader.admitted()) assertThat(response.body()).doesNotContain(TEAM, result);
@@ -653,7 +659,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Reader.class, names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
+    @EnumSource(
+            value = Reader.class,
+            names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
     void shouldBindOnlyCurrentTeamMembershipsToTheResultQuery(Reader reader) {
         var seed = seed();
         long workspaceId = seed.workspaceId();
@@ -665,10 +673,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
         assertThat(readable).isEqualTo(reader.admitted() ? Set.of(team) : Set.of());
         assertThat(audience.mayReadReview(workspaceId, review, account)).isEqualTo(reader.admitted());
-        assertThat(results.findReadable(result, workspaceId, TeamReaders.parameter(readable), "{}").isPresent())
+        assertThat(results.findReadable(result, workspaceId, TeamReaders.parameter(readable), "{}")
+                        .isPresent())
                 .isEqualTo(reader.admitted());
         var twin = UUID.fromString(seed.twin().get("resultId"));
-        assertThat(results.findReadable(twin, workspaceId, TeamReaders.parameter(readable), "{}")).isPresent();
+        assertThat(results.findReadable(twin, workspaceId, TeamReaders.parameter(readable), "{}"))
+                .isPresent();
     }
 
     private static JsonNode row(JsonNode page, UUID review) {
@@ -982,13 +992,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 ws,
                 scenario.practice().getId());
 
-        Map<Reader, Long> readers = new EnumMap<>(
-                Map.of(
-                        Reader.PLAIN, plain,
-                        Reader.MEMBER, member,
-                        Reader.ADMIN_MEMBER, adminMember,
-                        Reader.ADMIN_OUTSIDE, adminOutside,
-                        Reader.REMOVED, removed));
+        Map<Reader, Long> readers = new EnumMap<>(Map.of(
+                Reader.PLAIN, plain,
+                Reader.MEMBER, member,
+                Reader.ADMIN_MEMBER, adminMember,
+                Reader.ADMIN_OUTSIDE, adminOutside,
+                Reader.REMOVED, removed));
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
         Map<Reader, String> deliveries = new EnumMap<>(Reader.class);

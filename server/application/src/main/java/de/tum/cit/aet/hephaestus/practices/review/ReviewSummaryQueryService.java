@@ -192,9 +192,8 @@ public class ReviewSummaryQueryService {
             boolean shown = state == ReviewContentState.SHOWN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
-            var feedback = shown
-                    ? reads.feedback.getOrDefault(review.getId(), Map.of())
-                    : Map.<FeedbackState, Integer>of();
+            var feedback =
+                    shown ? reads.feedback.getOrDefault(review.getId(), Map.of()) : Map.<FeedbackState, Integer>of();
             // The member routes show the feedback states that a developer can see.
             if (view != null) feedback = visibleToDeveloper(feedback);
             summaries.put(

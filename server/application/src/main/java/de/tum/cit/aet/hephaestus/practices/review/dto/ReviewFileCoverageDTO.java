@@ -16,10 +16,13 @@ import org.jspecify.annotations.Nullable;
 public record ReviewFileCoverageDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID reviewId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatus status,
+
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.")
+                description =
+                        "Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.")
         ReviewContentState contentState,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoveragePracticeDTO> practices,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The files with pairs, sorted by path")

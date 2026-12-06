@@ -17,7 +17,7 @@ export const getReviewFileCoverageQueryKey = (options: Options<GetReviewFileCove
 /**
  * Get which files a review covered
  *
- * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. A team review that the content audience guard does not let the reader read, such as one of a removed team, reads as an unknown review. A team's members read their reviews through getTeamReviewFileCoverage.
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. Coverage for a team review requires current team membership. Other administrators get a 404 for the coverage. Team members can use getTeamReviewFileCoverage.
  */
 export const getReviewFileCoverageOptions = (options: Options<GetReviewFileCoverageData>) =>
 	queryOptions<

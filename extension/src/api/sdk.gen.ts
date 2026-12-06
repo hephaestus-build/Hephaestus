@@ -9700,7 +9700,7 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 /**
  * Get which files a review covered
  *
- * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. A team review that the content audience guard does not let the reader read, such as one of a removed team, reads as an unknown review. A team's members read their reviews through getTeamReviewFileCoverage.
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. Coverage for a team review requires current team membership. Other administrators get a 404 for the coverage. Team members can use getTeamReviewFileCoverage.
  */
 export const getReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewFileCoverageData, ThrowOnError>,
@@ -10930,7 +10930,7 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 /**
  * List a team project's reviews
  *
- * Open reviews come first, then the others by when they sealed, else closed, newest first. A current member of the team and the workspace's staff read every review of the team.
+ * Open reviews come first, then the others by when they sealed, else closed, newest first. Current team members can read every review of the team.
  */
 export const listTeamReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListTeamReviewsData, ThrowOnError>,
@@ -10950,7 +10950,7 @@ export const listTeamReviews = <ThrowOnError extends boolean = false>(
 /**
  * Get which files a review of your team project covered
  *
- * Each practice with its counts, and each file with what became of each of its practices, sorted by path. A current member of the team and the workspace's staff read it. Any other reader, a review of another team project and an unknown review get the same 404.
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Coverage requires current membership in the team of the review.
  */
 export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	options: Options<GetTeamReviewFileCoverageData, ThrowOnError>,

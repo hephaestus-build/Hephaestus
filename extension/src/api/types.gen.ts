@@ -6435,7 +6435,7 @@ export type ReviewComparison = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: a team review whose team the reader may not read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, times, cost, and coverage by process state. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export type ReviewContentState = string;
 
@@ -6630,10 +6630,13 @@ export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
 /**
  * Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty
- * lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never
- * answers <code>HIDDEN</code>. Files and excluded files each list at most 10,000 entries in path order.
+ * lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files
+ * each list at most 10,000 entries in path order.
  */
 export type ReviewFileCoverage = {
+	/**
+	 * Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.
+	 */
 	contentState: ReviewContentState;
 	/**
 	 * The files that the inventory left out before planning, sorted by path. Null when the review has no inventory, and once the scan's raw proof expired: then it is not known which files were left out.
@@ -8169,7 +8172,6 @@ export type TeamProject = {
  * A fact that the page states before and after a person joins a team project
  */
 export type TeamProjectDisclosure =
-	| "STAFF_CAN_READ_TEAM_WORK"
 	| "TEAM_HISTORY_IS_SHARED"
 	| "COURSE_AI_RULE"
 	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";

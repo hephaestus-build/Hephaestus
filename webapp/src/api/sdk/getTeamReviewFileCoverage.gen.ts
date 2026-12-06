@@ -12,7 +12,7 @@ import type {
 /**
  * Get which files a review of your team project covered
  *
- * Each practice with its counts, and each file with what became of each of its practices, sorted by path. A current member of the team and the workspace's staff read it. Any other reader, a review of another team project and an unknown review get the same 404.
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Coverage requires current membership in the team of the review.
  */
 export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	options: Options<GetTeamReviewFileCoverageData, ThrowOnError>,
