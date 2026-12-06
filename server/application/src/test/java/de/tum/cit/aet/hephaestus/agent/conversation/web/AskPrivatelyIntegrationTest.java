@@ -686,7 +686,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     /** The work at {@code versionId}, then each of the elements, as one question attaches them. */
     private List<ConversationAnchors.Anchor> elementsOf(UUID versionId, String... ids) {
-        List<ConversationAnchors.Anchor> anchors = new ArrayList<>(List.of(work(String.valueOf(teamItem), versionId.toString())));
+        List<ConversationAnchors.Anchor> anchors =
+                new ArrayList<>(List.of(work(String.valueOf(teamItem), versionId.toString())));
         for (String id : ids) anchors.add(element(id, versionId));
         return anchors;
     }
