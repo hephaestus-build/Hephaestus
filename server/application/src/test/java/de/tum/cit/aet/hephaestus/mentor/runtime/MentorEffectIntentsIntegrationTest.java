@@ -735,7 +735,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.ANSWERED));
 
         assertThat(owner.queryForList(
-                        "SELECT text FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", String.class, request))
+                        "SELECT text FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'",
+                        String.class,
+                        request))
                 .containsExactly("The newer answer");
         assertThat(effectCount("request:" + request + ":terminal")).isOne();
     }
