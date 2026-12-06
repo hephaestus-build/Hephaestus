@@ -15,6 +15,7 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
@@ -113,6 +114,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountService accountService;
 
     @Autowired
     private AuthProperties authProperties;
@@ -325,6 +329,29 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(login.sessionCookie()).isTrue();
         assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("zz00aaa");
+    }
+
+    @Test
+    void shouldClearTheIdentifierWhenTheIdentityIsDisconnected() {
+        String registration = providerWithClaim("disconnect-claim", "uid");
+        Account owner = accounts.saveAndFlush(new Account("Disconnecting account"));
+        long ownerId = Objects.requireNonNull(owner.getId());
+        long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");
+        jdbc.update(
+                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
+                ownerId,
+                githubId,
+                "5678",
+                "SIGN_IN");
+        SignIn linked = signIn(registration, owner, claims -> claims.claim("uid", "zz00aaa"));
+        long oidcIdentityId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM identity WHERE account_id = ? AND provider_id <> ?", Long.class, ownerId, githubId));
+        assertThat(onlyIdentity(registration, linked.subject()).identifier()).isEqualTo("zz00aaa");
+
+        accountService.unlinkIdentity(ownerId, oidcIdentityId);
+
+        assertThat(jdbc.queryForObject("SELECT identifier FROM identity WHERE id = ?", String.class, oidcIdentityId))
+                .isNull();
     }
 
     @Test
