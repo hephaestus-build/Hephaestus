@@ -58,7 +58,8 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
         return loginProviders
                 .findByRegistrationId(registrationId)
                 .filter(provider -> provider.getType() == LoginProvider.ProviderType.OIDC)
-                .flatMap(provider -> providerRegistry.findProviderId(provider.getType().name(), provider.getBaseUrl()));
+                .flatMap(provider ->
+                        providerRegistry.findProviderId(provider.getType().name(), provider.getBaseUrl()));
     }
 
     @Override

@@ -119,7 +119,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 baseUrl,
                 "client-id",
                 "client-secret",
-                scopes, null);
+                scopes,
+                null);
     }
 
     private static LoginProviderService.Draft outlineDraft(
@@ -131,7 +132,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 baseUrl,
                 "client-id",
                 "client-secret",
-                scopes, null);
+                scopes,
+                null);
     }
 
     @Test
@@ -325,7 +327,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 issuer,
                 "client-id",
                 "client-secret",
-                scopes, null);
+                scopes,
+                null);
     }
 
     @ParameterizedTest
@@ -429,7 +432,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(provider));
         when(repository.saveAndFlush(any())).thenAnswer(saved -> saved.getArgument(0));
 
-        adminService().update("school", new LoginProviderService.Patch("TUM Login", null, null, null, null, null, null));
+        adminService()
+                .update("school", new LoginProviderService.Patch("TUM Login", null, null, null, null, null, null));
 
         assertThat(provider.getDisplayName()).isEqualTo("TUM Login");
         assertThat(provider.getBaseUrl()).isEqualTo("https://login.example.org/realms/school");
@@ -497,7 +501,9 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("outline")).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> adminService()
-                        .update("outline", new LoginProviderService.Patch(null, null, null, null, "openid read", null, null)))
+                        .update(
+                                "outline",
+                                new LoginProviderService.Patch(null, null, null, null, "openid read", null, null)))
                 .isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).saveAndFlush(any());
     }
@@ -573,8 +579,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(outline));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        LoginProvider saved =
-                adminService().update("outline", new LoginProviderService.Patch(null, null, null, null, null, false, null));
+        LoginProvider saved = adminService()
+                .update("outline", new LoginProviderService.Patch(null, null, null, null, null, false, null));
 
         assertThat(saved.isEnabled()).isFalse();
     }
@@ -642,7 +648,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(existing));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        adminService().update("gitlab", new LoginProviderService.Patch(null, null, null, "new-secret", null, null, null));
+        adminService()
+                .update("gitlab", new LoginProviderService.Patch(null, null, null, "new-secret", null, null, null));
         assertThat(existing.clientSecret(SECRETS)).isEqualTo("new-secret");
     }
 

@@ -293,7 +293,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
         assertThat(onlyIdentity(registration, first.subject()).identifier()).isEqualTo("zz00aaa");
 
-        SignIn second = signIn(registration, null, claims -> claims.claim("preferred_username", "zz00aaa"), first.subject());
+        SignIn second =
+                signIn(registration, null, claims -> claims.claim("preferred_username", "zz00aaa"), first.subject());
 
         assertThat(second.sessionCookie()).isTrue();
         assertThat(onlyIdentity(registration, second.subject()).identifier()).isNull();
@@ -302,7 +303,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldClearAnInvalidIdentifierAndStillSignIn() {
         String registration = providerWithClaim("invalid-claim", "uid");
-        List<Object> invalidValues = List.of("", "z".repeat(65), "zz00 aaa", "zz00\u00a0aaa", "zz00\u0001aaa", List.of("zz00aaa"));
+        List<Object> invalidValues =
+                List.of("", "z".repeat(65), "zz00 aaa", "zz00\u00a0aaa", "zz00\u0001aaa", List.of("zz00aaa"));
         for (Object invalid : invalidValues) {
             SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
             assertThat(onlyIdentity(registration, first.subject()).identifier()).isEqualTo("zz00aaa");
@@ -310,7 +312,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             SignIn second = signIn(registration, null, claims -> claims.claim("uid", invalid), first.subject());
 
             assertThat(second.sessionCookie()).isTrue();
-            assertThat(onlyIdentity(registration, second.subject()).identifier()).isNull();
+            assertThat(onlyIdentity(registration, second.subject()).identifier())
+                    .isNull();
         }
     }
 
@@ -332,7 +335,10 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");
         jdbc.update(
                 "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
-                ownerId, githubId, "1234", "SIGN_IN");
+                ownerId,
+                githubId,
+                "1234",
+                "SIGN_IN");
 
         SignIn linked = signIn(registration, owner, claims -> claims.claim("uid", "zz00aaa"));
 
@@ -341,8 +347,11 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(oidc.accountId()).isEqualTo(ownerId);
         assertThat(oidc.identifier()).isEqualTo("zz00aaa");
         assertThat(jdbc.queryForObject(
-                "SELECT identifier FROM identity WHERE account_id = ? AND provider_id = ?",
-                String.class, ownerId, githubId)).isNull();
+                        "SELECT identifier FROM identity WHERE account_id = ? AND provider_id = ?",
+                        String.class,
+                        ownerId,
+                        githubId))
+                .isNull();
     }
 
     @Test
@@ -352,13 +361,18 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         SignIn login = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
         IdentityRow identity = onlyIdentity(registration, login.subject());
 
-        assertThat(identityAttributes.identifierOf(identity.accountId(), registration)).contains("zz00aaa");
-        assertThat(identityAttributes.identifierOf(identity.accountId(), otherRegistration)).isEmpty();
-        assertThat(identityAttributes.identifierOf(identity.accountId(), "unknown-provider")).isEmpty();
+        assertThat(identityAttributes.identifierOf(identity.accountId(), registration))
+                .contains("zz00aaa");
+        assertThat(identityAttributes.identifierOf(identity.accountId(), otherRegistration))
+                .isEmpty();
+        assertThat(identityAttributes.identifierOf(identity.accountId(), "unknown-provider"))
+                .isEmpty();
         jdbc.update(
                 "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ?",
-                identity.accountId(), identity.providerId());
-        assertThat(identityAttributes.identifierOf(identity.accountId(), registration)).isEmpty();
+                identity.accountId(),
+                identity.providerId());
+        assertThat(identityAttributes.identifierOf(identity.accountId(), registration))
+                .isEmpty();
         assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).isEmpty();
     }
 
@@ -374,7 +388,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 1))
                 .hasSize(1)
                 .allMatch(id -> id == first || id == second);
-        assertThat(identityAttributes.holdersOf(otherRegistration, "zz00aaa", 2)).containsExactly(other);
+        assertThat(identityAttributes.holdersOf(otherRegistration, "zz00aaa", 2))
+                .containsExactly(other);
     }
 
     @Test
@@ -388,12 +403,18 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .headers(headers -> headers.setBearerAuth(sessionOf(admin)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of(
-                        "registrationId", registration,
-                        "type", "OIDC",
-                        "baseUrl", IDP.issuer(registration),
-                        "clientId", CLIENT_ID,
-                        "clientSecret", CLIENT_SECRET,
-                        "identifierClaim", "uid"))
+                        "registrationId",
+                        registration,
+                        "type",
+                        "OIDC",
+                        "baseUrl",
+                        IDP.issuer(registration),
+                        "clientId",
+                        CLIENT_ID,
+                        "clientSecret",
+                        CLIENT_SECRET,
+                        "identifierClaim",
+                        "uid"))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -485,7 +506,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(String.class)
-                .value(body -> assertThat(body).contains(registration, "identifierClaim").doesNotContain("zz00aaa"));
+                .value(body -> assertThat(body)
+                        .contains(registration, "identifierClaim")
+                        .doesNotContain("zz00aaa"));
         web.get()
                 .uri("/user/identities")
                 .cookie(authProperties.cookieName(), sessionOf(owner))
@@ -666,7 +689,11 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private record IdentityRow(
-            long accountId, long providerId, String teamKey, String linkedVia, @Nullable String identifier) {}
+            long accountId,
+            long providerId,
+            String teamKey,
+            String linkedVia,
+            @Nullable String identifier) {}
 
     private IdentityRow onlyIdentity(String registration, String subject) {
         List<IdentityRow> found = identitiesOf(registration, subject);
@@ -681,7 +708,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 JOIN identity_provider p ON p.id=i.provider_id
                 WHERE p.type='OIDC' AND p.server_url=? AND i.provider_user_key=?
                 """,
-                (rs, row) -> new IdentityRow(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)),
+                (rs, row) -> new IdentityRow(
+                        rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)),
                 IDP.issuer(Objects.requireNonNull(realms.get(registration))),
                 subject);
     }

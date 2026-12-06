@@ -138,8 +138,10 @@ public class LoginProviderAdminController {
             @NonNull String displayName,
             @NonNull String baseUrl,
             @NonNull String scopes,
+
             @Nullable @Schema(description = "Name of the OpenID Connect ID token claim used as the identifier")
             String identifierClaim,
+
             boolean enabled,
             boolean seededFromEnv,
 
@@ -193,6 +195,7 @@ public class LoginProviderAdminController {
             @Nullable String scopes,
             @Nullable Boolean enabled,
 
-            @Nullable @Schema(description = "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.")
+            @Nullable
+            @Schema(description = "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.")
             String identifierClaim) {}
 }

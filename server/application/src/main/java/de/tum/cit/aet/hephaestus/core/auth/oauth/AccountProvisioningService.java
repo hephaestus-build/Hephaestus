@@ -121,12 +121,14 @@ public class AccountProvisioningService {
         ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
         if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
             String claim = provider.getIdentifierClaim();
-            Object value = claim == null ? null : oidcUser.getIdToken().getClaims().get(claim);
+            Object value =
+                    claim == null ? null : oidcUser.getIdToken().getClaims().get(claim);
             identityRepository.updateOidcIdentifier(
                     providerId,
                     subject,
                     Objects.requireNonNull(result.account().getId()),
-                    IdentifierClaim.normalize(value instanceof String text ? text : null).orElse(null));
+                    IdentifierClaim.normalize(value instanceof String text ? text : null)
+                            .orElse(null));
         }
         return result;
     }

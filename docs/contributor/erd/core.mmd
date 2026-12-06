@@ -163,6 +163,7 @@ erDiagram
         TIMESTAMPTZ linked_at "NOT NULL"
         TIMESTAMPTZ last_login_at
         TIMESTAMPTZ disabled_at
+        VARCHAR(64) identifier
     }
 
     IdentityRestriction {
@@ -228,6 +229,7 @@ erDiagram
         BOOLEAN seeded_from_env "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) identifier_claim
     }
 
     McpClientGrant {

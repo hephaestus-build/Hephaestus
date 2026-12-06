@@ -1722,6 +1722,10 @@ export type CreateLoginProviderRequest = {
 	 */
 	displayName?: string;
 	/**
+	 * Optional name of an OpenID Connect ID token claim
+	 */
+	identifierClaim?: string;
+	/**
 	 * Stable id used in the OAuth callback path and identity resolution
 	 */
 	registrationId: string;
@@ -3687,6 +3691,10 @@ export type LoginProviderView = {
 	createdAt: Date;
 	displayName: string;
 	enabled?: boolean;
+	/**
+	 * Name of the OpenID Connect ID token claim used as the identifier
+	 */
+	identifierClaim?: string;
 	/**
 	 * Redirect/callback URI to register on the upstream OAuth app
 	 */
@@ -8735,6 +8743,10 @@ export type UpdateLoginProviderRequest = {
 	clientSecret?: string;
 	displayName?: string;
 	enabled?: boolean;
+	/**
+	 * OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.
+	 */
+	identifierClaim?: string;
 	scopes?: string;
 };
 
