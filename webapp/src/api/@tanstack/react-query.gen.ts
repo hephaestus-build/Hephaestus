@@ -266,9 +266,11 @@ export { createTeamProjectJoinLinkMutation } from "./react-query/createTeamProje
 export { createWorkspaceMutation } from "./react-query/createWorkspace.gen.js";
 export { declineGitHubInstallationMutation } from "./react-query/declineGitHubInstallation.gen.js";
 export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRelease.gen.js";
+export { deleteConversationMutation } from "./react-query/deleteConversation.gen.js";
 export { deleteConversationEntryMutation } from "./react-query/deleteConversationEntry.gen.js";
 export { deleteCurrentUserMutation } from "./react-query/deleteCurrentUser.gen.js";
 export { deleteOutlineCollectionMutation } from "./react-query/deleteOutlineCollection.gen.js";
+export { deletePersonalConversationMutation } from "./react-query/deletePersonalConversation.gen.js";
 export { deletePersonalConversationEntryMutation } from "./react-query/deletePersonalConversationEntry.gen.js";
 export { deletePracticeMutation } from "./react-query/deletePractice.gen.js";
 export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.gen.js";

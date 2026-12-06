@@ -322,18 +322,24 @@ import type {
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseErrors,
 	DeclinePracticeReleaseResponses,
+	DeleteConversationData,
 	DeleteConversationEntryData,
 	DeleteConversationEntryErrors,
 	DeleteConversationEntryResponses,
+	DeleteConversationErrors,
+	DeleteConversationResponses,
 	DeleteCurrentUserData,
 	DeleteCurrentUserErrors,
 	DeleteCurrentUserResponses,
 	DeleteOutlineCollectionData,
 	DeleteOutlineCollectionErrors,
 	DeleteOutlineCollectionResponses,
+	DeletePersonalConversationData,
 	DeletePersonalConversationEntryData,
 	DeletePersonalConversationEntryErrors,
 	DeletePersonalConversationEntryResponses,
+	DeletePersonalConversationErrors,
+	DeletePersonalConversationResponses,
 	DeletePracticeData,
 	DeletePracticeDraftData,
 	DeletePracticeDraftErrors,
@@ -4708,6 +4714,34 @@ export const updateResearchConsent = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Delete your own conversation
+ *
+ * Erases every question in it and everything Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Deleting a conversation that has nothing in it changes nothing.
+ */
+export const deletePersonalConversation = <ThrowOnError extends boolean = false>(
+	options?: Options<DeletePersonalConversationData, ThrowOnError>,
+): RequestResult<
+	DeletePersonalConversationResponses,
+	DeletePersonalConversationErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).delete<
+		DeletePersonalConversationResponses,
+		DeletePersonalConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/conversation",
+		...options,
+	});
+
+/**
  * Your own conversation: what runs now, its threads and how far it reached
  *
  * An account that never asked gets the empty conversation, with no id. This conversation has no read marker in 1.0, so lastReadAt is absent.
@@ -4844,7 +4878,7 @@ export const setPersonalConversationVote = <ThrowOnError extends boolean = false
 /**
  * Ask Hephaestus in your own conversation
  *
- * Stores the question before anything is shown and opens one request. Repeating a requestId returns the first submission. Anchors are not accepted here in 1.0.
+ * Stores the question before anything is shown and opens one request. Repeating a requestId returns the first submission. Anchors and threads are not accepted here in 1.0.
  */
 export const submitPersonalConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<SubmitPersonalConversationTurnData, ThrowOnError>,
@@ -6860,6 +6894,30 @@ export const updateConnectionStatus = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Delete your conversation in this workspace
+ *
+ * Erases every message in it and its threads, with every entry Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Deleting a conversation that has nothing in it changes nothing.
+ */
+export const deleteConversation = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteConversationData, ThrowOnError>,
+): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteConversationResponses,
+		DeleteConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/conversation",
+		...options,
 	});
 
 /**

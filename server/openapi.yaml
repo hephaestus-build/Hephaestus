@@ -5518,6 +5518,42 @@ paths:
       tags:
       - Consent
   /user/conversation:
+    delete:
+      description: Erases every question in it and everything Hephaestus derived from
+        them. A question Hephaestus has not answered yet is not answered. Deleting
+        a conversation that has nothing in it changes nothing.
+      operationId: deletePersonalConversation
+      responses:
+        "204":
+          description: The conversation is deleted
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus is busy with this conversation (conversation-busy)
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              required: true
+              schema:
+                type: integer
+              style: simple
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete your own conversation
+      tags:
+      - Conversation
     get:
       description: "An account that never asked gets the empty conversation, with\
         \ no id. This conversation has no read marker in 1.0, so lastReadAt is absent."
@@ -5731,8 +5767,8 @@ paths:
   /user/conversation/turns:
     post:
       description: Stores the question before anything is shown and opens one request.
-        Repeating a requestId returns the first submission. Anchors are not accepted
-        here in 1.0.
+        Repeating a requestId returns the first submission. Anchors and threads are
+        not accepted here in 1.0.
       operationId: submitPersonalConversationTurn
       requestBody:
         content:
@@ -5753,8 +5789,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus declines the person (conversation-refused), or\
-            \ the question is rejected (conversation-rejected): an anchor, too many\
-            \ follow-ups, a reused requestId or a parent that cannot have a thread"
+            \ the question is rejected (conversation-rejected): an anchor, a reused\
+            \ requestId, a thread parent, or erased data"
         "4XX":
           content:
             application/problem+json:
@@ -9794,6 +9830,39 @@ paths:
       tags:
       - Connections
   /workspaces/{workspaceSlug}/conversation:
+    delete:
+      description: "Erases every message in it and its threads, with every entry Hephaestus\
+        \ derived from them. A question Hephaestus has not answered yet is not answered.\
+        \ Deleting a conversation that has nothing in it changes nothing."
+      operationId: deleteConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "204":
+          description: The conversation is deleted
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete your conversation in this workspace
+      tags:
+      - Conversation
     get:
       operationId: getConversation
       parameters:

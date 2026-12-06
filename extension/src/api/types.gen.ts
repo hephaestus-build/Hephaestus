@@ -14885,6 +14885,41 @@ export type UpdateResearchConsentResponses = {
 export type UpdateResearchConsentResponse =
 	UpdateResearchConsentResponses[keyof UpdateResearchConsentResponses];
 
+export type DeletePersonalConversationData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/conversation";
+};
+
+export type DeletePersonalConversationErrors = {
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeletePersonalConversationError =
+	DeletePersonalConversationErrors[keyof DeletePersonalConversationErrors];
+
+export type DeletePersonalConversationResponses = {
+	/**
+	 * The conversation is deleted
+	 */
+	204: void;
+};
+
+export type DeletePersonalConversationResponse =
+	DeletePersonalConversationResponses[keyof DeletePersonalConversationResponses];
+
 export type GetPersonalConversationData = {
 	body?: never;
 	path?: never;
@@ -15074,7 +15109,7 @@ export type SubmitPersonalConversationTurnData = {
 
 export type SubmitPersonalConversationTurnErrors = {
 	/**
-	 * Hephaestus declines the person (conversation-refused), or the question is rejected (conversation-rejected): an anchor, too many follow-ups, a reused requestId or a parent that cannot have a thread
+	 * Hephaestus declines the person (conversation-refused), or the question is rejected (conversation-rejected): an anchor, a reused requestId, a thread parent, or erased data
 	 */
 	409: ProblemDetail;
 	/**
@@ -18463,6 +18498,41 @@ export type UpdateConnectionStatusResponses = {
 
 export type UpdateConnectionStatusResponse =
 	UpdateConnectionStatusResponses[keyof UpdateConnectionStatusResponses];
+
+export type DeleteConversationData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversation";
+};
+
+export type DeleteConversationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
+
+export type DeleteConversationResponses = {
+	/**
+	 * The conversation is deleted
+	 */
+	204: void;
+};
+
+export type DeleteConversationResponse =
+	DeleteConversationResponses[keyof DeleteConversationResponses];
 
 export type GetConversationData = {
 	body?: never;

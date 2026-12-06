@@ -13,7 +13,7 @@ import type {
 /**
  * Ask Hephaestus in your own conversation
  *
- * Stores the question before anything is shown and opens one request. Repeating a requestId returns the first submission. Anchors are not accepted here in 1.0.
+ * Stores the question before anything is shown and opens one request. Repeating a requestId returns the first submission. Anchors and threads are not accepted here in 1.0.
  */
 export const submitPersonalConversationTurnMutation = (
 	options?: Partial<Options<SubmitPersonalConversationTurnData>>,
