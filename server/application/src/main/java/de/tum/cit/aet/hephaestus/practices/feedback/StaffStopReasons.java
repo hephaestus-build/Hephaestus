@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.util.EnumSet;
 import java.util.Set;
@@ -31,21 +32,36 @@ final class StaffStopReasons {
 
     /**
      * Whether an answer of the developer held this back. Staff read such feedback as the composer's own withholding of
-     * feedback on the work, which has no text and no copy: its reason, {@link FeedbackStopReason#NOT_SENT_AGAIN}, is
-     * then all they read. Its text or copies would tell staff that the developer answered (ADR 0164, amendment of
-     * 2026-12-05). The row keeps the exact reason.
+     * the same destination: its reason, {@link FeedbackStopReason#NOT_SENT_AGAIN}, with no text and no digest, and the
+     * copies the composer's has ({@link #hidesCopy}). Anything more would tell staff that the developer answered (ADR
+     * 0164, amendment of 2026-12-05). The row keeps the exact reason.
      */
     static boolean heldForAnswer(@Nullable FeedbackStopReason reason) {
         return reason != null && ANSWERED.contains(reason);
     }
 
     /**
-     * Whether staff read no trace of a copy: one of feedback that an answer held back, or one that an answer held back
-     * while its feedback went on. Since #5715 an answer holds back only whole feedback, but a piece stored before that
-     * can hold back one note, and a held note beside posted ones would say that the developer answered.
+     * Whether staff read no trace of a copy.
+     *
+     * <ul>
+     *   <li>Feedback on the work that an answer held back keeps none: the composer's quiet review on the work has no
+     *       summary and no note. A quiet conversation piece keeps its chat turn, as the composer's does.
+     *   <li>A copy that an answer held back while its feedback went on is left out. Since #5715 an answer holds back
+     *       only whole feedback, but a piece stored before that can hold back one note, and a held note beside posted
+     *       ones would say that the developer answered.
+     * </ul>
      */
-    static boolean hidesCopy(@Nullable FeedbackStopReason feedback, @Nullable FeedbackStopReason copy) {
-        return heldForAnswer(feedback) || heldForAnswer(copy);
+    static boolean hidesCopy(
+            FeedbackDestination destination,
+            @Nullable FeedbackStopReason feedback,
+            @Nullable FeedbackStopReason copy) {
+        if (heldForAnswer(feedback)) return destination == FeedbackDestination.ON_WORK;
+        return heldForAnswer(copy);
+    }
+
+    /** Whether staff read the content digest: never for a reason that reads as {@link #NOT_SENT_AGAIN}. */
+    static boolean showsDigest(@Nullable FeedbackStopReason stored) {
+        return shown(stored) != FeedbackStopReason.NOT_SENT_AGAIN;
     }
 
     static @Nullable FeedbackStopReason shown(@Nullable FeedbackStopReason stored) {

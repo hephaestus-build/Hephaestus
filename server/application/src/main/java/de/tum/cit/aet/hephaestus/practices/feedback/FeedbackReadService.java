@@ -96,7 +96,7 @@ public class FeedbackReadService {
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
-                .filter(copy -> !StaffStopReasons.hidesCopy(row.getStopReason(), copy.getStopReason()))
+                .filter(copy -> !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
         var activeSend = sends.current(workspaceId, id).map(FeedbackSendDTO::from).stream()
@@ -126,7 +126,7 @@ public class FeedbackReadService {
                 activeSend,
                 history(workspaceId, id),
                 checks(row),
-                readable ? digests.current(workspaceId, id) : null);
+                readable && StaffStopReasons.showsDigest(row.getStopReason()) ? digests.current(workspaceId, id) : null);
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {

@@ -66,6 +66,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,6 +91,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     FeedbackPreparationStore preparations;
+
+    @Autowired
+    FeedbackReadService staffReads;
 
     @Autowired
     OnWorkFeedback onWork;
@@ -324,6 +328,100 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft)))
                 .isEqualTo(receipt);
         assertThat(provider.noteCreates).isZero();
+    }
+
+    /**
+     * Staff read feedback that an answer held back as the composer's own withholding of the same destination (ADR 0164,
+     * amendment of 2026-12-05): the rows below are built by preparation, as production builds them, and each reads the
+     * same. On the work: no text, no copy, no digest. In a conversation: one chat turn, not sent again.
+     */
+    @Test
+    void shouldReadFeedbackOnTheWorkThatAnAnswerHeldBackAsTheComposersWithholding() {
+        var concerns = twoProblems();
+        disagreeWith(concerns.toArray(Problem[]::new));
+        var held = twoNotes(FeedbackIds.onWork(workspace.getId(), reviewId, developerId), concerns);
+        store.prepareAll(workspace.getId(), reviewId, List.of(held));
+
+        assertThat(staffShape(held.id())).isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, false, List.of(), 0));
+    }
+
+    @Test
+    void shouldReadTheComposersWithholdingOnTheWorkAsAHeldPieceReads() {
+        var quiet = quiet(FeedbackDestination.ON_WORK, List.of());
+        store.prepareAll(workspace.getId(), reviewId, List.of(quiet));
+
+        assertThat(staffShape(quiet.id())).isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, false, List.of(), 0));
+    }
+
+    @Test
+    void shouldReadConversationFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
+        disagreeWith(twoProblems().toArray(Problem[]::new));
+        var held = conversation(developerId);
+        store.prepareAll(workspace.getId(), reviewId, List.of(held));
+
+        assertThat(current(held.id()).getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        assertThat(staffShape(held.id()))
+                .isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
+    }
+
+    @Test
+    void shouldReadTheComposersWithholdingInAConversationAsAHeldPieceReads() {
+        UUID id = FeedbackIds.withheld(
+                workspace.getId(), reviewId, developerId, FeedbackDestination.CONVERSATION, supportingResult.getId());
+        UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
+        var quiet = quiet(
+                FeedbackDestination.CONVERSATION,
+                List.of(new FeedbackCopyInput(
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)));
+        store.prepareAll(workspace.getId(), reviewId, List.of(quiet));
+
+        assertThat(staffShape(quiet.id()))
+                .isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
+    }
+
+    /** What a staff read of one piece shows of the way it was held back. */
+    private record StaffShape(
+            String stopReason,
+            @Nullable String body,
+            @Nullable String contentDigest,
+            boolean textHidden,
+            List<String> copies,
+            int withheldCopies) {}
+
+    private StaffShape staffShape(UUID id) {
+        var detail = staffReads.detail(workspace.getId(), id);
+        return new StaffShape(
+                String.valueOf(detail.stopReason()),
+                detail.body(),
+                detail.contentDigest(),
+                detail.textHidden(),
+                detail.copies().stream()
+                        .map(copy -> copy.kind() + " " + copy.state() + " " + copy.stopReason())
+                        .toList(),
+                detail.copyCounts().withheld());
+    }
+
+    /** A quiet decision of the composer, as `CompositionPackages` and `FeedbackDraftBuilder` build one. */
+    private FeedbackDraft quiet(FeedbackDestination destination, List<FeedbackCopyInput> copies) {
+        return new FeedbackDraft(
+                FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, supportingResult.getId()),
+                workspace.getId(),
+                reviewId,
+                itemId,
+                developerId,
+                destination,
+                FeedbackState.WITHHELD,
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                null,
+                List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
+                copies,
+                Map.of(),
+                new FeedbackCompositionTrace(List.of(), List.of(), null, null),
+                null);
+    }
+
+    private Feedback current(UUID id) {
+        return feedback.findByIdAndWorkspaceId(id, workspace.getId()).orElseThrow();
     }
 
     @Test

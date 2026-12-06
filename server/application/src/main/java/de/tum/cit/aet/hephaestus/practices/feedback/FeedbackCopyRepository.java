@@ -24,13 +24,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         SELECT new de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository$CopyCount(
             c.feedbackId, c.state, COUNT(c), COUNT(c.body))
         FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
-          AND (c.stopReason IS NULL OR c.stopReason NOT IN (
-                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
-                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE))
-          AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId
-              AND f.stopReason IN (
-                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
-                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE))
+          AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId AND (
+              (f.destination = de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination.ON_WORK AND f.stopReason IN (
+                  de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
+                  de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE))
+              OR (c.stopReason IN (
+                      de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
+                      de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE)
+                  AND (f.stopReason IS NULL OR f.stopReason NOT IN (
+                      de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
+                      de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE)))))
         GROUP BY c.feedbackId, c.state
         """)
     List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds);

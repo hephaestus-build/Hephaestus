@@ -230,7 +230,44 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.copies.length()")
                 .isEqualTo(0)
                 .jsonPath("$.copyCounts.withheld")
-                .isEqualTo(0);
+                .isEqualTo(0)
+                .jsonPath("$.contentDigest")
+                .isEmpty();
+    }
+
+    /** A practice-page piece has no copy on either path, and staff read neither its text nor its digest. */
+    @Test
+    @WithAdminUser
+    void shouldReadPracticePageFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
+        for (var reason : List.of(
+                FeedbackStopReason.REACTED_DISAGREE,
+                FeedbackStopReason.REACTED_NOT_APPLICABLE,
+                FeedbackStopReason.COMPOSER_WITHHELD)) {
+            var parent = feedback.saveAndFlush(Feedback.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .reviewId(reviewId)
+                    .itemId(itemId)
+                    .developerId(developerId)
+                    .destination(FeedbackDestination.PRACTICE_PAGE)
+                    .state(FeedbackState.WITHHELD)
+                    .stopReason(reason)
+                    .checks(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason)))
+                    .body(reason == FeedbackStopReason.COMPOSER_WITHHELD ? null : "Private page text.")
+                    .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
+                    .build());
+            detail(parent)
+                    .jsonPath("$.stopReason")
+                    .isEqualTo("NOT_SENT_AGAIN")
+                    .jsonPath("$.body")
+                    .isEmpty()
+                    .jsonPath("$.textHidden")
+                    .isEqualTo(true)
+                    .jsonPath("$.copies.length()")
+                    .isEqualTo(0)
+                    .jsonPath("$.contentDigest")
+                    .isEmpty();
+        }
     }
 
     /** As `CompositionPackages` stores a quiet review on the work: no summary, no note, so no text and no copy. */
