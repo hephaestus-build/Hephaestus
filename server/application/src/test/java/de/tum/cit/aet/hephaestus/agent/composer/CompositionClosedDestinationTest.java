@@ -1,14 +1,19 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -18,6 +23,65 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Tag("unit")
 class CompositionClosedDestinationTest {
+
+    @Test
+    void shouldPublishTheAnsweredWithholdingInTheSamePrivatePackage() throws Exception {
+        var replay = ComposerReplay.load("resumed-private");
+        replay.putObject("earlierDecisions");
+        var server = new ComposerReplay.Server(ComposerReplay.basis(replay));
+        var read = server.compositionAdmissions.compositionAdmission(server.job);
+        var answered = read.response().admitted().get(1);
+        var destination = FeedbackDestination.CONVERSATION;
+        when(server.compositionAdmissions.compositionAdmission(server.job))
+                .thenReturn(new CompositionAdmissions.CompositionAdmission(
+                        read.response(),
+                        Set.of(answered.problems().getFirst().id()),
+                        Map.of(destination, List.of(answered.resultId()))));
+        var identity = new ResultAdmissionService.AdmissionIdentity(
+                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
+        assertThat(server.closing()
+                        .close(
+                                server.job,
+                                identity,
+                                Map.of(
+                                        destination,
+                                        CompositionStop.DEADLINE,
+                                        FeedbackDestination.PRACTICE_PAGE,
+                                        CompositionStop.DEADLINE)))
+                .isEqualTo(CompositionStop.DEADLINE);
+        assertThat(server.accepted).isEmpty();
+        var sessions = server.sessions();
+        assertThat(sessions.next(
+                        server.job, identity, Set.of(FeedbackDestination.ON_WORK, FeedbackDestination.PRACTICE_PAGE)))
+                .hasValueSatisfying(next -> assertThat(((CompositionSessions.Session) next).destination())
+                        .isEqualTo(destination));
+        var deadline = Instant.now().plusSeconds(60);
+        var arguments = replay.path("responses").path(2).path("arguments");
+        var checked = sessions.tool(
+                server.job,
+                identity,
+                new CompositionSessions.ToolCall(destination, "check", "check_package", arguments, null, deadline));
+        var mapper = new JsonMapper();
+        var receipt = mapper.readTree(checked.text());
+        var publish = JsonNodeFactory.instance
+                .objectNode()
+                .put("draftId", receipt.path("draftId").asString());
+        var published = sessions.tool(
+                server.job,
+                identity,
+                new CompositionSessions.ToolCall(destination, "publish", "publish_package", publish, null, deadline));
+
+        assertThat(published.published()).as(published.text()).isTrue();
+        assertThat(server.accepted).singleElement().satisfies(batch -> {
+            assertThat(batch.composition())
+                    .extracting(piece -> piece.withheldReason())
+                    .containsExactly(FeedbackStopReason.COMPOSER_WITHHELD, FeedbackStopReason.NOTHING_NEW);
+            assertThat(batch.composition().getLast().resultIds()).containsExactly(answered.resultId());
+        });
+        var publishedReceipt = mapper.readTree(published.text());
+        assertThat(publishedReceipt.path("feedbackIds").size()).isEqualTo(1);
+        assertThat(publishedReceipt.has("digest")).isFalse();
+    }
 
     @Test
     void shouldStopTheSessionAndRecordRoutingUnavailableWhenTheRoutingReadFailsAfterTheSessionOpened()

@@ -3778,7 +3778,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         assertThat(quietReview(false, false)).isEqualTo(quietReview(true, false));
     }
 
+    @Test
+    void shouldReadTheSameWithholdingDuringAModelOutageWithOrWithoutAnAnswer() {
+        assertThat(quietReview(false, false, CompositionStop.MODEL_UNAVAILABLE))
+                .isEqualTo(quietReview(true, false, CompositionStop.MODEL_UNAVAILABLE));
+    }
+
     private byte[] quietReview(boolean answered, boolean sibling) {
+        return quietReview(answered, sibling, null);
+    }
+
+    private byte[] quietReview(boolean answered, boolean sibling, @Nullable CompositionStop serverStop) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var request = request(review);
             if (sibling) {
@@ -3829,7 +3839,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var next = sessions.next(job, identity(job), Set.of())
                         .filter(value -> value instanceof CompositionSessions.Session session
                                 && session.destination() == FeedbackDestination.ON_WORK);
-                if (answered && !sibling) {
+                if (serverStop != null) {
+                    assertThat(closing().withholdOpen(job, identity(job), serverStop))
+                            .isNull();
+                } else if (answered && !sibling) {
                     assertThat(next).isEmpty();
                     assertThat(closing().close(job, identity(job), Map.of())).isNull();
                 } else {
@@ -3853,7 +3866,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     assertThat(published.published()).as(published.text()).isTrue();
                 }
             }
-            int calls = answered && !sibling ? 0 : 1;
+            int calls = serverStop != null || (answered && !sibling) ? 0 : 1;
             var usage = context.getBean(ReviewRuntimeQuery.class).usage(review.workspaceId(), review.reviewId());
             assertThat(usage.attempts()).singleElement().satisfies(attempt -> {
                 assertThat(attempt.jobId()).isEqualTo(job.getId());
@@ -3904,7 +3917,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(trace.withheld()).anySatisfy(decision -> {
                 assertThat(decision.basedOn()).contains(new FeedbackCompositionTrace.Support(first.resultId(), null));
                 assertThat(decision.reason())
-                        .isEqualTo(answered ? FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED : "BELOW_BAR");
+                        .isEqualTo(
+                                serverStop != null || answered
+                                        ? FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED
+                                        : "BELOW_BAR");
             });
             var detail = Objects.requireNonNull(http.get()
                     .uri(
@@ -3918,7 +3934,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .expectBody(ObjectNode.class)
                     .returnResult()
                     .getResponseBody());
-            assertThat(detail.path("stopReason").asString()).isEqualTo("NOT_SENT_AGAIN");
+            assertThat(detail.path("stopReason").asString())
+                    .isEqualTo(
+                            serverStop == null
+                                    ? "NOT_SENT_AGAIN"
+                                    : serverStop.reason().name());
             assertThat(detail.path("basis").size()).isEqualTo(admitted.size());
             detail.remove(List.of("id", "reviewId", "createdAt"));
             maskQuietReviewItem(detail.path("item"));

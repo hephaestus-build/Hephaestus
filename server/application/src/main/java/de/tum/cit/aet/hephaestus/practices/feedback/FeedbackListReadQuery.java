@@ -101,7 +101,7 @@ public class FeedbackListReadQuery {
                                 .map(Feedback::getDeveloperId)
                                 .distinct()
                                 .toList()),
-                basis.readAll(workspaceId, ids),
+                basis.readAll(workspaceId, feedback),
                 copyFacts,
                 visibility.withdrawnAt(workspaceId, ids).keySet());
     }

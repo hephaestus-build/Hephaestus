@@ -632,9 +632,16 @@ public class CompositionSessions {
                     destination,
                     "Publication refused; nothing was accepted: This destination already accepted its package; do not publish another.");
         try {
-            var receipt = admission.publishPackage(identity, proposal);
+            var pending = current.state().nothingNew().getOrDefault(destination, List.of());
+            var batch = CompositionPackages.withPrivateWithholdings(proposal, destination, pending);
+            var receipt = admission.publishPackage(identity, batch);
             return new Answered(
-                    new ToolResult(publicationReceipt(id, receipt), true, null, null),
+                    new ToolResult(
+                            privatePublicationReceipt(
+                                    id, receipt, proposal.composition().size()),
+                            true,
+                            null,
+                            null),
                     new CompositionToolTrace.Decision(destination, id, null, true, null));
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(destination, "Publication refused; nothing was accepted: " + textRefusal(refused));
@@ -769,16 +776,27 @@ public class CompositionSessions {
     }
 
     private static String publicationReceipt(String id, PreparedPackage receipt) {
-        var result = JSON.objectNode()
-                .put("draftId", id)
-                .put("accepted", true)
-                .put("digest", receipt.packageDigest())
-                .put("acceptedAt", receipt.preparedAt().toString())
+        return publicationReceipt(
+                id, receipt, receipt.packageDigest(), receipt.pieces().size());
+    }
+
+    private static String privatePublicationReceipt(String id, PreparedPackage receipt, int authoredPieces) {
+        // The atomic batch can also contain quiet decisions the server made outside this session.
+        return publicationReceipt(id, receipt, null, authoredPieces);
+    }
+
+    private static String publicationReceipt(
+            String id, PreparedPackage receipt, @Nullable String digest, int visiblePieces) {
+        var result = JSON.objectNode().put("draftId", id).put("accepted", true);
+        if (digest != null) result.put("digest", digest);
+        result.put("acceptedAt", receipt.preparedAt().toString())
                 .put(
                         "next",
                         "Publication is accepted through the server's approval and delivery path. Do not publish another package here.");
         var ids = result.putArray("feedbackIds");
-        receipt.pieces().forEach(piece -> ids.add(piece.feedbackId().toString()));
+        receipt.pieces().stream()
+                .limit(visiblePieces)
+                .forEach(piece -> ids.add(piece.feedbackId().toString()));
         return result.toString();
     }
 

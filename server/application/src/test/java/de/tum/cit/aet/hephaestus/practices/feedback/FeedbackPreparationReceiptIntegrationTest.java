@@ -20,14 +20,17 @@ import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
@@ -35,8 +38,10 @@ import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
@@ -50,11 +55,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -98,6 +105,21 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     FeedbackReadService staffReads;
+
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    ItemRepository items;
+
+    @Autowired
+    PracticeRepository practices;
+
+    @Autowired
+    ReviewIntegrationData reviewData;
+
+    @Autowired
+    AnsweredProblems answeredProblems;
 
     @MockitoSpyBean
     Clock clock;
@@ -341,17 +363,124 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldReadAClosedPracticeLikeAQuietPieceWhenAnotherPrivatePracticeRemains() {
+    void shouldReadAClosedPracticeLikeAQuietPieceInTheSamePrivateBatch() {
         when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
-        permitStaffBasis();
-        doReturn(AT.plusSeconds(60)).when(clock).instant();
+        var sibling = negativeResult();
+        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(supportingResult.getId(), sibling.getId()));
         for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
             UUID result = supportingResult.getId();
-            var answered = compositionDraft(
-                    FeedbackPackageFixtures.mixedPrivateWithholding(destination, result, "focused-tests"));
-            var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
-            assertThat(firstStaffRead(answered)).isEqualTo(firstStaffRead(quiet));
+            UUID other = sibling.getId();
+            var answered = compositionDrafts(
+                    FeedbackPackageFixtures.mixedPrivateBatch(destination, result, other, true), snapshots);
+            var quiet = compositionDrafts(
+                    FeedbackPackageFixtures.mixedPrivateBatch(destination, result, other, false), snapshots);
+            var at = AT.plusSeconds(60);
+            assertThat(readBatch(answered, at)).containsExactlyElementsOf(readBatch(quiet, at));
         }
+    }
+
+    private List<String> readBatch(List<FeedbackDraft> drafts, Instant at) {
+        doReturn(at, at.plusSeconds(1), at.plusSeconds(2)).when(clock).instant();
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            var receipt = store.prepareAll(workspace.getId(), reviewId, drafts);
+            assertThat(receipt.pieces()).hasSize(2);
+            var details = drafts.stream()
+                    .map(draft -> {
+                        var row = staffReads.detail(workspace.getId(), draft.id());
+                        assertThat(row.createdAt()).isEqualTo(receipt.preparedAt());
+                        return new String(staffBytes(draft.id()), StandardCharsets.UTF_8);
+                    })
+                    .toList();
+            tx.setRollbackOnly();
+            return details;
+        }));
+    }
+
+    @Test
+    void shouldKeepTheSameStaffBasisWhenAnAnsweredOccurrenceLeavesValidCardEvidence() throws IOException {
+        var scenario = new ReviewIntegrationData.Scenario(
+                workspace,
+                accounts.findById(developerId).orElseThrow(),
+                practices
+                        .findByIdAndWorkspaceId(supportingResult.getPracticeId(), workspace.getId())
+                        .orElseThrow(),
+                items.findById(itemId).orElseThrow());
+        var answered = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(1));
+        var remaining = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(2));
+        var all = Set.of(supportingResult.getId(), answered.getId(), remaining.getId());
+        var kept = Set.of(supportingResult.getId(), remaining.getId());
+        var cutoff = AT.plusSeconds(60);
+        doReturn(cutoff).when(clock).instant();
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(all);
+        when(resultVisibility.permitsShown(
+                        eq(workspace.getId()), anyList(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(all);
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        var composed = mapper.treeToValue(cardFixture().path("prepared"), ComposedFeedback.class);
+        var card = compositionDraft(new FeedbackPackage(composed.resultIds(), List.of(composed), false, null));
+        var before = cardStaffRead(card, new PageAnswerWindow(cutoff, all), all);
+
+        var note = feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(answered.getReviewId())
+                .itemId(answered.getItemId())
+                .developerId(developerId)
+                .destination(FeedbackDestination.CONVERSATION)
+                .state(FeedbackState.DELIVERED)
+                .body("Review an earlier failure.")
+                .createdAt(AT.plusSeconds(3))
+                .deliveredAt(AT.plusSeconds(3))
+                .build());
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(workspace.getId(), answered.getId())
+                .getFirst()
+                .getId();
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(note.getId(), answered.getId(), problem))
+                .workspaceId(workspace.getId())
+                .feedbackId(note.getId())
+                .resultId(answered.getId())
+                .problemId(problem)
+                .developerId(developerId)
+                .ordinal(0)
+                .build());
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(note.getId())
+                .resolution(FeedbackResolution.DISAGREE)
+                .createdAt(AT.plusSeconds(4))
+                .build());
+        assertThat(answeredProblems.answered(workspace.getId(), developerId, List.of(problem), cutoff, reviewId))
+                .containsExactly(problem);
+        assertThat(cardStaffRead(card, new PageAnswerWindow(cutoff, kept), kept))
+                .isEqualTo(before);
+    }
+
+    private byte[] cardStaffRead(FeedbackDraft card, PageAnswerWindow window, Set<UUID> delivered) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            store.prepareAll(workspace.getId(), reviewId, List.of(card), window);
+            assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId(), card.id()))
+                    .extracting(FeedbackBasis::getResultId)
+                    .containsExactlyInAnyOrderElementsOf(delivered);
+            var displayed = page.getOwnPracticePageFeedback(workspace.getId()).stream()
+                    .filter(row -> row.id().equals(card.id()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(displayed.evidence().stream().map(row -> row.resultId()))
+                    .containsExactlyInAnyOrderElementsOf(delivered);
+            assertThat(staffReads.detail(workspace.getId(), card.id()).resultCount())
+                    .isEqualTo(3);
+            var detail = staffBytes(card.id());
+            tx.setRollbackOnly();
+            return detail;
+        }));
     }
 
     @Test
@@ -442,13 +571,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private FeedbackDraft compositionDraft(FeedbackPackage composition) {
+        return compositionDrafts(composition, List.of(snapshot(supportingResult)))
+                .getFirst();
+    }
+
+    private List<FeedbackDraft> compositionDrafts(FeedbackPackage composition, List<AdmittedResultSnapshot> admitted) {
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         job.setInput(new ReviewJobInput(itemId, List.of()));
-        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(supportingResult)), List.of(), Map.of())
-                .getFirst();
+        return FeedbackDraftBuilder.build(job, composition, admitted, List.of(), Map.of());
     }
 
     private Feedback current(UUID id) {

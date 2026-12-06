@@ -352,6 +352,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                     || (draft.state() != FeedbackState.WITHHELD && (draft.body() != null) != (summaries == 1)))
                 throw new IllegalArgumentException("On-work copies must match their summary and anchored text.");
         }
+        var composition = JsonNodeFactory.instance.objectNode();
+        if (!prepared.staffBasis().isEmpty())
+            composition.set(FeedbackBasisRead.PAGE_STAFF_BASIS, new JsonMapper().valueToTree(prepared.staffBasis()));
         var row = Feedback.builder()
                 .id(draft.id())
                 .workspaceId(draft.workspaceId())
@@ -363,6 +366,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .stopReason(draft.stopReason())
                 .body(draft.body())
                 .checks(Map.copyOf(draft.checks()))
+                .composition(composition)
                 .createdAt(preparedAt)
                 .build();
         if (!privacy.holdForAccountWrite(draft.developerId()))

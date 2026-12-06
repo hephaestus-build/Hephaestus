@@ -45,6 +45,11 @@ public class CompositionAdmissions {
         return admission.answer(job, () -> {}, firstAdmission(run));
     }
 
+    /** A server stop applies to the eligible destinations before any composition answer exclusion. */
+    public CompositionAdmission beforeAnswers(ReviewJob job) {
+        return admission.answer(job, () -> {}, null);
+    }
+
     static Instant firstAdmission(AgentRun run) {
         // A plan's first admission is the composition run's first claim. A lost lease carries that time forward.
         return Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());

@@ -17,16 +17,21 @@ public final class FeedbackPackageFixtures {
         return CompositionPackages.withheld(destination, FeedbackStopReason.NOTHING_NEW, List.of(result));
     }
 
-    public static FeedbackPackage mixedPrivateWithholding(FeedbackDestination destination, UUID result, String slug) {
-        var sibling = UUID.randomUUID();
-        var problem = UUID.randomUUID();
-        return CompositionPackages.withheld(
-                destination,
-                FeedbackStopReason.NOTHING_NEW,
-                mixedPrivate(result, slug, sibling, problem)
-                        .nothingNew()
-                        .getOrDefault(destination, List.of())
-                        .getFirst());
+    public static FeedbackPackage mixedPrivateBatch(
+            FeedbackDestination destination, UUID result, UUID sibling, boolean answered) {
+        var authored = quiet(destination, sibling);
+        if (answered) {
+            var state = mixedPrivate(result, "answered", sibling, UUID.randomUUID());
+            return CompositionPackages.withPrivateWithholdings(
+                    authored, destination, state.nothingNew().getOrDefault(destination, List.of()));
+        }
+        return new FeedbackPackage(
+                List.of(sibling, result),
+                List.of(
+                        authored.composition().getFirst(),
+                        quiet(destination, result).composition().getFirst()),
+                false,
+                null);
     }
 
     static Admission mixedPrivate(UUID result, String slug, UUID sibling, UUID problem) {

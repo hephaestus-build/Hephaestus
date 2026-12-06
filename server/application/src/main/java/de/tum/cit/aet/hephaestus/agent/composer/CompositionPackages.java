@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -121,8 +122,32 @@ final class CompositionPackages {
 
     /** A destination no decision was composed for: withheld on these results, with the reason recorded. */
     static FeedbackPackage withheld(FeedbackDestination destination, FeedbackStopReason reason, List<UUID> resultIds) {
+        return withheldBatch(destination, reason, List.of(resultIds));
+    }
+
+    static FeedbackPackage withheldBatch(
+            FeedbackDestination destination, FeedbackStopReason reason, List<List<UUID>> bases) {
+        return request(
+                bases.stream().map(ids -> withholding(destination, reason, ids)).toList(),
+                destination == FeedbackDestination.ON_WORK,
+                null);
+    }
+
+    static FeedbackPackage withPrivateWithholdings(
+            FeedbackPackage authored, FeedbackDestination destination, List<List<UUID>> bases) {
+        if (bases.isEmpty()) return authored;
+        var composition = new ArrayList<>(authored.composition());
+        var cited = Set.copyOf(authored.basisResultIds());
+        bases.stream()
+                .filter(ids -> ids.stream().noneMatch(cited::contains))
+                .forEach(ids -> composition.add(withholding(destination, FeedbackStopReason.NOTHING_NEW, ids)));
+        return request(composition, false, null);
+    }
+
+    private static ComposedFeedback withholding(
+            FeedbackDestination destination, FeedbackStopReason reason, List<UUID> resultIds) {
         var support = resultIds.stream().map(id -> new Support(id, null)).toList();
-        var composed = new ComposedFeedback(
+        return new ComposedFeedback(
                 destination,
                 resultIds,
                 null,
@@ -134,7 +159,6 @@ final class CompositionPackages {
                         null,
                         destination == FeedbackDestination.ON_WORK ? null : resultIds.getFirst()),
                 null);
-        return request(List.of(composed), destination == FeedbackDestination.ON_WORK, null);
     }
 
     private static FeedbackPackage request(

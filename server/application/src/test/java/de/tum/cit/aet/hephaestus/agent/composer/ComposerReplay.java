@@ -487,11 +487,13 @@ final class ComposerReplay {
         private PreparedPackage accept(FeedbackPackage request) {
             accepted.add(request);
             int number = accepted.size();
-            var id = UUID.nameUUIDFromBytes(("feedback-" + number).getBytes(StandardCharsets.UTF_8));
-            return new PreparedPackage(
-                    "digest-" + number,
-                    PREPARED_AT,
-                    List.of(new PreparedFeedback(id, "digest-" + number, PREPARED_AT)));
+            var pieces = new ArrayList<PreparedFeedback>();
+            for (int index = 0; index < request.composition().size(); index++) {
+                var name = index == 0 ? Integer.toString(number) : number + "-" + index;
+                var id = UUID.nameUUIDFromBytes(("feedback-" + name).getBytes(StandardCharsets.UTF_8));
+                pieces.add(new PreparedFeedback(id, "digest-" + name, PREPARED_AT));
+            }
+            return new PreparedPackage("digest-" + number, PREPARED_AT, pieces);
         }
 
         /** The review on the work as its prepared rows read back: the latest public package preparation accepted. */

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -18,7 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,10 +83,20 @@ public class CompositionClosing {
             ReviewJob job,
             ResultAdmissionService.AdmissionIdentity identity,
             Map<FeedbackDestination, CompositionStop> stops) {
-        var plan = plans.plan(job, identity);
+        return close(job, identity, stops, plans.plan(job, identity));
+    }
+
+    private @Nullable CompositionStop close(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            Map<FeedbackDestination, CompositionStop> stops,
+            @Nullable CompositionPlans.Plan plan) {
         if (plan == null) return null;
         boolean last = lastAttempt(job);
         var confirmed = confirmed(job, plan, stops);
+        var requested = Set.copyOf(plan.request().destinations.keySet());
+        var owed = open(plan).stream()
+                .collect(Collectors.groupingBy(Open::destination, LinkedHashMap::new, Collectors.toList()));
         CompositionStop handedOn = null;
         for (var pending : plan.state().nothingNew().entrySet()) {
             if (pending.getKey() == FeedbackDestination.ON_WORK && plan.state().publicReviewed()) {
@@ -91,27 +104,35 @@ public class CompositionClosing {
                     repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.NO_DECISION.name());
                 continue;
             }
-            if (!plan.request().open(pending.getKey().name())) continue;
+            if (!requested.contains(pending.getKey().name()) || owed.containsKey(pending.getKey())) continue;
             var stop = new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW);
             for (var results : pending.getValue())
                 if (!withhold(plan, pending.getKey(), stop, results)) handedOn = stop.cause();
         }
-        for (var open : open(plan)) {
-            var stop = open.routingUnavailable()
+        for (var route : owed.entrySet()) {
+            var destination = route.getKey();
+            var stop = route.getValue().getFirst().routingUnavailable()
                     ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
-                    : stop(
-                            identity,
-                            open.destination(),
-                            confirmed.getOrDefault(open.destination(), CompositionStop.NO_DECISION));
+                    : stop(identity, destination, confirmed.getOrDefault(destination, CompositionStop.NO_DECISION));
             if (stop.cause().passing() && !last) {
                 if (handedOn == null) handedOn = stop.cause();
                 continue;
             }
-            // A refused withholding stays open, so a next attempt tries to record it again.
-            if (!withhold(plan, open.destination(), stop, open.resultIds()) && handedOn == null)
-                handedOn = stop.cause();
+            var pending = plan.state().nothingNew().getOrDefault(destination, List.of());
+            if (pending.isEmpty()) {
+                for (var open : route.getValue())
+                    if (!withhold(plan, destination, stop, open.resultIds()) && handedOn == null)
+                        handedOn = stop.cause();
+            } else {
+                // A retry leaves both sets open. On the final attempt, settle the mixed destination together.
+                var bases = route.getValue().stream().map(Open::resultIds).toList();
+                var batch = CompositionPackages.withPrivateWithholdings(
+                        CompositionPackages.withheldBatch(destination, stop.reason(), bases), destination, pending);
+                if (!withhold(plan, destination, stop, batch, bases.size()) && handedOn == null)
+                    handedOn = stop.cause();
+            }
         }
-        if (handedOn != null) count(handedOn, "handed_on");
+        if (handedOn != null) count(handedOn, "handed_on", 1);
         return handedOn;
     }
 
@@ -146,7 +167,7 @@ public class CompositionClosing {
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), stop.name());
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
-        return close(job, identity, all);
+        return close(job, identity, all, plans.beforeAnswers(job, identity));
     }
 
     /**
@@ -197,13 +218,19 @@ public class CompositionClosing {
     private boolean withhold(
             CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, List<UUID> resultIds) {
         if (resultIds.isEmpty()) return true;
+        return withhold(
+                plan, destination, stop, CompositionPackages.withheld(destination, stop.reason(), resultIds), 1);
+    }
+
+    private boolean withhold(
+            CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, FeedbackPackage batch, int pieces) {
+        // A refused withholding stays open, so a next attempt tries to record it again.
         try {
-            admission.publishPackage(
-                    plan.identity(), CompositionPackages.withheld(destination, stop.reason(), resultIds));
-            if (stop.reason() != FeedbackStopReason.NOTHING_NEW) count(stop.cause(), "withheld");
+            admission.publishPackage(plan.identity(), batch);
+            if (stop.reason() != FeedbackStopReason.NOTHING_NEW) count(stop.cause(), "withheld", pieces);
             return true;
         } catch (AdmissionConflictException | PublicationContextRefusedException refused) {
-            count(stop.cause(), "refused");
+            count(stop.cause(), "refused", pieces);
             log.error(
                     "The server refused to record a withheld {} piece, so it stays open: jobId={}, reason={}",
                     destination,
@@ -213,9 +240,9 @@ public class CompositionClosing {
         }
     }
 
-    private void count(CompositionStop cause, String outcome) {
+    private void count(CompositionStop cause, String outcome, int pieces) {
         meters.counter(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", cause.tag(), "outcome", outcome)
-                .increment();
+                .increment(pieces);
     }
 
     private static List<UUID> notMet(Admission state, String slug) {
