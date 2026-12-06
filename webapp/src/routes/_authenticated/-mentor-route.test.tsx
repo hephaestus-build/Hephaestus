@@ -1,9 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, type PathParams, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 
+import type { ConversationTurnRequest } from "@/api/types.gen";
 import { PERSONAL_READINESS_COPY } from "@/lib/conversation-availability";
+import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { ConversationFake } from "@/test/conversation-server";
@@ -159,3 +161,82 @@ it.each([
 		expect(screen.queryByRole("link", { name: /AI choice/u })).toBeNull();
 	},
 );
+
+it("shows a running request's status in the person's own place, and stops it", async () => {
+	const running = fake.addTurn({
+		status: "RUNNING",
+		partial: { activity: "WRITING", stage: "Thinking…", text: "Start with one smaller change" },
+	});
+	fake.add({ kind: "USER", text: "How do I split a big pull request?", turnId: running.id });
+	serve(fake);
+	const user = userEvent.setup();
+	renderRouteAt("/mentor");
+
+	await screen.findByText("How do I split a big pull request?", {}, ROUTE_RENDER_WAIT);
+	// The status line is also announced, in a status region.
+	screen.getByText("Writing…", { selector: "[role=status]" });
+	await user.click(screen.getByRole("button", { name: "Stop answer" }));
+	await waitFor(() => expect(fake.stops).toStrictEqual([running.id]));
+});
+
+/** Answers the next `count` personal sends busy, as the server does when authorization is busy. */
+function busyFor(count: number) {
+	const attempts: string[] = [];
+	for (let answer = 0; answer < count; answer += 1) {
+		server.use(
+			http.post<PathParams, ConversationTurnRequest>(
+				"*/user/conversation/turns",
+				async ({ request }) => {
+					const sent = await request.json();
+					attempts.push(sent.requestId);
+					return HttpResponse.json(
+						{
+							status: 503,
+							title: "Service Unavailable",
+							type: problemType("conversation-busy"),
+							detail: "Hephaestus is busy with this conversation. Try again in a moment.",
+						},
+						{ status: 503, headers: { "Retry-After": "0" } },
+					);
+				},
+				{ once: true },
+			),
+		);
+	}
+	return attempts;
+}
+
+it("sends a question in the person's own place again once, under the same request id, when Hephaestus is busy", async () => {
+	serve(fake);
+	const attempts = busyFor(1);
+	const user = userEvent.setup();
+	renderRouteAt("/mentor");
+	await user.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		`${QUESTION}{Enter}`,
+	);
+
+	await waitFor(() => expect(fake.submissions).toHaveLength(1));
+	expect(attempts).toStrictEqual([fake.submissions[0]?.requestId]);
+	expect(screen.queryByText(/busy with this conversation/u)).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
+});
+
+it("keeps a question in the person's own place unsent, with Retry, when Hephaestus is still busy", async () => {
+	serve(fake);
+	const attempts = busyFor(2);
+	const user = userEvent.setup();
+	renderRouteAt("/mentor");
+	await user.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		`${QUESTION}{Enter}`,
+	);
+
+	await screen.findByText(
+		"Not sent. Hephaestus is busy with this conversation. Try again in a moment.",
+	);
+	screen.getByText(QUESTION);
+	screen.getByRole("button", { name: /^Retry \(/u });
+	expect(attempts).toHaveLength(2);
+	expect(fake.submissions).toStrictEqual([]);
+});
