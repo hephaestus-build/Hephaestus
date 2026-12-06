@@ -175,6 +175,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private long account;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
+    /** Whether the personal grant that the stamp names has ended, while every other guard holds. */
+    private volatile boolean grantEnded;
     /** Whether intake's capture admits the asker; false refuses an edit. */
     private volatile boolean capturing = true;
 
@@ -1237,6 +1239,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(requestState(request)).isEqualTo("FAILED");
     }
 
+    /** An ended personal grant is no refusal: the fence lets the attempt call on, and its default answer commits. */
+    @Test
+    void shouldPassTheFenceAndCommitTheAnswerWhenThePersonalGrantEnded() {
+        container = "C" + binding;
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        grantEnded = true;
+
+        assertThat(current(credential(lease))).isTrue();
+        var result = commit(
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(requestState(request)).isEqualTo("ANSWERED");
+    }
+
     /** B1: a busy erasure fence inside the basis check rolls the whole commit back; the holder commits again later. */
     @Test
     void shouldRollTheCommitBackWhenTheBasisCheckFindsAnErasureFenceBusy() {
@@ -1740,7 +1763,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorAuthorization.Recheck recheck() {
-        return authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE;
+        if (!authorized) return MentorAuthorization.Recheck.STALE;
+        return grantEnded ? MentorAuthorization.Recheck.GRANT_ENDED : MentorAuthorization.Recheck.CURRENT;
     }
 
     private boolean current(AttemptCredential credential) {

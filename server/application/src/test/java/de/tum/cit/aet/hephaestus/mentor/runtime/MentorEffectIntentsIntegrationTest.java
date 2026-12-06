@@ -131,6 +131,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private volatile boolean authorized = true;
     /** Whether a writer holds an authority guard through every read of a recheck. */
     private volatile boolean busy;
+    /** Whether the personal grant that the stamp names has ended, while every other guard holds. */
+    private volatile boolean grantEnded;
 
     @BeforeEach
     void setUp() {
@@ -152,7 +154,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         when(authorization.recheck(any(), any()))
                 .thenAnswer(call -> busy
                         ? MentorAuthorization.Recheck.BUSY
-                        : authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
+                        : !authorized
+                                ? MentorAuthorization.Recheck.STALE
+                                : grantEnded ? MentorAuthorization.Recheck.GRANT_ENDED : MentorAuthorization.Recheck.CURRENT);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         effects = new MentorEffects(effectRows, actions, secrets, authorization);
@@ -382,6 +386,19 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
         assertThat(effect(key).get("id")).isEqualTo(first);
         assertThat(actionCount(key)).isEqualTo(1);
+    }
+
+    /** An ended personal grant is no refusal: the answer from the default list commits, and its effect is written. */
+    @Test
+    void shouldCommitTheAnswerAndWriteItsTerminalEffectWhenThePersonalGrantEnded() {
+        UUID request = ask(message());
+        grantEnded = true;
+
+        assertThat(answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(effect("request:" + request + ":terminal"))
+                .containsEntry("kind", "ANSWER")
+                .containsEntry("outcome", null);
     }
 
     @Test

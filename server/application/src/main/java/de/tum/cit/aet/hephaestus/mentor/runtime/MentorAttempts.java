@@ -472,7 +472,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (recheck == MentorAuthorization.Recheck.BUSY) {
             throw new CannotAcquireLockException("A writer holds a mentor authority guard");
         }
-        if (recheck != MentorAuthorization.Recheck.CURRENT) return false;
+        // An ended personal grant is no refusal: the attempt goes on with the default closed list.
+        if (recheck != MentorAuthorization.Recheck.CURRENT && recheck != MentorAuthorization.Recheck.GRANT_ENDED) {
+            return false;
+        }
         if (storeShowsDeleted(target)) return false;
         if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
         if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
