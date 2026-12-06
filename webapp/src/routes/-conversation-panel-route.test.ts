@@ -10,7 +10,7 @@ describe("isConversationPanelExcludedRoute", () => {
 		"/w/acme/admin/practices/reviews",
 		"/conversation",
 		"/w/acme/conversation",
-		"/mentor",
+		"/ask",
 		"/settings",
 		"/privacy",
 	])("excludes %s", (pathname) => {

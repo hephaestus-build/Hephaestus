@@ -224,7 +224,7 @@ export default function Header({
 										<DropdownMenuItem
 											render={
 												<Link
-													to="/mentor"
+													to="/ask"
 													search={{ chromeWorkspace: workspaceSlug }}
 													className="[&]:no-underline"
 												/>

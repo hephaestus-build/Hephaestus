@@ -14,7 +14,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-h
 
 const UNKNOWN_REQUEST = "a9999999-0000-4000-8000-000000000999";
 
-beforeAll(async () => loadRouteCode("/mentor"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/ask"), ROUTE_RENDER_WAIT.timeout);
 
 /** An account with no workspace and its own place. Any read marker write is recorded. */
 function serve(fake: ConversationFake) {
@@ -39,7 +39,7 @@ beforeEach(() => {
 it("asks in the person's own place, with no workspace", async () => {
 	serve(fake);
 	const user = userEvent.setup();
-	renderRouteAt("/mentor");
+	renderRouteAt("/ask");
 
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
@@ -63,7 +63,7 @@ it("offers no thread, no Share with support and no read marker in the person's o
 	fake.add({ kind: "USER", text: "What should I practice next?", turnId: turn.id });
 	fake.add({ kind: "ANSWER", text: "Try one smaller pull request this week.", turnId: turn.id });
 	const { readMarks } = serve(fake);
-	renderRouteAt("/mentor");
+	renderRouteAt("/ask");
 
 	await screen.findByText("Try one smaller pull request this week.", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: /^Reply in thread/u })).toBeNull();
@@ -75,7 +75,7 @@ it("brings the request that Open in app names into view", async () => {
 	const turn = fake.addTurn({ status: "DONE" });
 	fake.add({ kind: "USER", text: "Is my review comment too harsh?", turnId: turn.id });
 	serve(fake);
-	renderRouteAt(`/mentor?request=${turn.id}`);
+	renderRouteAt(`/ask?request=${turn.id}`);
 
 	await screen.findByText("Is my review comment too harsh?", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("We could not open this request")).toBeNull();
@@ -87,13 +87,13 @@ it.each([
 ])("shows the one unavailable view for $link", async ({ request }) => {
 	fake.add({ kind: "USER", text: "A question that must not show" });
 	serve(fake);
-	renderRouteAt(`/mentor?request=${request}`);
+	renderRouteAt(`/ask?request=${request}`);
 
 	await screen.findByText("We could not open this request", {}, ROUTE_RENDER_WAIT);
 	screen.getByText("The link may be wrong, or the request is not yours.");
 	expect(screen.queryByText("A question that must not show")).toBeNull();
 	expect(screen.getByRole("link", { name: "Open your conversation" }).getAttribute("href")).toBe(
-		"/mentor",
+		"/ask",
 	);
 });
 
@@ -109,7 +109,7 @@ async function sendRefused(code: string) {
 		),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/mentor");
+	renderRouteAt("/ask");
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 		QUESTION,
@@ -170,7 +170,7 @@ it("shows a running request's status in the person's own place, and stops it", a
 	fake.add({ kind: "USER", text: "How do I split a big pull request?", turnId: running.id });
 	serve(fake);
 	const user = userEvent.setup();
-	renderRouteAt("/mentor");
+	renderRouteAt("/ask");
 
 	await screen.findByText("How do I split a big pull request?", {}, ROUTE_RENDER_WAIT);
 	// The status line is also announced, in a status region.
@@ -210,7 +210,7 @@ it("sends a question in the person's own place again once, under the same reques
 	serve(fake);
 	const attempts = busyFor(1);
 	const user = userEvent.setup();
-	renderRouteAt("/mentor");
+	renderRouteAt("/ask");
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 		`${QUESTION}{Enter}`,
@@ -226,7 +226,7 @@ it("keeps a question in the person's own place unsent, with Retry, when Hephaest
 	serve(fake);
 	const attempts = busyFor(2);
 	const user = userEvent.setup();
-	renderRouteAt("/mentor");
+	renderRouteAt("/ask");
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 		`${QUESTION}{Enter}`,

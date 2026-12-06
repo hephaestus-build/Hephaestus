@@ -20,8 +20,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedAskRouteImport } from './routes/_authenticated/ask'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
-import { Route as AuthenticatedMentorRouteImport } from './routes/_authenticated/mentor'
 import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
 import { Route as AuthenticatedProductFeedbackRouteImport } from './routes/_authenticated/product-feedback'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -143,17 +143,17 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedAskRoute = AuthenticatedAskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedIntegrationsRoute =
   AuthenticatedIntegrationsRouteImport.update({
     id: '/integrations',
     path: '/integrations',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedMentorRoute = AuthenticatedMentorRouteImport.update({
-  id: '/mentor',
-  path: '/mentor',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedOurWorkRoute = AuthenticatedOurWorkRouteImport.update({
   id: '/our-work',
   path: '/our-work',
@@ -552,8 +552,8 @@ export interface FileRoutesByFullPath {
   '/unsubscribe': typeof UnsubscribeRoute
   '/usage': typeof UsageRoute
   '/admin': typeof AuthenticatedAdminRouteWithChildren
+  '/ask': typeof AuthenticatedAskRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/mentor': typeof AuthenticatedMentorRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -631,8 +631,8 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/usage': typeof UsageRoute
+  '/ask': typeof AuthenticatedAskRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/mentor': typeof AuthenticatedMentorRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -706,8 +706,8 @@ export interface FileRoutesById {
   '/unsubscribe': typeof UnsubscribeRoute
   '/usage': typeof UsageRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
+  '/_authenticated/ask': typeof AuthenticatedAskRoute
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
-  '/_authenticated/mentor': typeof AuthenticatedMentorRoute
   '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -788,8 +788,8 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/usage'
     | '/admin'
+    | '/ask'
     | '/integrations'
-    | '/mentor'
     | '/our-work'
     | '/product-feedback'
     | '/settings'
@@ -867,8 +867,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/unsubscribe'
     | '/usage'
+    | '/ask'
     | '/integrations'
-    | '/mentor'
     | '/our-work'
     | '/product-feedback'
     | '/settings'
@@ -941,8 +941,8 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/usage'
     | '/_authenticated/admin'
+    | '/_authenticated/ask'
     | '/_authenticated/integrations'
-    | '/_authenticated/mentor'
     | '/_authenticated/our-work'
     | '/_authenticated/product-feedback'
     | '/_authenticated/settings'
@@ -1108,18 +1108,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/ask': {
+      id: '/_authenticated/ask'
+      path: '/ask'
+      fullPath: '/ask'
+      preLoaderRoute: typeof AuthenticatedAskRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/integrations': {
       id: '/_authenticated/integrations'
       path: '/integrations'
       fullPath: '/integrations'
       preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/mentor': {
-      id: '/_authenticated/mentor'
-      path: '/mentor'
-      fullPath: '/mentor'
-      preLoaderRoute: typeof AuthenticatedMentorRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/our-work': {
@@ -1824,8 +1824,8 @@ const AuthenticatedWWorkspaceSlugRouteRouteWithChildren =
 
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
+  AuthenticatedAskRoute: typeof AuthenticatedAskRoute
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
-  AuthenticatedMentorRoute: typeof AuthenticatedMentorRoute
   AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -1839,8 +1839,8 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
+  AuthenticatedAskRoute: AuthenticatedAskRoute,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
-  AuthenticatedMentorRoute: AuthenticatedMentorRoute,
   AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,

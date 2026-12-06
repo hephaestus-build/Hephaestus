@@ -19,7 +19,7 @@ const turnId = z.uuid();
 /** Where the reader is, for a member who also has a workspace conversation in the header panel. */
 const PERSONAL_PLACE_LINE = "This conversation is yours alone and belongs to no workspace.";
 
-export const Route = createFileRoute("/_authenticated/mentor")({
+export const Route = createFileRoute("/_authenticated/ask")({
 	head: pageHead("Ask Hephaestus"),
 	staticData: { surface: "fullscreen" },
 	validateSearch: mentorSearchSchema,
@@ -56,7 +56,7 @@ function MentorPage() {
 			{unavailable ? (
 				<RequestUnavailable
 					action={
-						<Link to="/mentor" search={{}} className={buttonVariants({ variant: "outline" })}>
+						<Link to="/ask" search={{}} className={buttonVariants({ variant: "outline" })}>
 							Open your conversation
 						</Link>
 					}

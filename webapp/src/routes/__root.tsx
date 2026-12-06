@@ -579,7 +579,7 @@ function HeaderContainer() {
 		// An account with no workspace asks in its own place.
 		if (chromeWorkspaceSlug === undefined) {
 			prefillConversationDraft(PERSONAL_PLACE, draft);
-			void navigate({ to: "/mentor" });
+			void navigate({ to: "/ask" });
 			return;
 		}
 		prefillConversationDraft(workspacePlace(chromeWorkspaceSlug), draft);

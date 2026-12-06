@@ -1,7 +1,7 @@
 export function isConversationRoute(pathname: string) {
 	return (
 		pathname === "/conversation" ||
-		pathname === "/mentor" ||
+		pathname === "/ask" ||
 		/^\/w\/[^/]+\/conversation(?:\/|$)/u.test(pathname)
 	);
 }
