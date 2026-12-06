@@ -46,7 +46,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -94,7 +93,7 @@ public class ReviewResultQueryService {
     public Map<UUID, ReviewProblemDTO> memberProblems(long ws, Collection<UUID> problemIds) {
         if (problemIds.isEmpty()) return Map.of();
         var rows = problems.findByWorkspaceIdAndIdIn(ws, problemIds);
-        var parents = parents(ws, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, TeamContent.NONE);
+        var parents = parents(ws, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         return rows.stream()
                 .collect(Collectors.toMap(
                         Problem::getId,
@@ -303,7 +302,6 @@ public class ReviewResultQueryService {
                 marks.listOfReadableResult(ws, id).stream()
                         .map(m -> presentation.mark(ws, m))
                         .toList(),
-                presentation.disagreements(r, content),
                 presentation.boundFeedback(r, content));
     }
 
@@ -316,7 +314,7 @@ public class ReviewResultQueryService {
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var content = teamContent.read(workspaceId);
         var rows = results.problems(workspaceId, filter.readableBy(content), child, page);
-        var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, content);
+        var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
@@ -338,7 +336,7 @@ public class ReviewResultQueryService {
         var content = teamContent.read(ws);
         content.require(
                 ended -> results.findReadable(p.getResultId(), ws, content.teamsParameter(), ended), "Problem", id);
-        var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, content)
+        var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
                 .get(p.getResultId()));
         var row = problemRow(p, parent);
         var v = parent.view();
@@ -363,7 +361,6 @@ public class ReviewResultQueryService {
                 row.capturedAt(),
                 row.markedIncorrectAt(),
                 row.acceptedAt(),
-                row.disagreedAt(),
                 row.recordedAt(),
                 presentation.problem(p, !row.evidenceHidden()),
                 bound(v, !row.evidenceHidden()));
@@ -392,14 +389,12 @@ public class ReviewResultQueryService {
             Result result,
             ResultView view,
             boolean permitted,
-            Map<ResultMarkKind, Instant> marks,
-            @Nullable Instant disagreedAt) {}
+            Map<ResultMarkKind, Instant> marks) {}
 
     /**
-     * The results of {@code rows}, each with its view, its evidence permission, its active marks and its latest
-     * disagreement, read for all of them at once and keyed by result id.
+     * The results of {@code rows}, each with its view, its evidence permission, and its active marks, read for all of them at once and keyed by result id.
      */
-    private Map<UUID, Parent> parents(long ws, List<Problem> rows, SourceUsePurpose purpose, TeamContent content) {
+    private Map<UUID, Parent> parents(long ws, List<Problem> rows, SourceUsePurpose purpose) {
         if (rows.isEmpty()) return Map.of();
         var ids = rows.stream().map(Problem::getResultId).distinct().toList();
         var byId = results.findByWorkspaceIdAndIdIn(ws, ids).stream()
@@ -416,7 +411,6 @@ public class ReviewResultQueryService {
         listRows.markTimes(ws, ids)
                 .forEach(mark -> marked.computeIfAbsent(mark.resultId(), ignored -> new EnumMap<>(ResultMarkKind.class))
                         .merge(mark.kind(), mark.createdAt(), (left, right) -> left.isAfter(right) ? left : right));
-        var disagreed = presentation.latestDisagreements(ws, ids, content);
         Map<UUID, Parent> parents = new HashMap<>();
         for (var r : loaded) {
             parents.put(
@@ -425,8 +419,7 @@ public class ReviewResultQueryService {
                             r,
                             Objects.requireNonNull(viewById.get(r.getId())),
                             permitted.contains(r.getId()),
-                            marked.getOrDefault(r.getId(), Map.of()),
-                            disagreed.get(r.getId())));
+                            marked.getOrDefault(r.getId(), Map.of())));
         }
         return parents;
     }
@@ -462,7 +455,6 @@ public class ReviewResultQueryService {
                 freshness.capturedAt(),
                 parent.marks().get(ResultMarkKind.INCORRECT),
                 parent.marks().get(ResultMarkKind.ACCEPTED),
-                parent.disagreedAt(),
                 r.getRecordedAt());
     }
 }

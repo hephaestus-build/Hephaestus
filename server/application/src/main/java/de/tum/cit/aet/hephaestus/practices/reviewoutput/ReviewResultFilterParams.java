@@ -24,7 +24,6 @@ public record ReviewResultFilterParams(
         @Nullable Currentness currentness,
         @Nullable Boolean markedIncorrect,
         @Nullable Boolean accepted,
-        @Nullable Boolean disagreed,
 
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
         Instant from,
@@ -47,7 +46,6 @@ public record ReviewResultFilterParams(
                 currentness,
                 markedIncorrect,
                 accepted,
-                disagreed,
                 from,
                 to);
     }

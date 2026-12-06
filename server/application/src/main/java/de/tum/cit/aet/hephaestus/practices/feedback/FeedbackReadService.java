@@ -96,6 +96,7 @@ public class FeedbackReadService {
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
+                .filter(copy -> !StaffStopReasons.hidesCopy(row.getState(), copy.getStopReason()))
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
         var activeSend = sends.current(workspaceId, id).map(FeedbackSendDTO::from).stream()
@@ -119,14 +120,11 @@ public class FeedbackReadService {
                 summary.resultCount(),
                 summary.copyCounts(),
                 summary.withdrawn(),
-                summary.disagreedAt(),
                 readable ? row.getBody() : null,
                 bound,
                 actualCopies,
                 activeSend,
                 history(workspaceId, id),
-                // As disagreedAt: the developer's answer is theirs, and the field stays for one release.
-                null,
                 checks(row),
                 readable ? digests.current(workspaceId, id) : null);
     }

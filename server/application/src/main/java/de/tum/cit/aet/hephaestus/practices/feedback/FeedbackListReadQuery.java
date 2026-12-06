@@ -156,9 +156,7 @@ public class FeedbackListReadQuery {
                         .distinct()
                         .count(),
                 copies.counts(),
-                facts.withdrawn().contains(id),
-                // The developer's answer is theirs; the field stays for one release, for pages loaded before it.
-                null);
+                facts.withdrawn().contains(id));
     }
 
     private record CopyFacts(FeedbackCopyCountsDTO counts, boolean bodyPresent) {}

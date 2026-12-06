@@ -5,7 +5,6 @@ import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "./AppliedFacetPills";
 import {
-	disagreementFacet,
 	hasObservationFilter,
 	markFilterPills,
 	type PracticeFacetOption,
@@ -23,7 +22,6 @@ export function clearedProblemFacets(): Partial<ProblemsSearch> {
 		currentness: undefined,
 		markedIncorrect: undefined,
 		accepted: undefined,
-		disagreed: undefined,
 	};
 }
 
@@ -67,7 +65,6 @@ export function ProblemFilters({
 	const severity = listFacet("Severity", SEVERITY_OPTIONS, search.severity, (values) =>
 		onPatch({ severity: nonEmpty(values) }),
 	);
-	const disagreement = disagreementFacet(search, onPatch);
 	return (
 		<ReviewFilterBar
 			tab="problems"
@@ -78,13 +75,8 @@ export function ProblemFilters({
 			groups={groups}
 			practices={practices}
 			record={record}
-			facets={
-				<>
-					{severity.control}
-					{disagreement.control}
-				</>
-			}
-			pills={[...severity.pills, ...disagreement.pills]}
+			facets={severity.control}
+			pills={severity.pills}
 			referencePills={markFilterPills(search, onPatch)}
 			hasFacet={hasProblemFacet(search)}
 			onReset={onReset}

@@ -675,12 +675,13 @@ export const Ratings = meta.story({
 	},
 });
 
+/** The disagreement band asks for an optional note that only the reader reads, so Send works with none. */
 export const DisagreeOpen = meta.story({
 	args: { card: { ...card, state: "open" }, openBand: "disagreement" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What is wrong in this feedback?" });
-		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(/Workspace admins read your sentence/u);
+		await expect(field).not.toBeRequired();
+		await expect(field).not.toHaveAccessibleDescription(/admin/u);
 		await userEvent.type(field, "#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendDisagreement).toHaveBeenCalledWith(

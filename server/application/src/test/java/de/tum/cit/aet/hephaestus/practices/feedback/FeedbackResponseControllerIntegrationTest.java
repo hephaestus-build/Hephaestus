@@ -97,17 +97,29 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
 
     @Test
     @WithAdminUser
-    void shouldRejectDisagreementWithoutAnExplanation() {
+    void shouldSaveADisagreementWithoutAnExplanation() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         client.put()
                 .uri(route(parent.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, " "))
+                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null))
                 .exchange()
                 .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        assertThat(responses.findCurrent(workspace.getId(), parent.getId())).isEmpty();
+                .isOk()
+                .expectBody()
+                .jsonPath("$.resolution")
+                .isEqualTo("DISAGREE")
+                .jsonPath("$.comment")
+                .doesNotExist();
+        assertThat(jdbc.queryForList(
+                        "SELECT resolution,comment FROM feedback_response WHERE workspace_id=? AND feedback_id=?",
+                        workspace.getId(),
+                        parent.getId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.get("resolution")).isEqualTo("DISAGREE");
+                    assertThat(row.get("comment")).isNull();
+                });
     }
 
     @Test

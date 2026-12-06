@@ -44,7 +44,6 @@ public class ResultQueryService {
                 null,
                 null,
                 null,
-                null,
                 null);
         var rows = results.list(workspaceId, filter, query.sort(), query.displayableOnly(), page);
         var facts = rows.getContent().stream().map(Result::facts).toList();

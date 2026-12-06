@@ -7,15 +7,13 @@ import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/common/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
-	DISAGREEMENT_DEFS,
-	type Disagreement,
 	RESULT_MARK_DEFS,
 	type ResultMarkKind,
 } from "@/components/practice-vocabulary/result-mark-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { type ListFacet, listFacet } from "./AppliedFacetPills";
+import { listFacet } from "./AppliedFacetPills";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ResultsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";
@@ -23,31 +21,10 @@ import type { OwnOrder, ScopeRecordFilter } from "./ReviewScopeFilters";
 
 const OUTCOME_OPTIONS = statusFacetOptions(OUTCOME_DEFS);
 const SEVERITY_OPTIONS = statusFacetOptions(SEVERITY_DEFS);
-const DISAGREEMENT_OPTIONS = statusFacetOptions(DISAGREEMENT_DEFS);
 
 export interface ObservationSearch {
 	markedIncorrect?: boolean;
 	accepted?: boolean;
-	disagreed?: boolean;
-}
-
-function disagreementSelection(disagreed: boolean | undefined): Disagreement[] {
-	if (disagreed === undefined) {
-		return [];
-	}
-	return [disagreed ? "DISAGREED" : "NOT_DISAGREED"];
-}
-
-export function disagreementFacet(
-	search: ObservationSearch,
-	onPatch: (patch: ObservationSearch) => void,
-): ListFacet {
-	return listFacet(
-		"Disagreement",
-		DISAGREEMENT_OPTIONS,
-		disagreementSelection(search.disagreed),
-		(values) => onPatch({ disagreed: values.length === 1 ? values[0] === "DISAGREED" : undefined }),
-	);
 }
 
 const MARK_FILTERS: readonly { kind: ResultMarkKind; key: "markedIncorrect" | "accepted" }[] = [
@@ -75,11 +52,7 @@ export function markFilterPills(
 }
 
 export function hasObservationFilter(search: ObservationSearch): boolean {
-	return (
-		search.markedIncorrect !== undefined ||
-		search.accepted !== undefined ||
-		search.disagreed !== undefined
-	);
+	return search.markedIncorrect !== undefined || search.accepted !== undefined;
 }
 
 /**
@@ -108,7 +81,6 @@ export function clearedResultFacets(): Partial<ResultsSearch> {
 		currentness: undefined,
 		markedIncorrect: undefined,
 		accepted: undefined,
-		disagreed: undefined,
 	};
 }
 
@@ -185,7 +157,6 @@ export function ResultFilters({
 	const severity = listFacet("Severity", SEVERITY_OPTIONS, search.severity, (values) =>
 		onPatch({ severity: nonEmpty(values) }),
 	);
-	const disagreement = disagreementFacet(search, onPatch);
 	return (
 		<ReviewFilterBar
 			tab="results"
@@ -201,10 +172,9 @@ export function ResultFilters({
 				<>
 					{outcome.control}
 					{severity.control}
-					{disagreement.control}
 				</>
 			}
-			pills={[...outcome.pills, ...severity.pills, ...disagreement.pills]}
+			pills={[...outcome.pills, ...severity.pills]}
 			referencePills={markFilterPills(search, onPatch)}
 			hasFacet={hasResultFacet(search)}
 			onReset={onReset}

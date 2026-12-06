@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.util.EnumSet;
 import java.util.Set;
@@ -24,6 +25,20 @@ final class StaffStopReasons {
             + "'REPEATS_DELIVERED_NOTE','COMPOSER_WITHHELD'";
 
     private StaffStopReasons() {}
+
+    /** The reasons for which an answer held a copy back. */
+    private static final Set<FeedbackStopReason> ANSWERED =
+            Set.copyOf(EnumSet.of(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE));
+
+    /**
+     * Whether staff read no trace of a copy that an answer held back while its feedback went on. Since #5715 an answer
+     * holds back only whole feedback, but a piece stored before that can hold back one note. A held note beside posted
+     * ones would tell staff that the developer answered (ADR 0164, amendment of 2026-12-05). Feedback held back as a
+     * whole keeps its copies: its reason reads as {@link FeedbackStopReason#NOT_SENT_AGAIN}.
+     */
+    static boolean hidesCopy(FeedbackState feedback, @Nullable FeedbackStopReason copy) {
+        return feedback != FeedbackState.WITHHELD && copy != null && ANSWERED.contains(copy);
+    }
 
     static @Nullable FeedbackStopReason shown(@Nullable FeedbackStopReason stored) {
         return stored != null && NOT_SENT_AGAIN.contains(stored) ? FeedbackStopReason.NOT_SENT_AGAIN : stored;

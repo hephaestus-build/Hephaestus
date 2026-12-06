@@ -18,7 +18,7 @@ export const FEEDBACK_RESOLUTION_DEFS = {
 		label: "Disagree",
 		icon: MessageCircleQuestionMarkIcon,
 		badgeVariant: "warning",
-		description: "Add your reason so a workspace admin can read it.",
+		description: "You think this feedback is wrong. Only you see your answer.",
 	},
 	NOT_APPLICABLE: {
 		label: "Not applicable",

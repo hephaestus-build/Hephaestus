@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -132,9 +133,14 @@ class FeedbackResponseServiceTest {
     }
 
     @Test
-    void shouldRequireAnExplanationForDisagreement() {
-        assertThatThrownBy(() -> service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, " "))
-                .isInstanceOf(ResponseStatusException.class);
+    void shouldSaveADisagreementWithoutAnExplanation() {
+        shown(now);
+        var response = service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
+        assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
+        assertThat(response.comment()).isNull();
+        verify(responses).save(argThat(row -> row.getResolution() == FeedbackResolution.DISAGREE
+                && row.getComment() == null
+                && row.getFeedbackId().equals(id)));
     }
 
     @Test

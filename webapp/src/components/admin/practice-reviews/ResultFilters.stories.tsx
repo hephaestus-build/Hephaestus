@@ -13,7 +13,6 @@ import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 const UNFILTERED = {
 	outcome: undefined,
 	severity: undefined,
-	disagreed: undefined,
 } satisfies ResultsSearch;
 
 const meta = preview.meta({
@@ -215,25 +214,10 @@ export const OnlyResultsMarkedIncorrect = meta.story({
 	},
 });
 
-export const ReportsAChosenDisagreement = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Disagreement" }));
-		const listbox = await screen.findByRole("listbox", { name: "Disagreement options" });
-		await userEvent.click(await within(listbox).findByRole("option", { name: /Disagreed/u }));
-		await expect(args.onPatch).toHaveBeenCalledWith({ disagreed: true });
-	},
-});
-
-export const ADisagreementOnAPhone = meta.story({
-	args: { search: { ...UNFILTERED, disagreed: false }, total: 2 },
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByText("2 observations match your filters.");
-		await canvas.findByTitle("Disagreement: No disagreement");
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
-		await expect(args.onReset).toHaveBeenCalledTimes(1);
-		await expect(canvas.queryByTitle("Disagreement: No disagreement")).not.toBeInTheDocument();
+/** A developer's answer is theirs (ADR 0164), so no facet selects observations by a disagreement. */
+export const NoDisagreementFacet = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: /Disagree/u })).not.toBeInTheDocument();
 	},
 });
 

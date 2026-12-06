@@ -21,12 +21,11 @@ public record ResultQueryFilter(
         @Nullable Currentness currentness,
         @Nullable Boolean markedIncorrect,
         @Nullable Boolean accepted,
-        @Nullable Boolean disagreed,
         @Nullable Instant from,
         @Nullable Instant to,
         TeamContent teamContent) {
     public static final ResultQueryFilter ALL =
-            new ResultQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            new ResultQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     /** A filter that reads no team's results, as a member's own route does. */
     public ResultQueryFilter(
@@ -41,7 +40,6 @@ public record ResultQueryFilter(
             @Nullable Currentness currentness,
             @Nullable Boolean markedIncorrect,
             @Nullable Boolean accepted,
-            @Nullable Boolean disagreed,
             @Nullable Instant from,
             @Nullable Instant to) {
         this(
@@ -56,7 +54,6 @@ public record ResultQueryFilter(
                 currentness,
                 markedIncorrect,
                 accepted,
-                disagreed,
                 from,
                 to,
                 TeamContent.NONE);
@@ -79,7 +76,6 @@ public record ResultQueryFilter(
                 currentness,
                 markedIncorrect,
                 accepted,
-                disagreed,
                 from,
                 to,
                 content);

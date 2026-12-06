@@ -151,6 +151,28 @@ describe("the page a comment on the work links to", () => {
 		});
 	});
 
+	it("writes a disagreement with no reason when the reader skips the note", async () => {
+		const written: unknown[] = [];
+		server.use(
+			http.put(RESPONSE_PATH, async ({ request }) => {
+				const body = await request.json();
+				written.push(body);
+				return HttpResponse.json(body);
+			}),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+
+		await waitFor(() => {
+			expect(written).toHaveLength(1);
+		});
+		expect(written[0]).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
+	});
+
 	it("clears the response through the endpoint's delete", async () => {
 		const cleared: string[] = [];
 		server.use(

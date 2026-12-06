@@ -119,9 +119,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .jsonPath("$.person")
                     .exists()
                     .jsonPath("$.answer")
-                    .isEmpty()
+                    .doesNotExist()
                     .jsonPath("$.disagreedAt")
-                    .isEmpty();
+                    .doesNotExist();
         }
         // The removed filter changes nothing, so it selects nobody.
         for (String query : List.of("?disagreed=true", "?disagreed=false", "")) {
@@ -134,10 +134,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .expectBody()
                     .jsonPath("$.totalElements")
                     .isEqualTo(3)
-                    .jsonPath("$.content[*].disagreedAt")
-                    .value(times -> assertThat(times)
-                            .asInstanceOf(InstanceOfAssertFactories.LIST)
-                            .containsOnlyNulls());
+                    .jsonPath("$.content[0].disagreedAt")
+                    .doesNotExist();
         }
     }
 
@@ -183,18 +181,35 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("VOLUME_CAPPED");
     }
 
-    /** Staff see that a copy was not sent, never an answer as the reason why. */
+    /**
+     * A piece stored before #5715 can hold back one note for an answer while the feedback went on. Staff read no trace of
+     * that note, because a held note beside posted ones would say that the developer answered (ADR 0164, amendment of
+     * 2026-12-05). A note held back for another reason stays, and so do the notes of feedback held back as a whole.
+     */
     @Test
     @WithAdminUser
-    void shouldShowAndCountACopyThatWasNotSentWhileTheRestWas() {
-        var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        summary(live, FeedbackCopyState.WITHHELD, FeedbackStopReason.REACTED_DISAGREE);
+    void shouldShowNoNoteThatAnAnswerHeldBackWhileItsFeedbackWentOn() {
+        for (var reason : List.of(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE)) {
+            var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+            summary(live, FeedbackCopyState.WITHHELD, reason);
+            detail(live)
+                    .jsonPath("$.copies.length()")
+                    .isEqualTo(0)
+                    .jsonPath("$.copyCounts.withheld")
+                    .isEqualTo(0);
+        }
 
-        detail(live)
-                .jsonPath("$.copies.length()")
-                .isEqualTo(1)
-                .jsonPath("$.copies[0].state")
-                .isEqualTo("WITHHELD")
+        var capped = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(capped, FeedbackCopyState.WITHHELD, FeedbackStopReason.VOLUME_CAPPED);
+        detail(capped)
+                .jsonPath("$.copies[0].stopReason")
+                .isEqualTo("VOLUME_CAPPED")
+                .jsonPath("$.copyCounts.withheld")
+                .isEqualTo(1);
+
+        var whole = withheld(FeedbackStopReason.REACTED_DISAGREE);
+        summary(whole, FeedbackCopyState.WITHHELD, FeedbackStopReason.REACTED_DISAGREE);
+        detail(whole)
                 .jsonPath("$.copies[0].stopReason")
                 .isEqualTo("NOT_SENT_AGAIN")
                 .jsonPath("$.copyCounts.withheld")

@@ -88,7 +88,11 @@ export function withDisagreement(
 	current: FeedbackResponseRequest | undefined,
 	comment: string,
 ): FeedbackResponseRequest {
-	return { usefulness: current?.usefulness, resolution: "DISAGREE", comment: comment.trim() };
+	return {
+		usefulness: current?.usefulness,
+		resolution: "DISAGREE",
+		comment: comment.trim() || undefined,
+	};
 }
 
 /** Disagree on a standing disagreement: takes it back with its reason and keeps the rating. */

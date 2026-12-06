@@ -140,8 +140,5 @@ public class FeedbackResponseService {
         if (comment != null && comment.length() > 2000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Keep your comment within 2,000 characters.");
         }
-        if (resolution == FeedbackResolution.DISAGREE && (comment == null || comment.isBlank())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add a comment to explain your disagreement.");
-        }
     }
 }

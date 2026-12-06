@@ -74,10 +74,7 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     /** Who asked for a scan, beside the counts of what it found: the staff member's own act. */
     private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
 
-    /**
-     * The list names the developer of feedback on the work. Its {@code disagreedAt} is always null until the next release
-     * removes the field, which {@code FeedbackReviewControllerIntegrationTest} holds.
-     */
+    /** The list names the developer of feedback on the work, as the work itself does (decision 12). */
     private static final Set<String> FEEDBACK_LIST = Set.of("ReviewFeedbackDTO.person");
 
     /**
@@ -154,9 +151,8 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     }
 
     /**
-     * The correction of one result keeps its {@code disagreed} filter (ADR 0125 decision 3, ADR 0164 decision 4). It is
-     * about a finding. A filter or an order by the author, or by a field that names the author, would turn it into a
-     * list of the people who disagreed.
+     * A filter or an order by the author, or by a field that names the author, would turn the result and problem lists
+     * into a list of people. No filter selects by a developer's answer either (ADR 0164, amendment of 2026-12-05).
      */
     @Test
     void shouldGiveStaffNoWayToListOrGroupCorrectionsByAuthor() {
@@ -172,7 +168,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
-                        "disagreed",
                         "from",
                         "to");
         assertThat(parameters(ReviewProblemFilterParams.class))
@@ -187,7 +182,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
-                        "disagreed",
                         "from",
                         "to",
                         "resultId",

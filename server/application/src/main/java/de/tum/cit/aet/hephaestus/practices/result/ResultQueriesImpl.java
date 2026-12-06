@@ -62,14 +62,6 @@ public class ResultQueriesImpl implements ResultQueries {
     private static final String ACCEPTED =
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
-    private static final String DISAGREED =
-            "EXISTS(SELECT 1 FROM feedback_basis b JOIN feedback_response s ON s.feedback_id=b.feedback_id AND"
-                    + " s.workspace_id=b.workspace_id JOIN feedback f ON f.workspace_id=b.workspace_id"
-                    + " AND f.id=b.feedback_id WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id AND "
-                    + TeamAudience.FEEDBACK_AVAILABLE
-                    + " AND s.resolution='DISAGREE' AND s.id=(SELECT latest.id FROM feedback_response latest WHERE"
-                    + " latest.workspace_id=s.workspace_id AND latest.feedback_id=s.feedback_id ORDER BY latest.created_at"
-                    + " DESC,latest.id::text DESC LIMIT 1))";
     private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION
             + " THEN 'UNVERIFIABLE' WHEN r.ended_at IS NOT NULL THEN 'STALE' WHEN v.id IS NULL OR NOT ("
             + Result.CAPTURED_PROOF_SQL
@@ -372,7 +364,6 @@ public class ResultQueriesImpl implements ResultQueries {
                         : f.severities().stream().map(Enum::name).toList());
         if (f.markedIncorrect() != null) where.append(" AND " + (f.markedIncorrect() ? "" : "NOT ") + INCORRECT);
         if (f.accepted() != null) where.append(" AND " + (f.accepted() ? "" : "NOT ") + ACCEPTED);
-        if (f.disagreed() != null) where.append(" AND " + (f.disagreed() ? "" : "NOT ") + DISAGREED);
         if (f.currentness() != null) sourceCurrentness(ws, JOIN, where, params, f.currentness());
         return new Selection(where.toString(), params);
     }
