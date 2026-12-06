@@ -77,7 +77,10 @@ public class CompositionController {
     @PostMapping("/next")
     @ReadsContext
     public ResponseEntity<NextAnswer> next(SandboxRun run, @Valid @RequestBody NextRequest request) {
-        return fenced(run, composing -> {
+        return fenced(run, prepared -> {
+            if (prepared.decision().withheld())
+                return ResponseEntity.noContent().build();
+            var composing = prepared.composing();
             var finished = EnumSet.noneOf(FeedbackDestination.class);
             finished.addAll(request.finished());
             var deadline = notAfter(composing);
@@ -99,9 +102,11 @@ public class CompositionController {
     @ReadsContext
     public CompositionSessions.ToolResult tool(
             SandboxRun run, @PathVariable String name, @Valid @RequestBody ToolRequest request) {
-        return fenced(run, composing -> {
-            if (!transcript.useCall(
-                    run.fence(), request.destination().name(), request.callId(), name, request.arguments()))
+        return fenced(run, prepared -> {
+            var composing = prepared.composing();
+            if (prepared.decision().withheld()
+                    || !transcript.useCall(
+                            run.fence(), request.destination().name(), request.callId(), name, request.arguments()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "NOT_A_MODEL_TOOL_CALL");
             // The server never waits for a readback past the run's own end.
             Instant bound = notAfter(composing);
@@ -125,8 +130,9 @@ public class CompositionController {
     @ReadsContext
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void stop(SandboxRun run, @Valid @RequestBody StopRequest request) {
-        fenced(run, composing -> {
-            sessions.stop(composing.job(), request.reason());
+        fenced(run, prepared -> {
+            if (!prepared.decision().withheld())
+                sessions.stop(prepared.composing().job(), request.reason());
             return true;
         });
     }
@@ -134,12 +140,15 @@ public class CompositionController {
     @PostMapping("/close")
     @ReadsContext
     public CloseAnswer close(SandboxRun run, @Valid @RequestBody CloseRequest request) {
-        return fenced(
-                run,
-                composing -> new CloseAnswer(closing.close(composing.job(), composing.identity(), request.stops())));
+        return fenced(run, prepared -> {
+            if (prepared.decision().withheld())
+                return new CloseAnswer(prepared.decision().handedOn());
+            var composing = prepared.composing();
+            return new CloseAnswer(closing.close(composing.job(), composing.identity(), request.stops()));
+        });
     }
 
-    private <T> T fenced(SandboxRun run, Function<ResultAdmissionService.Composing, T> operation) {
+    private <T> T fenced(SandboxRun run, Function<ReviewComposeSandboxKind.Prepared, T> operation) {
         if (run.kind() != AgentRunKind.REVIEW_COMPOSE) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         try {
             return operation.apply(kind.prepare(run));

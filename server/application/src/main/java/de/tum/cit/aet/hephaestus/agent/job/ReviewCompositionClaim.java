@@ -39,25 +39,28 @@ public class ReviewCompositionClaim {
     }
 
     /** The claim decision has no credential or captured input. */
-    public record Decision(Instant started, @Nullable CompositionStop withholdOnly, boolean withheld) {
+    public record Decision(
+            Instant started,
+            @Nullable CompositionStop withholdOnly,
+            boolean withheld,
+            @Nullable CompositionStop handedOn) {
         public Decision {
             Objects.requireNonNull(started);
         }
     }
 
     /** Serializes withholding across replicas; a completed close is not repeated by later requests. */
-    public void withholdOnce(SandboxRun run, ReviewJob job, Runnable withhold) {
-        exclusive(run, () -> {
+    public Decision withholdOnce(SandboxRun run, ReviewJob job, Supplier<@Nullable CompositionStop> withhold) {
+        return exclusive(run, () -> {
             var current = jobs.findByRunIdAndWorkspaceId(
                             run.fence().runId(), run.fence().workspaceId())
                     .filter(found -> found.getId().equals(job.getId()))
                     .orElseThrow(() -> new StaleRunException(run.fence()));
             var snapshot = require(run, current);
-            if (!snapshot.withheld()) {
-                withhold.run();
-                save(run, current, new Decision(snapshot.started(), snapshot.withholdOnly(), true));
-            }
-            return true;
+            if (snapshot.withheld()) return snapshot;
+            var closed = new Decision(snapshot.started(), snapshot.withholdOnly(), true, withhold.get());
+            save(run, current, closed);
+            return closed;
         });
     }
 

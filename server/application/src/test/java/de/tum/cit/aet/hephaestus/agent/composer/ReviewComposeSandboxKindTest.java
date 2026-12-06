@@ -20,6 +20,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -54,8 +55,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -368,6 +372,45 @@ class ReviewComposeSandboxKindTest {
         when(claims.claimLeased(fence)).thenReturn(Optional.empty());
 
         assertThat(kind.claimed(run.sandbox(), lease)).isFalse();
+    }
+
+    @Test
+    void shouldHonorAnUnrecordedCloseEvenIfTheDriverAsksToHandOn() {
+        claim(null);
+        composing.job().markCompositionUnrecorded();
+        when(terminal.completeComposed(composing.job().getId(), fence)).thenReturn(true);
+
+        assertThat(kind.end(run, SandboxRunKind.Outcome.HANDED_ON, CompositionStop.PROVIDER.name()))
+                .isTrue();
+        verify(outages, never()).handOnComposition(any(), any(), eq(true));
+        verify(terminal).completeComposed(composing.job().getId(), fence);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = CompositionStop.class,
+            names = {"BUDGET", "INPUTS_GONE"})
+    void shouldReturnAPreparationHandOnFromAnotherGatewayReplicaWithoutOpeningAModelSession(CompositionStop stop) {
+        claim(stop == CompositionStop.BUDGET ? stop : null);
+        if (stop == CompositionStop.INPUTS_GONE)
+            when(continuation.restore(composing.job()))
+                    .thenThrow(new ReviewCompositionContinuation.InputsUnavailableException("Inputs missing", false));
+        when(continuation.stageWithoutInputs(composing.job())).thenAnswer(call -> restored());
+        when(closing.withholdOpen(composing.job(), composing.identity(), stop)).thenReturn(CompositionStop.UNEXPECTED);
+
+        kind.context(run);
+        var other = replica(new ReviewAttemptCustody(runs));
+        var sessions = mock(CompositionSessions.class);
+        var controller = new CompositionController(other, sessions, closing, mock(ComposerTranscript.class));
+        var next = controller.next(run, new CompositionController.NextRequest(List.of()));
+        var close = controller.close(run, new CompositionController.CloseRequest(Map.of()));
+
+        assertThat(next.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(close.handedOn()).isEqualTo(CompositionStop.UNEXPECTED);
+        assertThat(other.attempt(run)).isEmpty();
+        verifyNoInteractions(sessions);
+        verify(closing).withholdOpen(composing.job(), composing.identity(), stop);
+        verify(closing, never()).close(any(), any(), any());
     }
 
     private void claim(@Nullable CompositionStop withholdOnly) {

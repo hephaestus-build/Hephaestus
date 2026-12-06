@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agent.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.agent.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionClaim;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
@@ -59,6 +60,8 @@ class CompositionControllerTest {
             RuntimeReviewTestData.job(),
             new ResultAdmissionService.AdmissionIdentity(UUID.randomUUID(), 7L, 1, fence.runId()),
             RUN_ENDS);
+    private final ReviewComposeSandboxKind.Prepared prepared = new ReviewComposeSandboxKind.Prepared(
+            composing, new ReviewCompositionClaim.Decision(Instant.EPOCH, null, false, null));
 
     {
         // The run's model wrote each call, unless a test says otherwise.
@@ -67,7 +70,7 @@ class CompositionControllerTest {
 
     @Test
     void shouldRunNoToolCallThatTheRunsModelDidNotWrite() {
-        when(kind.prepare(run)).thenReturn(composing);
+        when(kind.prepare(run)).thenReturn(prepared);
         var call = request(RUN_ENDS);
         when(transcript.useCall(fence, "ON_WORK", call.callId(), "publish_package", call.arguments()))
                 .thenReturn(false);
@@ -90,7 +93,7 @@ class CompositionControllerTest {
 
     @Test
     void shouldAnswerTheStaleClaimWhenAWriteFindsTheAttemptMovedOn() {
-        when(kind.prepare(run)).thenReturn(composing);
+        when(kind.prepare(run)).thenReturn(prepared);
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
                 .thenThrow(new ResultAdmissionService.StaleAttemptException());
 
@@ -111,7 +114,7 @@ class CompositionControllerTest {
 
     @Test
     void shouldAnswerGoneWithTheStopWhenTheInputsWereErased() {
-        when(kind.prepare(run)).thenReturn(composing);
+        when(kind.prepare(run)).thenReturn(prepared);
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
                 .thenThrow(new ReviewCompositionContinuation.InputsUnavailableException("erased", true));
 
@@ -124,7 +127,7 @@ class CompositionControllerTest {
 
     @Test
     void shouldKeepOneWorkDeadlineAndReserveTimeToClose() {
-        when(kind.prepare(run)).thenReturn(composing);
+        when(kind.prepare(run)).thenReturn(prepared);
         when(sessions.next(composing.job(), composing.identity(), Set.of()))
                 .thenReturn(Optional.of(new CompositionSessions.Unavailable(CompositionStop.INPUTS_GONE)));
 
@@ -140,7 +143,7 @@ class CompositionControllerTest {
 
     @Test
     void shouldNeverLetAToolWaitPastTheRunsDeadline() {
-        when(kind.prepare(run)).thenReturn(composing);
+        when(kind.prepare(run)).thenReturn(prepared);
         var calls = ArgumentCaptor.forClass(CompositionSessions.ToolCall.class);
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), calls.capture()))
                 .thenReturn(new CompositionSessions.ToolResult("ok", false, null, null));

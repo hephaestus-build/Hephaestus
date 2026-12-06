@@ -70,6 +70,9 @@ public class CompositionClosing {
         }
     }
 
+    private record Withholding(
+            CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, List<FeedbackPackage> batches) {}
+
     /** Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on. */
     public boolean lastAttempt(ReviewJob job) {
         return job.spentAttempts() >= agentCapacity.reviewRetries();
@@ -107,6 +110,8 @@ public class CompositionClosing {
         destinations.addAll(unfiltered.open().keySet());
         destinations.addAll(projected.plan().state().nothingNew().keySet());
         destinations.addAll(unfiltered.plan().state().nothingNew().keySet());
+        destinations.addAll(stops.keySet());
+        var deferred = new ArrayList<Withholding>();
         CompositionStop handedOn = null;
         boolean unrecorded = false;
         for (var destination : destinations) {
@@ -116,10 +121,11 @@ public class CompositionClosing {
             var owed = routes.open().getOrDefault(destination, List.of());
             var pending = routes.plan().state().nothingNew().getOrDefault(destination, List.of());
             if (destination == FeedbackDestination.ON_WORK
-                    && routes.plan().state().publicReviewed()
-                    && !pending.isEmpty()) {
-                if (repairs.pending(job.getWorkspaceId(), job.getReviewId()))
-                    repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.NO_DECISION.name());
+                    && routes.plan().state().publicReviewed()) {
+                if (cause == CompositionStop.INPUTS_GONE || cause == CompositionStop.INPUTS_ERASED)
+                    stopRepair(job, cause);
+                else if (projected.plan().state().nothingNew().containsKey(destination))
+                    stopRepair(job, CompositionStop.NO_DECISION);
                 continue;
             }
             if (owed.isEmpty() && pending.isEmpty()) continue;
@@ -128,30 +134,49 @@ public class CompositionClosing {
                     : owed.getFirst().routingUnavailable()
                             ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
                             : stop(plan.identity(), destination, cause);
+            var batches = batches(destination, stop.reason(), owed, pending);
             if (stop.cause().passing() && !last) {
+                deferred.add(new Withholding(routes.plan(), destination, stop, batches));
                 if (handedOn == null) handedOn = stop.cause();
                 continue;
             }
 
-            for (var batch : batches(destination, stop.reason(), owed, pending)) {
+            for (var batch : batches) {
                 var write = withhold(routes.plan(), destination, stop, batch);
                 if (write == Write.RECORDED) continue;
                 if (write == Write.CHECKS_FULL || last) {
                     count(stop.cause(), "unrecorded", batch.composition().size());
                     unrecorded = true;
-                    if (write == Write.CHECKS_FULL) {
-                        // The next attempt would still need space in this same review's history.
-                        admission.markCompositionUnrecorded(plan.identity());
-                        return null;
-                    }
-                } else if (handedOn == null) {
+                } else {
+                    deferred.add(new Withholding(routes.plan(), destination, stop, List.of(batch)));
                     handedOn = CompositionStop.UNEXPECTED;
                 }
             }
         }
-        if (unrecorded) admission.markCompositionUnrecorded(plan.identity());
+        if (unrecorded) {
+            // A retry cannot free space in the review history. Finish any smaller writes that still fit.
+            for (var withholding : deferred) settle(withholding);
+            stopRepair(job, CompositionStop.UNEXPECTED);
+            admission.markCompositionUnrecorded(plan.identity());
+            return null;
+        }
         if (handedOn != null) count(handedOn, "handed_on", 1);
         return handedOn;
+    }
+
+    private void settle(Withholding withholding) {
+        for (var batch : withholding.batches()) {
+            if (withhold(withholding.plan(), withholding.destination(), withholding.stop(), batch) != Write.RECORDED)
+                count(
+                        withholding.stop().cause(),
+                        "unrecorded",
+                        batch.composition().size());
+        }
+    }
+
+    private void stopRepair(ReviewJob job, CompositionStop cause) {
+        if (repairs.pending(job.getWorkspaceId(), job.getReviewId()))
+            repairs.stop(job.getWorkspaceId(), job.getReviewId(), cause.name());
     }
 
     private static List<FeedbackPackage> batches(
