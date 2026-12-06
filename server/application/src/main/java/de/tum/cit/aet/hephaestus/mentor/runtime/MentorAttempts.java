@@ -351,7 +351,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
     }
 
-    private static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
+    /** The route that the attempt froze, or null before its first prepare. */
+    static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
         AttemptCredential.@Nullable PayerKind payer = attempt.getRoutePayer();
         if (payer == null) return null;
         // A reclaim rebuilds the route that the first claim froze, the personal terms included.

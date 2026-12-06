@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +32,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     private final ReviewAuthority authority;
     private final ReviewRouteAdmission routes;
     private final OnWorkFeedback onWork;
+    private final TeamAiReviewCheck teamAi;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -51,11 +54,23 @@ class ReviewKindRules implements MentorRequestKindRules {
         return routes.admitReview(request.owner(), review);
     }
 
+    /**
+     * The owner's authority over the review, then the team AI rule, then, once a route is frozen, whether the review
+     * still routes to it. It runs at prepare, at the send fence and at the commit, so a narrowed AI choice, a team AI
+     * rule turned off, or a repointed or disabled model stops the call and the feedback.
+     */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt) {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
-        return authority.refusal(request.owner(), review).map(ReviewKindRules::end);
+        var refused = authority.refusal(request.owner(), review).map(ReviewKindRules::end);
+        if (refused.isPresent()) return refused;
+        if (!teamAi.permits(review.workspaceId(), review.reviewId()))
+            return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
+        @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
+        if (route != null && !routes.routes(request.owner(), review, route))
+            return Optional.of(MentorRequest.EndReason.NOT_ADMITTED);
+        return Optional.empty();
     }
 
     /** The work call reads the review's work place, not a packet: its handoff digest is checked by the work check. */
@@ -83,7 +98,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
         if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, List<FeedbackDraft> work))
                 || work.isEmpty()
-                || decision.work() != ReviewOutcome.SUBMITTED
+                || !Outcome.Reviewed.submits(decision)
                 || state != MentorRequest.State.ANSWERED
                 // Answered before this commit: another writer settled it, and this attempt was fenced.
                 || request.getState() == MentorRequest.State.ANSWERED) return;

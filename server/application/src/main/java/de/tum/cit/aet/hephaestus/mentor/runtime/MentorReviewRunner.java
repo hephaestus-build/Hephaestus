@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import java.time.Duration;
 import java.util.List;
@@ -26,7 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
- * feedback, or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
+ * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted),
+ * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway could not make for a passing reason commits nothing:
  * the lease lapses, and a later claim tries the attempt again until its claims run out.
  */
@@ -79,6 +82,7 @@ class MentorReviewRunner {
                                 ? decide(lease, ReviewOutcome.NOTHING_TO_SAY)
                                 : submit(
                                         lease,
+                                        silent(drafts) ? ReviewOutcome.NOTHING_TO_SAY : ReviewOutcome.SUBMITTED,
                                         drafts.stream()
                                                 .map(draft -> composedBy(draft, model))
                                                 .toList());
@@ -90,9 +94,9 @@ class MentorReviewRunner {
      * Commits the work outcome {@code SUBMITTED} with the feedback; preparation admits it inside the commit. A refused
      * package rolls that commit back, and the refusal is committed as the work outcome instead (V21).
      */
-    private CommitResult submit(AttemptLease lease, List<FeedbackDraft> drafts) {
+    private CommitResult submit(AttemptLease lease, ReviewOutcome work, List<FeedbackDraft> drafts) {
         try {
-            return attempts.commit(lease, new Outcome.Reviewed(decision(ReviewOutcome.SUBMITTED), drafts));
+            return attempts.commit(lease, new Outcome.Reviewed(decision(work), drafts));
         } catch (OnWorkFeedback.Refused refused) {
             return decide(
                     lease,
@@ -126,6 +130,16 @@ class MentorReviewRunner {
     /** The work outcome; advice is not run in this layer, and no check-in is agreed. */
     private static ReviewDecision decision(ReviewOutcome work) {
         return new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null);
+    }
+
+    /**
+     * Whether the composer said nothing: a quiet answer withholds every result, so each draft is withheld by the
+     * composer. Those drafts are still submitted, so the review's feedback records why nothing reached the work.
+     */
+    private static boolean silent(List<FeedbackDraft> drafts) {
+        return drafts.stream()
+                .allMatch(draft -> draft.state() == FeedbackState.WITHHELD
+                        && draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD);
     }
 
     /** The draft builder names the sealed job's model; the words are the mentor's model's. */

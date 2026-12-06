@@ -118,6 +118,43 @@ class MentorReviewRouteAdapterTest {
                 .isEmpty();
     }
 
+    /**
+     * P2-1: the send fence and the commit ask whether the review still routes to the frozen model. A narrowed AI
+     * choice that no longer reaches it, a repointed binding, a disabled model, or a team AI rule turned off all answer
+     * no, so no call is made.
+     */
+    @Test
+    void shouldStillRouteOnlyWhileEveryRuleStillReachesTheFrozenModel() {
+        var person = new ReviewScope.Personal(ACCOUNT);
+        var frozen = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
+        assertThat(routes.routes(person, REVIEW, frozen)).isTrue();
+
+        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.empty());
+        assertThat(routes.routes(person, REVIEW, frozen))
+                .as("a narrowed choice that reaches no model")
+                .isFalse();
+
+        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT))
+                .thenReturn(Optional.of(binding(31L, 32L)));
+        assertThat(routes.routes(person, REVIEW, frozen))
+                .as("a choice or binding now on another model")
+                .isFalse();
+
+        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.of(personal));
+        when(models.resolveIfAvailable(personal)).thenReturn(null);
+        assertThat(routes.routes(person, REVIEW, frozen))
+                .as("a disabled model or connection")
+                .isFalse();
+
+        when(models.resolveIfAvailable(personal))
+                .thenReturn(new ResolvedLlmModel(
+                        "https://models.invalid", "anthropic-messages", "upstream-11", 32_000, 2_048, null, true));
+        when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
+        assertThat(routes.routes(person, REVIEW, frozen))
+                .as("the team AI rule turned off")
+                .isFalse();
+    }
+
     private WorkspaceModelAssignment binding(long model, long connection) {
         var binding = mock(WorkspaceModelAssignment.class);
         when(models.connectionRef(binding))

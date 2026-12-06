@@ -175,7 +175,9 @@ public class LlmAdmissionService {
             var model = workspaceModelRepository
                     .findByIdAndWorkspaceIdForUpdate(modelId, workspaceId)
                     .orElseThrow(LlmAdmissionService::modelUnavailable);
-            if (!model.getConnection().getId().equals(ref.connectionId())) throw modelUnavailable();
+            if (!model.isEnabled()
+                    || !model.getConnection().isEnabled()
+                    || !model.getConnection().getId().equals(ref.connectionId())) throw modelUnavailable();
             return new ProbeCharge(model.getUpstreamModelId(), workspacePrice(modelId, workspaceId));
         }
         throw modelUnavailable();

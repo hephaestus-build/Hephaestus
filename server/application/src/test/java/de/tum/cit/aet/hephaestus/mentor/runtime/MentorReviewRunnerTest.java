@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import java.time.Instant;
 import java.util.List;
@@ -111,6 +112,42 @@ class MentorReviewRunnerTest {
                 .singleElement()
                 .extracting(FeedbackDraft::model)
                 .isEqualTo("mentor-model");
+    }
+
+    /**
+     * P2-2: a quiet answer withholds every result, so the real composer returns only drafts that it withheld. That is
+     * the composer saying nothing: the commit records NOTHING_TO_SAY and still submits the withheld drafts.
+     */
+    @Test
+    void shouldRecordAQuietAnswersWithheldDraftsAsNothingToSay() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        var withheld = new FeedbackDraft(
+                UUID.randomUUID(),
+                WORKSPACE,
+                REVIEW,
+                5L,
+                ACCOUNT,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.WITHHELD,
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                null,
+                List.of(),
+                List.of(),
+                Map.of(),
+                null,
+                null,
+                null);
+        when(workPlaces.check(any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked(List.of(withheld)));
+
+        runner.run(ACCOUNT);
+
+        var outcome = committed();
+        assertThat(outcome.decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        assertThat(outcome.work())
+                .singleElement()
+                .extracting(FeedbackDraft::state)
+                .isEqualTo(FeedbackState.WITHHELD);
     }
 
     /** V21 (work): a package that preparation refused is committed again, as the refusal's work outcome. */

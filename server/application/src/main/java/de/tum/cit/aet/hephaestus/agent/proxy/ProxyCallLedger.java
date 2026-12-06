@@ -287,13 +287,19 @@ class ProxyCallLedger {
     /**
      * A mentor attempt's call has no run whose end could settle its row. So the row carries its own recovery deadline,
      * the call's work deadline: a replica that stops during the call leaves the row to the ledger's recovery, which
-     * settles it unverifiable at its bound. The row opens only while its bound fits under the workspace's cap.
+     * settles it unverifiable at its bound. The row opens only while its bound fits under the workspace's cap, and only
+     * under the copy fence and the owner's write fence ({@link MentorCallSources#holdForCall}): an erasure that admitted
+     * first refuses it, and one that admits later selects it through its review.
+     *
+     * @throws ClaimLost when the lease no longer holds the attempt, or the owner's writes are refused
      */
     private UUID mentorCall(ProxyRouting routing, Bound bound, String upstreamModel) {
         long workspaceId = Objects.requireNonNull(routing.workspaceId(), "a mentor call has a workspace");
         Instant until = Objects.requireNonNull(routing.workDeadline(), "a mentor call has a work deadline");
         UUID call = Objects.requireNonNull(ownTransaction.execute(status -> {
             var attempt = routing.attempt();
+            if (!mentorCalls.holdForCall(attempt.sourceId(), attempt.number()))
+                throw new ClaimLost(new IllegalStateException("The mentor attempt's call is no longer admitted"));
             // The review the attempt answers: a person's erasure selects the row through it (AgentPersonDataCatalog).
             var source = mentorCalls
                     .source(attempt.sourceId(), attempt.number())

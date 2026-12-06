@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,7 +24,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
@@ -39,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -125,6 +129,11 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     private int admissions;
 
+    /** Whether the review still routes to the frozen route, and whether the team AI rule permits it, as the ports say. */
+    private boolean routesNow;
+
+    private boolean teamAiPermits;
+
     /** The runtime with the review kind on this test's route port; the server's own wiring denies every route. */
     private MentorAttempts reviews;
 
@@ -134,11 +143,26 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         route = FrozenRoute.workspace(seeds.workspace(), 11L, 12L);
         admission = new RouteAdmission.Admitted(route);
         admissions = 0;
-        ReviewRouteAdmission routes = (scope, review) -> {
-            admissions++;
-            return admission;
+        routesNow = true;
+        teamAiPermits = true;
+        reviews = runtime(rules(onWork));
+    }
+
+    /** The review kind on this test's route port and team AI rule, submitting through {@code feedback}. */
+    private ReviewKindRules rules(OnWorkFeedback feedback) {
+        ReviewRouteAdmission routes = new ReviewRouteAdmission() {
+            @Override
+            public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
+                admissions++;
+                return admission;
+            }
+
+            @Override
+            public boolean routes(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
+                return routesNow;
+            }
         };
-        reviews = runtime(new ReviewKindRules(reviewRows, authority, routes, onWork));
+        return new ReviewKindRules(reviewRows, authority, routes, feedback, (workspace, review) -> teamAiPermits);
     }
 
     private MentorAttempts runtime(ReviewKindRules rules) {
@@ -510,8 +534,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         when(refusing.submit(anyLong(), any(), anyList()))
                 .thenThrow(new OnWorkFeedback.Refused(
                         OnWorkFeedback.Reason.NOT_PUBLISHABLE, "not publishable", new IllegalStateException()));
-        var runtime = runtime(new ReviewKindRules(
-                reviewRows, authority, (scope, review) -> new RouteAdmission.Admitted(route), refusing));
+        var runtime = runtime(rules(refusing));
         AttemptLease lease = leased();
         UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
         new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
@@ -536,6 +559,124 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("work_outcome", "GATE_REFUSED")
                 .containsEntry("advice_outcome", "NOT_RUN")
                 .containsEntry("contact_outcome", "NO_CHECK_IN");
+    }
+
+    /**
+     * P2-1: a review that no longer routes to its frozen model (a narrowed AI choice, a repointed binding, a disabled
+     * model) stops the send and fails the commit, so no call is made and no feedback is written.
+     */
+    @Test
+    void shouldStopTheSendAndTheCommitWhenTheReviewNoLongerRoutesToItsModel() {
+        var feedback = submitting();
+        var runtime = runtime(rules(feedback));
+        AttemptLease lease = leased();
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
+        assertThat(current(runtime, credential(lease, route))).isTrue();
+
+        routesNow = false;
+
+        assertThat(current(runtime, credential(lease, route))).isFalse();
+        assertThat(commitWith(runtime, lease, submitted(lease)))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        verify(feedback, never()).submit(anyLong(), any(), anyList());
+        assertThat(request(lease)).containsEntry("end_reason", "NOT_ADMITTED").containsEntry("work_outcome", "NOT_RUN");
+    }
+
+    /** P2-1: a team AI rule turned off for the review stops the send and fails the commit with no feedback. */
+    @Test
+    void shouldStopTheSendAndTheCommitWhenTheTeamAiRuleNoLongerPermitsTheReview() {
+        var feedback = submitting();
+        var runtime = runtime(rules(feedback));
+        AttemptLease lease = leased();
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
+
+        teamAiPermits = false;
+
+        assertThat(current(runtime, credential(lease, route))).isFalse();
+        assertThat(commitWith(runtime, lease, submitted(lease)))
+                .isEqualTo(new CommitResult.Settled(
+                        MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
+        verify(feedback, never()).submit(anyLong(), any(), anyList());
+    }
+
+    /** P2-4: a commit whose guard failed the request, here a consent withdrawn during the call, submits nothing. */
+    @Test
+    void shouldSubmitNoFeedbackWhenTheCommitsGuardFailsTheRequest() {
+        var feedback = submitting();
+        var runtime = runtime(rules(feedback));
+        AttemptLease lease = leased();
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
+
+        owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
+
+        assertThat(commitWith(runtime, lease, submitted(lease)))
+                .isEqualTo(
+                        new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+        verify(feedback, never()).submit(anyLong(), any(), anyList());
+    }
+
+    /**
+     * P1: a call's ledger row is written only under the copy fence and the owner's write fence. The hold fails for an
+     * owner whose writes are refused, for a lapsed lease, and for an erasure admitted while the call waited for it.
+     */
+    @Test
+    void shouldHoldACallsLedgerRowOnlyWhileTheOwnersWritesAreAdmitted() throws Exception {
+        AttemptLease lease = leased();
+        assertThat(holdForCall(lease)).isTrue();
+
+        var held = new CountDownLatch(1);
+        var erasure =
+                CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    copies.holdForErasure();
+                    owner.update("UPDATE account SET status = 'DELETING' WHERE id = ?", seeds.account());
+                    held.countDown();
+                    try {
+                        Thread.sleep(1_000);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+        long started = System.nanoTime();
+        assertThat(holdForCall(lease))
+                .as("the erasure admitted while the call waited")
+                .isFalse();
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofMillis(300));
+        erasure.get(10, TimeUnit.SECONDS);
+
+        owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", seeds.account());
+        assertThat(holdForCall(lease)).isTrue();
+        lapse(lease);
+        assertThat(holdForCall(lease)).isFalse();
+    }
+
+    private boolean holdForCall(AttemptLease lease) {
+        return Boolean.TRUE.equals(new TransactionTemplate(transactions)
+                .execute(status -> callSources.holdForCall(lease.attemptId(), lease.leaseEpoch())));
+    }
+
+    /** Feedback preparation that accepts every package, so a test can see whether the commit submitted one. */
+    private static OnWorkFeedback submitting() {
+        var feedback = mock(OnWorkFeedback.class);
+        when(feedback.hold(anyLong(), any())).thenReturn(true);
+        return feedback;
+    }
+
+    private Outcome.Reviewed submitted(AttemptLease lease) {
+        UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
+        return new Outcome.Reviewed(
+                new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
+                List.of(draft(review)));
+    }
+
+    private CommitResult commitWith(MentorAttempts runtime, AttemptLease lease, Outcome outcome) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> runtime.commit(lease, outcome)));
+    }
+
+    private boolean current(MentorAttempts runtime, AttemptCredential credential) {
+        return Boolean.TRUE.equals(
+                new TransactionTemplate(transactions).execute(status -> runtime.current(credential)));
     }
 
     /** Feedback for the work of the review; preparation is mocked, so only its shape matters. */

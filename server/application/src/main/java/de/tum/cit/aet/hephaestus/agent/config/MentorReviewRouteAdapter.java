@@ -47,12 +47,23 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
                 Objects.requireNonNull(ref.connectionId())));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean routes(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
+        return still(scope, review, frozen).isPresent();
+    }
+
     /**
      * The route as it stands now, only while it is still {@code frozen}: a call reads the model's connection scope, its
      * protocol and its limits here, and a route that moved since the attempt froze it is not called.
      */
     @Transactional(readOnly = true)
     public Optional<Routed> current(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
+        return still(scope, review, frozen);
+    }
+
+    // Self-invocation bypasses Spring's transactional proxy, so both public reads share this one check.
+    private Optional<Routed> still(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
         if (frozen.payer() != FrozenRoute.Payer.WORKSPACE
                 || !Objects.equals(frozen.workspaceId(), review.workspaceId())
                 || !teamAi.permits(review.workspaceId(), review.reviewId())) return Optional.empty();

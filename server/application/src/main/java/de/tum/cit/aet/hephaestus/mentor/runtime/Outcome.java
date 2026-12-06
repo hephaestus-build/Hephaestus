@@ -18,13 +18,19 @@ public sealed interface Outcome {
 
     /**
      * A sealed review was decided, with one code per outcome. {@code work} is the checked feedback for the work, which
-     * the commit submits when the work outcome is {@code SUBMITTED}; it is empty for every other work outcome.
+     * the commit submits: what the composer wrote ({@code SUBMITTED}), or the drafts it withheld ({@code
+     * NOTHING_TO_SAY}). It is empty for every other work outcome.
      */
     record Reviewed(ReviewDecision decision, List<FeedbackDraft> work) implements Outcome {
         public Reviewed {
             work = List.copyOf(work);
-            if (!work.isEmpty() && decision.work() != ReviewOutcome.SUBMITTED)
-                throw new IllegalArgumentException("Only a submitted work outcome carries feedback");
+            if (!work.isEmpty() && !submits(decision))
+                throw new IllegalArgumentException("Only a submitted or quiet work outcome carries feedback");
+        }
+
+        /** Whether the decision's work outcome submits the feedback it carries. */
+        static boolean submits(ReviewDecision decision) {
+            return decision.work() == ReviewOutcome.SUBMITTED || decision.work() == ReviewOutcome.NOTHING_TO_SAY;
         }
 
         /** A decision that submits nothing for the work. */
