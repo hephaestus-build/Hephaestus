@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +36,7 @@ class ReviewProviderCloseTest {
     @Test
     void shouldStopRepairsAndReleaseTheBasisWhenTheProviderWindowEnds() {
         var job = RuntimeReviewTestData.job();
-        job.setStatus(ReviewJobStatus.RUNNING);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setAdmissionAttempt(job.getAttempt());
         job.setAdmissionDigest("a".repeat(64));
         long workspaceId = job.getWorkspaceId();
@@ -46,7 +47,7 @@ class ReviewProviderCloseTest {
         when(jobs.findById(jobId)).thenReturn(Optional.of(job));
         when(jobs.failCompositionUnconfirmed(eq(jobId), eq(fence.runId()), eq(job.getAttempt()), any(), any()))
                 .thenAnswer(call -> {
-                    job.setStatus(ReviewJobStatus.FAILED);
+                    ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
                     job.setOutput(call.getArgument(4, JsonNode.class));
                     return 1;
                 });

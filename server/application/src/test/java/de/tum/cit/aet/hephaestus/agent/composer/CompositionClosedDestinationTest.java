@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.time.Instant;
@@ -247,7 +248,7 @@ class CompositionClosedDestinationTest {
 
     private static void assertEnded(
             ComposerReplay.Server server, @Nullable CompositionStop handOn, ReviewJobStatus status) {
-        server.job.setStatus(ReviewJobStatus.RUNNING);
+        ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
         var ending = new CompositionEndFixture(server.job, server.capacity, server.properties, server.repairs);
         if (status != ReviewJobStatus.COMPLETED) ending.retainTrace();
         if (handOn == CompositionStop.PROVIDER && status == ReviewJobStatus.FAILED) ending.expireProviderWindow();
@@ -307,7 +308,7 @@ class CompositionClosedDestinationTest {
     void shouldCarryThePreparationCloseThroughTheGatewayAndEnd(
             DestinationKind destinations, @Nullable CloseRefusal refusal, CompositionStop stop) throws Exception {
         var server = allPending("COMPLETE", destinations.capabilities, destinations.published);
-        server.job.setStatus(ReviewJobStatus.RUNNING);
+        ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
         if (destinations.published) pendingRepair(server);
         if (refusal != null) refuse(server, refusal);
         markTerminal(server);
@@ -622,7 +623,7 @@ class CompositionClosedDestinationTest {
     void shouldSettleEachReportedStopAgainstTheOriginalEligibleDestination(DestinationKind kind, ReportedPath path)
             throws Exception {
         var server = allPending("COMPLETE", kind.capabilities, kind.published);
-        server.job.setStatus(ReviewJobStatus.RUNNING);
+        ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
         var repairPending = new AtomicBoolean(kind.published);
         when(server.repairs.pending(anyLong(), any())).thenAnswer(call -> repairPending.get());
         doAnswer(call -> {
@@ -667,7 +668,7 @@ class CompositionClosedDestinationTest {
             assertThat(server.accepted)
                     .flatExtracting(batch -> batch.composition())
                     .extracting(piece -> piece.destination())
-                    .containsOnlyElementsOf(open);
+                    .containsOnly(open.toArray(FeedbackDestination[]::new));
             assertThat(server.accepted)
                     .allSatisfy(batch -> assertThat(batch.composition()).allSatisfy(piece -> {
                         assertThat(piece.withheldReason()).isEqualTo(path.cause.reason());
@@ -689,7 +690,7 @@ class CompositionClosedDestinationTest {
     void shouldSettleEachDestinationAndKeepTheBasisOnlyForARetry(DestinationKind kind, ClosePath path)
             throws Exception {
         var server = allPending("REFUSED", kind.capabilities, kind.published);
-        server.job.setStatus(ReviewJobStatus.RUNNING);
+        ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
         var repairPending =
                 new AtomicBoolean(kind.published && path != ClosePath.REPEATED && path != ClosePath.ABSENT_PLAN);
         when(server.repairs.pending(anyLong(), any())).thenAnswer(call -> repairPending.get());
@@ -717,7 +718,7 @@ class CompositionClosedDestinationTest {
         var open = kind.openDestinations();
         boolean retry = !open.isEmpty() && path == ClosePath.RETRYABLE_REFUSAL;
         boolean unrecorded = path == ClosePath.REPEATED
-                || !open.isEmpty() && (path == ClosePath.CHECKS_FULL || path == ClosePath.FINAL_REFUSAL);
+                || (!open.isEmpty() && (path == ClosePath.CHECKS_FULL || path == ClosePath.FINAL_REFUSAL));
         assertThat(handOn).isEqualTo(retry ? CompositionStop.UNEXPECTED : null);
         assertThat(server.job.compositionUnrecorded()).isEqualTo(unrecorded);
         if (kind.published && path != ClosePath.REPEATED && path != ClosePath.ABSENT_PLAN)
@@ -726,7 +727,7 @@ class CompositionClosedDestinationTest {
             assertThat(server.accepted)
                     .flatExtracting(batch -> batch.composition())
                     .extracting(piece -> piece.destination())
-                    .containsOnlyElementsOf(open);
+                    .containsOnly(open.toArray(FeedbackDestination[]::new));
             assertThat(server.accepted)
                     .allSatisfy(batch -> assertThat(batch.composition())
                             .allSatisfy(piece ->
@@ -761,7 +762,10 @@ class CompositionClosedDestinationTest {
                 .flatMap(batch -> batch.composition().stream())
                 .toList();
         if (destinations.isEmpty()) assertThat(pieces).isEmpty();
-        else assertThat(pieces).extracting(piece -> piece.destination()).containsOnlyElementsOf(destinations);
+        else
+            assertThat(pieces)
+                    .extracting(piece -> piece.destination())
+                    .containsOnly(destinations.toArray(FeedbackDestination[]::new));
         assertThat(pieces)
                 .allSatisfy(piece -> assertThat(piece.withheldReason()).isEqualTo(reason));
     }

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
@@ -99,12 +100,12 @@ public final class CompositionEndFixture {
         when(jobs.transitionStatusOwnedBy(
                         eq(job.getId()), any(), any(), isNull(), eq(fence.runId()), eq(job.getAttempt())))
                 .thenAnswer(call -> {
-                    job.setStatus(call.getArgument(1));
+                    ReviewJobFixtures.withStatus(job, call.getArgument(1));
                     return 1;
                 });
         when(jobs.failCompositionUnconfirmed(eq(job.getId()), eq(fence.runId()), eq(job.getAttempt()), any(), any()))
                 .thenAnswer(call -> {
-                    job.setStatus(ReviewJobStatus.FAILED);
+                    ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
                     job.setOutput(call.getArgument(4, JsonNode.class));
                     return 1;
                 });
@@ -113,7 +114,7 @@ public final class CompositionEndFixture {
         when(jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), successor.id()))
                 .thenAnswer(call -> {
                     job.setRunId(successor.id());
-                    job.setStatus(ReviewJobStatus.QUEUED);
+                    ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
                     return 1;
                 });
     }

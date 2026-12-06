@@ -606,7 +606,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
         assertThatThrownBy(() -> store.checkPackage(ws, reviewId, List.of(proposal), null))
                 .hasMessageContaining("review checks limit");
-        assertThatThrownBy(() -> store.checkRepair(ws, reviewId, proposal)).hasMessageContaining("review checks limit");
+        assertThatThrownBy(() -> preparations.checkRepair(ws, reviewId, proposal))
+                .hasMessageContaining("review checks limit");
         assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
                 .isEmpty();
         assertThat(reviews.findByIdAndWorkspaceId(reviewId, ws).orElseThrow().getChecks())
@@ -720,7 +721,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .allSatisfy(change -> assertThat(change.evidence())
                         .extracting(ItemRefDTO::id)
                         .containsExactlyInAnyOrder(
-                                newest.getItemId().toString(), kept.getItemId().toString()));
+                                String.valueOf(newest.getItemId()), String.valueOf(kept.getItemId())));
     }
 
     private ReviewIntegrationData.Scenario pageScenario() {
