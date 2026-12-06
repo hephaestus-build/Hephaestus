@@ -90,9 +90,9 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
               || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
             """, review.toString(), reviewId);
         jdbc.update("""
-            INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-              || jsonb_build_object('review_id', ?::text))).* FROM review_item m WHERE m.review_id = ?
-            """, review.toString(), reviewId);
+            INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version)
+            SELECT workspace_id, ?, practice_id, item_id, item_version FROM review_item WHERE review_id = ?
+            """, review, reviewId);
         // One statement: a NOT_MET result must hold its problem when the statement ends.
         UUID copiedProblem = Objects.requireNonNull(
                 jdbc.queryForObject("""
