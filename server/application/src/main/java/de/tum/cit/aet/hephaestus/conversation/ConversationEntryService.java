@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
@@ -231,30 +230,6 @@ public class ConversationEntryService {
                 .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("conversation.entry.id", entryId)
                 .log("A developer's conversation message was deleted"));
-    }
-
-    /**
-     * Deletes the developer's whole conversation in the workspace: every entry of its main conversation and its threads
-     * that still holds words, with every copy of them and every entry derived from them. Its turns that have not ended
-     * stop. Each batch is recorded for erasure recovery in the transaction that deletes it. Deleting it again changes
-     * nothing.
-     */
-    @Transactional
-    public void deleteConversation(long workspaceId, long accountId) {
-        Optional<Conversation> main = conversations.findMain(workspaceId, accountId);
-        if (main.isEmpty()) return;
-        UUID mainId = main.get().getId();
-        for (ConversationTurn turn : turns.findActiveInTree(workspaceId, mainId)) {
-            turns.lockById(turn.getId()).ifPresent(this::stop);
-        }
-        List<UUID> ids = entries.findUnredactedIdsInTree(workspaceId, mainId);
-        for (int from = 0; from < ids.size(); from += ConversationRedaction.REDACTION_BATCH) {
-            List<UUID> batch = ids.subList(from, Math.min(ids.size(), from + ConversationRedaction.REDACTION_BATCH));
-            if (!redaction.deleteHistory(workspaceId, accountId, batch)) return;
-            ConversationEntriesDeleted.legacy(workspaceId, batch, List.of(), List.of())
-                    .facts(ConversationEntriesDeleted.Reason.PERSON_DELETE)
-                    .forEach(refs -> journal.record(PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED, refs));
-        }
     }
 
     /**
@@ -485,7 +460,7 @@ public class ConversationEntryService {
     }
 
     /** Stops a turn the caller locked, unless it ended, and its run with it ({@link TurnRuns#stopped}). */
-    private void stop(ConversationTurn turn) {
+    void stop(ConversationTurn turn) {
         boolean running = turn.getStatus() == ConversationTurn.Status.RUNNING;
         if (turn.stopIfActive(clock.instant())) {
             runs.stopped(turn.getWorkspaceId(), turn.getRunId(), running);

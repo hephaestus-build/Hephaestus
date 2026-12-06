@@ -57,6 +57,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationEntryService entries;
 
     @Autowired
+    private ConversationHistoryDeletion historyDeletion;
+
+    @Autowired
     private ConversationEntryRepository entryRepository;
 
     @Autowired
@@ -291,7 +294,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
         ConversationTurnService.Submission inThread = ask(thread, "Thread secret");
 
-        entries.deleteConversation(workspace.getId(), developerAccountId);
+        historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
 
         for (UUID id : List.of(
                 asked.question().getId(), answer.getId(), inThread.question().getId())) {
@@ -306,7 +309,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(ConversationTurn.Status.STOPPED);
         assertThat(recordedDeletes(asked.question().getId())).isOne();
 
-        entries.deleteConversation(workspace.getId(), developerAccountId);
+        historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
 
         assertThat(recordedDeletes(asked.question().getId()))
                 .as("a second delete records nothing")

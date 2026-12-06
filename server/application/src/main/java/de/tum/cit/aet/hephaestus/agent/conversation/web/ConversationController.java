@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.conversation.ConversationHistoryDeletion;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationThreadDTO;
@@ -58,7 +58,7 @@ public class ConversationController {
     private final ConversationTimeline timeline;
     private final ConversationService conversations;
     private final ConversationRequestScope scope;
-    private final ConversationEntryService entries;
+    private final ConversationHistoryDeletion historyDeletion;
     private final AppQuestions questions;
 
     @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
@@ -72,7 +72,7 @@ public class ConversationController {
     public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
         long workspaceId = workspace.id();
         return scope.write(account -> {
-            entries.deleteConversation(workspaceId, account);
+            historyDeletion.deleteConversation(workspaceId, account);
             var _ = questions.deleteConversation(account, workspaceId);
             return ResponseEntity.noContent().build();
         });
