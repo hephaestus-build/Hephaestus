@@ -104,7 +104,7 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     private MentorPlaces places;
 
     @Autowired
-    private MentorSourceRepository rows;
+    private MentorIntake intake;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -583,7 +583,7 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
 
     /** What erasure recovery does with the fact for the person's account. */
     private void replay(Map<String, List<UUID>> fact) {
-        new MentorConversationRecoveryAdapter(new NamedParameterJdbcTemplate(jdbc), owners, rows, transactions)
+        new MentorConversationRecoveryAdapter(new NamedParameterJdbcTemplate(jdbc), owners, intake, transactions)
                 .deleteAgain(
                         owner,
                         ConversationEntriesDeleted.mentor(

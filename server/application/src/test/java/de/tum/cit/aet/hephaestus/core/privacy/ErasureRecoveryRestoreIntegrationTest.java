@@ -49,7 +49,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepos
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorConversationRecoveryAdapter;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -1053,7 +1053,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             new MentorConversationRecoveryAdapter(
                                                     new NamedParameterJdbcTemplate(jdbc),
                                                     beans.getBean(OwnerScope.class),
-                                                    beans.getBean(MentorSourceRepository.class),
+                                                    beans.getBean(MentorIntake.class),
                                                     beans.getBean(PlatformTransactionManager.class))),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),

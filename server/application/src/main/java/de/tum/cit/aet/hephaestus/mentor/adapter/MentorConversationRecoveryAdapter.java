@@ -4,8 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMentorDeletions;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest.DeliveryFence;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,17 +27,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class MentorConversationRecoveryAdapter implements RestoredMentorDeletions {
     private final NamedParameterJdbcTemplate jdbc;
     private final OwnerScope owners;
-    private final MentorSourceRepository rows;
+    private final MentorIntake intake;
     private final TransactionTemplate transactions;
 
     public MentorConversationRecoveryAdapter(
             NamedParameterJdbcTemplate jdbc,
             OwnerScope owners,
-            MentorSourceRepository rows,
+            MentorIntake intake,
             PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.owners = owners;
-        this.rows = rows;
+        this.intake = intake;
         this.transactions = new TransactionTemplate(manager);
     }
 
@@ -46,12 +45,10 @@ public class MentorConversationRecoveryAdapter implements RestoredMentorDeletion
     public void deleteAgain(long accountId, ConversationEntriesDeleted deletion) {
         transactions.executeWithoutResult(status -> {
             owners.ofJob(accountId);
-            for (UUID source : owned("mentor_source", accountId, deletion.mentorSourceIds())) {
-                var _ = rows.markDeleted(source, accountId);
-            }
-            for (UUID request : owned("mentor_request", accountId, deletion.mentorRequestIds())) {
-                var _ = rows.stop(request, accountId, DeliveryFence.SOURCE_DELETED.name());
-            }
+            intake.replayConversationDeletion(
+                    accountId,
+                    owned("mentor_source", accountId, deletion.mentorSourceIds()),
+                    owned("mentor_request", accountId, deletion.mentorRequestIds()));
             delete("mentor_message", accountId, deletion.mentorMessageIds());
             delete("mentor_place", accountId, deletion.mentorPlaceIds());
         });

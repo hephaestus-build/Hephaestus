@@ -486,6 +486,17 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         return deleted;
     }
 
+    /** Restores the source tombstones and request fences for the listed rows under recovery's owner binding. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void replayConversationDeletion(long account, List<UUID> sourceIds, List<UUID> requestIds) {
+        for (UUID sourceId : sourceIds) {
+            var _ = rows.markDeleted(sourceId, account);
+        }
+        for (UUID requestId : requestIds) {
+            var _ = rows.stop(requestId, account, DeliveryFence.SOURCE_DELETED.name());
+        }
+    }
+
     /** Records the person's delete for erasure recovery, in the transaction that deletes, so a restore deletes it again. */
     private void record(ConversationEntriesDeleted deletion) {
         deletion.facts(ConversationEntriesDeleted.Reason.PERSON_DELETE)
