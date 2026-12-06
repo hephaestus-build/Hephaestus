@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -63,12 +64,14 @@ class MentorReviewRunnerTest {
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
+    private final OnWorkFeedback onWork = mock(OnWorkFeedback.class);
     private final TransactionTemplate transactions = new TransactionTemplate() {
         @Override
         public <T extends @Nullable Object> T execute(TransactionCallback<T> action) {
             return action.doInTransaction(new SimpleTransactionStatus());
         }
     };
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             reviews,
@@ -77,8 +80,9 @@ class MentorReviewRunnerTest {
             transactions,
             workPlaces,
             calls,
+            onWork,
             new MentorReviewProperties(true),
-            new SimpleMeterRegistry());
+            meters);
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -171,7 +175,8 @@ class MentorReviewRunnerTest {
         "NOT_SEALED, NOT_ENABLED",
         "RECIPIENT_UNAVAILABLE, OWNER_UNAVAILABLE",
         "OTHER_CONTENT, DIGEST_CONFLICT",
-        "NOT_PUBLISHABLE, GATE_REFUSED"
+        "NOT_PUBLISHABLE, GATE_REFUSED",
+        "SUPERSEDED, SUPERSEDED"
     })
     void shouldCommitARefusedPackageAsItsReason(OnWorkFeedback.Reason reason, ReviewOutcome work) {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
@@ -187,6 +192,37 @@ class MentorReviewRunnerTest {
         verify(attempts, times(2)).commit(eq(lease), outcomes.capture());
         assertThat(outcomes.getAllValues().getLast())
                 .isEqualTo(new Outcome.Reviewed(new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null)));
+        assertThat(settled(work)).isOne();
+    }
+
+    /**
+     * Each request that the runner settles counts its work outcome once: the decision's code, or not run for a refused
+     * prepare or a failed attempt. A commit that a newer holder fenced settled nothing and counts nothing.
+     */
+    @Test
+    void shouldCountTheWorkOutcomeOfEachRequestThatItSettled() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("AI_CHOICE", true))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+        when(workPlaces.check(any(), any(), any())).thenReturn(new WorkPlaceCompositions.Check.Checked(List.of()));
+        when(attempts.commit(any(), any()))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED))
+                .thenReturn(
+                        new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.ANSWERED));
+
+        runner.run(ACCOUNT);
+        runner.run(ACCOUNT);
+        runner.run(ACCOUNT);
+        when(attempts.prepare(lease))
+                .thenReturn(
+                        new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        runner.run(ACCOUNT);
+
+        assertThat(settled(ReviewOutcome.NOTHING_TO_SAY)).isOne();
+        assertThat(settled(ReviewOutcome.NOT_RUN)).isEqualTo(2);
+        assertThat(settled(ReviewOutcome.ANSWER_INVALID)).isZero();
     }
 
     /** V21 (work): the composer says nothing, its check refuses, or the model calls no tool. */
@@ -217,6 +253,20 @@ class MentorReviewRunnerTest {
 
         verifyNoInteractions(calls);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.HANDOFF_EXPIRED);
+    }
+
+    /**
+     * V6: once a newer review of the same work has sealed, the runner commits the work outcome superseded and makes no
+     * model call, so no paid call is spent on feedback that may not be posted.
+     */
+    @Test
+    void shouldCommitASupersededReviewWithoutCallingTheModel() {
+        when(onWork.superseded(WORKSPACE, REVIEW)).thenReturn(true);
+
+        runner.run(ACCOUNT);
+
+        verifyNoInteractions(calls);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUPERSEDED);
     }
 
     /** A refused or lost prepare reads no work place and calls no model. */
@@ -298,12 +348,20 @@ class MentorReviewRunnerTest {
                 transactions,
                 workPlaces,
                 calls,
+                onWork,
                 new MentorReviewProperties(false),
                 new SimpleMeterRegistry());
 
         off.tick();
 
         verifyNoInteractions(intake, reviews);
+    }
+
+    private long settled(ReviewOutcome work) {
+        var counter = meters.find(MentorMetrics.REVIEW_OUTCOME)
+                .tag("outcome", work.name())
+                .counter();
+        return counter == null ? 0 : (long) counter.count();
     }
 
     private Outcome.Reviewed committed() {

@@ -21,7 +21,8 @@ import org.springframework.stereotype.Component;
  * holds, so every replica can run them at once. The review attempts, which call a model, run on their own schedule
  * ({@link MentorReviewRunner}), so a slow call never delays this pass. A step that fails for an owner is counted
  * ({@link MentorMetrics#REVIEW_PASS_FAILURES}) and passed over until the next run, and the account's other step still
- * runs.
+ * runs. Each review request that the control pass ends counts as {@code NOT_RUN} in
+ * {@link MentorMetrics#REVIEW_OUTCOME}; the runner counts the ones it settles.
  */
 @Component
 @ConditionalOnServerRole
@@ -60,7 +61,10 @@ public class MentorReviewPass {
                 }
                 // A failed intake must not keep the account's overdue work from ending.
                 try {
-                    var _ = attempts.control(account, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
+                    int ended = attempts.control(account, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
+                    if (ended > 0)
+                        meters.counter(MentorMetrics.REVIEW_OUTCOME, "outcome", ReviewOutcome.NOT_RUN.name())
+                                .increment(ended);
                 } catch (RuntimeException failed) {
                     failed("timeouts");
                     log.warn(

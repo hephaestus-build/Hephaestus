@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -26,10 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
  * membership row, which an account or membership change holds for one short transaction.
  *
  * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's workspace
- * shared and its review, then the authority's membership row, before the request and attempt inserts. A workspace purge
- * holds the workspace before it locks any mentor row, so a pass never opens a request between the purge's lock passes,
- * and a purge that starts later waits until the pass commits (transactions.mdx § 6). The seal takes the review, then the
- * fence shared; two share locks never wait on each other, so the seal never waits for this pass.
+ * shared and, for an event that may open a request, its review, then the authority's membership row, before the request
+ * and attempt inserts. A workspace purge holds the workspace before it locks any mentor row, so a pass never opens a
+ * request between the purge's lock passes, and a purge that starts later waits until the pass commits
+ * (transactions.mdx § 6). The event comes before its review: its row says whether the review is needed at all, and
+ * both are try-locks, so neither order waits. The seal takes the review, then the fence shared; two share locks never
+ * wait on each other, so the seal never waits for this pass.
  */
 @Component
 @ConditionalOnServerRole
@@ -80,10 +83,12 @@ public class MentorReviewIntakePass {
         int taken = 0;
         for (var event : pending) {
             // A purge that holds the workspace or the review waits for this event, so this pass waits for neither.
-            if (workspaces.tryHold(event.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY
-                    || !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
+            if (workspaces.tryHold(event.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY) continue;
+            @Nullable Reason refused = admitted ? unopenable(event) : Reason.OWNER_REFUSED;
+            // Only a request's insert checks the review's key: take it only for an event that may open one.
+            if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
             taken++;
-            @Nullable Reason refused = admitted ? refusal(account, event) : Reason.OWNER_REFUSED;
+            if (refused == null) refused = refusal(account, event);
             if (refused != null) {
                 var _ = rows.record(event.getId(), account, refused.name());
                 continue;
@@ -98,12 +103,20 @@ public class MentorReviewIntakePass {
         return taken;
     }
 
-    private @Nullable Reason refusal(long account, MentorReviewRepository.Pending event) {
+    /** Why the event can open no request, from its own row alone; no lock is needed to know it. */
+    private static @Nullable Reason unopenable(MentorReviewRepository.Pending event) {
         // A pass that starts after the deadline, such as the first one after the flag goes on, opens no late work.
         if (event.getExpired()) return Reason.EXPIRED;
-        String digest = event.getAdmissionDigest();
-        if (digest == null) return Reason.EVENT_MISMATCH;
-        var review = new SealedReviewRef(event.getWorkspaceId(), event.getReviewId(), event.getJobId(), digest);
+        return event.getAdmissionDigest() == null ? Reason.EVENT_MISMATCH : null;
+    }
+
+    /** Why the owner may not have the review, under the review's key and then the authority's own locks. */
+    private @Nullable Reason refusal(long account, MentorReviewRepository.Pending event) {
+        var review = new SealedReviewRef(
+                event.getWorkspaceId(),
+                event.getReviewId(),
+                event.getJobId(),
+                Objects.requireNonNull(event.getAdmissionDigest()));
         return authority.refusal(new ReviewScope.Personal(account), review).orElse(null);
     }
 }

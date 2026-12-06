@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -72,6 +73,9 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Autowired
+    private MentorCallSources callSources;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -246,6 +250,23 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(controlled.extendedUntil());
         assertThat(row("mentor_request", review.request())).containsEntry("state", "RUNNING");
         assertThat(feedback(review)).isEmpty();
+    }
+
+    /**
+     * Follow-up 20: the proxy learns a team attempt's owner from the database only while that lease epoch holds the
+     * attempt and the lease has not lapsed: the team, its workspace and the review it answers, and no account.
+     */
+    @Test
+    void shouldNameATeamAttemptsOwnerOnlyWhileItsLeaseHoldsIt() {
+        var review = request(team, "now() + interval '1 hour'");
+        UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        lease(attempt, "now() + interval '1 minute'", 1);
+
+        assertThat(callSources.source(attempt, 1))
+                .contains(new MentorCallSources.Source.Team(workspace, team.teamId(), review.review()));
+        assertThat(callSources.source(attempt, 2)).as("another epoch").isEmpty();
+        owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
+        assertThat(callSources.source(attempt, 1)).as("a lapsed lease").isEmpty();
     }
 
     /** A team holds at most two leases, and background work at most one of them, as a person does. */

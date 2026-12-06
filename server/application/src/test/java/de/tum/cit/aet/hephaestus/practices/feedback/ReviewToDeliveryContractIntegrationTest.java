@@ -84,6 +84,9 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonEvidenceErasure;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
@@ -450,6 +453,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorWorkspaceErasure workspaceErasure;
+
+    @Autowired
+    private PersonEvidenceErasure evidenceErasure;
 
     @BeforeEach
     void deliverPublicCopies() {
@@ -863,6 +869,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId()));
             assertThat(workPlaces.check(sealed, prompt, "{}")).isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+            // Follow-up 15: an answer that is not JSON is refused, not thrown.
+            assertThat(workPlaces.check(sealed, prompt, "{\"summary\": "))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The answer is not JSON")));
             var changed = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),
@@ -938,6 +947,80 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
                             }));
         }
+    }
+
+    /**
+     * The late-read row (decision 4) and follow-up 20: the mentor's prompt carries the work's public history to the
+     * provider, and its read indexes those copies on the sealed job's receipt, as the legacy composer's late reads do.
+     * A person whom only that history names is then on the receipt: an erasure of that person finds the sealed job,
+     * and the send fence's recheck refuses the prompt (follow-up 17).
+     */
+    @Test
+    void shouldIndexThePublicHistoryOfTheMentorsPromptOnTheSealedJobsReceipt() {
+        long reviewerNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        var reviewer = new PersonCopyIdentity("GITHUB", "https://github.com", Long.toString(reviewerNativeId), null);
+        // The earlier review's capture also copied a reviewer, whom the later review's own capture never names.
+        try (var earlier =
+                claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(reviewer))) {
+            var provider = earlier.work().provider();
+            // A contributor without an account, so the capture's custody admits the reviewer.
+            users.save(TestUserFactory.createUser(reviewerNativeId, "reviewer-" + reviewerNativeId, provider));
+            var response = admitStaged(earlier.identity(), request(earlier));
+            var context = admission.publicFeedbackHistory(earlier.identity()).publicationContext();
+            UUID delivered = admission
+                    .publishPackage(earlier.identity(), composition(response, SUMMARY, context))
+                    .pieces()
+                    .getFirst()
+                    .feedbackId();
+            deliveredOnTheWork(earlier.workspaceId(), delivered);
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                var sealed = composerHandoff(review);
+
+                var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+                assertThat(prompt.publicHistory()).contains(SUMMARY);
+                var receipt = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT payload::text FROM person_evidence_copy WHERE job_id = ? AND state = 'READY'",
+                        String.class,
+                        review.identity().jobId())));
+                assertThat(receipt.path("copiedJobs").toString())
+                        .contains(earlier.identity().jobId().toString());
+                assertThat(List.of(mapper.convertValue(receipt.path("identities"), PersonCopyIdentity[].class)))
+                        .contains(reviewer);
+                var person = new PersonScope(
+                        null,
+                        List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), reviewer.subject(), null)),
+                        List.of());
+                Set<UUID> erased =
+                        Objects.requireNonNull(transactions.execute(status -> evidenceErasure.jobsContaining(person)));
+                assertThat(erased).contains(review.identity().jobId());
+
+                jdbc.update(
+                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                                + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
+                        provider.getId(),
+                        reviewer.subject());
+                Boolean vouched = transactions.execute(status -> {
+                    copyFence.holdForCapture();
+                    return workPlaces.vouches(sealed);
+                });
+                assertThat(vouched).isFalse();
+            }
+        }
+    }
+
+    /** The piece's summary was posted on the work, so its words are public history. */
+    private void deliveredOnTheWork(long workspaceId, UUID feedbackId) {
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = now(), posted_at = now(),"
+                        + " external_ref = 'PRR_earlier' WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0));
+        jdbc.update(
+                "UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                feedbackId);
     }
 
     /** Seals the review for the mentor, which hands its work place to the composer. */
@@ -4346,10 +4429,24 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition) {
-        return claimedReview(mode, definition, false);
+        return claimedReview(mode, definition, List.of(), false);
     }
 
     private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition, boolean withCheckout) {
+        return claimedReview(mode, definition, List.of(), withCheckout);
+    }
+
+    /** A claimed review whose capture also copied {@code alsoCopied}, besides the author. */
+    private ClaimedReview claimedReview(
+            FeedbackMode mode, PracticeDefinition definition, List<PersonCopyIdentity> alsoCopied) {
+        return claimedReview(mode, definition, alsoCopied, false);
+    }
+
+    private ClaimedReview claimedReview(
+            FeedbackMode mode,
+            PracticeDefinition definition,
+            List<PersonCopyIdentity> alsoCopied,
+            boolean withCheckout) {
         var scenario = data.scenario(definition);
         var workspace = scenario.workspace();
         jdbc.update(
@@ -4433,10 +4530,30 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 pullItem.getSourceId(),
                 pullItem.getParentId(),
                 null);
-        var version = itemSource.currentVersion(item).orElseThrow();
-
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);
-        long developerId = Objects.requireNonNull(scenario.account().getId());
+        return claim(
+                new ClaimedWork(
+                        reviewed,
+                        item,
+                        provider,
+                        authorNativeId,
+                        Objects.requireNonNull(pull.getId()),
+                        repository.getNameWithOwner(),
+                        pull.getNumber()),
+                alsoCopied,
+                withCheckout);
+    }
+
+    /** A new review of the work, claimed with its own job and capture, as another review of the same item is. */
+    private ClaimedReview claim(ClaimedWork work, List<PersonCopyIdentity> alsoCopied, boolean withCheckout) {
+        var now = Instant.now();
+        var reviewed = work.reviewed();
+        var workspace = reviewed.workspace();
+        var item = work.item();
+        var provider = work.provider();
+        long authorNativeId = work.authorNativeId();
+        var version = itemSource.currentVersion(item).orElseThrow();
+        long developerId = Objects.requireNonNull(reviewed.account().getId());
         var pending = admissions.pending(reviewed, now, developerId, version.value());
         jdbc.update(
                 "UPDATE review SET base_version=? WHERE workspace_id=? AND id=?",
@@ -4448,6 +4565,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         files.beginPersonCapture(job);
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
+        alsoCopied.forEach(recorder::recordIdentity);
         var captured = capture(record);
         var capturedFiles = new TreeMap<String, byte[]>();
         capturedFiles.put(RECORD, record);
@@ -4477,17 +4595,28 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return new ClaimedReview(
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), workspace.getId(), 0, job.getRunId()),
                 pending.review().getId(),
-                scenario.practice().getId(),
-                scenario.practice().getSlug(),
+                reviewed.practice().getId(),
+                reviewed.practice().getSlug(),
                 item,
                 version.value(),
                 developerId,
-                pull.getId(),
-                repository.getNameWithOwner(),
-                pull.getNumber(),
+                work.pullRequestId(),
+                work.repository(),
+                work.pullRequestNumber(),
                 inputs,
-                pending);
+                pending,
+                work);
     }
+
+    /** The work that a claimed review reviews, so that a later review can claim the same work. */
+    private record ClaimedWork(
+            ReviewIntegrationData.Scenario reviewed,
+            ItemRef item,
+            IdentityProvider provider,
+            long authorNativeId,
+            long pullRequestId,
+            String repository,
+            int pullRequestNumber) {}
 
     /* What the worker's capture recorded: the pull request record, staged and citable as one text. */
     private ObjectNode capture(byte[] record) {
@@ -4650,7 +4779,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             String repository,
             int pullRequestNumber,
             PreparedJobInputs inputs,
-            ReviewAdmissionData.Pending pending)
+            ReviewAdmissionData.Pending pending,
+            ClaimedWork work)
             implements AutoCloseable {
         long workspaceId() {
             return identity.workspaceId();

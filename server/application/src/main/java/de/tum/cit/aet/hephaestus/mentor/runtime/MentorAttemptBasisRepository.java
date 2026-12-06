@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -23,7 +24,13 @@ interface MentorAttemptBasisRepository extends Repository<MentorAttemptBasis, UU
             """, nativeQuery = true)
     int insertBasis(@Param("attempt") UUID attempt, @Param("owner") String owner);
 
-    /** The next edge, numbered after the attempt's last one. */
+    /** The attempt's basis row, held until the transaction ends, so one writer at a time numbers its edges. */
+    @Query(value = """
+            SELECT attempt_id FROM mentor_attempt_basis WHERE attempt_id = :attempt AND owner_kind = :owner FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockBasis(@Param("attempt") UUID attempt, @Param("owner") String owner);
+
+    /** The next edge, numbered after the attempt's last one. The caller holds the basis row. */
     @Modifying
     @Query(value = """
             INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id,

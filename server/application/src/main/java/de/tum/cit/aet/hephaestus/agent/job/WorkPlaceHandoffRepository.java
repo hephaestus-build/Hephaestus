@@ -16,6 +16,10 @@ public interface WorkPlaceHandoffRepository extends Repository<WorkPlaceHandoffR
     Optional<WorkPlaceHandoffRow> findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
             long workspaceId, UUID reviewId, WorkPlaceHandoffRow.Producer producer, Instant now);
 
+    /** Whether the job's handoff of the review for {@code producer} is still there and has not expired. */
+    boolean existsByWorkspaceIdAndReviewIdAndJobIdAndProducerAndExpiresAtAfter(
+            long workspaceId, UUID reviewId, UUID jobId, WorkPlaceHandoffRow.Producer producer, Instant now);
+
     /** Whether the review already handed its work place a copy: another job of the review sealed it. */
     boolean existsByWorkspaceIdAndReviewId(long workspaceId, UUID reviewId);
 

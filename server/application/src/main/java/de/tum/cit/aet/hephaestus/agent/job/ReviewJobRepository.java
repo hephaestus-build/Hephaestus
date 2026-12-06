@@ -77,6 +77,15 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("reviewId") UUID reviewId,
             @Param("digest") String digest);
 
+    /** The attempt whose results this job of the review admitted, while it still holds the seal's admission. */
+    @Query("SELECT j.admissionAttempt FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId"
+            + " AND j.reviewId = :reviewId AND j.admissionDigest = :digest AND j.admissionAttempt IS NOT NULL")
+    Optional<Integer> admittedAttempt(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("digest") String digest);
+
     /** The capture manifest that each job retains, read without the rest of its capture, input and output. */
     @Query(value = """
         SELECT j.id,j.review_id AS "reviewId",CAST(j.capture->'manifest' AS text) AS manifest
