@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspac
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -593,6 +594,83 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .findByRepositoryIdAndUserId(project.getId(), userId(STUDENT))
                         .map(RepositoryCollaborator::getPermission))
                 .contains(RepositoryCollaborator.Permission.WRITE);
+    }
+
+    /**
+     * A stale collaborator that another transaction deletes first, as the erasure sweep can, does not roll back the
+     * collaborator sync: the sync still stores the people that GitLab lists.
+     */
+    @Test
+    void shouldStoreTheListedCollaboratorsWhenAnotherTransactionDeletesAStaleOneFirst() throws Exception {
+        String path = COURSE + "/team-1/demo";
+        Repository saved = new Repository();
+        saved.setNativeId(7001L);
+        saved.setProvider(gitLab);
+        saved.setName("demo");
+        saved.setNameWithOwner(path);
+        saved.setHtmlUrl(GITLAB_URL + "/" + path);
+        saved.setDefaultBranch("main");
+        Repository project = repositories.save(saved);
+        RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setNameWithOwner(path);
+        monitor.setNativeId(7001L);
+        monitor.setWorkspace(workspace);
+        monitors.save(monitor);
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+        collaborators.save(new RepositoryCollaborator(project, tutor, RepositoryCollaborator.Permission.READ));
+        answer("GetProjectMembers " + path, projectPage(7001L, false, member(STUDENT, "student", 30)));
+
+        var deletion = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> jdbc.update(
+                        "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
+                        project.getId(),
+                        tutor.getId()));
+        var sync = CompletableFuture.supplyAsync(
+                () -> collaboratorSync.syncCollaboratorsForRepository(workspace.getId(), project));
+        deletion.commitAfter(
+                sync,
+                () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
+
+        assertThat(sync.get(30, SECONDS).isCompleted()).isTrue();
+        assertThat(collaborators
+                        .findByRepositoryIdAndUserId(project.getId(), userId(STUDENT))
+                        .map(RepositoryCollaborator::getPermission))
+                .contains(RepositoryCollaborator.Permission.WRITE);
+        assertThat(collaborators.findByRepositoryIdAndUserId(project.getId(), tutor.getId()))
+                .isEmpty();
+    }
+
+    /**
+     * A stale team membership that another transaction deletes first, as the erasure sweep can, does not roll back the
+     * team sync: the sync still stores the members that GitLab lists.
+     */
+    @Test
+    void shouldStoreTheListedTeamMembersWhenAnotherTransactionDeletesAStaleOneFirst() throws Exception {
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+        Team root = teams.save(team(COURSE_ID, "intro", null));
+        Team teamOne = teams.save(team(TEAM_1, "team-1", root.getId()));
+        teamMemberships.save(new TeamMembership(teamOne, tutor, TeamMembership.Role.MAINTAINER));
+        answerTeamSync(page(false), page(false, member(STUDENT, "student", 30)));
+
+        var deletion = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> jdbc.update(
+                        "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?",
+                        teamOne.getId(),
+                        tutor.getId()));
+        var sync = CompletableFuture.supplyAsync(() -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE));
+        deletion.commitAfter(
+                sync,
+                () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
+
+        assertThat(sync.get(30, SECONDS).complete()).isTrue();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), userId(STUDENT)))
+                .isTrue();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), tutor.getId()))
+                .isFalse();
     }
 
     @Test
