@@ -152,6 +152,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldShowATeamReviewsRunMetadataToAnAdministratorOutsideTheTeam() {
         withheld(ofTeam);
+        data.job(ofTeam);
         var path = "/practices/reviews/" + ofTeam.getReviewId();
         var hidden = body(path);
         assertHidden(hidden);
