@@ -278,12 +278,15 @@ public final class PostgreSQLTestContainer {
         return build.get();
     }
 
-    // Testcontainers starts the name its image name substitutor returns, such as one with a configured hub prefix, so
-    // the check reads that name too.
+    private static DockerImageName startedName(String image) {
+        return DockerImageName.parse(image).asCompatibleSubstituteFor("postgres");
+    }
+
+    // Testcontainers starts the name its image name substitutor returns for the name createContainer passes, so the
+    // check substitutes that same name.
     private static boolean isLocalImage(String image) {
-        String started = ImageNameSubstitutor.instance()
-                .apply(DockerImageName.parse(image))
-                .asCanonicalNameString();
+        String started =
+                ImageNameSubstitutor.instance().apply(startedName(image)).asCanonicalNameString();
         try {
             DockerClientFactory.instance().client().inspectImageCmd(started).exec();
             return true;
@@ -435,8 +438,7 @@ public final class PostgreSQLTestContainer {
     // Ryuk stops this singleton after JVM exit, keeping it available while Spring closes cached contexts.
     @SuppressWarnings("resource")
     private static PostgreSQLContainer createContainer() {
-        PostgreSQLContainer newContainer = new PostgreSQLContainer(
-                        DockerImageName.parse(image()).asCompatibleSubstituteFor("postgres"))
+        PostgreSQLContainer newContainer = new PostgreSQLContainer(startedName(image()))
                 // The image is local in every case: a resolved tag or this JVM's own build. No registry has it.
                 .withImagePullPolicy(ignored -> false)
                 .withDatabaseName(DEFAULT_TEST_DB)
