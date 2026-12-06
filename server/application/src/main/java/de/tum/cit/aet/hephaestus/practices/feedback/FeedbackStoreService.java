@@ -85,26 +85,20 @@ public class FeedbackStoreService implements FeedbackStore {
         return prepared.privateProgress(workspaceId, reviewId, developerId, admittedResultIds);
     }
 
-    @Override
     public PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepared.prepareAll(workspaceId, reviewId, drafts);
+        return prepared.prepareAll(workspaceId, reviewId, drafts, null);
     }
 
     @Override
     public PreparedPackage prepareAll(
-            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window) {
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
         return prepared.prepareAll(workspaceId, reviewId, drafts, window);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        prepared.checkPackage(workspaceId, reviewId, drafts);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window) {
+    public void checkPackage(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
         prepared.checkPackage(workspaceId, reviewId, drafts, window);
     }
 

@@ -109,9 +109,7 @@ public class FeedbackCompositionContextService {
                     .orElseThrow();
             var practice =
                     practices.findByIdAndWorkspaceId(practiceId, workspaceId).orElseThrow();
-            var selection = answerAsOf == null
-                    ? pageSupport.select(workspaceId, developer, practiceId, now)
-                    : pageSupport.select(workspaceId, developer, practiceId, now, answerAsOf);
+            var selection = pageSupport.select(workspaceId, developer, practiceId, now, answerAsOf);
             var support = selection.evidence();
             var decision = pageDecision(about, support, selection, now);
             List<PracticePageSupport.Occurrence> occurrences = List.of();

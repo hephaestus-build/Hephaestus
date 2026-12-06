@@ -74,10 +74,7 @@ public class FeedbackCompositionService {
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
         var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted);
-        var window = context.pageAnswerWindow();
-        var prepared = window == null
-                ? feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts)
-                : feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts, window);
+        var prepared = feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts, context.pageAnswerWindow());
         if (request.publicComposition()
                 && publicAlreadyAccepted
                 && !prepared.packageDigest().equals(job.getPublicReviewDigest()))
@@ -174,9 +171,7 @@ public class FeedbackCompositionService {
                         request.publicationContext());
                 if (refusal.isPresent()) throw new PublicationContextRefusedException(refusal.get());
             }
-        var window = context.pageAnswerWindow();
-        if (window == null) feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts);
-        else feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts, window);
+        feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts, context.pageAnswerWindow());
         return drafts;
     }
 

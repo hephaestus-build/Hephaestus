@@ -33,7 +33,7 @@ class PreviousPracticePageFeedbackTest {
                                 basis,
                                 mock(FeedbackResponseRepository.class),
                                 mock(FeedbackVisibilityService.class))
-                        .find(1, 2, "testing", Instant.EPOCH))
+                        .find(1, 2, "testing", Instant.EPOCH, null))
                 .isEmpty();
     }
 
@@ -58,7 +58,8 @@ class PreviousPracticePageFeedbackTest {
         when(visibility.withdrawn(1, id)).thenReturn(true);
         var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility);
 
-        assertThat(previous.find(1, 2, "testing", now).orElseThrow().closedAt()).isEqualTo(now);
+        assertThat(previous.find(1, 2, "testing", now, null).orElseThrow().closedAt())
+                .isEqualTo(now);
         var atCutoff = previous.find(1, 2, "testing", now, cutoff).orElseThrow();
         assertThat(atCutoff.closedAt()).isNull();
         assertThat(atCutoff.withdrawn()).isTrue();

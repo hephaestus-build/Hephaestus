@@ -33,17 +33,10 @@ public class PracticePageSupportReader {
     }
 
     @Transactional(readOnly = true)
-    public Selection select(long workspaceId, long developerId, long practiceId, Instant now) {
-        return select(workspaceId, developerId, practiceId, now, null);
-    }
-
-    @Transactional(readOnly = true)
     public Selection select(
             long workspaceId, long developerId, long practiceId, Instant now, @Nullable Instant answerAsOf) {
         var practice = practices.findByIdAndWorkspaceId(practiceId, workspaceId).orElseThrow();
-        var prior = answerAsOf == null
-                ? previous.find(workspaceId, developerId, practice.getSlug(), now)
-                : previous.find(workspaceId, developerId, practice.getSlug(), now, answerAsOf);
+        var prior = previous.find(workspaceId, developerId, practice.getSlug(), now, answerAsOf);
         var window = now.minus(LOOKBACK);
         var since = prior.map(card -> card.nextEvidenceSince(window)).orElse(window);
         return new Selection(

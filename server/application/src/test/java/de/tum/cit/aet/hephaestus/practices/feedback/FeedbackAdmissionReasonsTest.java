@@ -150,7 +150,7 @@ class FeedbackAdmissionReasonsTest {
         practice.setWorkspace(TestEntities.workspace(1L));
         practice.setSlug("focused-tests");
         when(practices.findByIdAndWorkspaceId(5L, 1L)).thenReturn(Optional.of(practice));
-        when(previous.find(1, 7, "focused-tests", now)).thenReturn(Optional.empty());
+        when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(List.of(current));
         var descriptor = mock(ItemDescriptor.class);
@@ -218,7 +218,7 @@ class FeedbackAdmissionReasonsTest {
         practice.setWorkspace(TestEntities.workspace(1L));
         practice.setSlug("focused-tests");
         when(practices.findByIdAndWorkspaceId(5L, 1L)).thenReturn(Optional.of(practice));
-        when(previous.find(1, 7, "focused-tests", now)).thenReturn(Optional.empty());
+        when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(List.of(historical));
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenAnswer(call -> {
@@ -231,7 +231,7 @@ class FeedbackAdmissionReasonsTest {
                     now,
                     new FeedbackCheckFacts(0, 0, true, allowed, true, true, false, true, true, false));
         });
-        var selected = support.select(1, 7, 5, now);
+        var selected = support.select(1, 7, 5, now, null);
         assertThat(selected.evidence()).containsExactly(historical);
         var admission = composition.pageDecision(about, selected.evidence(), selected, now);
         assertThat(admission.decision()).isEqualTo(PracticePageDecision.GATE_REFUSED);

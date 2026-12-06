@@ -80,11 +80,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private final FeedbackDeliveryPolicy policy;
 
     @Transactional(readOnly = true)
-    public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        checkPackage(workspaceId, reviewId, drafts, null);
-    }
-
-    @Transactional(readOnly = true)
     public void checkPackage(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
         check(workspaceId, reviewId, drafts, false, window);
@@ -126,10 +121,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                 || !draft.reviewId().equals(reviewId))
                 || drafts.stream().map(FeedbackDraft::id).distinct().count() != drafts.size())
             throw new IllegalArgumentException("A package needs one workspace/review and distinct feedback ids.");
-    }
-
-    public PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepareAll(workspaceId, reviewId, drafts, null);
     }
 
     public PreparedPackage prepareAll(

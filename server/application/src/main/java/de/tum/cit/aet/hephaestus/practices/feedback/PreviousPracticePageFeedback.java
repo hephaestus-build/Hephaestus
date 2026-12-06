@@ -38,11 +38,6 @@ public class PreviousPracticePageFeedback {
     }
 
     @Transactional(readOnly = true)
-    public Optional<Previous> find(long workspaceId, long developerId, String practiceSlug, Instant now) {
-        return find(workspaceId, developerId, practiceSlug, now, null);
-    }
-
-    @Transactional(readOnly = true)
     public Optional<Previous> find(
             long workspaceId, long developerId, String practiceSlug, Instant now, @Nullable Instant answerAsOf) {
         var previous = feedbackRepository.findLatestPracticePage(workspaceId, developerId, practiceSlug);

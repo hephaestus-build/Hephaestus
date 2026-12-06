@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doCallRealMethod;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -206,7 +204,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -254,7 +251,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.BootstrapUtils;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -289,9 +285,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
-
-    @MockitoSpyBean
-    private Clock clock;
 
     @Autowired
     private ReviewAdmissionData admissions;
@@ -3785,7 +3778,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         assertThat(quietReview(false, false)).isEqualTo(quietReview(true, false));
     }
 
-    private ObjectNode quietReview(boolean answered, boolean sibling) {
+    private byte[] quietReview(boolean answered, boolean sibling) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var request = request(review);
             if (sibling) {
@@ -3930,7 +3923,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             detail.remove(List.of("id", "reviewId", "createdAt"));
             maskQuietReviewItem(detail.path("item"));
             if (detail.path("person") instanceof ObjectNode person)
-                person.remove(List.of("accountId", "providerLogin", "displayName"));
+                person.remove(List.of("accountId", "providerLogin", "displayName", "avatarUrl"));
             detail.path("basis").forEach(edge -> {
                 ((ObjectNode) edge).remove("resultId");
                 var result = (ObjectNode) edge.path("result");
@@ -3939,7 +3932,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     result.put("practiceSlug", "original");
                 maskQuietReviewItem(result.path("item"));
             });
-            return detail;
+            return mapper.writeValueAsBytes(detail);
         }
     }
 
@@ -3963,7 +3956,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(review.workspaceId(), earlier.getId())
                     .getFirst();
             jdbc.update("UPDATE problem SET key = ? WHERE id = ?", "failure-cause-dropped", problem.getId());
-            UUID prior = earlierFeedback(review, earlier.getId(), problem.getId());
+            UUID prior = deliveredFeedback(review, earlier.getReviewId(), earlier.getId(), problem.getId());
             if (resolution != null)
                 answer(review, prior, resolution, Instant.now().minusSeconds(1));
 
@@ -4020,21 +4013,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(session.input()).contains(problem.toString());
                 var cutoff = Objects.requireNonNull(
                         agentRuns.find(job.run()).orElseThrow().getStartedAt());
-                // A server clock behind the database must not put this response inside the plan's answer window.
-                doReturn(cutoff.minusSeconds(1)).when(clock).instant();
-                try {
-                    var response = context.getBean(FeedbackResponseService.class)
-                            .respond(
-                                    review.workspaceId(),
-                                    prior,
-                                    review.developerId(),
-                                    FeedbackResolution.DISAGREE,
-                                    null,
-                                    null);
-                    assertThat(response.createdAt()).isAfter(cutoff);
-                } finally {
-                    doCallRealMethod().when(clock).instant();
-                }
+                var beforeResponse = databaseTime();
+                var response = context.getBean(FeedbackResponseService.class)
+                        .respond(
+                                review.workspaceId(),
+                                prior,
+                                review.developerId(),
+                                FeedbackResolution.DISAGREE,
+                                null,
+                                null);
+                assertThat(response.createdAt()).isAfter(cutoff).isBetween(beforeResponse, databaseTime());
                 var arguments = mapper.readTree("""
                     {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
                      "summary":{"basedOn":["%2$s"],"body":"%3$s"}}
@@ -4236,10 +4224,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private UUID earlierFeedback(ClaimedReview review, UUID result, UUID problem) {
         var earlier = AnsweredProblemsIntegrationTest.copyEarlier(jdbc, review.reviewId(), result, problem);
+        return deliveredFeedback(review, earlier.review(), earlier.result(), earlier.problem());
+    }
+
+    private UUID deliveredFeedback(ClaimedReview review, UUID priorReview, UUID result, UUID problem) {
         var prior = feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(review.workspaceId())
-                .reviewId(earlier.review())
+                .reviewId(priorReview)
                 .itemId(review.item().itemId())
                 .developerId(review.developerId())
                 .destination(FeedbackDestination.CONVERSATION)
@@ -4249,15 +4241,20 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .deliveredAt(Instant.now().minusSeconds(60))
                 .build());
         basis.saveAndFlush(FeedbackBasis.builder()
-                .id(FeedbackIds.basis(prior.getId(), earlier.result(), earlier.problem()))
+                .id(FeedbackIds.basis(prior.getId(), result, problem))
                 .workspaceId(review.workspaceId())
                 .feedbackId(prior.getId())
-                .resultId(earlier.result())
-                .problemId(earlier.problem())
+                .resultId(result)
+                .problemId(problem)
                 .developerId(review.developerId())
                 .ordinal(0)
                 .build());
         return prior.getId();
+    }
+
+    private Instant databaseTime() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                .toInstant();
     }
 
     private void answer(ClaimedReview review, UUID feedbackId, FeedbackResolution resolution, Instant when) {

@@ -129,7 +129,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldCheckTheWholePackageWithoutWritingFeedbackCopiesReceiptsOrSends() {
         var proposals = List.of(draft(true), conversation(developerId));
         var before = reviews.findById(reviewId).orElseThrow().getChecks().deepCopy();
-        store.checkPackage(workspace.getId(), reviewId, proposals);
+        store.checkPackage(workspace.getId(), reviewId, proposals, null);
         for (var proposal : proposals) {
             assertThat(feedback.findById(proposal.id())).isEmpty();
             assertThat(sends.findById(proposal.id())).isEmpty();
@@ -146,7 +146,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     @Test
     void shouldLeaveNoPartialDraftWhenACheckedPrivateDestinationContainsAnInvalidPiece() {
         var invalid = conversation(developerId + 1);
-        assertThatThrownBy(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft(true), invalid)))
+        assertThatThrownBy(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft(true), invalid), null))
                 .isInstanceOf(RuntimeException.class);
         assertThat(feedback.findById(feedbackId)).isEmpty();
         assertThat(feedback.findById(invalid.id())).isEmpty();
@@ -310,7 +310,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldPrepareTheCheckedPackageWhenAnAnswerArrivesAfterComposition() {
         var concerns = twoProblems();
         var draft = twoNotes(feedbackId, concerns);
-        store.checkPackage(workspace.getId(), reviewId, List.of(draft));
+        store.checkPackage(workspace.getId(), reviewId, List.of(draft), null);
         disagreeWith(concerns.getFirst());
 
         var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft));

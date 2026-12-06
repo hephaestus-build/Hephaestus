@@ -27,14 +27,11 @@ public interface FeedbackStore {
     PrivateFeedbackProgress privateProgress(
             long workspaceId, UUID reviewId, long developerId, Collection<UUID> admittedResultIds);
 
-    PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
-
-    PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window);
+    PreparedPackage prepareAll(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window);
 
     /** Checks a complete package without creating feedback, copies or delivery work. Publication checks it again. */
-    void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
-
-    void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, PageAnswerWindow window);
+    void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window);
 
     FeedbackDecisionOutcome decide(long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionInput input);
 
