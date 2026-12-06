@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796527189848-1" author="hephaestus">
+        <comment>A disagreement is the developer's alone (ADR 0164, amendment of 2026-12-05), so its reason is optional. Dropping a check needs no scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE feedback_response DROP CONSTRAINT ck_feedback_response_disagree;</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE feedback_response ADD CONSTRAINT ck_feedback_response_disagree CHECK ((resolution)::text IS DISTINCT FROM 'DISAGREE'::text OR NULLIF(btrim(comment), ''::text) IS NOT NULL) NOT VALID;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
