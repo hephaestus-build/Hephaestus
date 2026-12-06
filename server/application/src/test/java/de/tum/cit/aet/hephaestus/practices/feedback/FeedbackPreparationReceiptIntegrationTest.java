@@ -69,17 +69,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -613,15 +610,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private OnWorkFeedback.Reason refusal(Supplier<?> work) {
         var refused = catchThrowableOfType(OnWorkFeedback.Refused.class, () -> inTransaction(work));
         return Objects.requireNonNull(refused, "the package was not refused").reason();
-    }
-
-    private static void assertConflict(ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
-            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-            assertThat(refused.getReason()).startsWith("Some entries are no longer publishable");
-            // The composer that reads the refusal writes on the work: it must not learn of the private answer.
-            assertThat(refused.getReason()).doesNotContain("REACTED", "DISAGREE", "NOT_APPLICABLE");
-        });
     }
 
     /** Two problems of the supporting result with their own keys, so an answer to one does not reach the other. */
