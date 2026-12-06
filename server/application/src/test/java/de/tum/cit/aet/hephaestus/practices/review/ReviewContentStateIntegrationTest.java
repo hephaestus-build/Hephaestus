@@ -418,6 +418,34 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepAnEndedTeamReviewHiddenUntilTheAdministratorJoinsTheTeam() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var review = submitted(work, version);
+        jdbc.sql("DELETE FROM project_team_member WHERE team_id = :team AND account_id = :account")
+                .param("team", work.team())
+                .param("account", developer)
+                .update();
+        var list = "/practices/reviews?size=100";
+        var detail = "/practices/reviews/" + review.getReviewId();
+        var before = row(body(list), review.getReviewId());
+        assertHidden(before);
+        var coverage = before.get("coverage");
+        assertThat(coverage).isNotEmpty();
+
+        end(version);
+
+        for (var hidden : List.of(row(body(list), review.getReviewId()), body(detail))) {
+            assertHidden(hidden);
+            assertThat(hidden.get("coverage")).isEqualTo(coverage);
+        }
+
+        rows.join(ws, work.team(), developer);
+        assertUnavailable(row(body(list), review.getReviewId()));
+        assertUnavailable(body(detail));
+    }
+
+    @Test
     void shouldReadAReviewThatNamesNoAvailableVersionAsUnavailable() {
         var board = teamWork();
         version(board, 1);
