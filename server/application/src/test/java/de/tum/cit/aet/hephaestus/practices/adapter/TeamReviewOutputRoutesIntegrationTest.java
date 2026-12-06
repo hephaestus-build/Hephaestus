@@ -219,7 +219,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         for (var role : List.of(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)) {
             long staff = account(role);
             results(staff, secondReview).expectStatus().isNotFound().expectBody(Void.class);
-            compareRequest(staff, secondReview, firstReview).expectStatus().isNotFound().expectBody(Void.class);
+            compareRequest(staff, secondReview).expectStatus().isNotFound().expectBody(Void.class);
 
             join(staff, JOINED);
             assertThat(ids(results(staff, secondReview).expectStatus().isOk()))

@@ -111,8 +111,7 @@ tags:
   name: Support share
 - description: Integration sync observability and manual controls
   name: Sync
-- description: "A team project's reviews, as its current members and the workspace's\
-    \ staff read them"
+- description: "A team project's reviews, as its current members read them"
   name: Team reviews
 - description: "The work that a team project submitted, as its current members act\
     \ on it"
@@ -16330,10 +16329,9 @@ paths:
     get:
       description: "Each practice with its counts, and each file with what became\
         \ of each of its practices, sorted by path. Only the workspace's owner and\
-        \ admins read this route; any other reader gets 403. A team review that the\
-        \ content audience guard does not let the reader read, such as one of a removed\
-        \ team, reads as an unknown review. A team's members read their reviews through\
-        \ getTeamReviewFileCoverage."
+        \ admins read this route; any other reader gets 403. Coverage for a team review\
+        \ requires current team membership. Other administrators get a 404 for the\
+        \ coverage. Team members can use getTeamReviewFileCoverage."
       operationId: getReviewFileCoverage
       parameters:
       - description: Workspace slug
@@ -18833,8 +18831,8 @@ paths:
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews:
     get:
       description: "Open reviews come first, then the others by when they sealed,\
-        \ else closed, newest first. A current member of the team and the workspace's\
-        \ staff read every review of the team."
+        \ else closed, newest first. Current team members can read every review of\
+        \ the team."
       operationId: listTeamReviews
       parameters:
       - description: Workspace slug
@@ -18976,9 +18974,8 @@ paths:
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage:
     get:
       description: "Each practice with its counts, and each file with what became\
-        \ of each of its practices, sorted by path. A current member of the team and\
-        \ the workspace's staff read it. Any other reader, a review of another team\
-        \ project and an unknown review get the same 404."
+        \ of each of its practices, sorted by path. Coverage requires current membership\
+        \ in the team of the review."
       operationId: getTeamReviewFileCoverage
       parameters:
       - description: Workspace slug
@@ -30705,11 +30702,11 @@ components:
     ReviewContentState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name. What this read shows of the review's content. HIDDEN: a team review\
-        \ whose team the reader may not read; status, times, cost, setup and coverage\
-        \ are shown. UNAVAILABLE: the submitted version that the review read is no\
-        \ longer available, so no evidence, outcome or count is shown. In both, practices\
-        \ is empty and results is null."
+        \ not name. What this read shows of the review's content. HIDDEN: an administrator\
+        \ outside the team sees the review's setup, status, times, cost, and coverage\
+        \ by process state. UNAVAILABLE: the submitted version that the review read\
+        \ is no longer available, so no evidence, outcome or count is shown. In both,\
+        \ practices is empty and results is null."
       examples:
       - SHOWN
       - HIDDEN
@@ -31255,11 +31252,13 @@ components:
       type: object
       description: |-
         Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty
-         lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never
-         answers <code>HIDDEN</code>. Files and excluded files each list at most 10,000 entries in path order.
+         lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files
+         each list at most 10,000 entries in path order.
       properties:
         contentState:
           $ref: "#/components/schemas/ReviewContentState"
+          description: Coverage is SHOWN or UNAVAILABLE. Team review coverage requires
+            current team membership.
         excluded:
           type:
           - "null"
@@ -34646,7 +34645,6 @@ components:
       description: A fact that the page states before and after a person joins a team
         project
       enum:
-      - STAFF_CAN_READ_TEAM_WORK
       - TEAM_HISTORY_IS_SHARED
       - COURSE_AI_RULE
       - PERSONAL_CONVERSATIONS_STAY_PRIVATE

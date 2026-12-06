@@ -156,7 +156,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var hidden = body(path);
         assertHidden(hidden);
         assertThat(hidden.path("usage").isObject()).isTrue();
-        assertThat(hidden.path("runtime").path("jobs").get(0).path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(hidden.path("runtime").path("jobs").get(0).path("status").asString())
+                .isEqualTo("COMPLETED");
 
         joinTeam();
         assertShown(body(path));
@@ -184,7 +185,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
             jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
                     .param("id", data.job(review))
                     .update();
-        var hiddenJob = body("/practices/reviews/" + ofTeam.getReviewId()).path("runtime").path("jobs").get(0);
+        var hiddenJob = body("/practices/reviews/" + ofTeam.getReviewId())
+                .path("runtime")
+                .path("jobs")
+                .get(0);
         assertThat(hiddenJob.path("errorMessage").isNull()).isTrue();
         assertThat(hiddenJob.path("status").asString()).isEqualTo("COMPLETED");
 
@@ -806,7 +810,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private static void assertHidden(JsonNode review) {
         assertThat(review.get("contentState").asString()).isEqualTo("HIDDEN");
         assertWithheld(review);
-        assertThat(review.path("feedback")).isNotEmpty().allSatisfy(count -> assertThat(count.asInt()).isZero());
+        assertThat(review.path("feedback"))
+                .isNotEmpty()
+                .allSatisfy(count -> assertThat(count.asInt()).isZero());
     }
 
     private static void assertUnavailable(JsonNode review) {

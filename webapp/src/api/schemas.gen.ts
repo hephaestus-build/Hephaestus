@@ -13520,7 +13520,7 @@ export const ReviewComparisonSchema = {
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: a team review whose team the reader may not read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, times, cost, and coverage by process state. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
 	examples: ["SHOWN", "HIDDEN", "UNAVAILABLE"],
 } as const;
 
@@ -14234,10 +14234,12 @@ export const ReviewFeedbackSortSchema = {
 export const ReviewFileCoverageSchema = {
 	type: "object",
 	description:
-		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty\n lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never\n answers <code>HIDDEN</code>. Files and excluded files each list at most 10,000 entries in path order.",
+		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty\n lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files\n each list at most 10,000 entries in path order.",
 	properties: {
 		contentState: {
 			$ref: "#/components/schemas/ReviewContentState",
+			description:
+				"Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.",
 		},
 		excluded: {
 			type: ["null", "array"],
@@ -18372,12 +18374,7 @@ export const TeamProjectSchema = {
 export const TeamProjectDisclosureSchema = {
 	type: "string",
 	description: "A fact that the page states before and after a person joins a team project",
-	enum: [
-		"STAFF_CAN_READ_TEAM_WORK",
-		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
-		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-	],
+	enum: ["TEAM_HISTORY_IS_SHARED", "COURSE_AI_RULE", "PERSONAL_CONVERSATIONS_STAY_PRIVATE"],
 } as const;
 
 export const TeamProjectJoinSchema = {
