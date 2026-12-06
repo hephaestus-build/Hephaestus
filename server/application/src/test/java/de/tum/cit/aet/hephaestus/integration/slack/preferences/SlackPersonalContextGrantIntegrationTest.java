@@ -255,7 +255,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @WithMentorUser
     void shouldShowAndChangeOnlyTheCallersOwnGrant() {
         User other = persistUser("grant-other-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, other);
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);
         link("UOTHERMEMBER", otherAccount);
