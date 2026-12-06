@@ -46,7 +46,8 @@ await test("release publication requires the seeded upgrade gate", () => {
 });
 
 await test("release upgrade runs the server topology without optional infrastructure", () => {
-	// Both releases turn their agent runtime off. No release from the upgrade floor on has a runtime role switch.
+	// Both releases turn their agent runtime off. The server role is on by default from the upgrade floor on, and no
+	// release from the floor on has the worker role, so the drill sets no runtime role switch.
 	assert.match(upgradeDrill, /"AGENT_ENABLED=false"/u);
 	assert.doesNotMatch(upgradeDrill, /HEPHAESTUS_RUNTIME_/u);
 });

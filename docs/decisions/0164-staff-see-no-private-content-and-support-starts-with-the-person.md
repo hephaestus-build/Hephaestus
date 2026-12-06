@@ -162,3 +162,8 @@ It replaces two clauses: the 30-day correction-text clause of ADR 0125 decision 
 - **No sharing prompt and no sharing workflow.** Hephaestus never asks a person to share, and never shares on its own. A person can show their own content directly.
 - **Quality work stays inside existing access.** An authorized person searches the reviews and evidence that they may read ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), amendment of 2026-12-06, item 6).
 - **Staff reads of observations about a person's own work** follow ADR 0125, amendment of 2026-12-06, item 5.
+
+## Update — 2026-12-06: the removal test goes with the upgrade floor
+
+`PerPersonResultsRemovalMigrationTest` was removed with the upgrade floor of 1.0.0-rc.26.
+It covered only the one-time conversion that recorded the removal. No other decision or confirmation changes.

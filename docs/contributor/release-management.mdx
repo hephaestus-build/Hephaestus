@@ -582,8 +582,10 @@ The `tag-images` job does these steps in this order:
 
 The `publish-release` job then runs `scripts/check-previous-verifier.ts` against the signed draft.
 It runs the verifiers of the nearest published release and the latest stable release, from a tree with no installed packages.
-Before a stable release exists, the verifier of the [upgrade floor](../admin/compatibility-policy#upgrade-path) replaces the latest stable release.
-Only an immutable published release from the upgrade floor on counts, so a pushed tag runs no code in this job.
+Only an immutable published release counts, so a pushed tag runs no code in this job.
+For a release above the [upgrade floor](../admin/compatibility-policy#upgrade-path), only a verifier from the floor on counts.
+Before a stable release exists, the verifier of the floor then replaces the latest stable release.
+For a release at or below the floor, the older verifiers still count.
 
 A host below the upgrade floor must upgrade to the floor release first, so its tooling never verifies a later release.
 A host adopts new tooling only after it applies a release, so an older verifier decides.
