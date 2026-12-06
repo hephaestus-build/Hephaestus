@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 
+import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRegistry;
@@ -48,6 +49,9 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     private AccountRepository accounts;
 
     @Autowired
+    private AccountService accountService;
+
+    @Autowired
     private ProjectTeamAssignmentRepository assignments;
 
     @Autowired
@@ -76,11 +80,12 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    void shouldExportAndEraseOnlyAppliedRowsBeforeIdentityErasure() {
+    void shouldExportAndEraseAssignmentsOfAccountBeforeIdentity() {
         long subject = account();
-        UUID applied = insert(course, provider, IDENTIFIER, subject, true);
-        UUID appliedElsewhere = insert(otherCourse, provider, "sample-002", subject, true);
-        UUID pending = insert(otherCourse, provider, IDENTIFIER, null, false);
+        long identity = identity(subject, provider, IDENTIFIER);
+        UUID applied = insert(course, provider, "sample-002", subject, true);
+        UUID pending = insert(course, provider, IDENTIFIER, null, false);
+        UUID pendingElsewhere = insert(otherCourse, provider, IDENTIFIER, null, false);
 
         var store = store(STORE);
         assertThat(store.getOrder())
@@ -89,13 +94,13 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         var scope = new PersonScope(subject, List.of(), List.of());
         var selection = store.select(scope);
         assertThat(selection.rows())
-                .as("only applied rows enter the preview")
                 .extracting(RowKey::columns)
                 .containsExactlyInAnyOrder(
                         Map.of("id", applied.toString(), "workspace_id", Long.toString(course.workspace())),
+                        Map.of("id", pending.toString(), "workspace_id", Long.toString(course.workspace())),
                         Map.of(
                                 "id",
-                                appliedElsewhere.toString(),
+                                pendingElsewhere.toString(),
                                 "workspace_id",
                                 Long.toString(otherCourse.workspace())));
         var export = store.export(selection, scope);
@@ -116,31 +121,80 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
                         row -> row.path("id").asString(),
                         row -> row.path("identifier").asString())
                 .containsExactlyInAnyOrder(
-                        tuple(applied.toString(), IDENTIFIER), tuple(appliedElsewhere.toString(), "sample-002"));
+                        tuple(applied.toString(), "sample-002"),
+                        tuple(pending.toString(), IDENTIFIER),
+                        tuple(pendingElsewhere.toString(), IDENTIFIER));
 
-        var admin = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
-        admin.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        long adminId = administrator();
         UUID request = personData.preview(adminId, subject, List.of()).request().getId();
         personData.requestErasure(request, adminId, true, false);
         personData.run(request);
 
         var receipts = PersonDataStoreReceipt.counts(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
-        assertThat(receipts).containsEntry(STORE, 2L);
+        assertThat(receipts).containsEntry(STORE, 3L).containsEntry("identity", 1L);
         assertThat(exists(applied)).isFalse();
-        assertThat(exists(appliedElsewhere)).isFalse();
-        assertThat(exists(pending)).as("the pending row has no applied account").isTrue();
+        assertThat(exists(pending)).isFalse();
+        assertThat(exists(pendingElsewhere)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM identity WHERE id = ?)", Boolean.class, identity))
+                .isFalse();
     }
 
     @Test
-    void shouldKeepAppliedAndPendingRowsWhenAnotherAccountIsErased() {
-        UUID applied = insert(course, provider, IDENTIFIER, account(), true);
-        UUID pending = insert(course, provider(), IDENTIFIER, null, false);
+    void shouldKeepAssignmentsWhenTheirProviderOrAccountDiffers() {
+        long subject = account();
+        long otherAccount = account();
+        String otherProvider = provider();
+        identity(subject, provider, IDENTIFIER);
+        identity(otherAccount, otherProvider, IDENTIFIER);
+        identity(otherAccount, provider, "sample-003");
+        UUID pending = insert(course, provider, IDENTIFIER, null, false);
+        UUID otherProviderAssignment = insert(course, otherProvider, IDENTIFIER, null, false);
+        UUID otherAccountAssignment = insert(course, provider, "sample-003", null, false);
+        UUID otherApplied = insert(otherCourse, provider, "sample-003", otherAccount, true);
 
-        personData.eraseForAccount(account());
+        var store = store(STORE);
+        var scope = new PersonScope(subject, List.of(), List.of());
+        assertThat(store.export(store.select(scope), scope))
+                .extracting(
+                        row -> row.path("id").asString(),
+                        row -> row.path("provider_registration_id").asString(),
+                        row -> row.path("identifier").asString())
+                .containsExactly(tuple(pending.toString(), provider, IDENTIFIER));
 
-        assertThat(exists(applied)).isTrue();
+        personData.eraseForAccount(subject);
+
+        assertThat(exists(pending)).isFalse();
+        assertThat(exists(otherProviderAssignment)).isTrue();
+        assertThat(exists(otherAccountAssignment)).isTrue();
+        assertThat(exists(otherApplied)).isTrue();
+    }
+
+    @Test
+    void shouldKeepPendingAssignmentWhenTheSignInIsDisconnected() {
+        long subject = account();
+        long disconnected = identity(subject, provider, IDENTIFIER);
+        identity(subject, provider(), "sample-004");
+        UUID pending = insert(course, provider, IDENTIFIER, null, false);
+        UUID applied = insert(otherCourse, provider, IDENTIFIER, subject, true);
+        long admin = administrator();
+        UUID request = personData.preview(admin, subject, List.of()).request().getId();
+        var store = store(STORE);
+        var scope = new PersonScope(subject, List.of(), List.of());
+        var beforeDisconnect = store.select(scope);
+        assertThat(beforeDisconnect.rows())
+                .extracting(row -> row.columns().get("id"))
+                .containsExactlyInAnyOrder(pending.toString(), applied.toString());
+
+        accountService.unlinkIdentity(subject, disconnected);
+
+        assertThat(store.export(beforeDisconnect, scope))
+                .extracting(row -> row.path("id").asString())
+                .containsExactly(applied.toString());
+        personData.requestErasure(request, admin, true, false);
+        personData.run(request);
+
+        assertThat(exists(applied)).isFalse();
         assertThat(exists(pending)).isTrue();
     }
 
@@ -289,6 +343,29 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     private long account() {
         return Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Test account", Account.Status.ACTIVE))
                 .getId());
+    }
+
+    private long administrator() {
+        var admin = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+    }
+
+    private long identity(long account, String registrationId, String identifier) {
+        jdbc.update("""
+            INSERT INTO identity_provider(type, server_url)
+            SELECT type, base_url FROM login_provider WHERE registration_id = ?
+            ON CONFLICT (type, server_url) DO NOTHING
+            """, registrationId);
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via, identifier)
+                SELECT ?, p.id, ?, 'SIGN_IN', ?
+                FROM identity_provider p
+                JOIN login_provider l ON l.type = p.type AND l.base_url = p.server_url
+                WHERE l.registration_id = ?
+                RETURNING id
+                """, Long.class, account, UUID.randomUUID().toString(), identifier, registrationId));
     }
 
     private UUID insert(

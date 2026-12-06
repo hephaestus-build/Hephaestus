@@ -21,6 +21,16 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
+    record StoredIdentifier(long providerId, String identifier) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository$StoredIdentifier(
+            i.providerId, i.identifier)
+        FROM Identity i
+        WHERE i.account.id = :accountId AND i.identifier IS NOT NULL
+        """)
+    List<StoredIdentifier> findStoredIdentifiers(@Param("accountId") long accountId);
+
     // Both identifier reads check the caller's login provider row in the same statement. Deleting a provider clears
     // its identifiers in the transaction that deletes the row, and (type, base_url) is unique, so a replacement for
     // the same issuer exists only after that commit. One statement snapshot therefore sees the row with no
