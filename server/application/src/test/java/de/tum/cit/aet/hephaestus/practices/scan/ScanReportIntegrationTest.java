@@ -315,14 +315,15 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldShowTeamScanMetadataToAdministratorsAndTheReportToTeamMembers() {
+        var baseline = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(180));
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, scan);
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
-        for (var ofTeam : List.of(scan.getId(), running.getId()))
+        for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        data.result(scenario, scan);
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
@@ -330,6 +331,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         var outsideDetail = scanJson(root + scan.getId());
         assertThat(outsideDetail.path("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
+            assertThat(outsideDetail.hasNonNull(field)).as(field).isFalse();
         assertThat(outsideDetail.path("practices")).isEmpty();
         assertThat(outsideDetail.path("progress").path("terminalPairs").asInt()).isOne();
         for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
@@ -350,6 +353,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(staffRow.get("contentState").asString()).isEqualTo("SHOWN");
         assertThat(staffRow.get("requestedBy").isNull()).isFalse();
+        for (var shown : List.of(staffDetail, staffRow)) {
+            assertThat(shown.path("ref").asString()).isEqualTo("main");
+            assertThat(shown.path("itemVersion").asString()).isEqualTo(scan.getItemVersion());
+            assertThat(shown.path("baselineScanId").asString())
+                    .isEqualTo(baseline.getId().toString());
+        }
         assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
                 .as("the team scan's items")
                 .isNotEmpty();
@@ -372,6 +381,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(row.get("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
+            assertThat(row.hasNonNull(field)).as(field).isFalse();
         assertThat(row.path("counts").isMissingNode() || row.get("counts").isNull())
                 .isTrue();
         assertThat(row.get("repository").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
