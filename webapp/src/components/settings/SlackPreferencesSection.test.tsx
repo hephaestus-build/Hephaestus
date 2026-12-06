@@ -36,6 +36,8 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
@@ -63,6 +65,8 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
@@ -82,6 +86,8 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>()}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 

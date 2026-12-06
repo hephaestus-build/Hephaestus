@@ -13,7 +13,14 @@ const meta = preview.meta({
 		layout: "centered",
 	},
 	tags: ["autodocs"],
-	args: { pending: false, onConnectSlack: fn(), onToggleChannelMessages: fn(), onRetry: fn() },
+	args: {
+		pending: false,
+		onConnectSlack: fn(),
+		onToggleChannelMessages: fn(),
+		onGrantPersonalContext: fn(),
+		onRevokePersonalContext: fn(),
+		onRetry: fn(),
+	},
 });
 
 const workspace = {
