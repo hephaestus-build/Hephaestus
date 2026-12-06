@@ -77,7 +77,8 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
     @MockitoBean
     PracticePageFeedbackRouter pageRouter;
 
-    @SuppressWarnings("UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
+    @SuppressWarnings(
+            "UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
     @MockitoSpyBean
     Clock clock;
 
