@@ -336,7 +336,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(response.packageDigest()).isEqualTo("package-digest");
         assertThat(response.preparedAt()).isEqualTo(preparedAt);
         assertThat(job.getPublicReviewDigest()).isEqualTo("package-digest");
-        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any());
+        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
         verify(members).publicReviewed(1, job.getReviewId(), job.getId(), 0, preparedAt);
     }
 
