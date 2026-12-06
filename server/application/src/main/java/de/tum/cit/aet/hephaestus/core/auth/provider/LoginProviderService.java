@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
@@ -63,6 +65,8 @@ public class LoginProviderService implements SystemSecretOwner {
     private static final Logger log = LoggerFactory.getLogger(LoginProviderService.class);
 
     private final LoginProviderRepository repository;
+    private final IdentityRepository identities;
+    private final GitProviderRegistry providerRegistry;
     private final LoginProviderClientRegistrationRepository registrationCache;
     private final AuthProperties authProperties;
     private final AuthEventLogger authEventLogger;
@@ -75,6 +79,8 @@ public class LoginProviderService implements SystemSecretOwner {
 
     public LoginProviderService(
             LoginProviderRepository repository,
+            IdentityRepository identities,
+            GitProviderRegistry providerRegistry,
             LoginProviderClientRegistrationRepository registrationCache,
             AuthProperties authProperties,
             AuthEventLogger authEventLogger,
@@ -85,6 +91,8 @@ public class LoginProviderService implements SystemSecretOwner {
             OidcDiscovery oidcDiscovery,
             PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.identities = identities;
+        this.providerRegistry = providerRegistry;
         this.oidcDiscovery = oidcDiscovery;
         this.transactions = new TransactionTemplate(transactionManager);
         this.secrets = secrets;
@@ -259,7 +267,9 @@ public class LoginProviderService implements SystemSecretOwner {
         }
         if (provider.getType() == LoginProvider.ProviderType.OIDC) {
             // The issuer's identities survive provider deletion. A new registration must capture its own identifiers.
-            repository.clearOidcIdentifiers(provider.getBaseUrl());
+            providerRegistry
+                    .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                    .ifPresent(identities::clearOidcIdentifiers);
         }
         repository.delete(provider);
         registrationCache.evict(registrationId);

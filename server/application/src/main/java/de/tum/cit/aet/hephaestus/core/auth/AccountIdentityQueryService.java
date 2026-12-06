@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
 import java.util.Collection;
 import java.util.List;
@@ -21,23 +24,41 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountIdentityQueryService implements AccountIdentityQuery, IdentityAttributes {
 
     private final IdentityRepository identityRepository;
+    private final LoginProviderRepository loginProviders;
+    private final GitProviderRegistry providerRegistry;
 
-    public AccountIdentityQueryService(IdentityRepository identityRepository) {
+    public AccountIdentityQueryService(
+            IdentityRepository identityRepository,
+            LoginProviderRepository loginProviders,
+            GitProviderRegistry providerRegistry) {
         this.identityRepository = identityRepository;
+        this.loginProviders = loginProviders;
+        this.providerRegistry = providerRegistry;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<String> identifierOf(long accountId, String providerRegistrationId) {
-        return identityRepository.findIdentifier(accountId, providerRegistrationId);
+        return oidcProviderId(providerRegistrationId)
+                .flatMap(providerId -> identityRepository.findIdentifier(accountId, providerId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Long> holdersOf(String providerRegistrationId, String normalizedValue, int limit) {
-        return limit <= 0
-                ? List.of()
-                : identityRepository.findIdentifierHolders(providerRegistrationId, normalizedValue, limit);
+        if (limit <= 0) {
+            return List.of();
+        }
+        return oidcProviderId(providerRegistrationId)
+                .map(providerId -> identityRepository.findIdentifierHolders(providerId, normalizedValue, limit))
+                .orElseGet(List::of);
+    }
+
+    private Optional<Long> oidcProviderId(String registrationId) {
+        return loginProviders
+                .findByRegistrationId(registrationId)
+                .filter(provider -> provider.getType() == LoginProvider.ProviderType.OIDC)
+                .flatMap(provider -> providerRegistry.findProviderId(provider.getType().name(), provider.getBaseUrl()));
     }
 
     @Override

@@ -385,7 +385,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
         web.post()
                 .uri("/admin/login-providers")
-                .cookie(authProperties.cookieName(), sessionOf(admin))
+                .headers(headers -> headers.setBearerAuth(sessionOf(admin)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of(
                         "registrationId", registration,
@@ -511,7 +511,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private WebTestClient.ResponseSpec patchProvider(Account admin, String registration, Map<String, String> patch) {
         return web.patch()
                 .uri("/admin/login-providers/{registrationId}", registration)
-                .cookie(authProperties.cookieName(), sessionOf(admin))
+                .headers(headers -> headers.setBearerAuth(sessionOf(admin)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(patch)
                 .exchange();

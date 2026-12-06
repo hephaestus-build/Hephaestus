@@ -22,26 +22,26 @@ import org.springframework.stereotype.Repository;
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query(value = """
-        SELECT i.identifier
-          FROM login_provider lp
-          JOIN identity_provider p ON p.type = lp.type AND p.server_url = lp.base_url
-          JOIN identity i ON i.provider_id = p.id
-         WHERE lp.registration_id = :registrationId AND lp.type = 'OIDC'
-           AND i.account_id = :accountId AND i.team_key = '' AND i.disabled_at IS NULL AND i.identifier IS NOT NULL
+        SELECT identifier FROM identity
+         WHERE provider_id = :providerId AND account_id = :accountId
+           AND team_key = '' AND disabled_at IS NULL AND identifier IS NOT NULL
         """, nativeQuery = true)
-    Optional<String> findIdentifier(@Param("accountId") long accountId, @Param("registrationId") String registrationId);
+    Optional<String> findIdentifier(@Param("accountId") long accountId, @Param("providerId") long providerId);
 
     @Query(value = """
-        SELECT i.account_id
-          FROM login_provider lp
-          JOIN identity_provider p ON p.type = lp.type AND p.server_url = lp.base_url
-          JOIN identity i ON i.provider_id = p.id
-         WHERE lp.registration_id = :registrationId AND lp.type = 'OIDC'
-           AND i.identifier = :identifier AND i.team_key = '' AND i.disabled_at IS NULL
+        SELECT account_id FROM identity
+         WHERE provider_id = :providerId AND identifier = :identifier AND team_key = '' AND disabled_at IS NULL
          LIMIT :limit
         """, nativeQuery = true)
     List<Long> findIdentifierHolders(
-            @Param("registrationId") String registrationId, @Param("identifier") String identifier, @Param("limit") int limit);
+            @Param("providerId") long providerId, @Param("identifier") String identifier, @Param("limit") int limit);
+
+    @Modifying
+    @Query("""
+        UPDATE Identity i SET i.identifier = NULL
+         WHERE i.providerId = :providerId AND i.identifier IS NOT NULL
+        """)
+    void clearOidcIdentifiers(@Param("providerId") long providerId);
 
     @Modifying
     @Query("""
