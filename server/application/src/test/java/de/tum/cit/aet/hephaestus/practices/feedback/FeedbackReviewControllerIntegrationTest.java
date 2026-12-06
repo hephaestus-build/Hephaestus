@@ -87,7 +87,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.contentDigest")
                 .isEmpty()
                 .jsonPath("$.answer")
-                .isEmpty()
+                .doesNotExist()
                 .jsonPath("$.basis")
                 .isArray();
     }
