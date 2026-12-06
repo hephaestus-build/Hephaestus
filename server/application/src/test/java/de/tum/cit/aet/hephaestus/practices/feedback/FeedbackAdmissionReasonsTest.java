@@ -19,13 +19,11 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackCompositionContextService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackPreparationService;
-import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackResponseSuppressionFilter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
@@ -124,13 +122,11 @@ class FeedbackAdmissionReasonsTest {
     private final FeedbackPreparationService preparation = new FeedbackPreparationService(
             reviews,
             results,
-            mock(ProblemRepository.class),
             basis,
             catalog,
             clock,
             versions,
             mock(RepeatedSummaryCheck.class),
-            mock(FeedbackResponseSuppressionFilter.class),
             mock(FeedbackSupersession.class),
             support,
             composition);

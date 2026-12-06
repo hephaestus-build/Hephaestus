@@ -22,9 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSupersession;
-import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -43,7 +41,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -60,18 +57,14 @@ class FeedbackPreparationServiceTest {
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final UUID reviewId = UUID.randomUUID(), resultId = UUID.randomUUID();
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
-    final ProblemRepository problems = mock(ProblemRepository.class);
-    final FeedbackResponseSuppressionFilter suppression = mock(FeedbackResponseSuppressionFilter.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
-            problems,
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
             mock(PracticeVersionRepository.class),
             mock(RepeatedSummaryCheck.class),
-            suppression,
             mock(FeedbackSupersession.class),
             support,
             composition);
@@ -209,8 +202,8 @@ class FeedbackPreparationServiceTest {
     }
 
     @Test
-    void shouldIgnoreASuppressedSiblingProblemThatTheCardDoesNotCommunicate() {
-        UUID suppressedId = UUID.randomUUID(), communicatedId = UUID.randomUUID();
+    void shouldKeepTheExactProblemBasisThatCompositionSupplied() {
+        UUID communicatedId = UUID.randomUUID();
         var original = draft(List.of(resultId));
         var exact = new FeedbackDraft(
                 original.id(),
@@ -227,15 +220,8 @@ class FeedbackPreparationServiceTest {
                 Map.of(),
                 null,
                 null);
-        when(problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(1, List.of(resultId)))
-                .thenReturn(List.of(
-                        Problem.builder().id(suppressedId).build(),
-                        Problem.builder().id(communicatedId).build()));
-        when(suppression.suppressedProblems(1, original.destination(), Set.of(communicatedId)))
-                .thenReturn(Map.of());
         var prepared = service.prepare(exact, Optional.empty()).draft();
         assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
-        verify(suppression).suppressedProblems(1, original.destination(), Set.of(communicatedId));
-        verify(problems, never()).findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(anyLong(), anyList());
+        assertThat(prepared.basis()).containsExactly(new FeedbackBasisInput(resultId, communicatedId, 0));
     }
 }

@@ -22,7 +22,7 @@ FeedbackBasisRepository#findLaterOpportunities ALL_ROWS NEVER_SERVED practice-pa
 FeedbackBasisRepository#findPrivateDecisions ALL_ROWS NEVER_SERVED the preparation store reads private decisions for the composer of the addressee's own pieces
 FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
 FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamAudience.feedbackShown), the weekly digest's pieces, and the readback of a piece the pipeline holds
-FeedbackBasisRepository#findSuppressedProblems ALL_ROWS NEVER_SERVED the composer's response suppression filter returns a stop reason per problem; no text
+FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamAudience.feedbackShown, the gate and readback the pieces they write; ids only
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes

@@ -39,6 +39,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -134,7 +135,9 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             var items = new ItemDescriptorRegistry(List.of(descriptor));
             var published = new AtomicBoolean();
             when(admission.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
-            when(admission.admittedResponse(job)).thenAnswer(call -> admitted(published.get()));
+            when(admission.compositionAdmission(job))
+                    .thenAnswer(call -> new ResultAdmissionService.CompositionAdmission(
+                            admitted(published.get()), Set.of(), Map.of()));
             when(admission.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
                 published.set(true);

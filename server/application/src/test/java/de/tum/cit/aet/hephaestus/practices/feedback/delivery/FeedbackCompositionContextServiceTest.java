@@ -182,12 +182,17 @@ class FeedbackCompositionContextServiceTest {
     void shouldCloseBothAdmittedPrivateRoutesWhenThePlanHasNoUnansweredProblem() {
         var read = service.read(1, reviewId, List.of(current.getId()), Set.of(current.getId()));
 
-        var page = Objects.requireNonNull(read.practicePageSupport()).practices().getFirst();
+        var page =
+                Objects.requireNonNull(read.practicePageSupport()).practices().getFirst();
         assertThat(page.decision()).isEqualTo(PracticePageDecision.RECENTLY_SURFACED);
         assertThat(page.occurrences()).isEmpty();
-        assertThat(Objects.requireNonNull(read.conversationEligibility()).results().getFirst().decision())
+        assertThat(Objects.requireNonNull(read.conversationEligibility())
+                        .results()
+                        .getFirst()
+                        .decision())
                 .isEqualTo(ConversationDecision.GATE_REFUSED);
-        assertThat(read.nothingNew()).containsOnlyKeys(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
+        assertThat(read.nothingNew())
+                .containsOnlyKeys(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
         assertThat(read.nothingNew().values()).allSatisfy(ids -> assertThat(ids).containsExactly(current.getId()));
         verifyNoInteractions(history);
     }

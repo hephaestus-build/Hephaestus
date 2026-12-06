@@ -437,7 +437,9 @@ final class ComposerReplay {
             when(descriptor.copyCapabilities()).thenReturn(basis.capabilities());
             when(items.descriptorFor(any())).thenReturn(Optional.of(descriptor));
             when(admission.privateProgress(job)).thenAnswer(invocation -> progress());
-            when(admission.admittedResponse(job)).thenAnswer(invocation -> admissionResponse());
+            when(admission.compositionAdmission(job))
+                    .thenAnswer(invocation ->
+                            new ResultAdmissionService.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
             JsonNode history = basis.history();
             if (history != null)
                 when(admission.publicFeedbackHistory(any()))

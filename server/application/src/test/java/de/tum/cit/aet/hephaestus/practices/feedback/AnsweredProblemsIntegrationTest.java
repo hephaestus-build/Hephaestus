@@ -54,15 +54,19 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
 
         assertThat(answered(AT)).isEmpty();
         assertThat(answered(AT.plusSeconds(1))).containsExactly(problem.getId());
-        assertThat(answers.answered(workspace.getId(), developerId + 1, List.of(problem.getId()),
-                        AT.plusSeconds(1), reviewId))
+        assertThat(answers.answered(
+                        workspace.getId(), developerId + 1, List.of(problem.getId()), AT.plusSeconds(1), reviewId))
                 .isEmpty();
     }
 
     @Test
     void shouldIgnoreAnAnswerToThisReviewsOwnFeedback() {
-        answer(FeedbackDestination.ON_WORK, FeedbackResolution.DISAGREE,
-                reviewId, supportingResult.getId(), problem.getId());
+        answer(
+                FeedbackDestination.ON_WORK,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId());
 
         assertThat(answered(AT.plusSeconds(1))).isEmpty();
     }
@@ -78,29 +82,29 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
-                  || jsonb_build_object('id', ?::text))).* FROM review v WHERE v.id = ?
-                """, review.toString(), reviewId);
+            INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
+              || jsonb_build_object('id', ?::text))).* FROM review v WHERE v.id = ?
+            """, review.toString(), reviewId);
         jdbc.update("""
-                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
-                  || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
-                """, review.toString(), reviewId);
+            INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+              || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
+            """, review.toString(), reviewId);
         jdbc.update("""
-                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text))).* FROM review_item m WHERE m.review_id = ?
-                """, review.toString(), reviewId);
+            INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+              || jsonb_build_object('review_id', ?::text))).* FROM review_item m WHERE m.review_id = ?
+            """, review.toString(), reviewId);
         // One statement: a NOT_MET result must hold its problem when the statement ends.
-        UUID copiedProblem = Objects.requireNonNull(jdbc.queryForObject(
-                """
-                WITH copied AS (
-                  INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                    || jsonb_build_object('id', ?::text, 'review_id', ?::text,
-                      'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
-                  FROM result r WHERE r.id = ? RETURNING id)
-                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
-                FROM problem p WHERE p.id = ? RETURNING id
-                """, UUID.class, result.toString(), review.toString(), resultId, problemId));
+        UUID copiedProblem = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                    WITH copied AS (
+                      INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                        || jsonb_build_object('id', ?::text, 'review_id', ?::text,
+                          'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                      FROM result r WHERE r.id = ? RETURNING id)
+                    INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                      || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
+                    FROM problem p WHERE p.id = ? RETURNING id
+                    """, UUID.class, result.toString(), review.toString(), resultId, problemId));
         return new Earlier(review, result, copiedProblem);
     }
 

@@ -3685,14 +3685,24 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var submitted = request.results().getFirst();
             var candidate = ((ObjectNode) submitted.candidate()).deepCopy();
             var problems = candidate.withArray("problems");
-            problems.add(((ObjectNode) problems.get(0)).deepCopy()
+            problems.add(((ObjectNode) problems.get(0))
+                    .deepCopy()
                     .put("key", "separate-error")
                     .put("summary", "A separate failure handling problem"));
-            var response = admitStaged(review.identity(), new AdmissionRequestDTO(
-                    3, request.reviewId(), request.jobId(), request.attempt(),
-                    List.of(new SubmittedResultDTO(
-                            submitted.practiceSlug(), submitted.itemId(), submitted.itemVersion(), candidate,
-                            submitted.readReceipts())), List.of()));
+            var response = admitStaged(
+                    review.identity(),
+                    new AdmissionRequestDTO(
+                            3,
+                            request.reviewId(),
+                            request.jobId(),
+                            request.attempt(),
+                            List.of(new SubmittedResultDTO(
+                                    submitted.practiceSlug(),
+                                    submitted.itemId(),
+                                    submitted.itemVersion(),
+                                    candidate,
+                                    submitted.readReceipts())),
+                            List.of()));
             var result = response.admitted().getFirst();
             UUID answered = result.problems().getFirst().id();
             UUID unanswered = result.problems().get(1).id();
@@ -3705,21 +3715,68 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var identity = identity(job);
 
             try (var restored = continuation.restore(job)) {
+                assertThat(restored.retained()).isNotNull();
                 var sessions = sessions();
-                var session = (CompositionSessions.Session) sessions.next(job, identity, Set.of()).orElseThrow();
+                var session = (CompositionSessions.Session)
+                        sessions.next(job, identity, Set.of()).orElseThrow();
                 assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
                 assertThat(session.input()).contains(unanswered.toString()).doesNotContain(answered.toString());
                 var arguments = mapper.readTree("""
-                        {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
-                         "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
-                        """.formatted(result.resultId(), SUMMARY));
+                    {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
+                     "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
+                    """.formatted(result.resultId(), SUMMARY));
                 Instant deadline = Instant.now().plusSeconds(2);
                 var checked = sessions.tool(job, identity, toolCall(session, "check_package", arguments, deadline));
                 var draftId = mapper.readTree(checked.text()).path("draftId").asString();
                 assertThat(draftId).isNotBlank();
-                var published = sessions.tool(job, identity, toolCall(session, "publish_package", draft(draftId), deadline));
+                var published =
+                        sessions.tool(job, identity, toolCall(session, "publish_package", draft(draftId), deadline));
                 assertThat(published.published()).as(published.text()).isTrue();
             }
+        }
+    }
+
+    @Test
+    void shouldLeaveAnEarlierAnsweredProblemOutOfAnActualReadbackRepair() throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var ended = completedCompositionAwaitingReadback(review);
+            var result = resultIds(review).getFirst();
+            var problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                            review.workspaceId(), List.of(result))
+                    .getFirst();
+            UUID prior = earlierFeedback(review, result, problem.getId());
+            answer(review, prior, FeedbackResolution.DISAGREE, Instant.now().minusSeconds(1));
+            review.inputs().close();
+
+            assertThat(resume(review)).isTrue();
+            var repair = claimAgain(ended);
+            try (var restored = continuation.restore(repair)) {
+                assertThat(restored.retained()).isNotNull();
+                assertThat(sessions()
+                                .next(repair, identity(repair), Set.of())
+                                .filter(next -> next instanceof CompositionSessions.Session session
+                                        && session.destination() == FeedbackDestination.ON_WORK))
+                        .isEmpty();
+                assertThat(closing().close(repair, identity(repair), Map.of())).isNull();
+                assertThat(repairs.pending(review.workspaceId(), review.reviewId()))
+                        .isFalse();
+            }
+        }
+    }
+
+    @Test
+    void shouldKeepTheReviewsOwnAnsweredFeedbackInItsReadbackRepair() throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var ended = completedCompositionAwaitingReadback(review);
+            UUID own = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
+            answer(review, own, FeedbackResolution.DISAGREE, Instant.now().minusSeconds(1));
+            var problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                            review.workspaceId(), resultIds(review))
+                    .getFirst();
+            review.inputs().close();
+
+            assertThat(resume(review)).isTrue();
+            assertThat(inputOnWork(claimAgain(ended))).contains(problem.getId().toString());
         }
     }
 
@@ -3736,7 +3793,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             composeRun(sealed);
             var first = claimAgain(sealed);
             // Both answers arrive after the first claim. Each resolution leaves the sealed rows untouched.
-            Instant firstClaim = Objects.requireNonNull(agentRuns.find(first.run()).orElseThrow().getStartedAt());
+            Instant firstClaim = Objects.requireNonNull(
+                    agentRuns.find(first.run()).orElseThrow().getStartedAt());
             answer(review, prior, FeedbackResolution.DISAGREE, firstClaim.plusNanos(1_000));
             assertThat(sealedRows(review, result.resultId())).isEqualTo(sealedRows);
             answer(review, prior, FeedbackResolution.NOT_APPLICABLE, firstClaim.plusNanos(2_000));
@@ -3751,37 +3809,66 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(inputOnWork(continued)).contains(problem.toString());
 
             // A recompose after the response takes a new cutoff. The same result no longer opens a work session.
-            assertThat(transactions.execute(tx ->
-                            reviewRuns.retryComposition(continued.getId(), RuntimeJobTestData.fence(jdbc, continued),
-                                    AgentRuns.Charge.FREE, Duration.ZERO)))
-                    .isTrue();
+            Boolean retried = transactions.execute(tx -> reviewRuns.retryComposition(
+                            continued.getId(),
+                            RuntimeJobTestData.fence(jdbc, continued),
+                            AgentRuns.Charge.FREE,
+                            Duration.ZERO));
+            assertThat(retried).isTrue();
             var fresh = claimAgain(continued);
             try (var restored = continuation.restore(fresh)) {
-                assertThat(sessions().next(fresh, identity(fresh), Set.of())
+                assertThat(restored.retained()).isNotNull();
+                assertThat(sessions()
+                                .next(fresh, identity(fresh), Set.of())
                                 .filter(next -> next instanceof CompositionSessions.Session session
                                         && session.destination() == FeedbackDestination.ON_WORK))
                         .isEmpty();
-                double before = count(PracticeMetrics.FEEDBACK_SETTLED, "destination", "on_work", "state",
-                        "withheld", "reason", "not_sent_again");
+                double before = count(
+                        PracticeMetrics.FEEDBACK_SETTLED,
+                        "destination",
+                        "on_work",
+                        "state",
+                        "withheld",
+                        "reason",
+                        "not_sent_again");
                 UUID withheld = FeedbackIds.withheld(
-                        review.workspaceId(), review.reviewId(), review.developerId(),
-                        FeedbackDestination.ON_WORK, result.resultId());
+                        review.workspaceId(),
+                        review.reviewId(),
+                        review.developerId(),
+                        FeedbackDestination.ON_WORK,
+                        result.resultId());
                 try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-                    assertThat(closing().close(fresh, identity(fresh), Map.of())).isNull();
+                    assertThat(closing().close(fresh, identity(fresh), Map.of()))
+                            .isNull();
                     assertThat(logs.events("feedback.copy.settled"))
                             .filteredOn(fields -> withheld.toString().equals(fields.get("feedback.id")))
                             .singleElement()
                             .satisfies(fields -> assertThat(fields).containsEntry("feedback.reason", "not_sent_again"));
                 }
-                assertThat(feedback.findByIdAndWorkspaceId(withheld, review.workspaceId())).hasValueSatisfying(
-                        row -> assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW));
+                assertThat(feedback.findByIdAndWorkspaceId(withheld, review.workspaceId()))
+                        .hasValueSatisfying(
+                                row -> assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW));
                 assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), withheld))
                         .isEmpty();
-                assertThat(count(PracticeMetrics.FEEDBACK_SETTLED, "destination", "on_work", "state",
-                        "withheld", "reason", "not_sent_again")).isEqualTo(before + 1);
+                assertThat(count(
+                                PracticeMetrics.FEEDBACK_SETTLED,
+                                "destination",
+                                "on_work",
+                                "state",
+                                "withheld",
+                                "reason",
+                                "not_sent_again"))
+                        .isEqualTo(before + 1);
                 for (String reason : List.of("nothing_new", "reacted_disagree", "reacted_not_applicable"))
-                    assertThat(count(PracticeMetrics.FEEDBACK_SETTLED, "destination", "on_work", "state",
-                            "withheld", "reason", reason)).isZero();
+                    assertThat(count(
+                                    PracticeMetrics.FEEDBACK_SETTLED,
+                                    "destination",
+                                    "on_work",
+                                    "state",
+                                    "withheld",
+                                    "reason",
+                                    reason))
+                            .isZero();
                 assertThat(sealedRows(review, result.resultId())).isEqualTo(sealedRows);
             }
         }
@@ -3789,7 +3876,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private String inputOnWork(ReviewJob job) {
         try (var restored = continuation.restore(job)) {
-            var session = (CompositionSessions.Session) sessions().next(job, identity(job), Set.of()).orElseThrow();
+            assertThat(restored.retained()).isNotNull();
+            var session = (CompositionSessions.Session)
+                    sessions().next(job, identity(job), Set.of()).orElseThrow();
             assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
             return session.input();
         }
@@ -3797,10 +3886,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private List<Map<String, Object>> sealedRows(ClaimedReview review, UUID result) {
         return jdbc.queryForList("""
-                SELECT to_jsonb(r)::text AS result, to_jsonb(p)::text AS problem
-                FROM result r JOIN problem p ON p.result_id = r.id AND p.workspace_id = r.workspace_id
-                WHERE r.workspace_id = ? AND r.id = ? ORDER BY p.position
-                """, review.workspaceId(), result);
+            SELECT to_jsonb(r)::text AS result, to_jsonb(p)::text AS problem
+            FROM result r JOIN problem p ON p.result_id = r.id AND p.workspace_id = r.workspace_id
+            WHERE r.workspace_id = ? AND r.id = ? ORDER BY p.position
+            """, review.workspaceId(), result);
     }
 
     private static ResultAdmissionService.AdmissionIdentity identity(ReviewJob job) {
@@ -3835,13 +3924,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private void answer(ClaimedReview review, UUID feedbackId, FeedbackResolution resolution, Instant when) {
-        context.getBean(FeedbackResponseRepository.class).saveAndFlush(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(review.workspaceId())
-                .feedbackId(feedbackId)
-                .resolution(resolution)
-                .createdAt(when)
-                .build());
+        context.getBean(FeedbackResponseRepository.class)
+                .saveAndFlush(FeedbackResponse.builder()
+                        .id(UUID.randomUUID())
+                        .workspaceId(review.workspaceId())
+                        .feedbackId(feedbackId)
+                        .resolution(resolution)
+                        .createdAt(when)
+                        .build());
     }
 
     @Test

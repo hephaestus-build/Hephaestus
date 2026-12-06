@@ -50,7 +50,6 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackPreparationStore.class,
             FeedbackMarkListener.class,
             FeedbackPublicHistory.class,
-            FeedbackResponseSuppressionFilter.class,
             RepeatedSummaryCheck.class);
 
     private static final Set<Class<?>> SERVER_READ_HELPERS =

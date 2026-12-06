@@ -9,9 +9,11 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.composer.FeedbackPackageFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -56,6 +58,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +70,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -74,6 +77,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -97,6 +101,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     FeedbackReadService staffReads;
+
+    @MockitoSpyBean
+    Clock clock;
 
     @Autowired
     OnWorkFeedback onWork;
@@ -318,80 +325,104 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .containsExactly(
                         tuple("Independent note 0", FeedbackCopyState.PLANNED),
                         tuple("Independent note 1", FeedbackCopyState.PLANNED));
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft))).isEqualTo(receipt);
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft)))
+                .isEqualTo(receipt);
     }
 
     @ParameterizedTest
     @EnumSource(FeedbackDestination.class)
-    void shouldReadNothingNewExactlyLikeTheComposersWithholdingOnTheSameFirstResult(
-            FeedbackDestination destination) {
+    void shouldReadNothingNewExactlyLikeTheComposersWithholdingOnTheSameFirstResult(FeedbackDestination destination) {
         when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
-        UUID id = FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, supportingResult.getId());
-        UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
-        var copies = destination == FeedbackDestination.CONVERSATION
-                ? List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null))
-                : List.<FeedbackCopyInput>of();
-        assertThat(firstStaffRead(quiet(destination, copies, FeedbackStopReason.NOTHING_NEW)))
-                .isEqualTo(firstStaffRead(quiet(destination, copies, FeedbackStopReason.COMPOSER_WITHHELD)));
+        permitStaffBasis();
+        doReturn(AT.plusSeconds(60)).when(clock).instant();
+        UUID result = supportingResult.getId();
+        var nothingNew = compositionDraft(FeedbackPackageFixtures.nothingNew(destination, result));
+        var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
+        assertThat(nothingNew.id()).isEqualTo(quiet.id());
+        assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
+        assertThat(firstStaffRead(nothingNew)).isEqualTo(firstStaffRead(quiet));
     }
 
     @Test
     void shouldGiveStaffTheSameBytesWithNeitherAnswerAndWithEachPrivateAnswer() {
-        var first = twoProblems().getFirst();
-        var delivered = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        basis.saveAndFlush(FeedbackBasis.builder()
-                .id(FeedbackIds.basis(delivered.getId(), supportingResult.getId(), first.getId()))
-                .workspaceId(workspace.getId())
-                .feedbackId(delivered.getId())
-                .resultId(supportingResult.getId())
-                .problemId(first.getId())
-                .developerId(developerId)
-                .ordinal(0)
-                .build());
-        var before = mapper.writeValueAsBytes(staffReads.detail(workspace.getId(), delivered.getId()));
+        permitStaffBasis();
+        var draft = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        sender.send(workspace.getId(), draft.id());
+        assertThat(current(draft.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
+        var delivered = staffReads.detail(workspace.getId(), draft.id());
+        assertThat(delivered.contentDigest()).isNull();
+        assertThat(delivered.copies()).hasSize(1);
+        var before = staffBytes(draft.id());
         for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
             responses.saveAndFlush(FeedbackResponse.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
-                    .feedbackId(delivered.getId())
+                    .feedbackId(draft.id())
                     .resolution(resolution)
-                    .createdAt(AT.plusSeconds(resolution.ordinal() + 1L))
+                    .createdAt(Instant.now())
                     .build());
-            assertThat(mapper.writeValueAsBytes(staffReads.detail(workspace.getId(), delivered.getId())))
-                    .isEqualTo(before);
+            assertThat(staffBytes(draft.id())).isEqualTo(before);
         }
+    }
+
+    @Test
+    void shouldShowTheDigestOnlyWhileStaffCanDecideTheFeedback() {
+        permitStaffBasis();
+        when(gate.requiresApproval(any())).thenReturn(true);
+        var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
+        store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
+        assertThat(staffReads.detail(workspace.getId(), awaiting.id()).contentDigest())
+                .isEqualTo(digests.current(workspace.getId(), awaiting.id()));
+
+        // Recreate a historical stop on the prepared rows.
+        inTransaction(() -> {
+            copies.withholdPlanned(workspace.getId(), awaiting.id(), FeedbackStopReason.REACTED_DISAGREE.name());
+            return feedback.updateDelivery(
+                    workspace.getId(),
+                    awaiting.id(),
+                    FeedbackState.WITHHELD,
+                    FeedbackStopReason.REACTED_DISAGREE,
+                    null);
+        });
+        var legacy = staffReads.detail(workspace.getId(), awaiting.id());
+        assertThat(legacy.copies()).isEmpty();
+        assertThat(legacy.contentDigest()).isNull();
     }
 
     private byte[] firstStaffRead(FeedbackDraft draft) {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
             store.prepareAll(workspace.getId(), reviewId, List.of(draft));
             assertThat(current(draft.id()).getStopReason()).isEqualTo(draft.stopReason());
-            var detail = mapper.<ObjectNode>valueToTree(staffReads.detail(workspace.getId(), draft.id()));
-            // The two first preparations run in separate transactions. Give them the same fixture time.
-            detail.put("createdAt", AT.toString());
+            assertThat(staffReads.detail(workspace.getId(), draft.id()).contentDigest())
+                    .isNull();
+            var detail = staffBytes(draft.id());
             tx.setRollbackOnly();
-            return mapper.writeValueAsBytes(detail);
+            return detail;
         }));
     }
 
-    private FeedbackDraft quiet(
-            FeedbackDestination destination, List<FeedbackCopyInput> copies, FeedbackStopReason reason) {
-        return new FeedbackDraft(
-                FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, supportingResult.getId()),
-                workspace.getId(),
-                reviewId,
-                itemId,
-                developerId,
-                destination,
-                FeedbackState.WITHHELD,
-                reason,
-                null,
-                List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
-                copies,
-                Map.of(),
-                new FeedbackCompositionTrace(List.of(), List.of(), null, null),
-                null);
+    private byte[] staffBytes(UUID id) {
+        var detail = mapper.<ObjectNode>valueToTree(staffReads.detail(workspace.getId(), id));
+        detail.remove("id");
+        detail.path("copies").forEach(copy -> ((ObjectNode) copy).remove("id"));
+        return mapper.writeValueAsBytes(detail);
+    }
+
+    private void permitStaffBasis() {
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(supportingResult.getId()));
+    }
+
+    private FeedbackDraft compositionDraft(FeedbackPackage composition) {
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(supportingResult)), List.of(), Map.of())
+                .getFirst();
     }
 
     private Feedback current(UUID id) {
