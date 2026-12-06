@@ -5096,7 +5096,7 @@ export const zScanDetail = z.object({
 	counts: zScanCounts.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
-	itemVersion: z.string(),
+	itemVersion: z.string().optional(),
 	origin: zReviewOrigin,
 	practiceCount: z
 		.int()
@@ -5104,7 +5104,7 @@ export const zScanDetail = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	practices: z.array(zScanPracticeRef),
 	progress: zScanProgress,
-	ref: z.string(),
+	ref: z.string().optional(),
 	repository: zItemRef,
 	requestedBy: zAccountRef.optional(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -5135,13 +5135,13 @@ export const zScanSummary = z.object({
 	counts: zScanCounts.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
-	itemVersion: z.string(),
+	itemVersion: z.string().optional(),
 	origin: zReviewOrigin,
 	practiceCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	ref: z.string(),
+	ref: z.string().optional(),
 	repository: zItemRef,
 	requestedBy: zAccountRef.optional(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),

@@ -33376,12 +33376,10 @@ components:
       - contentState
       - createdAt
       - id
-      - itemVersion
       - origin
       - practiceCount
       - practices
       - progress
-      - ref
       - repository
       - status
     ScanExcludedFile:
@@ -33663,10 +33661,8 @@ components:
       - contentState
       - createdAt
       - id
-      - itemVersion
       - origin
       - practiceCount
-      - ref
       - repository
       - status
     ScriptKind:

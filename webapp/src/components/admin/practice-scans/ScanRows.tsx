@@ -68,7 +68,7 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 	return (
 		<TableBody>
 			{scans.map((scan) => {
-				const { counts } = scan;
+				const { counts, ref, itemVersion } = scan;
 				const nothing = counts === undefined || countedNothing(scan);
 				const withheld = withheldContentWords(scan.contentState);
 				return (
@@ -98,12 +98,18 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 							)}
 						</TableCell>
 						<TableCell className="text-sm whitespace-nowrap">
-							{scan.ref}
-							<span className="font-mono text-xs text-muted-foreground">
-								{/* Monospace spaces are wider, so the gap around the dot is too. */}
-								<DotSeparator inline className="mx-[0.8em]" />
-								{shortVersion(scan.itemVersion)}
-							</span>
+							{withheld === undefined &&
+								typeof ref === "string" &&
+								typeof itemVersion === "string" && (
+									<>
+										{ref}
+										<span className="font-mono text-xs text-muted-foreground">
+											{/* Monospace spaces are wider, so the gap around the dot is too. */}
+											<DotSeparator inline className="mx-[0.8em]" />
+											{shortVersion(itemVersion)}
+										</span>
+									</>
+								)}
 						</TableCell>
 						<TableCell className="text-sm">{scanStartedBy(scan)}</TableCell>
 						<TableCell>
