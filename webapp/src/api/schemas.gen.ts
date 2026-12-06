@@ -4255,25 +4255,6 @@ export const FeedbackAccountRefSchema = {
 	required: ["displayName", "id"],
 } as const;
 
-export const FeedbackAnswerSchema = {
-	type: "object",
-	description: "Not sent: a staff feedback read says nothing of the developer's answer",
-	properties: {
-		comment: {
-			type: ["string", "null"],
-			description: "Only for a disagreement, and only for 30 days after the developer gave it",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		resolution: {
-			$ref: "#/components/schemas/FeedbackResolution",
-		},
-	},
-	required: ["comment", "createdAt", "resolution"],
-} as const;
-
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -4616,30 +4597,6 @@ export const FeedbackDestinationSchema = {
 	examples: ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"],
 } as const;
 
-export const FeedbackDisagreementSchema = {
-	type: "object",
-	description:
-		"A developer's current disagreement with feedback, as a workspace admin reads it on a result.",
-	properties: {
-		comment: {
-			type: ["string", "null"],
-			description: "The developer's explanation, only for 30 days after they gave it (ADR 0125)",
-		},
-		destination: {
-			$ref: "#/components/schemas/FeedbackDestination",
-		},
-		feedbackId: {
-			type: "string",
-			format: "uuid",
-		},
-		respondedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["comment", "destination", "feedbackId", "respondedAt"],
-} as const;
-
 export const FeedbackFilterSchema = {
 	type: "string",
 	enum: ["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"],
@@ -4898,7 +4855,7 @@ export const FeedbackResponseRequestSchema = {
 	properties: {
 		comment: {
 			type: "string",
-			description: "Optional explanation; required when resolution is DISAGREE.",
+			description: "Optional note. Only the recipient reads it, a disagreement's included.",
 			maxLength: 2000,
 			minLength: 0,
 		},
@@ -14029,12 +13986,6 @@ export const ReviewFeedbackSchema = {
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
 		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -14108,7 +14059,6 @@ export const ReviewFeedbackSchema = {
 		"createdAt",
 		"deliveredAt",
 		"destination",
-		"disagreedAt",
 		"id",
 		"item",
 		"location",
@@ -14175,20 +14125,6 @@ export const ReviewFeedbackCountsSchema = {
 export const ReviewFeedbackDetailSchema = {
 	type: "object",
 	properties: {
-		answer: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/FeedbackAnswer",
-					description:
-						"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-		},
 		basis: {
 			type: "array",
 			items: {
@@ -14238,12 +14174,6 @@ export const ReviewFeedbackDetailSchema = {
 		},
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
-		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
 		id: {
 			type: "string",
@@ -14318,7 +14248,6 @@ export const ReviewFeedbackDetailSchema = {
 		},
 	},
 	required: [
-		"answer",
 		"basis",
 		"body",
 		"bodyPreview",
@@ -14331,7 +14260,6 @@ export const ReviewFeedbackDetailSchema = {
 		"decisions",
 		"deliveredAt",
 		"destination",
-		"disagreedAt",
 		"id",
 		"item",
 		"location",
@@ -14937,10 +14865,6 @@ export const ReviewProblemSchema = {
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -15032,7 +14956,6 @@ export const ReviewProblemSchema = {
 		"acceptedAt",
 		"capturedAt",
 		"currentness",
-		"disagreedAt",
 		"endLine",
 		"evidenceHidden",
 		"group",
@@ -15088,10 +15011,6 @@ export const ReviewProblemDetailSchema = {
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
-		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
 		},
 		endLine: {
 			type: ["null", "integer"],
@@ -15190,7 +15109,6 @@ export const ReviewProblemDetailSchema = {
 		"acceptedAt",
 		"capturedAt",
 		"currentness",
-		"disagreedAt",
 		"endLine",
 		"evidenceHidden",
 		"group",
@@ -15624,12 +15542,6 @@ export const ReviewResultDetailSchema = {
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
-		disagreements: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/FeedbackDisagreement",
-			},
-		},
 		endReason: {
 			anyOf: [
 				{
@@ -15767,7 +15679,6 @@ export const ReviewResultDetailSchema = {
 		"capturedAt",
 		"coverage",
 		"currentness",
-		"disagreements",
 		"endReason",
 		"endedAt",
 		"evidence",

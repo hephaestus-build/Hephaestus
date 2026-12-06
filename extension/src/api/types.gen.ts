@@ -2255,18 +2255,6 @@ export type FeedbackAccountRef = {
 	id: number;
 };
 
-/**
- * Not sent: a staff feedback read says nothing of the developer's answer
- */
-export type FeedbackAnswer = {
-	/**
-	 * Only for a disagreement, and only for 30 days after the developer gave it
-	 */
-	comment: string | null;
-	createdAt: string;
-	resolution: FeedbackResolution;
-};
-
 export type FeedbackBasis = {
 	ordinal: number;
 	problemId: string | null;
@@ -2372,19 +2360,6 @@ export type FeedbackDecisionReason =
  */
 export type FeedbackDestination = string;
 
-/**
- * A developer's current disagreement with feedback, as a workspace admin reads it on a result.
- */
-export type FeedbackDisagreement = {
-	/**
-	 * The developer's explanation, only for 30 days after they gave it (ADR 0125)
-	 */
-	comment: string | null;
-	destination: FeedbackDestination;
-	feedbackId: string;
-	respondedAt: string;
-};
-
 export type FeedbackFilter = "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVED" | "ALL";
 
 export type FeedbackItem = {
@@ -2480,7 +2455,7 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Optional explanation; required when resolution is DISAGREE.
+	 * Optional note. Only the recipient reads it, a disagreement's included.
 	 */
 	comment?: string;
 	/**
@@ -6651,10 +6626,6 @@ export type ReviewFeedback = {
 	createdAt: string;
 	deliveredAt: string | null;
 	destination: FeedbackDestination;
-	/**
-	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 */
-	disagreedAt: string | null;
 	id: string;
 	item: ItemRef | null;
 	location: FeedbackLocation;
@@ -6684,10 +6655,6 @@ export type ReviewFeedbackCounts = {
 };
 
 export type ReviewFeedbackDetail = {
-	/**
-	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 */
-	answer: FeedbackAnswer | null;
 	basis: Array<FeedbackBasis>;
 	body: string | null;
 	bodyPreview: string | null;
@@ -6700,10 +6667,6 @@ export type ReviewFeedbackDetail = {
 	decisions: Array<FeedbackDecision>;
 	deliveredAt: string | null;
 	destination: FeedbackDestination;
-	/**
-	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 */
-	disagreedAt: string | null;
 	id: string;
 	item: ItemRef | null;
 	location: FeedbackLocation;
@@ -6927,7 +6890,6 @@ export type ReviewProblem = {
 	 */
 	capturedAt: string | null;
 	currentness: Currentness;
-	disagreedAt: string | null;
 	endLine: null | number;
 	evidenceHidden: boolean;
 	group: GroupRef | null;
@@ -6968,7 +6930,6 @@ export type ReviewProblemDetail = {
 	 */
 	capturedAt: string | null;
 	currentness: Currentness;
-	disagreedAt: string | null;
 	endLine: null | number;
 	evidenceHidden: boolean;
 	group: GroupRef | null;
@@ -7125,7 +7086,6 @@ export type ReviewResultDetail = {
 	capturedAt: string | null;
 	coverage: HostCoverage | null;
 	currentness: Currentness;
-	disagreements: Array<FeedbackDisagreement>;
 	endReason: ResultEndReason | null;
 	endedAt: string | null;
 	evidence: ResultEvidence | null;
@@ -23485,7 +23445,6 @@ export type ListReviewProblemsData = {
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
-		disagreed?: boolean;
 		from?: string;
 		to?: string;
 		resultId?: string;
@@ -23613,7 +23572,6 @@ export type ListReviewResultsData = {
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
-		disagreed?: boolean;
 		from?: string;
 		to?: string;
 		sort?: ResultSort;

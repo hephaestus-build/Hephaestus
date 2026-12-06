@@ -4,11 +4,7 @@ import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "./AppliedFacetPills";
-import {
-	hasObservationFilter,
-	markFilterPills,
-	type PracticeFacetOption,
-} from "./ResultFilters";
+import { hasObservationFilter, markFilterPills, type PracticeFacetOption } from "./ResultFilters";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";

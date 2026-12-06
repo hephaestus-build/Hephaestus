@@ -1090,16 +1090,6 @@ export const zCreateFeedbackDecisionRequest = z.object({
  */
 export const zFeedbackDestination = z.string();
 
-/**
- * A developer's current disagreement with feedback, as a workspace admin reads it on a result.
- */
-export const zFeedbackDisagreement = z.object({
-	comment: z.string().nullable(),
-	destination: zFeedbackDestination,
-	feedbackId: z.uuid(),
-	respondedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
 export const zFeedbackFilter = z.enum(["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"]);
 
 export const zFeedbackLocation = z.enum([
@@ -1144,15 +1134,6 @@ export const zFeedbackModeAssignment = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zFeedbackResolution = z.string();
-
-/**
- * Not sent: a staff feedback read says nothing of the developer's answer
- */
-export const zFeedbackAnswer = z.object({
-	comment: z.string().nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resolution: zFeedbackResolution,
-});
 
 export const zFeedbackSendAction = z.enum(["POST", "EDIT", "READBACK", "RETRACT"]);
 
@@ -4337,7 +4318,6 @@ export const zReviewFeedback = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	destination: zFeedbackDestination,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
@@ -6538,7 +6518,6 @@ export const zFeedbackBasis = z.object({
 });
 
 export const zReviewFeedbackDetail = z.object({
-	answer: zFeedbackAnswer.nullable(),
 	basis: z.array(zFeedbackBasis),
 	body: z.string().nullable(),
 	bodyPreview: z.string().nullable(),
@@ -6551,7 +6530,6 @@ export const zReviewFeedbackDetail = z.object({
 	decisions: z.array(zFeedbackDecision),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	destination: zFeedbackDestination,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
@@ -6590,7 +6568,6 @@ export const zReviewProblem = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -7985,7 +7962,6 @@ export const zReviewProblemDetail = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -8021,7 +7997,6 @@ export const zReviewResultDetail = z.object({
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	coverage: zHostCoverage.nullable(),
 	currentness: zCurrentness,
-	disagreements: z.array(zFeedbackDisagreement),
 	endReason: zResultEndReason.nullable(),
 	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	evidence: zResultEvidence.nullable(),

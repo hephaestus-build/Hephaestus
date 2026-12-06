@@ -385,11 +385,7 @@ public class ReviewResultQueryService {
     }
 
     /** What a problem row shows of its result, read once for every problem of the page that shares the result. */
-    private record Parent(
-            Result result,
-            ResultView view,
-            boolean permitted,
-            Map<ResultMarkKind, Instant> marks) {}
+    private record Parent(Result result, ResultView view, boolean permitted, Map<ResultMarkKind, Instant> marks) {}
 
     /**
      * The results of {@code rows}, each with its view, its evidence permission, and its active marks, read for all of them at once and keyed by result id.

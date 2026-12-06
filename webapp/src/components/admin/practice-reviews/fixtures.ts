@@ -2230,7 +2230,6 @@ export function feedbackDetail(
 		copies,
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
-		answer: null,
 		checks: checksOf(item),
 		contentDigest: contentDigestOf(item),
 		...(typeof input === "string" ? {} : input),

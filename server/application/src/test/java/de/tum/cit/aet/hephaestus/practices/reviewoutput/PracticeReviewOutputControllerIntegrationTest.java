@@ -230,7 +230,12 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 "/practices/reviews/results/" + result.getId(),
                 "/practices/reviews/results?itemId=" + result.getItemId(),
                 "/practices/reviews/problems?openOnly=false&resultId=" + result.getId())) {
-            String body = get(path).expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+            String body = get(path)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String.class)
+                    .returnResult()
+                    .getResponseBody();
             assertThat(body).as(path).isNotNull().doesNotContain(explanation).doesNotContainIgnoringCase("disagree");
         }
         // The filter is gone: a disagreed=false that still selected would leave this result out.

@@ -126,7 +126,8 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
     @Test
     void shouldFindAnAnswerInsideAStaffResponse() throws NoSuchMethodException {
         Method handler = LeakingFixture.class.getDeclaredMethod("answers");
-        assertThat(StaffResponses.reach(ResolvableType.forMethodReturnType(handler)).fields())
+        assertThat(StaffResponses.reach(ResolvableType.forMethodReturnType(handler))
+                        .fields())
                 .extracting(Field::getName)
                 .contains("disagreedAt", "resolution");
     }

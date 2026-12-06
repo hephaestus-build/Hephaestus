@@ -24,10 +24,10 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         SELECT new de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository$CopyCount(
             c.feedbackId, c.state, COUNT(c), COUNT(c.body))
         FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
-          AND NOT (c.stopReason IN (
+          AND (c.stopReason IS NULL OR c.stopReason NOT IN (
                 de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
                 de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE)
-            AND EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId
+            OR NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId
               AND f.state <> de.tum.cit.aet.hephaestus.practices.spi.FeedbackState.WITHHELD))
         GROUP BY c.feedbackId, c.state
         """)

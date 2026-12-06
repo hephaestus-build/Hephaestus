@@ -74,9 +74,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     /** Who asked for a scan, beside the counts of what it found: the staff member's own act. */
     private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
 
-    /** The list names the developer of feedback on the work, as the work itself does (decision 12). */
-    private static final Set<String> FEEDBACK_LIST = Set.of("ReviewFeedbackDTO.person");
-
     /**
      * Open against decision 4: the detail of feedback on the work names its developer (decision 12) beside the results
      * that the feedback rests on. The approval view of #5014 holds only the copy and its problems. {@code actor} is
@@ -87,7 +84,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
 
     /** The responses that hold both, each with every field through which it may name a person. */
     private static final Map<String, Set<String>> SANCTIONED = Map.of(
-            "FeedbackReviewController.list", FEEDBACK_LIST,
             "FeedbackReviewController.detail", FEEDBACK_DETAIL,
             "FeedbackReviewController.recheck", FEEDBACK_DETAIL,
             "FeedbackReviewController.retry", FEEDBACK_DETAIL,

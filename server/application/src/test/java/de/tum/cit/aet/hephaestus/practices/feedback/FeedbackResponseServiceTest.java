@@ -138,9 +138,10 @@ class FeedbackResponseServiceTest {
         var response = service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.comment()).isNull();
-        verify(responses).save(argThat(row -> row.getResolution() == FeedbackResolution.DISAGREE
-                && row.getComment() == null
-                && row.getFeedbackId().equals(id)));
+        verify(responses)
+                .save(argThat(row -> row.getResolution() == FeedbackResolution.DISAGREE
+                        && row.getComment() == null
+                        && row.getFeedbackId().equals(id)));
     }
 
     @Test

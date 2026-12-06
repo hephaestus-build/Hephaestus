@@ -508,7 +508,6 @@ export const WithheldAfterTheWorkChanged = meta.story({
 				externalUrl: null,
 			})),
 			sends: [],
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1007,7 +1006,6 @@ export const PartlyDeliveredCheckAvailable = meta.story({
 	args: {
 		feedback: ready({
 			...partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 }),
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1026,7 +1024,6 @@ export const PartlyDeliveredCheckInProgress = meta.story({
 	args: {
 		feedback: ready({
 			...partlyUnknownOnWork({ action: "POST", state: "PENDING", attemptCount: 8 }),
-			answer: null,
 		}),
 	},
 	play: async () => {

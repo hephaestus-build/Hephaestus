@@ -55,7 +55,6 @@ public record ReviewFeedbackDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackCopyCountsDTO copyCounts,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
 
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String body,
 
@@ -63,7 +62,6 @@ public record ReviewFeedbackDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCopyDTO> copies,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackSendDTO> sends,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackDecisionDTO> decisions,
-
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCheckDTO> checks,
 
