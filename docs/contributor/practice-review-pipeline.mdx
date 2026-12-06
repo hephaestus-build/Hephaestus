@@ -1367,22 +1367,21 @@ The receipt records the physical copy kind.
 Slack and Outline do not receive SCM line notes.
 
 Each copy retains the results and problems it communicates.
-Preparation checks response suppression against that support, not every problem of each supporting result.
 
-A developer's Disagree or Not applicable answer holds back later feedback about the same problem key.
-Feedback on the work counts only an answer to feedback on the work.
-An answer on the practice page or in conversation stays private, so it holds back only private feedback.
+A developer's Disagree or Not applicable answer keeps the same problem key out of later composition for that person, practice, and work.
+Every destination uses this rule, including the copy on the work, the practice page, and conversation.
+The seal keeps the original Results and Problems. Each destination receives only the eligible problems.
+If an answer leaves a destination with no candidates, the server records `NOTHING_NEW`.
+Staff and operator telemetry show `NOT_SENT_AGAIN`, as they do when the composer stays quiet.
+For older feedback with a held copy beside sent copies, staff see only the visible copies.
+The visible copies keep their original IDs and positions.
+Staff see a content digest only while they can approve or reject the feedback.
 
-On the work, an answer holds back a whole piece, never only some of its copies.
-The check refuses a piece with `409` if any of its copies rests on an answered problem.
-Publication and a quiet edit refuse a piece in the same way if only some of its copies rest on an answered problem.
-If every copy rests on an answered problem, publication and a quiet edit hold back the whole piece.
-On a first publication, this occurs only when the answers arrive after the check.
-A single copy that is held back next to sent copies would tell workspace admins that the developer answered.
-
-Staff read a piece that an answer held back as the composer's own withholding: the reason `NOT_SENT_AGAIN`, with no text and no copy.
-The refusal that the composer reads names the copies, not the answer.
-The row keeps the exact reason (ADR 0164, amendment of 2026-12-05).
+A composition plan counts answers to other reviews that the developer gave before the plan's first admission.
+A continuation after a lost lease uses the same cutoff.
+If the developer answers during composition, that plan can send the point once more, within the copy deadline on the work.
+A later repair or recomposition uses a new cutoff.
+The work-place composer must apply the same problem exclusion before its prompt can ship.
 
 The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
 A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.
