@@ -58,11 +58,11 @@ public class MentorReviewIntakePass {
     }
 
     /**
-     * Up to {@code limit} accounts with a live review request, the one whose request ends first leading, across every
-     * account, for the review runner. IDs only.
+     * Up to {@code limit} accounts with a review attempt to claim now, the one whose request ends first leading, across
+     * every account, for the review runner. IDs only.
      */
     public List<Long> due(int limit) {
-        return rows.due(limit);
+        return rows.due(limit, MentorAttempt.MAX_CLAIMS);
     }
 
     /** Takes up to {@code limit} of the account's waiting events; returns how many it opened or recorded. */

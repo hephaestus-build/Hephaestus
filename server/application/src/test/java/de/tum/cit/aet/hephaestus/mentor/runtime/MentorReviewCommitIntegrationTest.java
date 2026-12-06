@@ -44,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -633,24 +634,47 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         // An erasure admits last, because an account that is being deleted never becomes active again.
         var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         var erasure =
                 CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                     copies.holdForErasure();
                     owner.update("UPDATE account SET status = 'DELETING' WHERE id = ?", seeds.account());
                     held.countDown();
                     try {
-                        Thread.sleep(1_000);
+                        if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("never released");
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
                     }
                 }));
         assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-        long started = System.nanoTime();
-        assertThat(holdForCall(lease))
+        var call = CompletableFuture.supplyAsync(() -> holdForCall(lease));
+        assertThatThrownBy(() -> call.get(300, TimeUnit.MILLISECONDS))
+                .as("the call waits for the erasure's fence")
+                .isInstanceOf(TimeoutException.class);
+        release.countDown();
+        erasure.get(10, TimeUnit.SECONDS);
+        assertThat(call.get(10, TimeUnit.SECONDS))
                 .as("the erasure admitted while the call waited")
                 .isFalse();
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofMillis(300));
-        erasure.get(10, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Opus re-check B1: the runner lists an account only while it has an attempt to claim now. An attempt under a live
+     * lease, such as one that waits out a passing provider error, takes no runner slot; once the lease lapses, the
+     * account is listed again.
+     */
+    @Test
+    void shouldListAnAccountForTheRunnerOnlyWhileItHasAnAttemptToClaim() {
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+        assertThat(intake.due(10_000)).as("a queued attempt").contains(seeds.account());
+
+        AttemptLease lease = claim();
+        assertThat(intake.due(10_000)).as("a live lease").doesNotContain(seeds.account());
+
+        lapse(lease);
+        assertThat(intake.due(10_000)).as("a lapsed lease with claims left").contains(seeds.account());
     }
 
     private boolean holdForCall(AttemptLease lease) {
