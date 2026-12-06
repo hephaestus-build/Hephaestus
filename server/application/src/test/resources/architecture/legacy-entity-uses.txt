@@ -485,7 +485,7 @@ de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> d
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService$OwnMessage -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x3
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
 de.tum.cit.aet.hephaestus.integration.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x4
-de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x10
+de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x5
 de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter -> de.tum.cit.aet.hephaestus.workspace.Workspace x2

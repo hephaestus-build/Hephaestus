@@ -107,6 +107,18 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(resolver.resolveWorkspaceIdForUninstall("T-GONE")).isEmpty();
     }
 
+    @Test
+    void shouldNameTheActiveWorkspaceForAnUninstallBesideSeveralSuspendedOnes() {
+        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
+        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
+        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
+        Workspace active = workspace();
+        connect(active, "T-MANY", IntegrationState.ACTIVE);
+
+        assertThat(resolver.resolveWorkspaceIdForUninstall("T-MANY")).contains(active.getId());
+        assertThat(resolver.resolveWorkspaceId("T-MANY")).contains(active.getId());
+    }
+
     private Workspace workspace() {
         String slug = "slack-team-" + System.nanoTime();
         return createWorkspace(slug, "Slack team", slug, AccountType.ORG, persistUser(slug + "-owner"));

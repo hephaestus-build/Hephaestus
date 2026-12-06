@@ -28,6 +28,7 @@ const workspace = {
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
 	personalContext: { granted: false, termsVersion: 1 },
+	paused: false,
 };
 
 export const Linked = meta.story({

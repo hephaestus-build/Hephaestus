@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -488,6 +489,39 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithMentorUser
+    void shouldListAPausedWorkspaceOnlyWhileThePersonHoldsAGrantThere() {
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.paused()).isFalse());
+
+        var suspended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(suspended);
+
+        assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
+            assertThat(entry.paused()).isTrue();
+            assertThat(entry.personalContext().granted()).isTrue();
+            assertThat(entry.personalContext().grantedAt()).isNotNull();
+        });
+
+        delete().expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(preferencesOfTeam()).isEmpty();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldNotListAPausedWorkspaceWhereThePersonNeverGranted() {
+        var suspended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(suspended);
+
+        assertThat(preferencesOfTeam()).isEmpty();
+    }
+
+    @Test
+    @WithMentorUser
     void shouldRevokeWhileTheConnectionIsSuspended() {
         put(1).expectStatus().isOk().expectBody(Void.class);
         long granted = held();
@@ -550,6 +584,21 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(Map.of("termsVersion", terms))
                 .exchange();
+    }
+
+    private List<SlackUserWorkspacePreferencesDTO> preferencesOfTeam() {
+        var all = Objects.requireNonNull(http.get()
+                .uri("/user/slack/preferences")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(SlackUserPreferencesDTO.class)
+                .returnResult()
+                .getResponseBody());
+        return all.workspaces().stream()
+                .filter(entry -> entry.slackTeamId().equals(team))
+                .toList();
     }
 
     private WebTestClient.ResponseSpec sendAs(String token, String method, @Nullable Object body) {
