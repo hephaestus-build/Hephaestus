@@ -20,7 +20,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
 
-/** A team's item is never recorded as a person's review: only a team audience reviews it (ADR 0167 decision 1). */
+/**
+ * A team's item is never recorded as a person's review: only a team audience reviews it (ADR 0167 decision 1), or a
+ * trial that only admins read (ADR 0165, amendment of 2026-12-06).
+ */
 class ReviewRecorderTeamItemTest extends BaseUnitTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewRecorder recorder = new ReviewRecorder(

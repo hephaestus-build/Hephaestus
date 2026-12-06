@@ -14,7 +14,10 @@ import org.jspecify.annotations.Nullable;
  * @param currentVersion whether the tried version is the practice's current one; a tried version beside it is not
  * @param withheldReason why the practice ended without an outcome, when it did
  * @param outcome what the practice found, once admission accepted it
- * @param outcomeRemoved whether the trial's report was cleared, after its retention or by person erasure
+ * @param outcomeRemoved whether the trial's report was cleared, after its retention, by person erasure or by the end of
+ *     the submitted version that it read
+ * @param run what the trial's run used: its models, latency, calls and the capture's limitations; null before it ran
+ * @param cost what the trial's model calls cost, from its usage ledger rows; null while it runs or when a call is unpriced
  */
 public record TrialDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
@@ -37,4 +40,6 @@ public record TrialDTO(
         @Nullable Instant completedAt,
         @Nullable String withheldReason,
         @Nullable TrialOutcomeDTO outcome,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean outcomeRemoved) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean outcomeRemoved,
+        @Nullable TrialRunDTO run,
+        @Nullable TrialCostDTO cost) {}

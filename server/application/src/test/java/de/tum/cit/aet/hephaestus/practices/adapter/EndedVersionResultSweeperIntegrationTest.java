@@ -195,6 +195,39 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(runs("success")).isEqualTo(successes + 1);
     }
 
+    /** A version end clears the report of a trial that read it, which quotes the version; the trial's row stays. */
+    @Test
+    void shouldClearTheReportOfATrialOfAnEndedVersion() {
+        TeamWork board = teamWork(scm);
+        UUID ended = version(board, 1);
+        UUID trial = trial(board, ended);
+        UUID available = version(board, 2);
+        UUID kept = trial(board, available);
+        end(ended);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("review", "report IS NULL AND origin = 'TRIAL' AND id", trial))
+                .isOne();
+        assertThat(rows("review", "report IS NOT NULL AND id", kept)).isOne();
+    }
+
+    /** A finished trial of the version, as a team trial is recorded: operational, with a report. */
+    private UUID trial(TeamWork work, UUID version) {
+        UUID trial = UUID.randomUUID();
+        jdbc.sql("INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at,"
+                        + " created_at, completed_at, version_kind, audience, report) VALUES (:id, :ws, :item, 'ITEM',"
+                        + " :version, 'TRIAL', 'COMPLETE', now(), now(), now(), 'SUBMITTED_VERSION', 'OPERATIONAL',"
+                        + " CAST(:report AS jsonb))")
+                .param("id", trial)
+                .param("ws", work.scenario().workspace().getId())
+                .param("item", work.scenario().item().getId())
+                .param("version", version.toString())
+                .param("report", "{\"schemaVersion\":1,\"candidates\":[]}")
+                .update();
+        return trial;
+    }
+
     @Test
     void shouldWaitForAReviewJobToSettleBeforeItDeletes() {
         TeamWork board = teamWork(scm);

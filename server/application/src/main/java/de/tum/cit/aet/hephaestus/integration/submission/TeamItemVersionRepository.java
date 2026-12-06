@@ -194,6 +194,26 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         String getTitle();
     }
 
+    /** Each limitation code of the version's snapshots with its count, summed over the snapshots. */
+    @Query(
+            value = "SELECT l.value->>'code' AS \"code\", CAST(SUM(CAST(l.value->>'count' AS bigint)) AS bigint)"
+                    + " AS \"count\" FROM team_snapshot s"
+                    + " JOIN team_item_version v ON v.id = s.version_id AND v.workspace_id = s.workspace_id"
+                    + " CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.limitations) = 'array'"
+                    + " THEN s.limitations ELSE CAST('[]' AS jsonb) END) l"
+                    + " WHERE s.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND l.value->>'code' IS NOT NULL GROUP BY l.value->>'code' ORDER BY 1",
+            nativeQuery = true)
+    List<LimitationCount> findLimitationCounts(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("versionId") UUID versionId);
+
+    interface LimitationCount {
+        String getCode();
+
+        @Nullable
+        Long getCount();
+    }
+
     /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
     @Query(
             value = "SELECT id AS \"versionId\", item_id AS \"itemId\", sequence_number AS \"number\""

@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersionLimitations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.VersionItem;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +17,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots {
+class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots, SubmittedVersionLimitations {
     private final TeamItemVersionRepository versions;
 
     @Override
@@ -112,6 +115,17 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
                                         .toList())
                         .stream()
                         .map(row -> Map.entry(new ElementRef(row.snapshotId(), row.elementId()), row.label())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> limitationCounts(long workspaceId, Ref ref) {
+        var counts = new LinkedHashMap<String, Long>();
+        for (var row : versions.findLimitationCounts(workspaceId, ref.teamItemId(), ref.versionId())) {
+            @Nullable Long count = row.getCount();
+            counts.put(row.getCode(), count == null ? 0L : count);
+        }
+        return counts;
     }
 
     private static List<UUID> versionIds(Collection<Ref> refs) {

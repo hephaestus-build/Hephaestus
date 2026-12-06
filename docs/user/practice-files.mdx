@@ -37,6 +37,19 @@ A trial always gives its status and outcome.
 It gives each problem and the cited lines only if every person whose work it read chose **Cloud**.
 `remove_practice_draft` deletes a draft practice and its trials.
 
+### Try a practice on team work
+
+A workspace admin can also try a practice on one submitted version of a team's work, such as a board.
+Start the trial with `POST /api/workspaces/<slug>/practice-trials`, and name the item and its submitted version in `itemVersion`.
+The MCP tools cannot start such a trial.
+
+- The trial reviews exactly that version. If the version was withdrawn or has expired, Hephaestus refuses the trial with the reason `ITEM_REMOVED`. It never tries the latest version instead.
+- Only workspace admins see the trial. The team sees nothing, and nothing is posted to the team.
+- `GET /api/workspaces/<slug>/practice-trials/<id>` gives what the practice found. Each citation names the element of the version that it points to.
+  If the practice was refused, the reason says why, as it would in a real review.
+  The read also gives the models, the time and the cost of the run, and what the capture of the version could not include.
+- When the version ends, the trial's report is removed.
+
 ## Keep practices in a repository
 
 A workspace can keep its practices as folders in one monitored repository, its **practice repository**.

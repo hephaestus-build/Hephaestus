@@ -5519,7 +5519,8 @@ export const zStartScanRequest = z.object({
 });
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. Team work also names
+ * its submitted version (ADR 0165, amendment of 2026-12-06).
  */
 export const zStartTrialRequest = z.object({
 	itemId: z
@@ -5527,6 +5528,10 @@ export const zStartTrialRequest = z.object({
 		.regex(/^[1-9][0-9]*$/)
 		.optional(),
 	itemUrl: z.string().min(0).max(2048).optional(),
+	itemVersion: z
+		.uuid()
+		.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+		.optional(),
 	practiceSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
 	practiceVersionId: z
 		.string()
@@ -6153,9 +6158,12 @@ export const zPracticeStanding = z.object({
 });
 
 /**
- * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
+ * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work. A citation of team work
+ * also names the element that admission resolved it to.
  */
 export const zTrialCitation = z.object({
+	elementId: z.string().optional(),
+	elementLabel: z.string().optional(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -6167,6 +6175,23 @@ export const zTrialCitation = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its
+ * upper bound.
+ */
+export const zTrialCost = z.object({
+	amount: z.number(),
+	currency: z.string(),
+});
+
+/**
+ * One kind of what a trial's capture could not include, such as hidden elements, and how often it occurs.
+ */
+export const zTrialLimitation = z.object({
+	code: z.string(),
+	count: z.int(),
 });
 
 export const zTrialProblem = z.object({
@@ -6189,10 +6214,23 @@ export const zTrialOutcome = z.object({
 });
 
 /**
+ * What a trial's run used, so a benchmark can score it beside its outcome (ADR 0165, amendment of 2026-12-06). It holds
+ * no work text. The trial itself carries its cost.
+ */
+export const zTrialRun = z.object({
+	answeredModels: z.array(z.string()),
+	calls: z.int(),
+	latencyMillis: z.int().optional(),
+	limitations: z.array(zTrialLimitation),
+	requestedModel: z.string().optional(),
+});
+
+/**
  * A trial of one practice version on one item (ADR 0118 decision 8).
  */
 export const zTrial = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	cost: zTrialCost.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	currentVersion: z.boolean(),
 	id: z.uuid(),
@@ -6207,6 +6245,7 @@ export const zTrial = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	run: zTrialRun.optional(),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),
 	withheldReason: z.string().optional(),

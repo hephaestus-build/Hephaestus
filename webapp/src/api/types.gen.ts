@@ -7809,7 +7809,8 @@ export type StartScanRequest = {
 };
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. Team work also names
+ * its submitted version (ADR 0165, amendment of 2026-12-06).
  */
 export type StartTrialRequest = {
 	itemId?: string;
@@ -7817,6 +7818,10 @@ export type StartTrialRequest = {
 	 * The address of a GitHub pull request or issue, or a GitLab merge request or issue
 	 */
 	itemUrl?: string;
+	/**
+	 * For team work, the submitted version to try; the trial reviews exactly this version. Other work takes none.
+	 */
+	itemVersion?: string;
 	practiceSlug: string;
 	/**
 	 * The version to try, current or not; without it the trial tries the current version
@@ -8466,6 +8471,10 @@ export type TrendSupport = {
  */
 export type Trial = {
 	completedAt?: Date;
+	/**
+	 * what the trial's model calls cost, from its usage ledger rows; null while it runs or when a call is unpriced
+	 */
+	cost?: TrialCost;
 	createdAt: Date;
 	/**
 	 * whether the tried version is the practice's current one; a tried version beside it is not
@@ -8479,13 +8488,18 @@ export type Trial = {
 	 */
 	outcome?: TrialOutcome;
 	/**
-	 * whether the trial's report was cleared, after its retention or by person erasure
+	 * whether the trial's report was cleared, after its retention, by person erasure or by the end of
+	 * the submitted version that it read
 	 */
 	outcomeRemoved: boolean;
 	practiceSlug: string;
 	practiceState: PracticeState;
 	practiceVersionId: string;
 	practiceVersionNumber: number;
+	/**
+	 * what the trial's run used: its models, latency, calls and the capture's limitations; null before it ran
+	 */
+	run?: TrialRun;
 	status: ReviewStatus;
 	stopReason?: ReviewStopReason;
 	/**
@@ -8495,14 +8509,49 @@ export type Trial = {
 };
 
 /**
- * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
+ * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work. A citation of team work
+ * also names the element that admission resolved it to.
  */
 export type TrialCitation = {
+	/**
+	 * the element of the pinned submitted version, for a citation of team work
+	 */
+	elementId?: string;
+	/**
+	 * the element's label in that version: text from the reviewed work
+	 */
+	elementLabel?: string;
 	endLine: number;
 	path: string;
 	quote: string;
 	source: string;
 	startLine: number;
+};
+
+/**
+ * What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its
+ * upper bound.
+ */
+export type TrialCost = {
+	amount: number;
+	/**
+	 * the ISO 4217 code of <code>amount</code>
+	 */
+	currency: string;
+};
+
+/**
+ * One kind of what a trial's capture could not include, such as hidden elements, and how often it occurs.
+ */
+export type TrialLimitation = {
+	/**
+	 * the limitation code
+	 */
+	code: string;
+	/**
+	 * how often the reviewed work's capture recorded it
+	 */
+	count: number;
 };
 
 /**
@@ -8522,6 +8571,33 @@ export type TrialProblem = {
 	nextStep?: string;
 	severity: Severity;
 	summary: string;
+};
+
+/**
+ * What a trial's run used, so a benchmark can score it beside its outcome (ADR 0165, amendment of 2026-12-06). It holds
+ * no work text. The trial itself carries its cost.
+ */
+export type TrialRun = {
+	/**
+	 * the models that the usage ledger recorded for the trial's calls
+	 */
+	answeredModels: Array<string>;
+	/**
+	 * the number of model calls
+	 */
+	calls: number;
+	/**
+	 * how long the run took, from its start to its end; null while it runs
+	 */
+	latencyMillis?: number;
+	/**
+	 * what the capture of the reviewed work could not include, by kind
+	 */
+	limitations: Array<TrialLimitation>;
+	/**
+	 * the model that the run's frozen route asked the provider for
+	 */
+	requestedModel?: string;
 };
 
 /**

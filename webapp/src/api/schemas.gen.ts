@@ -17702,7 +17702,7 @@ export const StartScanRequestSchema = {
 export const StartTrialRequestSchema = {
 	type: "object",
 	description:
-		"A request to try one practice on one item: name the item by its id or by its address, not both.",
+		"A request to try one practice on one item: name the item by its id or by its address, not both. Team work also names\n its submitted version (ADR 0165, amendment of 2026-12-06).",
 	properties: {
 		itemId: {
 			type: "string",
@@ -17714,6 +17714,13 @@ export const StartTrialRequestSchema = {
 				"The address of a GitHub pull request or issue, or a GitLab merge request or issue",
 			maxLength: 2048,
 			minLength: 0,
+		},
+		itemVersion: {
+			type: "string",
+			format: "uuid",
+			description:
+				"For team work, the submitted version to try; the trial reviews exactly this version. Other work takes none.",
+			pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
 		},
 		practiceSlug: {
 			type: "string",
@@ -18817,6 +18824,11 @@ export const TrialSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		cost: {
+			$ref: "#/components/schemas/TrialCost",
+			description:
+				"what the trial's model calls cost, from its usage ledger rows; null while it runs or when a call is unpriced",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -18843,7 +18855,7 @@ export const TrialSchema = {
 		outcomeRemoved: {
 			type: "boolean",
 			description:
-				"whether the trial's report was cleared, after its retention or by person erasure",
+				"whether the trial's report was cleared, after its retention, by person erasure or by the end of\n     the submitted version that it read",
 		},
 		practiceSlug: {
 			type: "string",
@@ -18857,6 +18869,11 @@ export const TrialSchema = {
 		practiceVersionNumber: {
 			type: "integer",
 			format: "int32",
+		},
+		run: {
+			$ref: "#/components/schemas/TrialRun",
+			description:
+				"what the trial's run used: its models, latency, calls and the capture's limitations; null before it ran",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewStatus",
@@ -18886,8 +18903,16 @@ export const TrialSchema = {
 export const TrialCitationSchema = {
 	type: "object",
 	description:
-		"Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.",
+		"Where a trial's candidate cites the work, and the quoted text: text from the reviewed work. A citation of team work\n also names the element that admission resolved it to.",
 	properties: {
+		elementId: {
+			type: "string",
+			description: "the element of the pinned submitted version, for a citation of team work",
+		},
+		elementLabel: {
+			type: "string",
+			description: "the element's label in that version: text from the reviewed work",
+		},
 		endLine: {
 			type: "integer",
 			format: "int32",
@@ -18907,6 +18932,41 @@ export const TrialCitationSchema = {
 		},
 	},
 	required: ["endLine", "path", "quote", "source", "startLine"],
+} as const;
+
+export const TrialCostSchema = {
+	type: "object",
+	description:
+		"What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its\n upper bound.",
+	properties: {
+		amount: {
+			type: "number",
+			format: "decimal",
+		},
+		currency: {
+			type: "string",
+			description: "the ISO 4217 code of <code>amount</code>",
+		},
+	},
+	required: ["amount", "currency"],
+} as const;
+
+export const TrialLimitationSchema = {
+	type: "object",
+	description:
+		"One kind of what a trial's capture could not include, such as hidden elements, and how often it occurs.",
+	properties: {
+		code: {
+			type: "string",
+			description: "the limitation code",
+		},
+		count: {
+			type: "integer",
+			format: "int64",
+			description: "how often the reviewed work's capture recorded it",
+		},
+	},
+	required: ["code", "count"],
 } as const;
 
 export const TrialOutcomeSchema = {
@@ -18962,6 +19022,43 @@ export const TrialProblemSchema = {
 		},
 	},
 	required: ["citations", "explanation", "severity", "summary"],
+} as const;
+
+export const TrialRunSchema = {
+	type: "object",
+	description:
+		"What a trial's run used, so a benchmark can score it beside its outcome (ADR 0165, amendment of 2026-12-06). It holds\n no work text. The trial itself carries its cost.",
+	properties: {
+		answeredModels: {
+			type: "array",
+			description: "the models that the usage ledger recorded for the trial's calls",
+			items: {
+				type: "string",
+			},
+		},
+		calls: {
+			type: "integer",
+			format: "int64",
+			description: "the number of model calls",
+		},
+		latencyMillis: {
+			type: "integer",
+			format: "int64",
+			description: "how long the run took, from its start to its end; null while it runs",
+		},
+		limitations: {
+			type: "array",
+			description: "what the capture of the reviewed work could not include, by kind",
+			items: {
+				$ref: "#/components/schemas/TrialLimitation",
+			},
+		},
+		requestedModel: {
+			type: "string",
+			description: "the model that the run's frozen route asked the provider for",
+		},
+	},
+	required: ["answeredModels", "calls", "limitations"],
 } as const;
 
 export const TriggerSyncJobRequestSchema = {

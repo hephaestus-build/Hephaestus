@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequested;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -48,9 +49,14 @@ class ReviewRecorder {
             ReviewPlanner.Plan plan,
             ReviewSourceReads.UnlockedRead unlocked) {
         // A team's item is reviewed only for its team, through a setup that names it (ADR 0167 decision 1): without
-        // an audience it would be recorded as a person's review.
-        if (pinned.item().kind().isTeamWork() && request.audience() != ReviewAudience.TEAM)
+        // an audience it would be recorded as a person's review. A trial is the one exception: it stays operational,
+        // so only workspace admins see it, and no team member sees a draft practice (ADR 0165, amendment of
+        // 2026-12-06).
+        boolean teamWork = pinned.item().kind().isTeamWork();
+        if (teamWork && request.audience() != ReviewAudience.TEAM && request.origin() != ReviewOrigin.TRIAL)
             throw new IllegalStateException("A review of a team's item needs the team as its audience.");
+        if (teamWork && request.origin() == ReviewOrigin.TRIAL && request.audience() == ReviewAudience.TEAM)
+            throw new IllegalStateException("A trial of team work is operational, never the team's.");
         var now = clock.instant();
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
@@ -70,10 +76,7 @@ class ReviewRecorder {
                 .setupId(request.setupId())
                 .lineageSetupId(request.setupId())
                 // A team's item is reviewed at a version that the team submitted, which every team reader keys on.
-                .versionKind(
-                        pinned.item().kind().isTeamWork()
-                                ? ReviewVersionKind.SUBMITTED_VERSION
-                                : ReviewVersionKind.of(request.kind()))
+                .versionKind(teamWork ? ReviewVersionKind.SUBMITTED_VERSION : ReviewVersionKind.of(request.kind()))
                 .audience(
                         request.audience() != null
                                 ? request.audience()

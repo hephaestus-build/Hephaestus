@@ -435,7 +435,11 @@ TrendSupportDTO.ropeHalfWidth
 TrendSupportDTO.standingWork
 TrialCitationDTO.endLine
 TrialCitationDTO.startLine
+TrialCostDTO.amount  # money
 TrialDTO.practiceVersionNumber
+TrialLimitationDTO.count  # elements that a capture left out
+TrialRunDTO.calls  # model calls
+TrialRunDTO.latencyMillis  # duration
 UserInfoDTO.id  # identifier
 UserTeamsDTO.id  # identifier
 WebhookController.ingest()  # opaque: a webhook acknowledgement

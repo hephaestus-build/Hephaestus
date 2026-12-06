@@ -68,6 +68,43 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
                 row.includesUpperBound());
     }
 
+    /** The review's latest job: its id, the model its frozen route requested, and how long it ran once it ended. */
+    @Query(value = """
+        SELECT j.id, j.config_snapshot->'model'->>'upstreamModelId',
+          CASE WHEN j.started_at IS NOT NULL AND j.completed_at IS NOT NULL
+            THEN CAST(EXTRACT(EPOCH FROM (j.completed_at - j.started_at)) * 1000 AS bigint) END
+        FROM review_job j WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId
+        ORDER BY j.submitted_at DESC, j.id DESC LIMIT 1
+        """, nativeQuery = true)
+    List<LatestJob> latestJob(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** Each limitation code that the job's capture recorded, with its source, read in SQL so no JSON is hydrated. */
+    @Query(value = """
+        SELECT s.value->>'kind', l.value
+        FROM review_job j
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(j.capture->'manifest'->'sources') = 'array'
+          THEN j.capture->'manifest'->'sources' ELSE CAST('[]' AS jsonb) END) s
+        CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(s.value->'state'->'limitations') = 'array'
+          THEN s.value->'state'->'limitations' ELSE CAST('[]' AS jsonb) END) l
+        WHERE j.workspace_id=:workspaceId AND j.id=:jobId AND s.value->>'kind' IS NOT NULL
+        ORDER BY 1, 2
+        """, nativeQuery = true)
+    List<Limitation> limitations(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
+
+    /** The models that the usage ledger recorded for the review's calls. */
+    @Query(value = """
+        SELECT DISTINCT e.model FROM llm_usage_event e
+        WHERE e.workspace_id=:workspaceId AND e.review_id=:reviewId AND e.model IS NOT NULL ORDER BY e.model
+        """, nativeQuery = true)
+    List<String> recordedModels(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    record LatestJob(
+            UUID id,
+            @Nullable String requestedModel,
+            @Nullable Long latencyMillis) {}
+
+    record Limitation(String source, String code) {}
+
     /**
      * Each attempt's calls. Its cost counts each open or unmeasured call at its upper bound ({@code
      * LlmUsageEventRepository.SPEND}); it is unknown while one call has neither a price nor a bound.
