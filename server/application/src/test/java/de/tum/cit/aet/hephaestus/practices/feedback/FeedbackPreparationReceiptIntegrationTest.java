@@ -69,12 +69,15 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -300,111 +303,80 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldRefuseAPieceThatWouldHoldBackOnlyTheNoteOnAnAnsweredProblem() {
+    void shouldPrepareTheCheckedPackageWhenAnAnswerArrivesAfterComposition() {
         var concerns = twoProblems();
+        var draft = twoNotes(feedbackId, concerns);
+        store.checkPackage(workspace.getId(), reviewId, List.of(draft));
         disagreeWith(concerns.getFirst());
-        var draft = twoNotes(feedbackId, concerns);
-
-        assertConflict(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft)));
-        assertConflict(() -> store.prepareAll(workspace.getId(), reviewId, List.of(draft)));
-        assertThat(feedback.findById(feedbackId)).isEmpty();
-        assertThat(children()).isEmpty();
-        assertThat(provider.noteCreates).isZero();
-    }
-
-    @Test
-    void shouldHoldBackTheWholePieceWhenEveryNoteRestsOnAnAnsweredProblem() {
-        var concerns = twoProblems();
-        disagreeWith(concerns.toArray(Problem[]::new));
-        var draft = twoNotes(feedbackId, concerns);
 
         var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft));
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
-        assertThat(children()).hasSize(2).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
-        });
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft)))
-                .isEqualTo(receipt);
-        assertThat(provider.noteCreates).isZero();
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isNull();
+        assertThat(children())
+                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
+                .containsExactly(
+                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
+                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft))).isEqualTo(receipt);
     }
 
-    /**
-     * Staff read feedback that an answer held back as the composer's own withholding of the same destination (ADR 0164,
-     * amendment of 2026-12-05): the rows below are built by preparation, as production builds them, and each reads the
-     * same. On the work: no text, no copy, no digest. In a conversation: one chat turn, not sent again.
-     */
-    @Test
-    void shouldReadFeedbackOnTheWorkThatAnAnswerHeldBackAsTheComposersWithholding() {
-        var concerns = twoProblems();
-        disagreeWith(concerns.toArray(Problem[]::new));
-        var held = twoNotes(FeedbackIds.onWork(workspace.getId(), reviewId, developerId), concerns);
-        store.prepareAll(workspace.getId(), reviewId, List.of(held));
-
-        assertThat(staffShape(held.id())).isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, false, List.of(), 0));
-    }
-
-    @Test
-    void shouldReadTheComposersWithholdingOnTheWorkAsAHeldPieceReads() {
-        var quiet = quiet(FeedbackDestination.ON_WORK, List.of());
-        store.prepareAll(workspace.getId(), reviewId, List.of(quiet));
-
-        assertThat(staffShape(quiet.id())).isEqualTo(new StaffShape("NOT_SENT_AGAIN", null, null, false, List.of(), 0));
-    }
-
-    @Test
-    void shouldReadConversationFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
-        disagreeWith(twoProblems().toArray(Problem[]::new));
-        var held = conversation(developerId);
-        store.prepareAll(workspace.getId(), reviewId, List.of(held));
-
-        assertThat(current(held.id()).getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
-        assertThat(staffShape(held.id()))
-                .isEqualTo(new StaffShape(
-                        "NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
-    }
-
-    @Test
-    void shouldReadTheComposersWithholdingInAConversationAsAHeldPieceReads() {
-        UUID id = FeedbackIds.withheld(
-                workspace.getId(), reviewId, developerId, FeedbackDestination.CONVERSATION, supportingResult.getId());
+    @ParameterizedTest
+    @EnumSource(FeedbackDestination.class)
+    void shouldReadNothingNewExactlyLikeTheComposersWithholdingOnTheSameFirstResult(
+            FeedbackDestination destination) {
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        UUID id = FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, supportingResult.getId());
         UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
-        var quiet = quiet(
-                FeedbackDestination.CONVERSATION,
-                List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)));
-        store.prepareAll(workspace.getId(), reviewId, List.of(quiet));
-
-        assertThat(staffShape(quiet.id()))
-                .isEqualTo(new StaffShape(
-                        "NOT_SENT_AGAIN", null, null, true, List.of("CHAT_TURN WITHHELD NOT_SENT_AGAIN"), 1));
+        var copies = destination == FeedbackDestination.CONVERSATION
+                ? List.of(new FeedbackCopyInput(
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null))
+                : List.<FeedbackCopyInput>of();
+        assertThat(firstStaffRead(quiet(destination, copies, FeedbackStopReason.NOTHING_NEW)))
+                .isEqualTo(firstStaffRead(quiet(destination, copies, FeedbackStopReason.COMPOSER_WITHHELD)));
     }
 
-    /** What a staff read of one piece shows of the way it was held back. */
-    private record StaffShape(
-            String stopReason,
-            @Nullable String body,
-            @Nullable String contentDigest,
-            boolean textHidden,
-            List<String> copies,
-            int withheldCopies) {}
-
-    private StaffShape staffShape(UUID id) {
-        var detail = staffReads.detail(workspace.getId(), id);
-        return new StaffShape(
-                String.valueOf(detail.stopReason()),
-                detail.body(),
-                detail.contentDigest(),
-                detail.textHidden(),
-                detail.copies().stream()
-                        .map(copy -> copy.kind() + " " + copy.state() + " " + copy.stopReason())
-                        .toList(),
-                detail.copyCounts().withheld());
+    @Test
+    void shouldGiveStaffTheSameBytesWithNeitherAnswerAndWithEachPrivateAnswer() {
+        var first = twoProblems().getFirst();
+        var delivered = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(delivered.getId(), supportingResult.getId(), first.getId()))
+                .workspaceId(workspace.getId())
+                .feedbackId(delivered.getId())
+                .resultId(supportingResult.getId())
+                .problemId(first.getId())
+                .developerId(developerId)
+                .ordinal(0)
+                .build());
+        var before = mapper.writeValueAsBytes(staffReads.detail(workspace.getId(), delivered.getId()));
+        for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
+            responses.saveAndFlush(FeedbackResponse.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .feedbackId(delivered.getId())
+                    .resolution(resolution)
+                    .createdAt(AT.plusSeconds(resolution.ordinal() + 1L))
+                    .build());
+            assertThat(mapper.writeValueAsBytes(staffReads.detail(workspace.getId(), delivered.getId())))
+                    .isEqualTo(before);
+        }
     }
 
-    /** A quiet decision of the composer, as `CompositionPackages` and `FeedbackDraftBuilder` build one. */
-    private FeedbackDraft quiet(FeedbackDestination destination, List<FeedbackCopyInput> copies) {
+    private byte[] firstStaffRead(FeedbackDraft draft) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+            assertThat(current(draft.id()).getStopReason()).isEqualTo(draft.stopReason());
+            var detail = mapper.<ObjectNode>valueToTree(staffReads.detail(workspace.getId(), draft.id()));
+            // The two first preparations run in separate transactions. Give them the same fixture time.
+            detail.put("createdAt", AT.toString());
+            tx.setRollbackOnly();
+            return mapper.writeValueAsBytes(detail);
+        }));
+    }
+
+    private FeedbackDraft quiet(
+            FeedbackDestination destination, List<FeedbackCopyInput> copies, FeedbackStopReason reason) {
         return new FeedbackDraft(
                 FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, supportingResult.getId()),
                 workspace.getId(),
@@ -413,7 +385,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 developerId,
                 destination,
                 FeedbackState.WITHHELD,
-                FeedbackStopReason.COMPOSER_WITHHELD,
+                reason,
                 null,
                 List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
                 copies,
@@ -424,29 +396,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     private Feedback current(UUID id) {
         return feedback.findByIdAndWorkspaceId(id, workspace.getId()).orElseThrow();
-    }
-
-    @Test
-    void shouldRefuseARepairThatWouldHoldBackOnlyTheNoteOnAProblemAnsweredSincePublication() {
-        var concerns = twoProblems();
-        store.prepareAll(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns)));
-        disagreeWith(concerns.getFirst());
-        UUID revisionId = UUID.randomUUID();
-
-        assertConflict(() -> preparations.prepareRepair(workspace.getId(), reviewId, twoNotes(revisionId, concerns)));
-        assertThat(feedback.findById(revisionId)).isEmpty();
-        assertThat(reviews.findById(reviewId)
-                        .orElseThrow()
-                        .getChecks()
-                        .path("feedbackComposition")
-                        .has(revisionId.toString()))
-                .isFalse();
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(children())
-                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
-                .containsExactly(
-                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
-                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
     }
 
     /**

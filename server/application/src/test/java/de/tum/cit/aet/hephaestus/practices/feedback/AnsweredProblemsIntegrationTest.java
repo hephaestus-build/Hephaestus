@@ -2,31 +2,31 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackResponseSuppressionFilter;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-/** A developer's answer holds back the same problem later, but an answer on a private destination stays private. */
+/** The composition input reads matching private answers at the plan cutoff. */
 @Tag("integration")
-class FeedbackResponseSuppressionIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    FeedbackResponseSuppressionFilter suppression;
+    AnsweredProblems answers;
 
     private Problem problem;
 
@@ -40,96 +40,41 @@ class FeedbackResponseSuppressionIntegrationTest extends AbstractFeedbackDeliver
 
     @ParameterizedTest
     @CsvSource({
+        "ON_WORK,DISAGREE",
+        "ON_WORK,NOT_APPLICABLE",
         "PRACTICE_PAGE,DISAGREE",
         "PRACTICE_PAGE,NOT_APPLICABLE",
         "CONVERSATION,DISAGREE",
         "CONVERSATION,NOT_APPLICABLE"
     })
-    void shouldPrepareFeedbackOnTheWorkWhenTheDeveloperAnsweredAPrivatePiece(
-            FeedbackDestination privately, FeedbackResolution resolution) {
-        answer(privately, resolution, reviewId, supportingResult.getId(), problem.getId());
+    void shouldFindAnswersFromAnyDestinationBeforeThePlanCutoff(
+            FeedbackDestination destination, FeedbackResolution resolution) {
+        var earlier = copyEarlier(jdbc, reviewId, supportingResult.getId(), problem.getId());
+        answer(destination, resolution, earlier.review(), earlier.result(), earlier.problem());
 
-        prepare(false);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(current().getStopReason()).isNull();
-    }
-
-    @ParameterizedTest
-    @CsvSource({"DISAGREE,REACTED_DISAGREE", "NOT_APPLICABLE,REACTED_NOT_APPLICABLE"})
-    void shouldWithholdFeedbackOnTheWorkWhenTheDeveloperAnsweredAPieceOnTheWork(
-            FeedbackResolution resolution, FeedbackStopReason expected) {
-        answer(FeedbackDestination.ON_WORK, resolution, reviewId, supportingResult.getId(), problem.getId());
-
-        prepare(false);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(current().getStopReason()).isEqualTo(expected);
+        assertThat(answered(AT)).isEmpty();
+        assertThat(answered(AT.plusSeconds(1))).containsExactly(problem.getId());
+        assertThat(answers.answered(workspace.getId(), developerId + 1, List.of(problem.getId()),
+                        AT.plusSeconds(1), reviewId))
+                .isEmpty();
     }
 
     @Test
-    void shouldWithholdFeedbackOnTheWorkWhenTheDeveloperDisagreedOnTheWorkInAnEarlierReview() {
-        var earlier = earlierReview();
-        answer(
-                FeedbackDestination.ON_WORK,
-                FeedbackResolution.DISAGREE,
-                earlier.review(),
-                earlier.result(),
-                earlier.problem());
+    void shouldIgnoreAnAnswerToThisReviewsOwnFeedback() {
+        answer(FeedbackDestination.ON_WORK, FeedbackResolution.DISAGREE,
+                reviewId, supportingResult.getId(), problem.getId());
 
-        prepare(false);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        assertThat(answered(AT.plusSeconds(1))).isEmpty();
     }
 
-    @Test
-    void shouldPrepareFeedbackOnTheWorkWhenTheDeveloperDisagreedPrivatelyInAnEarlierReview() {
-        var earlier = earlierReview();
-        answer(
-                FeedbackDestination.PRACTICE_PAGE,
-                FeedbackResolution.DISAGREE,
-                earlier.review(),
-                earlier.result(),
-                earlier.problem());
-
-        prepare(false);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(current().getStopReason()).isNull();
+    private Set<UUID> answered(Instant asOf) {
+        return answers.answered(workspace.getId(), developerId, List.of(problem.getId()), asOf, reviewId);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackDestination.class,
-            names = {"PRACTICE_PAGE", "CONVERSATION"})
-    void shouldHoldBackPrivateFeedbackWhenTheDeveloperDisagreedWithAPrivatePiece(FeedbackDestination privately) {
-        answer(privately, FeedbackResolution.DISAGREE, reviewId, supportingResult.getId(), problem.getId());
-
-        assertThat(suppression.suppressedProblems(workspace.getId(), privately, List.of(problem.getId())))
-                .containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackStopReason.REACTED_DISAGREE));
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackDestination.class,
-            names = {"PRACTICE_PAGE", "CONVERSATION"})
-    void shouldHoldBackPrivateFeedbackWhenTheDeveloperDisagreedWithAPieceOnTheWork(FeedbackDestination privately) {
-        answer(
-                FeedbackDestination.ON_WORK,
-                FeedbackResolution.DISAGREE,
-                reviewId,
-                supportingResult.getId(),
-                problem.getId());
-
-        assertThat(suppression.suppressedProblems(workspace.getId(), privately, List.of(problem.getId())))
-                .containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackStopReason.REACTED_DISAGREE));
-    }
-
-    private record Earlier(UUID review, UUID result, UUID problem) {}
+    record Earlier(UUID review, UUID result, UUID problem) {}
 
     /** An earlier review of the same practice on the same work, whose ended result found the same problem key. */
-    private Earlier earlierReview() {
+    static Earlier copyEarlier(JdbcTemplate jdbc, UUID reviewId, UUID resultId, UUID problemId) {
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
         jdbc.update("""
@@ -155,7 +100,7 @@ class FeedbackResponseSuppressionIntegrationTest extends AbstractFeedbackDeliver
                 INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
                   || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
                 FROM problem p WHERE p.id = ? RETURNING id
-                """, UUID.class, result.toString(), review.toString(), supportingResult.getId(), problem.getId()));
+                """, UUID.class, result.toString(), review.toString(), resultId, problemId));
         return new Earlier(review, result, copiedProblem);
     }
 
