@@ -17,6 +17,10 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorConversationRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -36,6 +40,8 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,6 +102,9 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorPlaces places;
+
+    @Autowired
+    private MentorSourceRepository rows;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -450,6 +459,130 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
             return places.workspace(owner, workspaceId);
         });
         assertThat(read).as("the workspace conversation no longer reads it").isEqualTo(Hold.missing());
+    }
+
+    /**
+     * A person's delete survives an erasure-recovery restore: the fact names the deleted rows by id, a restore brings
+     * them back, and the replay deletes them again. A question asked after the delete is not named, so it stays.
+     */
+    @Test
+    void shouldDeleteTheQuestionAgainAfterARestoreAndKeepAQuestionAskedAfterTheDelete() {
+        Ask.Asked deleted = asked(questions.ask(question(null, "Take this back")));
+        Map<String, String> before = snapshot(deleted);
+
+        assertThat(questions.delete(owner, null, deleted.questionId())).isTrue();
+        Map<String, List<UUID>> fact = fact("mentorMessageIds", deleted.questionId());
+        Ask.Asked later = asked(questions.ask(question(null, "A later question")));
+        restore(before);
+        replay(fact);
+        replay(fact);
+
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", deleted.questionId()))
+                .isZero();
+        assertThat(row("SELECT state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
+                        deleted.requestId()))
+                .containsEntry("state", "DELETED");
+        assertThat(row("SELECT state, end_reason FROM mentor_request WHERE id = ?", deleted.requestId()))
+                .containsEntry("state", "STOPPED")
+                .containsEntry("end_reason", "SOURCE_DELETED");
+        assertThat(row("SELECT text FROM mentor_message WHERE id = ?", later.questionId()))
+                .containsEntry("text", "A later question");
+        assertThat(row("SELECT state FROM mentor_request WHERE id = ?", later.requestId()))
+                .containsEntry("state", "OPEN");
+        assertThat(fact).doesNotContainKey("workspaceId").containsEntry("mentorRequestIds", List.of(deleted.requestId()));
+    }
+
+    /** A whole conversation delete names the place too, and the replay deletes a restored place again. */
+    @Test
+    void shouldDeleteTheWholeConversationAgainAfterARestore() {
+        Ask.Asked asked = asked(questions.ask(question(workspaceId, "In the workspace")));
+        Map<String, String> before = snapshot(asked);
+
+        assertThat(questions.deleteConversation(owner, workspaceId)).isTrue();
+        Map<String, List<UUID>> fact = fact("mentorPlaceIds", asked.placeId());
+        restore(before);
+        replay(fact);
+
+        assertThat(count("SELECT count(*) FROM mentor_place WHERE id = ?", asked.placeId())).isZero();
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", asked.questionId())).isZero();
+        assertThat(row("SELECT state FROM mentor_request WHERE id = ?", asked.requestId()))
+                .containsEntry("state", "STOPPED");
+    }
+
+    /** Each row of the question as it was, so that a test can bring it back as a restore does. */
+    private Map<String, String> snapshot(Ask.Asked asked) {
+        return Map.of(
+                "mentor_place",
+                Objects.requireNonNull(tableOwner.queryForObject(
+                        "SELECT to_jsonb(p)::text FROM mentor_place p WHERE id = ?", String.class, asked.placeId())),
+                "mentor_source",
+                Objects.requireNonNull(tableOwner.queryForObject(
+                        "SELECT to_jsonb(s)::text FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id"
+                                + " WHERE r.id = ?",
+                        String.class,
+                        asked.requestId())),
+                "mentor_request",
+                Objects.requireNonNull(tableOwner.queryForObject(
+                        "SELECT to_jsonb(r)::text FROM mentor_request r WHERE id = ?", String.class, asked.requestId())),
+                "mentor_message",
+                Objects.requireNonNull(tableOwner.queryForObject(
+                        "SELECT to_jsonb(m)::text FROM mentor_message m WHERE id = ?",
+                        String.class,
+                        asked.questionId())));
+    }
+
+    /** Brings the rows back as they were before the delete, as a database restore does. */
+    private void restore(Map<String, String> before) {
+        tableOwner.update("""
+                INSERT INTO mentor_place SELECT * FROM jsonb_populate_record(NULL::mentor_place, ?::jsonb)
+                ON CONFLICT (id) DO NOTHING
+                """, before.get("mentor_place"));
+        tableOwner.update("""
+                UPDATE mentor_source t SET state = b.state
+                FROM jsonb_populate_record(NULL::mentor_source, ?::jsonb) b WHERE t.id = b.id
+                """, before.get("mentor_source"));
+        tableOwner.update("""
+                UPDATE mentor_request t SET state = b.state, end_reason = b.end_reason, settled_at = b.settled_at,
+                    delivery_fence = b.delivery_fence, delivery_generation = b.delivery_generation
+                FROM jsonb_populate_record(NULL::mentor_request, ?::jsonb) b WHERE t.id = b.id
+                """, before.get("mentor_request"));
+        tableOwner.update("""
+                INSERT INTO mentor_message SELECT * FROM jsonb_populate_record(NULL::mentor_message, ?::jsonb)
+                """, before.get("mentor_message"));
+    }
+
+    /** The id lists of the recorded fact that names this id. */
+    private Map<String, List<UUID>> fact(String list, UUID id) {
+        String refs = Objects.requireNonNull(tableOwner.queryForObject(
+                "SELECT refs::text FROM privacy_journal WHERE kind = 'CONVERSATION_ENTRIES_DELETED'"
+                        + " AND jsonb_exists(refs -> ?, ?)",
+                String.class,
+                list,
+                id.toString()));
+        Map<String, List<UUID>> lists = new HashMap<>();
+        JsonMapper.builder().build().readTree(refs).properties().forEach(field -> {
+            if (field.getValue().isArray()) {
+                List<UUID> ids = new ArrayList<>();
+                field.getValue().forEach(value -> ids.add(UUID.fromString(value.stringValue())));
+                lists.put(field.getKey(), ids);
+            } else if (field.getKey().equals("workspaceId")) {
+                lists.put("workspaceId", List.of());
+            }
+        });
+        return lists;
+    }
+
+    /** What erasure recovery does with the fact for the person's account. */
+    private void replay(Map<String, List<UUID>> fact) {
+        new MentorConversationRecoveryAdapter(new NamedParameterJdbcTemplate(jdbc), owners, rows, transactions)
+                .deleteAgain(
+                        owner,
+                        ConversationEntriesDeleted.mentor(
+                                null,
+                                fact.getOrDefault("mentorMessageIds", List.of()),
+                                fact.getOrDefault("mentorPlaceIds", List.of()),
+                                fact.getOrDefault("mentorSourceIds", List.of()),
+                                fact.getOrDefault("mentorRequestIds", List.of())));
     }
 
     /** The question's source, place, message, request and attempt that a binding reads. */

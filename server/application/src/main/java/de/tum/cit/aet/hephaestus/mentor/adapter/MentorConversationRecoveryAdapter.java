@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest.DeliveryFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -59,10 +60,10 @@ public class MentorConversationRecoveryAdapter implements RestoredMentorDeletion
     /** The listed ids of the table that this account owns and the restore brought back. */
     private List<UUID> owned(String table, long accountId, List<UUID> ids) {
         if (ids.isEmpty()) return List.of();
-        return jdbc.queryForList(
+        return jdbc.query(
                 "SELECT id FROM " + table + " WHERE account_id = :account AND id IN (:ids) ORDER BY id",
                 Map.of("account", accountId, "ids", ids),
-                UUID.class);
+                (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
     }
 
     private void delete(String table, long accountId, List<UUID> ids) {

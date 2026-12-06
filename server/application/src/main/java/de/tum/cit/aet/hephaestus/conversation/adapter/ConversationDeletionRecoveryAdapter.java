@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -47,9 +48,9 @@ class ConversationDeletionRecoveryAdapter implements RestoredConversationDeletio
 
     private List<UUID> presentEntries(long workspaceId, List<UUID> ids) {
         if (ids.isEmpty()) return List.of();
-        return jdbc.queryForList(
+        return jdbc.query(
                 "SELECT id FROM conversation_entry WHERE workspace_id = :workspace AND id IN (:ids) ORDER BY id",
                 Map.of("workspace", workspaceId, "ids", ids),
-                UUID.class);
+                (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
     }
 }

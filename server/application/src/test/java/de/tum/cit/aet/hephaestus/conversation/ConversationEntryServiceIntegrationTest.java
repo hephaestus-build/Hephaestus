@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -89,6 +91,12 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConversationPersonDataCatalog personDataCatalog;
+
+    @Autowired
+    private RestoredConversationDeletions restoredDeletes;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     private Workspace workspace;
     private Conversation main;
@@ -272,6 +280,51 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         });
         assertThat(stored(result).isRedacted()).isTrue();
         assertThat(payload(result).toString()).doesNotContain("Rebase secret");
+    }
+
+    @Test
+    void shouldDeleteTheWholeConversationWithItsThreadsAndRecordItForErasureRecovery() {
+        ConversationTurnService.Submission asked = ask(main, "Whole secret");
+        ConversationEntry answer = ended(
+                claim(asked),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "About the whole secret"));
+        Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
+        ConversationTurnService.Submission inThread = ask(thread, "Thread secret");
+
+        entries.deleteConversation(workspace.getId(), developerAccountId);
+
+        for (UUID id : List.of(asked.question().getId(), answer.getId(), inThread.question().getId())) {
+            assertThat(entryRepository.findById(id).orElseThrow().isRedacted()).as("%s", id).isTrue();
+        }
+        assertThat(turnRepository.findById(inThread.turn().getId()).orElseThrow().getStatus())
+                .isEqualTo(ConversationTurn.Status.STOPPED);
+        assertThat(recordedDeletes(asked.question().getId())).isOne();
+
+        entries.deleteConversation(workspace.getId(), developerAccountId);
+
+        assertThat(recordedDeletes(asked.question().getId())).as("a second delete records nothing").isOne();
+    }
+
+    @Test
+    void shouldChangeNothingWhenRecoveryReplaysAConversationDeleteForAnotherOrAPurgedWorkspace() {
+        ConversationTurnService.Submission asked = ask(main, "Kept words");
+        UUID question = asked.question().getId();
+
+        restoredDeletes.deleteAgain(workspace.getId() + 1_000_000, List.of(question), List.of(question), List.of());
+        assertThat(stored(asked.question()).isRedacted()).as("another workspace's fact").isFalse();
+
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        restoredDeletes.deleteAgain(workspace.getId(), List.of(question), List.of(), List.of(main.getId()));
+        assertThat(entryRepository.findById(question)).as("a purged workspace holds nothing to delete").isEmpty();
+    }
+
+    private int recordedDeletes(UUID entry) {
+        return Objects.requireNonNull(schemaOwner.queryForObject(
+                "SELECT count(*) FROM privacy_journal WHERE kind = 'CONVERSATION_ENTRIES_DELETED'"
+                        + " AND (refs ->> 'workspaceId')::bigint = ? AND jsonb_exists(refs -> 'entryIds', ?)",
+                Integer.class,
+                workspace.getId(),
+                entry.toString()));
     }
 
     @Test
