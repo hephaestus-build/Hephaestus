@@ -700,6 +700,48 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * V6 at the commit, through the real preparation: a newer review of the same work that sealed before the commit makes
+     * preparation refuse the package as superseded, the whole commit rolls back, and the work outcome superseded is then
+     * committed with no feedback.
+     */
+    @Test
+    void shouldCommitSupersededWhenANewerReviewSealedBeforeTheCommit() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
+        // The seal closes the review: it runs, then completes.
+        owner.update("UPDATE review SET status = 'RUNNING' WHERE id = ?", review);
+        owner.update(
+                "UPDATE review SET status = 'COMPLETE', completed_at = now(), sealed_at = now() WHERE id = ?", review);
+        owner.update(
+                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                        + " audience, status, completed_at, sealed_at)"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
+                        + " FROM review r WHERE r.id = ?",
+                review);
+        var submitted = new Outcome.Reviewed(
+                new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
+                List.of(draft(review)));
+
+        assertThatThrownBy(() -> commit(lease, submitted))
+                .isInstanceOfSatisfying(
+                        OnWorkFeedback.Refused.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(OnWorkFeedback.Reason.SUPERSEDED));
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING").containsEntry("work_outcome", null);
+
+        assertThat(commit(
+                        lease,
+                        new Outcome.Reviewed(
+                                new ReviewDecision(ReviewOutcome.SUPERSEDED, null, ReviewOutcome.NO_CHECK_IN, null))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(request(lease)).containsEntry("work_outcome", "SUPERSEDED");
+        assertThat(owner.queryForObject("SELECT count(*) FROM feedback WHERE review_id = ?", Long.class, review))
+                .isZero();
+    }
+
+    /**
      * V21 (work): the commit holds the review before the request and submits the checked feedback inside it. A refused
      * package rolls the whole commit back, so the attempt stays held and the request running, and the refusal is then
      * committed as the work outcome with no feedback.
@@ -848,6 +890,39 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         lapse(lease);
         assertThat(intake.due(10_000)).as("a lapsed lease with claims left").contains(seeds.account());
+    }
+
+    /**
+     * 1b-1 review note: an account whose background attempt runs under a live lease is not listed, even while another
+     * of its review attempts is due, because an account runs one background lease at a time. Once that lease lapses,
+     * the account is listed again.
+     */
+    @Test
+    void shouldListNoAccountWhileAnotherOfItsBackgroundAttemptsRuns() {
+        AttemptLease running = leased();
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+
+        assertThat(intake.due(10_000)).as("another attempt runs").doesNotContain(seeds.account());
+
+        lapse(running);
+        assertThat(intake.due(10_000)).as("its lease lapsed").contains(seeds.account());
+    }
+
+    /** 1b-1 review note: a claim of one kind takes only that kind's attempts; a claim of any kind takes them all. */
+    @Test
+    void shouldClaimOnlyTheAttemptsOfTheKindItNames() {
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+
+        List<AttemptLease> other = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status ->
+                        attempts.claim(seeds.account(), MentorRequest.Kind.MESSAGE, WorkClass.BACKGROUND, 1, LEASE)));
+        assertThat(other).as("another kind").isEmpty();
+        List<AttemptLease> own = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status ->
+                        attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE)));
+        assertThat(own).as("its own kind").hasSize(1);
     }
 
     private boolean holdForCall(AttemptLease lease) {

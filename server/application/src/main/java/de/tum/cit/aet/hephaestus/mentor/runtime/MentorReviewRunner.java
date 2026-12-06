@@ -36,8 +36,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Runs the due review attempts (RV3a2-1): the work call of a sealed review. It has its own schedule, apart from the
  * review pass, so a slow model call never delays intake, the timeouts or the team endings. Each tick takes the accounts
- * whose live review request ends first, across every account, and runs at most {@link #SLOTS} of them at once, each on
- * its own virtual thread. An account that still runs is not started again.
+ * that have a review attempt to claim now, the one whose request ends first leading, across every account, and runs at
+ * most {@link #SLOTS} of them at once, each on its own virtual thread. An account that still runs is not started again.
+ * A failed listing is counted as the step {@code run} and tried again at the next tick.
  *
  * <p>Each step runs in its own transaction and the runner holds none: the claim, the prepare, the work-place read, the
  * model call, the check and the commit. A caller that held one while the model answers could hold the person's fences
@@ -87,7 +88,15 @@ class MentorReviewRunner {
     @Scheduled(fixedDelay = 15, initialDelay = 45, timeUnit = TimeUnit.SECONDS)
     public void tick() {
         if (!properties.enabled()) return;
-        for (long account : intake.due(SLOTS * 4)) {
+        List<Long> due;
+        try {
+            due = intake.due(SLOTS * 4);
+        } catch (RuntimeException failed) {
+            meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run").increment();
+            log.warn("The mentor's review runner could not list the due accounts; the next tick tries again", failed);
+            return;
+        }
+        for (long account : due) {
             if (running.size() >= SLOTS) return;
             if (!running.add(account)) continue;
             threads.execute(() -> {

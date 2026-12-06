@@ -995,6 +995,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 Set<UUID> erased =
                         Objects.requireNonNull(transactions.execute(status -> evidenceErasure.jobsContaining(person)));
                 assertThat(erased).contains(review.identity().jobId());
+                Boolean before = transactions.execute(status -> {
+                    copyFence.holdForCapture();
+                    return workPlaces.vouches(sealed);
+                });
+                assertThat(before).as("before the erasure").isTrue();
 
                 jdbc.update(
                         "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"

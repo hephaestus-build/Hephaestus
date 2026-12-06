@@ -128,8 +128,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     /**
      * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
-     * mentor, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as for a running review, the copy deadline counted
-     * from the seal included. The same package replays its receipt.
+     * mentor, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as
+     * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
      */
     public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         return prepare(workspaceId, reviewId, drafts, Mode.SEALED);

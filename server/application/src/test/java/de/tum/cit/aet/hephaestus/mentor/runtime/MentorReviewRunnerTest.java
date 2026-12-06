@@ -337,6 +337,21 @@ class MentorReviewRunnerTest {
         }
     }
 
+    /** 1b-1 review note: a tick whose listing fails counts it as the step run, starts nothing, and returns. */
+    @Test
+    void shouldCountAFailedListingAndStartNothing() {
+        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+
+        runner.tick();
+
+        assertThat(meters.find(MentorMetrics.REVIEW_PASS_FAILURES)
+                        .tag("step", "run")
+                        .counters())
+                .singleElement()
+                .satisfies(counter -> assertThat(counter.count()).isEqualTo(1.0));
+        verify(attempts, never()).claim(anyLong(), any(), any(), anyInt(), any());
+    }
+
     /** The tick starts nothing while the mentor's reviews are off. */
     @Test
     void shouldStartNothingWhileTheReviewsAreOff() {

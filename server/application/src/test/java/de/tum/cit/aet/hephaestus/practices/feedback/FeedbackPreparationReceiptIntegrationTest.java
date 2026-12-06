@@ -390,7 +390,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     /**
      * RV3 V6 and follow-up 21: once a newer review of the same work has sealed, the older review's package is refused
-     * as superseded and nothing is stored. A newer review that is still running supersedes nothing.
+     * as superseded and nothing is stored. A newer review that is still running, or one that was cancelled, supersedes
+     * nothing.
      */
     @Test
     void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
@@ -407,6 +408,20 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 Timestamp.from(AT.plusSeconds(3600)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
                 .as("a newer review that is still running")
+                .isNotNull();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
+                        + "completed_at,sealed_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
+                        + "'ITEM_REVISION','PERSONAL')",
+                UUID.randomUUID(),
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT.plusSeconds(7200)),
+                Timestamp.from(AT.plusSeconds(7200)));
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that was cancelled")
                 .isNotNull();
 
         jdbc.update(
