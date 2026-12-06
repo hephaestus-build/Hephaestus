@@ -16,6 +16,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 
 /**
  * The recovery steps for every kind except people. {@link PersonDataRecovery} reapplies people after {@link #reapply}
@@ -33,9 +34,12 @@ class RecoverySteps {
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
+    private final RestoredPersonalContextGrants personalContext;
 
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
+        // Whatever the manifest lists: a backup cannot know which grants were revoked after it.
+        var _ = personalContext.revokeAllAgain();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))
             disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))

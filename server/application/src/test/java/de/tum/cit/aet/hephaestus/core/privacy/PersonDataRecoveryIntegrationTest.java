@@ -93,6 +93,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 
 @ExtendWith(OutputCaptureExtension.class)
 class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
@@ -2099,7 +2100,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         beans.getBean(RestoredTeamProjects.class)),
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
-                                beans.getBean(RestoredAccounts.class)),
+                                beans.getBean(RestoredAccounts.class),
+                                beans.getBean(RestoredPersonalContextGrants.class)),
                         new RecoveryJournal(
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),

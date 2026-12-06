@@ -631,6 +631,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
+            "PostgreSQL Slack personal context grants",
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",

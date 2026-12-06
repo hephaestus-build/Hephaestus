@@ -1,5 +1,12 @@
 package de.tum.cit.aet.hephaestus.integration.slack.preferences;
 
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.http.ProblemDetail;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Content;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -86,5 +93,56 @@ class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesContro
             @Valid @RequestBody UpdateSlackUserPreferencesRequestDTO request) {
         return ResponseEntity.ok(service.updateChannelMessagesAllowed(
                 workspace.id(), accountId(auth), Boolean.TRUE.equals(request.channelMessagesAllowed())));
+    }
+}
+
+/** The owner's grant to use their personal context in this workspace's Slack DMs. Only the person gives or ends it. */
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@WorkspaceScopedController
+@TeamOnly
+@RequestMapping("/slack/me/personal-context")
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+@Tag(name = "Slack User Preferences", description = "Current user's Slack privacy preferences")
+class SlackPersonalContextController {
+
+    private final SlackUserPreferencesService service;
+
+    SlackPersonalContextController(SlackUserPreferencesService service) {
+        this.service = service;
+    }
+
+    @PutMapping
+    @Operation(
+            summary = "Use your personal context in this workspace's Slack direct messages",
+            operationId = "grantSlackPersonalContext")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Granted",
+            content = @Content(schema = @Schema(implementation = SlackUserWorkspacePreferencesDTO.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The terms changed, or the account or workspace is changing",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    ResponseEntity<SlackUserWorkspacePreferencesDTO> grant(
+            WorkspaceContext workspace, @Valid @RequestBody GrantSlackPersonalContextRequestDTO request) {
+        return ResponseEntity.ok(service.grantPersonalContext(workspace.id(), owner(), request.termsVersion()));
+    }
+
+    @DeleteMapping
+    @Operation(
+            summary = "Stop using your personal context in this workspace's Slack direct messages",
+            operationId = "revokeSlackPersonalContext")
+    ResponseEntity<SlackUserWorkspacePreferencesDTO> revoke(WorkspaceContext workspace) {
+        return ResponseEntity.ok(service.revokePersonalContext(workspace.id(), owner()));
+    }
+
+    /** The grant is chosen in the web app: not by an installed client, and not by anyone acting for the person. */
+    private static long owner() {
+        PersonAct act = PersonAct.fromPrincipal();
+        if (act.client() != PersonAct.Client.BROWSER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Choose this in the Hephaestus web app.");
+        }
+        return act.requireSelf();
     }
 }

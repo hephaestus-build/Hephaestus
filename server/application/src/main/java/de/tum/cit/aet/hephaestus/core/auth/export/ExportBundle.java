@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.NotificationPreferencesExportQuer
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 
 /**
  * The structured GDPR Art. 20 export document. Serialized to JSON as the {@link AccountExport}
@@ -35,9 +36,10 @@ public record ExportBundle(
         List<AccountTeamMessageExport.Message> teamMessages,
         List<AccountFeedbackExport.Received> feedbackReceived,
         List<AccountFeedbackExport.Response> feedbackResponses,
-        @Nullable String personalGoal) {
+        @Nullable String personalGoal,
+        List<AccountPersonalContextExport.Grant> slackPersonalContext) {
     /** Current export schema version: the major part changes on a breaking shape change, the minor on a new field. */
-    public static final String SCHEMA_VERSION = "2.4";
+    public static final String SCHEMA_VERSION = "2.5";
 
     /** The sources that another person's erasure can remove, which the worker reads under the owner's export fence. */
     public ExportBundle withErasableSources(
@@ -45,7 +47,8 @@ public record ExportBundle(
             List<AccountTeamMessageExport.Message> teamDiscussion,
             List<AccountFeedbackExport.Received> received,
             List<AccountFeedbackExport.Response> responses,
-            @Nullable String goal) {
+            @Nullable String goal,
+            List<AccountPersonalContextExport.Grant> grants) {
         return new ExportBundle(
                 schemaVersion,
                 generatedAt,
@@ -62,7 +65,8 @@ public record ExportBundle(
                 teamDiscussion,
                 received,
                 responses,
-                goal);
+                goal,
+                grants);
     }
 
     public record Passkey(

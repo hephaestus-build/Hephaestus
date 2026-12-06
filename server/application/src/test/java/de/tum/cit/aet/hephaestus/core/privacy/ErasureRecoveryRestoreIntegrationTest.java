@@ -86,6 +86,7 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 
 /**
  * An erasure after the recovery point, a restore to that point, then the recovery profile: the restored data is erased
@@ -1047,7 +1048,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             beans.getBean(RestoredTeamProjects.class)),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
-                                    beans.getBean(RestoredAccounts.class)),
+                                    beans.getBean(RestoredAccounts.class),
+                                    beans.getBean(RestoredPersonalContextGrants.class)),
                             new RecoveryJournal(
                                     jdbc,
                                     new TransactionTemplate(transactions),

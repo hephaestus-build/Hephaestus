@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 
 @Tag("unit")
 class SlackWorkspaceContentEraserTest extends BaseUnitTest {
@@ -61,6 +62,9 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     @Mock
     private MentorWorkspaceErasure mentorRows;
 
+    @Mock
+    private SlackPersonalContextGrantRepository personalContext;
+
     @InjectMocks
     private SlackWorkspaceContentEraser eraser;
 
@@ -93,6 +97,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         verify(conversations).clearSlackIdentities(42L);
         // The mentor's intake rows of the workspace, of every account.
         verify(mentorRows).eraseSlackRows(42L);
+        verify(personalContext).deleteByWorkspaceId(42L);
     }
 
     /**

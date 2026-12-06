@@ -98,6 +98,18 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     @WorkspaceAgnostic("A person's Slack link spans the workspaces of its team; unlinking ends each grant")
     List<SlackPersonalContextGrant> findByAccountIdAndRevokedAtIsNull(long accountId);
 
+    @WorkspaceAgnostic("A database restore can bring back a revoked grant in any workspace")
+    @Modifying
+    @Query(value = """
+            UPDATE slack_personal_context_grant
+            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+            WHERE revoked_at IS NULL
+            """, nativeQuery = true)
+    int revokeAll(@Param("now") Instant now);
+
+    @WorkspaceAgnostic("A person's own export holds their grants in every workspace")
+    List<SlackPersonalContextGrant> findByAccountId(long accountId);
+
     @WorkspaceAgnostic("Account erasure and absorption remove one account's records in every workspace")
     @Modifying
     @Query("DELETE FROM SlackPersonalContextGrant g WHERE g.accountId = :accountId")

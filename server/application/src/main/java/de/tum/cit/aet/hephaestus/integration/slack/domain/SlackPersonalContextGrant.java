@@ -33,7 +33,10 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SlackPersonalContextGrant {
-    /** The retention and export terms that the app shows. A grant under earlier terms is not active. */
+    /**
+     * The retention and export terms that the app shows. Raise it only in a release whose webapp ships the new copy and
+     * the matching constant; the webapp sends its own constant with a grant. A grant under earlier terms is not active.
+     */
     public static final int TERMS_VERSION = 1;
 
     @Id

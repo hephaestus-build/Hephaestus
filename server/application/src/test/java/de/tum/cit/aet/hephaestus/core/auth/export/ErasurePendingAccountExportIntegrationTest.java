@@ -578,6 +578,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 accountId -> List.of(),
                 feedback,
                 ignored -> null,
+                ignored -> List.of(),
                 mapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),

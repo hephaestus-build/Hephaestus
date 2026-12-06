@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 
 /**
  * Generates the export that {@link AccountExportRequested} owes. The event publication registry
@@ -52,6 +53,7 @@ public class ExportGenerationWorker {
     private final AccountTeamMessageExport teamMessages;
     private final AccountFeedbackExport feedback;
     private final AccountPersonalGoalExport goals;
+    private final AccountPersonalContextExport personalContext;
     private final ObjectMapper objectMapper;
     private final AccountExportWriter writer;
     private final PrivacyJobMetrics metrics;
@@ -66,6 +68,7 @@ public class ExportGenerationWorker {
             AccountTeamMessageExport teamMessages,
             AccountFeedbackExport feedback,
             AccountPersonalGoalExport goals,
+            AccountPersonalContextExport personalContext,
             ObjectMapper objectMapper,
             AccountExportWriter writer,
             PrivacyJobMetrics metrics,
@@ -78,6 +81,7 @@ public class ExportGenerationWorker {
         this.teamMessages = teamMessages;
         this.feedback = feedback;
         this.goals = goals;
+        this.personalContext = personalContext;
         this.objectMapper = objectMapper;
         this.writer = writer;
         this.metrics = metrics;
@@ -160,7 +164,8 @@ public class ExportGenerationWorker {
                         teamMessages.messages(accountId),
                         feedback.received(accountId),
                         feedback.responses(accountId),
-                        goals.words(accountId))),
+                        goals.words(accountId),
+                        personalContext.grants(accountId))),
                 "account_unavailable");
     }
 

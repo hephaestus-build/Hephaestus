@@ -683,6 +683,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
                 accountId -> List.of(),
                 feedback,
                 ignored -> null,
+                ignored -> List.of(),
                 objectMapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),

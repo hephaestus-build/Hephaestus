@@ -19,6 +19,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 
 /**
  * Erase raw and derived data in the caller's transaction, using {@link ConversationFeedbackErasure} across the module
@@ -41,6 +42,7 @@ public class SlackWorkspaceContentEraser {
     private final AgentActions actions;
     private final ProviderEventStore events;
     private final MentorWorkspaceErasure mentorRows;
+    private final SlackPersonalContextGrantRepository personalContext;
 
     /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
@@ -66,5 +68,7 @@ public class SlackWorkspaceContentEraser {
         conversations.clearSlackIdentities(workspaceId);
         slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
         mentorRows.eraseSlackRows(workspaceId);
+        // A reconnect starts without any grant: its owner chooses again.
+        var _ = personalContext.deleteByWorkspaceId(workspaceId);
     }
 }
