@@ -539,6 +539,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
             assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
             assertThat(refused.getReason()).startsWith("Some entries are no longer publishable");
+            // The composer that reads the refusal writes on the work: it must not learn of the private answer.
+            assertThat(refused.getReason()).doesNotContain("REACTED", "DISAGREE", "NOT_APPLICABLE");
         });
     }
 

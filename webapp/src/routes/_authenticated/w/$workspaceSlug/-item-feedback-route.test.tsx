@@ -151,7 +151,7 @@ describe("the page a comment on the work links to", () => {
 		});
 	});
 
-	it("writes a disagreement with no reason when the reader skips the note", async () => {
+	it("writes a disagreement with no reason when the reader sends an empty note", async () => {
 		const written: unknown[] = [];
 		server.use(
 			http.put(RESPONSE_PATH, async ({ request }) => {
@@ -165,7 +165,7 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
 		);
-		await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
 		await waitFor(() => {
 			expect(written).toHaveLength(1);

@@ -191,7 +191,7 @@ The servers count each change into a settled state, when the change commits.
 
 `destination` is `on_work`, `practice_page` or `conversation`.
 `state` is `delivered`, `withheld`, `failed` or `rejected`.
-The `reason` of withheld feedback is its stop reason in lowercase, for example `composer_withheld` or `conversation_expired`. Other states have `none`.
+The `reason` of withheld feedback is its stop reason in lowercase, as staff read it, for example `not_sent_again` or `conversation_expired`. Other states have `none`.
 Feedback that fails and then delivers after a retry counts once as `failed` and once as `delivered`.
 
 A copy is posted on the work or in a conversation. Feedback on the practice page has no copy, so it starts no first delivery.

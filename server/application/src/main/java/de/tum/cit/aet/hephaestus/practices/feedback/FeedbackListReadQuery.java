@@ -134,7 +134,8 @@ public class FeedbackListReadQuery {
         var copies = facts.copies().getOrDefault(id, NO_COPIES);
         boolean privateDestination = row.getDestination() != FeedbackDestination.ON_WORK;
         boolean allowed = !privateDestination && selected.readable();
-        String body = allowed ? row.getBody() : null;
+        boolean answered = StaffStopReasons.heldForAnswer(row.getStopReason());
+        String body = allowed && !answered ? row.getBody() : null;
         return new ReviewFeedbackDTO(
                 id,
                 row.getReviewId(),
@@ -149,7 +150,7 @@ public class FeedbackListReadQuery {
                 row.getDeliveredAt(),
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
-                privateDestination || (!allowed && (row.getBody() != null || copies.bodyPresent())),
+                privateDestination || (!allowed && !answered && (row.getBody() != null || copies.bodyPresent())),
                 Result.includesEarlierReviews(selected.results()),
                 (int) selected.edges().stream()
                         .map(FeedbackBasisRepository.ReadRow::resultId)

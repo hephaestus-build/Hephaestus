@@ -207,13 +207,46 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.copyCounts.withheld")
                 .isEqualTo(1);
 
-        var whole = withheld(FeedbackStopReason.REACTED_DISAGREE);
-        summary(whole, FeedbackCopyState.WITHHELD, FeedbackStopReason.REACTED_DISAGREE);
-        detail(whole)
-                .jsonPath("$.copies[0].stopReason")
+        // Feedback that an answer held back as a whole reads as the composer's own withholding: its reason, and no
+        // text and no copy, which the composer's has none of either.
+        for (var reason : List.of(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE)) {
+            var whole = withheld(reason);
+            summary(whole, FeedbackCopyState.WITHHELD, reason);
+            sameAsTheComposersWithholding(whole);
+        }
+        sameAsTheComposersWithholding(composerWithheld());
+    }
+
+    private void sameAsTheComposersWithholding(Feedback parent) {
+        detail(parent)
+                .jsonPath("$.stopReason")
                 .isEqualTo("NOT_SENT_AGAIN")
+                .jsonPath("$.body")
+                .isEmpty()
+                .jsonPath("$.bodyPreview")
+                .isEmpty()
+                .jsonPath("$.textHidden")
+                .isEqualTo(false)
+                .jsonPath("$.copies.length()")
+                .isEqualTo(0)
                 .jsonPath("$.copyCounts.withheld")
-                .isEqualTo(1);
+                .isEqualTo(0);
+    }
+
+    /** As `CompositionPackages` stores a quiet review on the work: no summary, no note, so no text and no copy. */
+    private Feedback composerWithheld() {
+        return feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(FeedbackStopReason.COMPOSER_WITHHELD)
+                .checks(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(FeedbackStopReason.COMPOSER_WITHHELD)))
+                .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
+                .build());
     }
 
     private Feedback withheld(FeedbackStopReason reason) {

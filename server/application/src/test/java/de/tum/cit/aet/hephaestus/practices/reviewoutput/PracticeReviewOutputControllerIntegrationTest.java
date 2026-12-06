@@ -223,20 +223,29 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     void shouldReturnNoTraceOfAPrivateDisagreementOnAnyStaffRoute() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var result = data.result(scenario, ResultOutcome.NOT_MET, now);
+        var old = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
         String explanation = "SENTINEL_PRIVATE_DISAGREEMENT_" + UUID.randomUUID();
         disagree(result, explanation, now.minus(Duration.ofMinutes(1)));
+        // Older than the 30 days in which staff once read the reason: then they read its time.
+        disagree(old, explanation, now.minus(Duration.ofDays(31)));
 
-        for (String path : List.of(
-                "/practices/reviews/results/" + result.getId(),
-                "/practices/reviews/results?itemId=" + result.getItemId(),
-                "/practices/reviews/problems?openOnly=false&resultId=" + result.getId())) {
-            String body = get(path)
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(String.class)
-                    .returnResult()
-                    .getResponseBody();
-            assertThat(body).as(path).isNotNull().doesNotContain(explanation).doesNotContainIgnoringCase("disagree");
+        for (var disagreed : List.of(result, old)) {
+            for (String path : List.of(
+                    "/practices/reviews/results/" + disagreed.getId(),
+                    "/practices/reviews/results?itemId=" + disagreed.getItemId(),
+                    "/practices/reviews/problems?openOnly=false&resultId=" + disagreed.getId())) {
+                String body = get(path)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody();
+                assertThat(body)
+                        .as(path)
+                        .isNotNull()
+                        .doesNotContain(explanation)
+                        .doesNotContainIgnoringCase("disagree");
+            }
         }
         // The filter is gone: a disagreed=false that still selected would leave this result out.
         get("/practices/reviews/results?disagreed=false&itemId=" + result.getItemId())

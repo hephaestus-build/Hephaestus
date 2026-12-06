@@ -201,7 +201,11 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					placeholder="Optional: a note to yourself"
 					pending={isPending}
 					onSend={(comment) => record(comment.trim() || undefined)}
-					onSkip={() => record(undefined)}
+					// A disagreement holds later feedback back, so Skip only closes its draft, as on the card.
+					// Skip records the other answers without a note.
+					onSkip={() =>
+						pendingResolution === "DISAGREE" ? setPendingResolution(undefined) : record(undefined)
+					}
 				/>
 			)}
 		</div>

@@ -61,17 +61,17 @@ describe("OwnFeedbackList", () => {
 		});
 	});
 
-	it("records a disagreement without a note on Skip, as every answer does", () => {
-		const { feedback, responses } = renderList();
+	it("closes a disagreement's band on Skip and keeps the answer that stands", () => {
+		const { responses } = renderList();
 
 		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
 		fireEvent.click(screen.getByRole("button", { name: "Skip" }));
 
-		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
-			resolution: "DISAGREE",
-			comment: undefined,
-		});
+		expect(responses.write).not.toHaveBeenCalled();
 		expect(screen.queryByRole("textbox")).toBeNull();
+		expect(screen.getByRole("button", { name: "Addressed" }).getAttribute("aria-pressed")).toBe(
+			"true",
+		);
 	});
 
 	it("withdraws a recorded resolution, comment and all, when its button is pressed again", () => {

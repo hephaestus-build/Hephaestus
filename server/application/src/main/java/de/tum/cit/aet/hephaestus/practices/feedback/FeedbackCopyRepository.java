@@ -19,16 +19,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID> {
 
-    /** The copies that staff read, by state: {@link StaffStopReasons#hidesCopy} leaves one out. */
+    /** The copies that staff read, by state: {@link StaffStopReasons#hidesCopy} in JPQL. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository$CopyCount(
             c.feedbackId, c.state, COUNT(c), COUNT(c.body))
         FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
           AND (c.stopReason IS NULL OR c.stopReason NOT IN (
                 de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
-                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE)
-            OR NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId
-              AND f.state <> de.tum.cit.aet.hephaestus.practices.spi.FeedbackState.WITHHELD))
+                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE))
+          AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId
+              AND f.stopReason IN (
+                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_DISAGREE,
+                de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason.REACTED_NOT_APPLICABLE))
         GROUP BY c.feedbackId, c.state
         """)
     List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds);

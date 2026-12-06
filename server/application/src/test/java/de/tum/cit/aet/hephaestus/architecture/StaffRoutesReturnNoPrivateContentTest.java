@@ -109,18 +109,35 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
         Map<String, List<String>> found = new TreeMap<>();
         StaffResponses.staffHandlers(classes).forEach(handler -> {
             var fields = StaffResponses.reach(ResolvableType.forMethodReturnType(handler)).fields().stream()
-                    .filter(field -> field.getType() == FeedbackResolution.class
-                            || field.getType() == FeedbackUsefulness.class
-                            || ANSWER_FIELD.matcher(field.getName()).matches())
+                    .filter(StaffRoutesReturnNoPrivateContentTest::carriesAnAnswer)
                     .map(field -> field.getDeclaringClass().getSimpleName() + "." + field.getName())
                     .sorted()
                     .toList();
             if (!fields.isEmpty())
                 found.put(handler.getDeclaringClass().getSimpleName() + "." + handler.getName(), fields);
         });
+        // A workspace MCP tool acts for a workspace admin, so its outputs are staff reads too.
+        classes.stream()
+                .filter(type -> type.getPackageName().endsWith(".mcp"))
+                .map(JavaClass::reflect)
+                .filter(Class::isRecord)
+                .forEach(type -> {
+                    var fields = StaffResponses.reach(ResolvableType.forClass(type)).fields().stream()
+                            .filter(StaffRoutesReturnNoPrivateContentTest::carriesAnAnswer)
+                            .map(field -> field.getDeclaringClass().getSimpleName() + "." + field.getName())
+                            .sorted()
+                            .toList();
+                    if (!fields.isEmpty()) found.put(type.getSimpleName(), fields);
+                });
         assertThat(found)
-                .as("staff routes whose response carries a developer's answer, with the fields that carry it")
+                .as("staff routes and workspace tools whose output carries a developer's answer, with its fields")
                 .isEmpty();
+    }
+
+    private static boolean carriesAnAnswer(Field field) {
+        return field.getType() == FeedbackResolution.class
+                || field.getType() == FeedbackUsefulness.class
+                || ANSWER_FIELD.matcher(field.getName()).matches();
     }
 
     @Test
