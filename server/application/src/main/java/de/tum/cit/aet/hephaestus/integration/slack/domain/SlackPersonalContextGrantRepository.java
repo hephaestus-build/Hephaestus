@@ -47,7 +47,10 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     /** One binding as the owner grants it. */
     record NewGrant(long workspaceId, long accountId, long connectionId, String teamId, String slackUserId) {}
 
-    /** Grants again, with a new generation; a grant that is already active under these terms stays as it is. */
+    /**
+     * Grants again, with a new generation; a grant that is already active under these terms stays as it is. The update
+     * takes its generation after it holds the row, so it is above every revocation that committed before it.
+     */
     @Modifying
     @Query(value = """
             INSERT INTO slack_personal_context_grant
@@ -57,7 +60,8 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
                 :#{#g.slackUserId()},
                 nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id')), :terms, :now, NULL)
             ON CONFLICT (account_id, connection_id) DO UPDATE SET team_id = excluded.team_id,
-                slack_user_id = excluded.slack_user_id, generation = excluded.generation,
+                slack_user_id = excluded.slack_user_id,
+                generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id')),
                 terms_version = excluded.terms_version, granted_at = excluded.granted_at, revoked_at = NULL
             WHERE slack_personal_context_grant.workspace_id = excluded.workspace_id
                 AND (slack_personal_context_grant.revoked_at IS NOT NULL

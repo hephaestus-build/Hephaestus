@@ -25270,9 +25270,9 @@ export type RevokeSlackPersonalContextError =
 
 export type RevokeSlackPersonalContextResponses = {
 	/**
-	 * OK
+	 * Revoked, or there was no grant to revoke
 	 */
-	200: SlackUserWorkspacePreferences;
+	204: void;
 };
 
 export type RevokeSlackPersonalContextResponse =
@@ -25291,6 +25291,10 @@ export type GrantSlackPersonalContextData = {
 };
 
 export type GrantSlackPersonalContextErrors = {
+	/**
+	 * Slack is not connected for this workspace, or the account has no Slack link for its team
+	 */
+	404: ProblemDetail;
 	/**
 	 * The terms changed, or the account or workspace is changing
 	 */

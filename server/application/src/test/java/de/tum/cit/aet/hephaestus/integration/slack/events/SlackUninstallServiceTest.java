@@ -77,7 +77,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @MethodSource("eventTypeMapping")
     void eventTypeMapsToConnectionTransition(
             String slackEventType, String eventId, String expectedEventType, String expectedCorrelationId) {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        when(workspaceResolver.resolveWorkspaceIdForUninstall(TEAM)).thenReturn(Optional.of(WORKSPACE));
         when(connectionService.findReferenced(REF)).thenReturn(Optional.of(connection));
         lenient().when(connectionService.transition(eq(connection), any())).thenReturn(connection);
 
@@ -93,7 +93,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Test
     void shouldEraseWhatADisconnectErasesWhenTheAppIsUninstalled() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        when(workspaceResolver.resolveWorkspaceIdForUninstall(TEAM)).thenReturn(Optional.of(WORKSPACE));
         when(connectionService.findReferenced(REF)).thenReturn(Optional.of(connection));
         lenient().when(connectionService.transition(eq(connection), any())).thenReturn(connection);
 
@@ -107,7 +107,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Test
     void shouldDisconnectAndRecordAConnectionSuspendedAfterItResolved() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        when(workspaceResolver.resolveWorkspaceIdForUninstall(TEAM)).thenReturn(Optional.of(WORKSPACE));
         // The team's connection in any state, not only an active one, so a suspension after resolving cannot hide it.
         when(connectionService.findReferenced(REF)).thenReturn(Optional.of(connection));
         when(connectionService.transition(eq(connection), any())).thenReturn(connection);
@@ -123,7 +123,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Test
     void unknownTeam_isNoOp() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.empty());
+        when(workspaceResolver.resolveWorkspaceIdForUninstall(TEAM)).thenReturn(Optional.empty());
 
         service().onUninstall(TEAM, "app_uninstalled", "Ev1");
 

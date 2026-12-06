@@ -1,14 +1,19 @@
 package de.tum.cit.aet.hephaestus.integration.slack.preferences;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.authority.spi.PersonalContextGrants;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -21,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.slack.adapter.SlackAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -31,19 +37,33 @@ import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The owner's grant of ADR 0161, through the app's routes and the port that the mentor holds it with. */
 @TestPropertySource(
@@ -95,6 +115,18 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private SlackPersonalContextService personalContext;
+
+    @Autowired
+    private SlackUninstallService uninstall;
+
+    @Autowired
+    private AccountExportRepository exports;
+
+    @Autowired
+    private ExportGenerationWorker exporter;
+
+    @Autowired
+    private OwnerScope owners;
 
     private Workspace workspace;
     private long account;
@@ -156,9 +188,9 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         put(1).expectStatus().isOk().expectBody(Void.class);
         long first = held();
 
-        assertThat(granted(delete().expectStatus().isOk())).isFalse();
+        delete().expectStatus().isNoContent().expectBody(Void.class);
         long revoked = generationOfRow();
-        delete().expectStatus().isOk().expectBody(Void.class);
+        delete().expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(hold("UOWNER")).isInstanceOf(Hold.Missing.class);
         assertThat(revoked).isGreaterThan(first);
@@ -201,6 +233,51 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithMentorUser
+    void shouldKeepTheGenerationAboveARevocationThatCommitsWhileAGrantWaitsForTheRow() throws Exception {
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        var locked = new CountDownLatch(1);
+        var grantWaits = new CountDownLatch(1);
+        var holderPid = new AtomicLong();
+        var revokedAs = new AtomicLong();
+        var holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            jdbc.queryForObject(
+                    "SELECT generation FROM slack_personal_context_grant WHERE account_id = ? FOR UPDATE",
+                    Long.class,
+                    account);
+            holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Long.class)));
+            locked.countDown();
+            try {
+                assertThat(grantWaits.await(20, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+            revokedAs.set(Objects.requireNonNull(jdbc.queryForObject("""
+                    UPDATE slack_personal_context_grant
+                    SET revoked_at = now(), generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+                    WHERE account_id = ? RETURNING generation
+                    """, Long.class, account)));
+        }));
+        assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue();
+
+        // The grant allocates its generation before it waits for the row that the revocation holds.
+        var grant = CompletableFuture.runAsync(() -> personalContext.grant(workspace.getId(), account, 1));
+        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                    Boolean.class,
+                    holderPid.get()));
+        });
+        grantWaits.countDown();
+        holder.get(20, TimeUnit.SECONDS);
+        grant.get(20, TimeUnit.SECONDS);
+
+        assertThat(held()).isGreaterThan(revokedAs.get());
+    }
+
+    @Test
+    @WithMentorUser
     void shouldRevokeOnDepartureAndStayRevokedAfterARejoin() {
         put(1).expectStatus().isOk().expectBody(Void.class);
 
@@ -239,6 +316,10 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                     assertThat(grant.termsVersion()).isEqualTo(1);
                     assertThat(grant.revokedAt()).isNotNull();
                 });
+        // The record holds what the person set and no identity of Slack's: no Slack user.
+        assertThat(Arrays.stream(AccountPersonalContextExport.Grant.class.getRecordComponents())
+                        .map(RecordComponent::getName))
+                .containsExactly("workspace", "slackTeamId", "termsVersion", "grantedAt", "revokedAt");
     }
 
     @Test
@@ -264,7 +345,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         link("UOTHERMEMBER", otherAccount);
         personalContext.grant(workspace.getId(), otherAccount, 1);
 
-        assertThat(granted(delete().expectStatus().isOk())).isFalse();
+        delete().expectStatus().isNoContent().expectBody(Void.class);
         var own = Objects.requireNonNull(http.get()
                 .uri("/user/slack/preferences")
                 .headers(TestAuthUtils.withCurrentUser())
@@ -298,6 +379,158 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(rows()).isZero();
     }
 
+    @Test
+    @WithMentorUser
+    void shouldDeleteTheGrantWhenSlackIsUninstalledWhileTheConnectionIsSuspended() {
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        var suspended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(suspended);
+
+        uninstall.onUninstall(team, "app_uninstalled", "EvGrant" + connection);
+
+        assertThat(rows()).isZero();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldExpireAReadyExportWhenTheGrantItHoldsIsDeletedOrRevoked() {
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        long revoked = readyExport();
+        delete().expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(exportStatus(revoked)).isEqualTo(AccountExport.Status.EXPIRED);
+
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        long erased = readyExport();
+        transactions.executeWithoutResult(status -> contentEraser.eraseWorkspace(workspace.getId()));
+        assertThat(exportStatus(erased)).isEqualTo(AccountExport.Status.EXPIRED);
+    }
+
+    @Test
+    void shouldRefuseAnInstalledClientBeforeAnythingIsWritten() {
+        var installed = Jwt.withTokenValue("installed-client")
+                .header("alg", "none")
+                .subject(Long.toString(account))
+                .claim("sid", UUID.randomUUID().toString())
+                .build();
+        SecurityContextHolder.setContext(new SecurityContextImpl(new JwtAuthenticationToken(installed)));
+
+        assertThatThrownBy(SlackPersonalContextController::owner)
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+
+        var browser = Jwt.withTokenValue("browser")
+                .header("alg", "none")
+                .subject(Long.toString(account))
+                .claim("jti", UUID.randomUUID().toString())
+                .build();
+        SecurityContextHolder.setContext(new SecurityContextImpl(new JwtAuthenticationToken(browser)));
+        try {
+            assertThat(SlackPersonalContextController.owner()).isEqualTo(account);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertThat(rows()).isZero();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldRefuseAnInstalledClientOnBothRoutesAndLeaveTheGrantAsItIs() {
+        String installed = "mock-jwt-installed-" + account;
+
+        sendAs(installed, "PUT", Map.of("termsVersion", 1))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        assertThat(rows()).isZero();
+
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        long generation = held();
+        sendAs(installed, "DELETE", null).expectStatus().isForbidden().expectBody(Void.class);
+        assertThat(held()).isEqualTo(generation);
+        assertThat(revokedRows()).isZero();
+    }
+
+    @Test
+    void shouldRefuseAnInstanceAdminWhoIsNoMemberOnBothRoutesAndWriteNothing() {
+        User outsider = persistUser("grant-outsider-" + System.nanoTime());
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, outsider);
+        long outsiderAccount = accountId(outsider);
+        link("UOUTSIDER", outsiderAccount);
+        String admin = "mock-jwt-admin-" + outsiderAccount;
+
+        sendAs(admin, "PUT", Map.of("termsVersion", 1))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        sendAs(admin, "DELETE", null).expectStatus().isForbidden().expectBody(Void.class);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_personal_context_grant", Long.class))
+                .isZero();
+    }
+
+    @Test
+    void shouldRefuseAnAccountThatIsNoMemberAndWriteNothing() {
+        User outsider = persistUser("grant-outsider-" + System.nanoTime());
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, outsider);
+        long outsiderAccount = accountId(outsider);
+        link("UOUTSIDER", outsiderAccount);
+
+        assertThatThrownBy(() -> personalContext.grant(workspace.getId(), outsiderAccount, 1))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_personal_context_grant", Long.class))
+                .isZero();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldRevokeWhileTheConnectionIsSuspended() {
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        long granted = held();
+        var suspended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(suspended);
+
+        delete().expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(revokedRows()).isOne();
+        assertThat(generationOfRow()).isGreaterThan(granted);
+        assertThat(hold("UOWNER")).isInstanceOf(Hold.Missing.class);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldAnswerNotFoundAndWriteNothingWhileSlackIsNotActiveForTheWorkspace() {
+        var suspended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(suspended);
+
+        put(1).expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(rows()).isZero();
+    }
+
+    private long readyExport() {
+        long id = Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return exports.save(new AccountExport(account)).getId();
+        }));
+        exporter.generate(id, account);
+        assertThat(exportStatus(id)).isEqualTo(AccountExport.Status.READY);
+        return id;
+    }
+
+    private AccountExport.Status exportStatus(long id) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return exports.findById(id).orElseThrow().getStatus();
+        }));
+    }
+
     private long link(String slackUserId, long owner) {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
@@ -317,6 +550,13 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(Map.of("termsVersion", terms))
                 .exchange();
+    }
+
+    private WebTestClient.ResponseSpec sendAs(String token, String method, @Nullable Object body) {
+        var request = http.method(HttpMethod.valueOf(method))
+                .uri("/workspaces/{slug}/slack/me/personal-context", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token));
+        return (body == null ? request : request.bodyValue(body)).exchange();
     }
 
     private WebTestClient.ResponseSpec delete() {

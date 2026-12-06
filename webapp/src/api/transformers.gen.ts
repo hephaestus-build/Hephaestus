@@ -186,7 +186,6 @@ import type {
 	ResolveReviewContextResponse,
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
-	RevokeSlackPersonalContextResponse,
 	RevokeSupportShareResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
@@ -3467,13 +3466,6 @@ export const listSlackChannelConsentEventsResponseTransformer = async (
 	data: any,
 ): Promise<ListSlackChannelConsentEventsResponse> => {
 	data = data.map((item: any) => slackChannelConsentEventSchemaResponseTransformer(item));
-	return data;
-};
-
-export const revokeSlackPersonalContextResponseTransformer = async (
-	data: any,
-): Promise<RevokeSlackPersonalContextResponse> => {
-	data = slackUserWorkspacePreferencesSchemaResponseTransformer(data);
 	return data;
 };
 

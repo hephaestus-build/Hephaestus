@@ -18247,12 +18247,8 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackUserWorkspacePreferences"
-          description: OK
+        "204":
+          description: "Revoked, or there was no grant to revoke"
         "4XX":
           content:
             application/problem+json:
@@ -18293,6 +18289,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/SlackUserWorkspacePreferences"
           description: Granted
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack is not connected for this workspace, or the account\
+            \ has no Slack link for its team"
         "409":
           content:
             application/problem+json:

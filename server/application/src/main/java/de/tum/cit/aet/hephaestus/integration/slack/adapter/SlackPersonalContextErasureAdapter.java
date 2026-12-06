@@ -36,7 +36,6 @@ class SlackPersonalContextErasureAdapter implements AccountErasureContributor, A
                                 .map(WorkspaceSummaryQuery.WorkspaceSummary::displayName)
                                 .orElse(null),
                         grant.getTeamId(),
-                        grant.getSlackUserId(),
                         grant.getTermsVersion(),
                         grant.getGrantedAt(),
                         grant.getRevokedAt()))

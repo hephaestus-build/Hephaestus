@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * An account owner's record of the grant of ADR 0161 for one Slack binding: whose personal context its direct messages
  * may use, under which retention and export terms. Granting and revoking each give the record a new generation, drawn
- * from the identity sequence, so no generation repeats.
+ * from the identity sequence, so no generation repeats until a restore rewinds it; recovery then revokes every grant.
  */
 @Entity
 @Table(

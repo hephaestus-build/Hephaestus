@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversatio
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -56,7 +57,10 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
     @Transactional(propagation = Propagation.MANDATORY)
     public void onUnlink(AccountSecurityChangedEvent event) {
         if (event.kind() != AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED) return;
-        long slack = providers.resolveProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        // An instance without a Slack provider holds no grant: a read that creates nothing.
+        Optional<Long> found = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        if (found.isEmpty()) return;
+        long slack = found.get();
         Set<String> linked = identities.activeLinksForAccount(event.accountId()).stream()
                 .filter(link -> link.providerId() == slack)
                 .map(link -> link.teamKey() + "/" + link.providerUserKey())

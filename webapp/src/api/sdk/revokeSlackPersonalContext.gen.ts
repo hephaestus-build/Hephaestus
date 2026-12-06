@@ -3,7 +3,6 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import { revokeSlackPersonalContextResponseTransformer } from "../transformers.gen.js";
 import type {
 	RevokeSlackPersonalContextData,
 	RevokeSlackPersonalContextErrors,
@@ -25,7 +24,6 @@ export const revokeSlackPersonalContext = <ThrowOnError extends boolean = false>
 		RevokeSlackPersonalContextErrors,
 		ThrowOnError
 	>({
-		responseTransformer: revokeSlackPersonalContextResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

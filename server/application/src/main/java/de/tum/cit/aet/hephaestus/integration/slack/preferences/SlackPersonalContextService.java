@@ -54,6 +54,8 @@ public class SlackPersonalContextService {
                 .equals(own.teamId())) {
             throw notFound("Slack is not connected for this workspace.");
         }
+        // A repeat while the grant is active changes no value, but the upsert still locks the row, so a reader at that
+        // moment gets Busy and asks again.
         var _ = grants.grant(
                 new SlackPersonalContextGrantRepository.NewGrant(
                         workspaceId, accountId, own.connectionId(), own.teamId(), own.slackUserId()),
@@ -61,11 +63,13 @@ public class SlackPersonalContextService {
                 clock.instant());
     }
 
-    /** The owner ends their grant; a repeat changes nothing. */
+    /**
+     * The owner ends their grant, whatever the state of the Slack connection: a revocation never waits for a
+     * connection. A repeat changes nothing.
+     */
     @Transactional
     public void revoke(long workspaceId, long accountId) {
-        var _ = grants.revoke(
-                workspaceId, accountId, ownBinding(workspaceId, accountId).connectionId(), clock.instant());
+        var _ = grants.revokeMember(workspaceId, accountId, clock.instant());
     }
 
     /** The workspace's active Slack connection and the account's Slack link for its team. */
