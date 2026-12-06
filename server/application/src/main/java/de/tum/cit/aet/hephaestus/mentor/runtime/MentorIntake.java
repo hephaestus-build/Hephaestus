@@ -46,7 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
  * receive transaction, and the provider's retry admits the event again.
  *
  * <p>A Stop or a delete fences the request's delivery even when the request has settled, so an answer that won the
- * terminal transition is still not sent after it. An edit of a settled request changes nothing (ADR 0158 decision 4).
+ * terminal transition is still not sent after it. An edit of a settled request changes nothing (ADR 0158 decision 4),
+ * except an edit that the transport's guard diverted: it fences the settled request's delivery too.
  */
 @Component
 @ConditionalOnServerRole
@@ -175,10 +176,12 @@ public class MentorIntake implements MentorIngress {
                     yield Change.recorded(Reason.STALE_REVISION, request == null ? null : request.id());
                 }
                 if (request == null) yield Change.recorded(Reason.NO_REQUEST, null);
-                if (settled) yield Change.recorded(Reason.REQUEST_SETTLED, request.id());
                 // The guard kept the new text from the mentor: the request keeps its question, and its answer to the
-                // old text is fenced, as for an edit that the asker may no longer make.
+                // old text is fenced even when the request has settled. A person whose edit drew the crisis reply gets
+                // no answer to the earlier text after it: the one exception to "an edit of a settled request changes
+                // nothing" (ADR 0158 decision 4), as a Stop or a delete fences a settled request too.
                 if (envelope.diverted()) yield Change.recorded(Reason.DIVERTED, request.id());
+                if (settled) yield Change.recorded(Reason.REQUEST_SETTLED, request.id());
                 yield stamp(envelope, account).isPresent()
                         ? new Change(Disposition.REVISED, null, request.id(), null, true)
                         : Change.recorded(Reason.UNAUTHORIZED, request.id());
@@ -193,7 +196,8 @@ public class MentorIntake implements MentorIngress {
 
     /**
      * A delete always leaves the tombstone; a newer edit raises the stored revision even when the request is settled. An
-     * unauthorized edit of a live request keeps the admitted revision and fences the delivery of the old text.
+     * unauthorized edit of a live request, and a diverted edit of any request, keep the admitted revision and fence the
+     * delivery of the old text.
      */
     private @Nullable RequestRef apply(
             IngressEnvelope envelope,
@@ -210,9 +214,10 @@ public class MentorIntake implements MentorIngress {
         } else if (envelope.kind() == IngressKind.MESSAGE_EDITED
                 && newer(envelope.message().revision(), source.revision())) {
             var _ = rows.raiseRevision(source.id(), account, envelope.message().revision());
-            if ((change.reason() == Reason.UNAUTHORIZED || change.reason() == Reason.DIVERTED)
-                    && request != null
-                    && !request.state().settled()) {
+            if (request != null
+                    && (change.reason() == Reason.DIVERTED
+                            || (change.reason() == Reason.UNAUTHORIZED
+                                    && !request.state().settled()))) {
                 var _ = rows.fenceDelivery(request.id(), account, DeliveryFence.SOURCE_EDITED.name());
             }
         }

@@ -705,6 +705,23 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
+    /** A settled question's unsent answer is fenced too, so no answer to the earlier text follows a crisis reply. */
+    @Test
+    void shouldFenceASettledQuestionsAnswerWhenItsEditIsDiverted() {
+        String message = message();
+        UUID request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST)).requestId();
+        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
+        var edit = diverted(IngressKind.MESSAGE_EDITED, "e2", message, EDITED);
+
+        assertThat(inTransaction(() -> intake.admit(edit, Producer.MENTOR))).isEqualTo(admitted("e2", null));
+
+        assertThat(event("e2")).containsEntry("reason", "DIVERTED");
+        assertThat(column(request, "state")).isEqualTo("ANSWERED");
+        assertThat(column(request, "version")).isEqualTo(1);
+        assertThat(column(request, "delivery_generation")).isEqualTo(1L);
+        assertThat(column(request, "delivery_fence")).isEqualTo("SOURCE_EDITED");
+    }
+
     /** A diverted question that reaches intake anyway opens no request. */
     @Test
     void shouldOpenNoRequestForADivertedQuestion() {
