@@ -29,8 +29,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * The observations and the comparison of a team project's review, for its current members and the workspace's staff
- * (ADR 0167 decision 3). A review that the reader may not read, of another workspace or unknown, answers 404.
+ * The observations and comparison of a team project's review, for its current members. A review that the reader may
+ * not read, of another workspace or unknown, answers 404.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController

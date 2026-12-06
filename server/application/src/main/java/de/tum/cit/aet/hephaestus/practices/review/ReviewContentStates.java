@@ -22,10 +22,9 @@ import org.springframework.stereotype.Component;
 /**
  * What a read shows of each review's content (ADR 0167 decision 3; REVIEWS-CONTRACT W1 and W5). A review of a submitted
  * version that no longer reads {@code AVAILABLE} is {@code UNAVAILABLE} on every route. Otherwise a team review is
- * {@code SHOWN} to a reader whom the content audience guard lets read its team, such as the workspace's staff, and
- * {@code HIDDEN} to anyone else; the coverage by file asks the guard itself. Unavailable comes first: once the ended
- * version's rows are deleted, a hidden row would show zero coverage. The reader is the signed-in account of the
- * request; a read without one shows no team content.
+ * {@code SHOWN} to its current team members and {@code HIDDEN} to other readers. Coverage by file asks the guard
+ * itself. Unavailable comes first because the ended version's rows can be deleted. The reader is the signed-in account
+ * of the request.
  */
 @Component
 @ConditionalOnServerRole

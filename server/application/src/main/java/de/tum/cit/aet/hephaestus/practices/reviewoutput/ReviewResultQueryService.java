@@ -92,8 +92,7 @@ public class ReviewResultQueryService {
     }
 
     /**
-     * The rows of {@code content}. A member reads the feedback counts only for the states that a developer may learn
-     * of: staff read the rest on their own routes.
+     * The rows of {@code content}. The member routes show counts for the feedback states that a developer can see.
      */
     private List<ReviewResultDTO> rows(
             long workspaceId, List<Result> content, SourceUsePurpose purpose, boolean member, TeamContent visibility) {

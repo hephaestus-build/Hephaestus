@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -85,9 +84,6 @@ public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> 
     void removeIfStanding(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
     boolean existsByIdAndWorkspaceIdAndRemovedAtIsNull(UUID id, long workspaceId);
-
-    @Query("SELECT t.id FROM ProjectTeam t WHERE t.workspaceId = :workspaceId AND t.removedAt IS NULL")
-    List<UUID> findStandingIds(@Param("workspaceId") long workspaceId);
 
     /** The database deletes each team's members with it. */
     @Modifying

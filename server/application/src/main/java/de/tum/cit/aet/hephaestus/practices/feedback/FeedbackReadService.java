@@ -196,8 +196,7 @@ public class FeedbackReadService {
     }
 
     /**
-     * A team review's feedback reads as unknown to a write (ADR 0167 decision 3): staff read a team's feedback, and only
-     * its team decides on it.
+     * A team's members decide on its feedback. This write path answers as unknown for team review feedback.
      */
     private Feedback required(long workspaceId, UUID id) {
         return feedback.findShown(id, workspaceId)

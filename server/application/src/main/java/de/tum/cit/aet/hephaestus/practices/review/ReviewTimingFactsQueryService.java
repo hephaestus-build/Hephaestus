@@ -96,6 +96,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                     .timelines(
                             workspaceId,
                             ids.subList(start, Math.min(start + PAGE_SIZE, ids.size())),
+                            content.teamsParameter(),
                             content.endedReviewsParameter())
                     .stream()
                     .map(row -> row(workspaceId, row))

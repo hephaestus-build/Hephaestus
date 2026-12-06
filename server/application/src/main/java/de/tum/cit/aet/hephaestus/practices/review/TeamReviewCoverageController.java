@@ -20,9 +20,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 /**
- * Which files a team project's review covered, for the team's current members and the workspace's staff (ADR 0167
- * decision 3; REVIEWS-CONTRACT § Coverage by file). It decides through the content audience guard, as the other member
- * routes do. Instance-admin elevation gives no access.
+ * Which files a team project's review covered, for the team's current members. The route checks access through the
+ * content audience guard.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController
@@ -38,8 +37,7 @@ public class TeamReviewCoverageController {
             operationId = "getTeamReviewFileCoverage",
             summary = "Get which files a review of your team project covered",
             description = "Each practice with its counts, and each file with what became of each of its practices,"
-                    + " sorted by path. A current member of the team and the workspace's staff read it. Any other"
-                    + " reader, a review of another team project and an unknown review get the same 404.")
+                    + " sorted by path. Coverage requires current membership in the team of the review.")
     @ApiResponse(responseCode = "200", description = "The review's coverage by file")
     @ApiResponse(
             responseCode = "404",
