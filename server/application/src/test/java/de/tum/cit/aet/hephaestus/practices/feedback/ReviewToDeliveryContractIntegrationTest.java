@@ -3906,7 +3906,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private List<Map<String, Object>> sealedRows(ClaimedReview review, UUID result) {
+    private List<Map<String, @Nullable Object>> sealedRows(ClaimedReview review, UUID result) {
         return jdbc.queryForList("""
             SELECT to_jsonb(r)::text AS result, to_jsonb(p)::text AS problem
             FROM result r JOIN problem p ON p.result_id = r.id AND p.workspace_id = r.workspace_id
