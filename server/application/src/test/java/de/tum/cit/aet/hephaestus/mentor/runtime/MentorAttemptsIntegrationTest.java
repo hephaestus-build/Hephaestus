@@ -1002,7 +1002,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.MESSAGE_EDITED, "u" + message, message, "1700000000.000200");
 
         var result = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
                 lease,
                 new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer"));
 
@@ -1053,8 +1053,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var basis = currentBasis(true);
         var ref = new BasisRef(UUID.randomUUID());
 
-        var result =
-                commit(wiring(authorization, store(), List.of(messageRules(basis))), lease, new Outcome.Answered(ref, "The answer"));
+        var result = commit(
+                wiring(authorization, store(), List.of(messageRules(basis))),
+                lease,
+                new Outcome.Answered(ref, "The answer"));
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -1129,7 +1131,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .thenThrow(new PessimisticLockingFailureException("The conversation context fence is busy"));
         var wiring = wiring(authorization, store(), List.of(messageRules(busy)));
 
-        assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
+        assertThatThrownBy(() ->
+                        commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
                 .isInstanceOf(PessimisticLockingFailureException.class);
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
         assertThat(requestState(request)).isEqualTo("RUNNING");
@@ -1165,7 +1168,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         mock(MentorEffects.class),
                         mock(MentorAnswers.class))));
 
-        assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
+        assertThatThrownBy(() ->
+                        commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), "The answer")))
                 .isInstanceOf(CannotAcquireLockException.class);
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
         assertThat(requestState(request)).isEqualTo("RUNNING");

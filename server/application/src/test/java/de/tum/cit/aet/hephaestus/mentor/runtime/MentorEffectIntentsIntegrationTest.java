@@ -141,6 +141,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts attempts;
     /** The writer, with the same authorization port as intake and the commit. */
     private MentorEffects effects;
+
     private MentorAuthorization authorization;
     private MentorEvidenceBasis basis;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
@@ -375,7 +376,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("text", "Start with one goal.")
                 .containsEntry("parent_message_id", null)
                 .containsEntry("seq", 1L)
-                .containsEntry("native_id", Objects.requireNonNull(answer.get("id")).toString());
+                .containsEntry(
+                        "native_id", Objects.requireNonNull(answer.get("id")).toString());
         assertThat(owner.queryForMap("SELECT * FROM mentor_place WHERE id = ?", answer.get("place_id")))
                 .containsEntry("account_id", account)
                 .containsEntry("kind", "SLACK_DM")
@@ -445,8 +447,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         var barrier = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
             List<Future<?>> writes = requests.stream()
-                    .<Future<?>>map(request -> pool.submit(
-                            () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    .<Future<?>>map(request ->
+                            pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                                 owners.ofJob(account);
                                 var row = attemptRows
                                         .requestOf(account, OwnerKind.PERSONAL, request)
@@ -776,7 +778,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     private int answerCount(UUID request) {
         return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(*) FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", Integer.class, request));
+                "SELECT count(*) FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'",
+                Integer.class,
+                request));
     }
 
     private static void await(CyclicBarrier barrier) {

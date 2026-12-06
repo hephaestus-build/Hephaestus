@@ -193,8 +193,7 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                     "Start with one goal.");
         });
 
-        var answer = row(
-                "SELECT * FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", asked.requestId());
+        var answer = row("SELECT * FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", asked.requestId());
         assertThat(answer)
                 .containsEntry("place_id", asked.placeId())
                 .containsEntry("seq", 2L)
