@@ -2099,6 +2099,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return RuntimeJobTestData.save(transactions, jdbc, jobs, queued);
     }
 
+    private ReviewJob claimCompositionAgain(ReviewJob job) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            assertThat(reviewStart.compose(job.getWorkspaceId(), job.getReviewId())).isTrue();
+            return claimAgain(job);
+        }));
+    }
+
     /** Takes the lost server's output lines until one holds {@code marker}; fails on its failure line or the deadline. */
     private static void awaitLine(BlockingQueue<String> lines, String marker, Duration within)
             throws InterruptedException {
@@ -3716,7 +3723,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             review.inputs().close();
             var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
             composeRun(sealed);
-            var job = claimAgain(sealed);
+            var job = claimCompositionAgain(sealed);
             var identity = identity(job);
 
             try (var restored = continuation.restore(job)) {
@@ -3739,6 +3746,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                      "summary":{"basedOn":["%1$s"],"body":"%2$s"}}
                     """.formatted(result.resultId(), SUMMARY));
                 var checked = sessions.tool(job, identity, toolCall(session, "check_package", arguments, deadline));
+                assertThat(checked.text()).startsWith("{");
                 var draftId = mapper.readTree(checked.text()).path("draftId").asString();
                 assertThat(draftId).isNotBlank();
                 var published =
@@ -3788,7 +3796,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             review.inputs().close();
 
             assertThat(resume(review)).isTrue();
-            assertThat(inputOnWork(claimAgain(ended))).contains(problem.getId().toString());
+            var repair = claimAgain(ended);
+            try (var restored = continuation.restore(repair)) {
+                assertThat(restored.retained()).isNotNull();
+                assertThat(inputOnWork(repair)).contains(problem.getId().toString());
+            }
         }
     }
 
@@ -3824,7 +3836,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             review.inputs().close();
             var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
             composeRun(sealed);
-            var first = claimAgain(sealed);
+            var first = claimCompositionAgain(sealed);
             // Both answers arrive after the first claim. Each resolution leaves the sealed rows untouched.
             Instant firstClaim = Objects.requireNonNull(
                     agentRuns.find(first.run()).orElseThrow().getStartedAt());
@@ -3832,19 +3844,22 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(sealedRows(review, result.resultId())).isEqualTo(sealedRows);
             answer(review, prior, FeedbackResolution.NOT_APPLICABLE, firstClaim.plusNanos(2_000));
             assertThat(sealedRows(review, result.resultId())).isEqualTo(sealedRows);
-            String firstInput = inputOnWork(first);
-            assertThat(firstInput).contains(problem.toString());
+            try (var restored = continuation.restore(first)) {
+                assertThat(restored.retained()).isNotNull();
+                assertThat(inputOnWork(first)).contains(problem.toString());
+            }
 
             reapLost(first);
             var queued = jobs.findById(first.getId()).orElseThrow();
             jdbc.update("UPDATE agent_run SET available_at = now() WHERE id = ?", queued.getRunId());
-            var continued = claimAgain(queued);
-            assertThat(inputOnWork(continued)).contains(problem.toString());
-
-            // A recompose after the response takes a new cutoff, even under the same lease.
-            compositionAdmissions.restartCompositionPlan(identity(continued));
+            var continued = claimCompositionAgain(queued);
+            assertThat(continued.getAttempt()).isGreaterThan(first.getAttempt());
             try (var restored = continuation.restore(continued)) {
                 assertThat(restored.retained()).isNotNull();
+                assertThat(inputOnWork(continued)).contains(problem.toString());
+
+                // A recompose after the response takes a new cutoff under the same lease and evidence.
+                compositionAdmissions.restartCompositionPlan(identity(continued));
                 assertThat(sessions()
                                 .next(continued, identity(continued), Set.of())
                                 .filter(next -> next instanceof CompositionSessions.Session session
@@ -3902,13 +3917,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private String inputOnWork(ReviewJob job) {
-        try (var restored = continuation.restore(job)) {
-            assertThat(restored.retained()).isNotNull();
-            var session = (CompositionSessions.Session)
-                    sessions().next(job, identity(job), Set.of()).orElseThrow();
-            assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
-            return session.input();
-        }
+        var session = (CompositionSessions.Session)
+                sessions().next(job, identity(job), Set.of()).orElseThrow();
+        assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
+        return session.input();
     }
 
     private List<Map<String, @Nullable Object>> sealedRows(ClaimedReview review, UUID result) {
