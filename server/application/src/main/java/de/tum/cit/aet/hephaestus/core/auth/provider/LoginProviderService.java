@@ -530,6 +530,13 @@ public class LoginProviderService implements SystemSecretOwner {
         return value.trim();
     }
 
+    /**
+     * Claims that never name a team assignment (J5): the subject is the account key and never crosses clients, email is
+     * never a key, and the registered ID token claims describe the token, not the person.
+     */
+    private static final Set<String> RESERVED_IDENTIFIER_CLAIMS = Set.of(
+            "sub", "email", "email_verified", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp");
+
     private static @Nullable String validateIdentifierClaim(LoginProvider.ProviderType type, @Nullable String claim) {
         if (claim == null) {
             return null;
@@ -545,6 +552,12 @@ public class LoginProviderService implements SystemSecretOwner {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "Enter 1 to 64 letters, digits, underscores, periods, colons, or hyphens for the identifier claim.");
+        }
+        if (RESERVED_IDENTIFIER_CLAIMS.contains(claim)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Choose a claim that names the person at this provider, such as uid. The subject, the email and the"
+                            + " token's own claims cannot identify a team assignment.");
         }
         return claim;
     }

@@ -14,8 +14,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
@@ -450,7 +450,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("uid");
         assertThat(configuredClaim(registration)).isEqualTo("uid");
 
-        for (String invalid : List.of("uid name", "a".repeat(65), "uid/e")) {
+        for (String invalid : List.of("uid name", "a".repeat(65), "uid/e", "sub", "email", "aud")) {
             patchProvider(admin, registration, Map.of("identifierClaim", invalid))
                     .expectStatus()
                     .isEqualTo(422)

@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -37,14 +38,18 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     }
 
     @Override
-    @Transactional(readOnly = true)
+    // One snapshot for the registration read and the identity read, so a provider replacement between them cannot
+    // answer for the deleted registration.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<String> identifierOf(long accountId, String providerRegistrationId) {
         return oidcProviderId(providerRegistrationId)
                 .flatMap(providerId -> identityRepository.findIdentifier(accountId, providerId));
     }
 
     @Override
-    @Transactional(readOnly = true)
+    // One snapshot for the registration read and the identity read, so a provider replacement between them cannot
+    // answer for the deleted registration.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Long> holdersOf(String providerRegistrationId, String normalizedValue, int limit) {
         if (limit <= 0) {
             return List.of();
