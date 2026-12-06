@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
  * workspace purge erases the Slack questions and the teams' questions. Both erase the Slack places with their answers.
  * A person's app questions and places stay: the account owns its mentoring history, and the workspace is only their
- * work context. A second call erases nothing.
+ * work context. The purge ends their open requests and removes their workspace effects. A second call erases nothing.
  *
  * <p>The purge runs this before it deletes the workspace's project teams (order 20). It locks the sources first and by
  * id, as a member's erasure does, so the two wait for each other instead of deadlocking. The team deletion then finds

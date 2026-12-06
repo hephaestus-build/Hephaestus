@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1796516185000-1" author="hephaestus">
-        <comment>The mentor's app intake. A question that a person asks in their own conversation has no workspace, so its source has none; every other source keeps its workspace. A person's client event id names one app question of theirs. A message gets its place's next sequence number, and a question keeps the page it was asked from. No intake writes these rows before this release, so the new NOT NULL columns meet no rows. The account owns a person's mentoring history, and a workspace is only its work context, so a workspace purge now keeps the person's app questions and places. It still erases the workspace's team rows and Slack rows.</comment>
+        <comment>The mentor's app intake. A question that a person asks in their own conversation has no workspace, so its source has none; every other source keeps its workspace. A person's client event id names one app question of theirs. A message has a sequence number, and a question keeps the page it was asked from. No intake writes these rows before this release, so the new NOT NULL columns meet no rows. The account owns a person's mentoring history, and a workspace is only its work context, so a workspace purge keeps the person's app questions and places and fails their open requests. It still erases the workspace's team rows and Slack rows.</comment>
         <sql splitStatements="false"><![CDATA[
 -- Only the person's own app question has no workspace. A Slack question keeps its binding's workspace, a team question
 -- its team's, and a question in a workspace conversation that workspace as its work context. The workspace owns none of
@@ -24,16 +24,51 @@ ALTER TABLE public.mentor_message
     ADD CONSTRAINT uk_mentor_message_seq UNIQUE (place_id, seq),
     ADD CONSTRAINT ck_mentor_message_page_context CHECK (page_context IS NULL OR kind = 'QUESTION');
 
--- A workspace purge erases what the workspace owns: its teams' questions, and every Slack question as a Slack disconnect
--- does. A person's app questions stay with their requests and messages, because the account owns its mentoring history.
--- An effect only delivers through the workspace's routes, so every effect goes.
+-- The same delivery fence serves Stop and purge. The caller locks the requests first. A settled request keeps its
+-- terminal state and reason. A stale effect still pins the previous generation, so its proof refuses the write.
+CREATE FUNCTION public.mentor_end_personal_delivery(
+    requests uuid[], account bigint, fence text, ending text, reason text
+) RETURNS integer
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE changed integer;
+    BEGIN
+        UPDATE public.mentor_request r
+            SET delivery_generation = r.delivery_generation + 1, delivery_fence = $3,
+                end_reason = CASE WHEN r.state IN ('OPEN', 'RUNNING') THEN $5 ELSE r.end_reason END,
+                settled_at = CASE WHEN r.state IN ('OPEN', 'RUNNING') THEN clock_timestamp() ELSE r.settled_at END,
+                state = CASE WHEN r.state IN ('OPEN', 'RUNNING') THEN $4 ELSE r.state END
+            WHERE r.id = ANY ($1) AND ($2 IS NULL OR r.account_id = $2) AND r.owner_kind = 'PERSONAL';
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        RETURN changed;
+    END
+    $$;
+REVOKE ALL ON FUNCTION public.mentor_end_personal_delivery(uuid[], bigint, text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_end_personal_delivery(uuid[], bigint, text, text, text) TO hephaestus_app;
+
+-- The workspace loses its teams' and Slack questions. A person's app questions stay, with their requests and messages.
+-- The workspace's outbox erasure already locked and removed its actions. Lock the sources as intake does, then
+-- requests before their effects. The deletes below can then cascade without taking those locks in another order.
 CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     AS $$
-    DECLARE erased integer;
+    DECLARE
+        erased integer;
+        kept_open uuid[];
     BEGIN
-        PERFORM 1 FROM public.mentor_source
-            WHERE workspace_id = $1 AND (owner_kind = 'TEAM' OR transport = 'SLACK') ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_request r JOIN public.mentor_source s ON s.id = r.source_id
+            WHERE s.workspace_id = $1 ORDER BY r.id FOR UPDATE OF r;
+        SELECT array_agg(r.id ORDER BY r.id) INTO kept_open
+            FROM public.mentor_request r
+            JOIN public.mentor_source s ON s.id = r.source_id AND s.account_id = r.account_id
+            JOIN public.mentor_message m ON m.request_id = r.id AND m.account_id = r.account_id AND m.kind = 'QUESTION'
+            JOIN public.mentor_place p ON p.id = m.place_id AND p.account_id = m.account_id
+            WHERE s.workspace_id = $1 AND s.owner_kind = 'PERSONAL' AND s.transport = 'APP'
+                AND p.workspace_id = $1 AND p.kind = 'APP'
+                AND r.owner_kind = 'PERSONAL' AND r.audience_transport = 'APP' AND r.state IN ('OPEN', 'RUNNING');
+        PERFORM public.mentor_end_personal_delivery(kept_open, NULL, 'STOPPED', 'FAILED', 'AUTHORIZATION_CHANGED');
+        PERFORM 1 FROM public.mentor_effect WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
         DELETE FROM public.mentor_event e USING public.mentor_source s
             WHERE e.source_id = s.id AND s.workspace_id = $1 AND (s.owner_kind = 'TEAM' OR s.transport = 'SLACK');
         DELETE FROM public.mentor_request r USING public.mentor_source s
@@ -57,6 +92,7 @@ BEGIN
     END IF;
 END
 $$;
+DROP FUNCTION public.mentor_end_personal_delivery(uuid[], bigint, text, text, text);
 ALTER TABLE public.mentor_message
     DROP CONSTRAINT ck_mentor_message_page_context,
     DROP CONSTRAINT uk_mentor_message_seq,

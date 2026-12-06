@@ -260,7 +260,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             }
             state = settled;
         }
-        if (rules != null) rules.committed(request, attempt, outcome, end.attempt(), state);
+        if (rules != null && settled != null) rules.committed(request, attempt, outcome, end.attempt(), state);
         notifyIfPersonal(lease.accountId(), request, state);
         return new CommitResult.Settled(end.attempt(), state);
     }

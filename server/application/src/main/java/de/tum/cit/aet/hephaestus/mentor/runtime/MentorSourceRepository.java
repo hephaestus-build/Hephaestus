@@ -167,14 +167,8 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
      * Fences the request's delivery, and stops it when it is still live. A settled request keeps its terminal state:
      * only its unsent effects are fenced.
      */
-    @Modifying
     @Query(value = """
-            UPDATE mentor_request
-               SET delivery_generation = delivery_generation + 1, delivery_fence = :fence,
-                   end_reason = CASE WHEN state IN ('OPEN', 'RUNNING') THEN :fence ELSE end_reason END,
-                   settled_at = CASE WHEN state IN ('OPEN', 'RUNNING') THEN clock_timestamp() ELSE settled_at END,
-                   state = CASE WHEN state IN ('OPEN', 'RUNNING') THEN 'STOPPED' ELSE state END
-             WHERE id = :id AND account_id = :account AND owner_kind = 'PERSONAL'
+            SELECT public.mentor_end_personal_delivery(ARRAY[CAST(:id AS uuid)], :account, :fence, 'STOPPED', :fence)
             """, nativeQuery = true)
     int stop(@Param("id") UUID id, @Param("account") long account, @Param("fence") String fence);
 

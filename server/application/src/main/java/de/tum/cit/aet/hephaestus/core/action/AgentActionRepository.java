@@ -549,7 +549,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     int eraseRecipient(@Param("workspace") long workspaceId, @Param("recipient") String recipient);
 
     @Modifying
-    @Query(value = "DELETE FROM agent_action WHERE workspace_id=:workspace AND kind IN (:kinds)", nativeQuery = true)
+    @Query(value = """
+            WITH locked AS MATERIALIZED (
+                SELECT id FROM agent_action WHERE workspace_id = :workspace AND kind IN (:kinds)
+                ORDER BY id FOR UPDATE)
+            DELETE FROM agent_action a USING locked WHERE a.id = locked.id
+            """, nativeQuery = true)
     int eraseKinds(@Param("workspace") long workspaceId, @Param("kinds") List<String> kinds);
 
     @Query(value = """
