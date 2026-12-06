@@ -101,9 +101,6 @@ public class TeamMessage {
     @Column(name = "choice", columnDefinition = "jsonb")
     private @Nullable JsonNode choice;
 
-    @Column(name = "draft_note", columnDefinition = "TEXT")
-    private @Nullable String draftNote;
-
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "revisits", columnDefinition = "jsonb")
     private @Nullable JsonNode revisits;

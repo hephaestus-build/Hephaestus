@@ -50,7 +50,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
     void shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased() {
         var seen = teamProblem(place, team, classmate);
         UUID question = question();
-        var feedback = with(withChoice(composed("REVIEW_FEEDBACK", ++position), seen), "draft_note", "note");
+        var feedback = withChoice(composed("REVIEW_FEEDBACK", ++position), seen);
         UUID message = Objects.requireNonNull(transactions.execute(status -> {
             UUID id = insertRow(with(feedback, "revisits", "[]"));
             rest(
@@ -68,7 +68,6 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         assertRedacted(message);
         assertThat(row(message))
                 .containsEntry("choice", null)
-                .containsEntry("draft_note", null)
                 .containsEntry("revisits", null)
                 .containsEntry("choice_problem_id", seen.problem())
                 .containsEntry("choice_problem_identity", IDENTITY);

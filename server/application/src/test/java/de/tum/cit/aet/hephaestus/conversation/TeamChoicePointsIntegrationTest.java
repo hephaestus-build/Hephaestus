@@ -24,9 +24,7 @@ class TeamChoicePointsIntegrationTest extends AbstractTeamDiscussionStorageInteg
         var redacted = offer(second, "key:second");
         offer(unlisted, "key:unlisted");
 
-        marked(() -> set(
-                redacted.message(),
-                "body = NULL, body_digest = NULL, choice = NULL, draft_note = NULL, redacted_at = now()"));
+        marked(() -> set(redacted.message(), "body = NULL, body_digest = NULL, choice = NULL, redacted_at = now()"));
 
         assertThat(choices.earlier(place.id(), team, List.of(first, second)))
                 .containsExactlyInAnyOrder(
