@@ -159,7 +159,7 @@ export const FAILED_SCAN = scanSummary({
 
 /**
  * {@link scan} as a team scan on an admin route (ADR 0167 decision 3): the repository by its kind
- * only, and no counts.
+ * only, without the version, baseline or counts.
  */
 export function teamScan(scan: ScanSummary): ScanSummary {
 	const { id, kind, provider } = scan.repository;
@@ -167,15 +167,12 @@ export function teamScan(scan: ScanSummary): ScanSummary {
 		id: `${scan.id.slice(0, -4)}7ea0`,
 		contentState: "HIDDEN",
 		repository: { id, kind, provider, label: "Team work" },
-		ref: scan.ref,
-		itemVersion: scan.itemVersion,
 		origin: scan.origin,
 		status: scan.status,
 		createdAt: scan.createdAt,
 		startedAt: scan.startedAt,
 		completedAt: scan.completedAt,
 		practiceCount: scan.practiceCount,
-		baselineScanId: scan.baselineScanId,
 	};
 }
 

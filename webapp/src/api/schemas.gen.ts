@@ -16772,12 +16772,10 @@ export const ScanDetailSchema = {
 		"contentState",
 		"createdAt",
 		"id",
-		"itemVersion",
 		"origin",
 		"practiceCount",
 		"practices",
 		"progress",
-		"ref",
 		"repository",
 		"status",
 	],
@@ -17146,17 +17144,7 @@ export const ScanSummarySchema = {
 			$ref: "#/components/schemas/ReviewStopReason",
 		},
 	},
-	required: [
-		"contentState",
-		"createdAt",
-		"id",
-		"itemVersion",
-		"origin",
-		"practiceCount",
-		"ref",
-		"repository",
-		"status",
-	],
+	required: ["contentState", "createdAt", "id", "origin", "practiceCount", "repository", "status"],
 } as const;
 
 export const ScriptKindSchema = {

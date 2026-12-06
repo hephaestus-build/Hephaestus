@@ -111,8 +111,8 @@ public class ScanQueryService {
                 review.getId(),
                 shown ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN,
                 shown ? repository : ReviewContentStates.withheld(repository),
-                review.getChecks().path("ref").asString(),
-                Objects.requireNonNull(review.getItemVersion()),
+                shown ? review.getChecks().path("ref").asString() : null,
+                shown ? Objects.requireNonNull(review.getItemVersion()) : null,
                 review.getOrigin(),
                 review.getStatus(),
                 shown ? account : null,
@@ -123,7 +123,7 @@ public class ScanQueryService {
                 review.getCompletedAt(),
                 frozen.practices().size(),
                 shown ? counts : null,
-                frozen.baselineScanId(),
+                shown ? frozen.baselineScanId() : null,
                 review.getStopReason());
     }
 

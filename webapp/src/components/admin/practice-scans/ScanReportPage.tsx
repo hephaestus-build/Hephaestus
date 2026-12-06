@@ -148,6 +148,7 @@ function BackToScans({ workspaceSlug }: { workspaceSlug: string }) {
 const EXPORT_SARIF_ID = "scan-report-export-sarif";
 
 function ScanHeading({ scan }: { scan: ScanDetail }) {
+	const { ref, itemVersion } = scan;
 	return (
 		<div className="min-w-0 space-y-1">
 			<h1 className="text-2xl font-semibold tracking-tight break-words">
@@ -155,10 +156,14 @@ function ScanHeading({ scan }: { scan: ScanDetail }) {
 			</h1>
 			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 				<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, scan.status)} />
-				<span>
-					{scan.ref}
-					<span className="font-mono"> · {shortVersion(scan.itemVersion)}</span>
-				</span>
+				{scan.contentState === "SHOWN" &&
+					typeof ref === "string" &&
+					typeof itemVersion === "string" && (
+						<span>
+							{ref}
+							<span className="font-mono"> · {shortVersion(itemVersion)}</span>
+						</span>
+					)}
 				<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
 				<span>Started by {scanStartedBy(scan)}</span>
 			</p>

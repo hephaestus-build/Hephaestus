@@ -186,7 +186,7 @@ public class ReviewSummaryQueryService {
             // The page references read the versions again after the counts: a version that ended in between, and whose
             // rows the job deleted, must not read as shown with zero counts.
             var later = Objects.requireNonNull(reads.refs.states().get(review.getId()));
-            var state = view == null || later == ReviewContentState.UNAVAILABLE
+            var state = view == null || later != ReviewContentState.SHOWN
                     ? later
                     : Objects.requireNonNull(view.states().get(review.getId()));
             boolean shown = state == ReviewContentState.SHOWN;

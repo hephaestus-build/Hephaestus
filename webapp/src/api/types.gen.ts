@@ -7393,12 +7393,12 @@ export type ScanDetail = {
 	counts?: ScanCounts;
 	createdAt: Date;
 	id: string;
-	itemVersion: string;
+	itemVersion?: string;
 	origin: ReviewOrigin;
 	practiceCount: number;
 	practices: Array<ScanPracticeRef>;
 	progress: ScanProgress;
-	ref: string;
+	ref?: string;
 	repository: ItemRef;
 	requestedBy?: AccountRef;
 	startedAt?: Date;
@@ -7492,10 +7492,10 @@ export type ScanSummary = {
 	counts?: ScanCounts;
 	createdAt: Date;
 	id: string;
-	itemVersion: string;
+	itemVersion?: string;
 	origin: ReviewOrigin;
 	practiceCount: number;
-	ref: string;
+	ref?: string;
 	repository: ItemRef;
 	requestedBy?: AccountRef;
 	startedAt?: Date;
