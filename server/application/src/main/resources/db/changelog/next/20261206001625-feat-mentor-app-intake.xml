@@ -14,8 +14,8 @@ ALTER TABLE public.mentor_source
 CREATE UNIQUE INDEX uk_mentor_source_app_event ON public.mentor_source (account_id, native_message_id)
     WHERE transport = 'APP' AND owner_kind = 'PERSONAL';
 
--- The place's last message number. A writer raises it under the place's row lock, so a place's numbers have no gaps
--- and no duplicates.
+-- The place's last message number. App messages are ordered across all of the account's app places, so a question
+-- that a purge kept is part of the same account timeline. Slack places each keep their own order.
 ALTER TABLE public.mentor_place ADD COLUMN last_seq BIGINT NOT NULL DEFAULT 0;
 -- No released writer inserts a message, so the unique number meets no released row; the default only fills the column.
 ALTER TABLE public.mentor_message

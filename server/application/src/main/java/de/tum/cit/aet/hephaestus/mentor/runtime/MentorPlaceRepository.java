@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +15,11 @@ import org.springframework.data.repository.query.Param;
         "A place belongs to its account; row-level security scopes it. A purge or a Slack disconnect erases only a Slack"
                 + " place, and person erasure every place")
 public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
+    String ACCOUNT_APP_PLACE = """
+            p.account_id = :account AND p.kind = 'APP' AND (p.workspace_id IS NULL OR EXISTS (
+                SELECT 1 FROM workspace w WHERE w.id = p.workspace_id AND w.status = 'PURGED'))
+            """;
+
     /** The account's personal app place, which no workspace holds. */
     @Query(
             value = "SELECT id FROM mentor_place WHERE account_id = :account AND kind = 'APP' AND workspace_id IS NULL",
@@ -26,10 +32,20 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
             """, nativeQuery = true)
     Optional<UUID> findInWorkspace(@Param("account") long account, @Param("workspace") long workspace);
 
-    /** Takes the place's next message number under its row lock, which the place's other writers wait for. */
+    /** The app places visible from the account, including those kept after a workspace purge. */
+    @Query(value = "SELECT p.id FROM mentor_place p WHERE " + ACCOUNT_APP_PLACE + " ORDER BY p.id", nativeQuery = true)
+    List<UUID> findAccountAppPlaces(@Param("account") long account);
+
+    /**
+     * The owner lock orders the person's app messages across places, so a kept workspace question can use the same
+     * cursor as a personal question. Slack messages take their next number from their own place.
+     */
     @Query(value = """
-            UPDATE mentor_place SET last_seq = last_seq + 1 WHERE account_id = :account AND id = :place
-            RETURNING last_seq
+            UPDATE mentor_place p SET last_seq = CASE WHEN p.kind = 'APP' THEN (
+                SELECT max(other.last_seq) + 1 FROM mentor_place other
+                WHERE other.account_id = :account AND other.kind = 'APP')
+            ELSE p.last_seq + 1 END
+            WHERE p.account_id = :account AND p.id = :place RETURNING p.last_seq
             """, nativeQuery = true)
     long nextSeq(@Param("account") long account, @Param("place") UUID place);
 

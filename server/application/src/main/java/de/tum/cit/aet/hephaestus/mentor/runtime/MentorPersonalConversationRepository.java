@@ -11,10 +11,10 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** Personal app rows under the caller's bound account and the store's row-level policies. */
-@WorkspaceAgnostic("Personal app conversations belong to an account and have no workspace")
+@WorkspaceAgnostic("The account sees its own app places and those kept after a workspace purge")
 interface MentorPersonalConversationRepository extends Repository<MentorMessage, UUID> {
 
-    String PLACE = "p.account_id = :account AND p.kind = 'APP' AND p.workspace_id IS NULL";
+    String PLACE = MentorPlaceRepository.ACCOUNT_APP_PLACE;
 
     String TURN_COLUMNS = """
             r.id AS "turnId", p.id AS "placeId", q.native_id AS "clientEventId", r.state AS "requestState",
@@ -29,7 +29,9 @@ interface MentorPersonalConversationRepository extends Repository<MentorMessage,
             JOIN mentor_message q ON q.account_id = p.account_id AND q.place_id = p.id AND q.kind = 'QUESTION'
             JOIN mentor_request r ON r.account_id = q.account_id AND r.id = q.request_id
                 AND r.owner_kind = 'PERSONAL' AND r.kind = 'MESSAGE' AND r.audience_transport = 'APP'
-                AND r.scope_authority = 'PERSONAL' AND r.audience_container_id = p.id::text
+                AND r.audience_container_id = p.id::text
+                AND ((p.workspace_id IS NULL AND r.scope_authority = 'PERSONAL')
+                    OR (r.scope_workspace_id = p.workspace_id AND r.scope_authority = 'WORKSPACE'))
             LEFT JOIN mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
                 AND a.owner_kind = 'PERSONAL' AND a.request_version = r.version
             """;
@@ -42,12 +44,14 @@ interface MentorPersonalConversationRepository extends Repository<MentorMessage,
             WHERE
             """ + PLACE;
 
-    @Query(value = """
-            SELECT p.id, p.last_seq AS "latestSeq", (SELECT m.created_at FROM mentor_message m
+    @Query(
+            value = """
+            SELECT p.id, max(p.last_seq) OVER () AS "latestSeq", max((SELECT m.created_at FROM mentor_message m
                 WHERE m.account_id = p.account_id AND m.place_id = p.id AND m.kind = 'ANSWER'
-                ORDER BY m.seq DESC LIMIT 1) AS "lastAnswerAt"
+                ORDER BY m.seq DESC LIMIT 1)) OVER () AS "lastAnswerAt"
             FROM mentor_place p WHERE
-            """ + PLACE, nativeQuery = true)
+            """ + PLACE + " ORDER BY p.workspace_id IS NOT NULL, p.last_seq DESC, p.id LIMIT 1",
+            nativeQuery = true)
     Optional<PlaceRow> place(@Param("account") long account);
 
     @Query(value = "SELECT " + TURN_COLUMNS + TURNS + " WHERE " + PLACE + """

@@ -30,7 +30,6 @@ class MentorAnswers {
             case APP -> UUID.fromString(Objects.requireNonNull(request.getAudienceContainerId()));
             case SLACK -> slackPlace(account, request);
         };
-        // The place's row lock orders the place's messages, and its next number is the answer's.
         long seq = places.nextSeq(account, place);
         if (answers.insert(UUID.randomUUID(), account, place, request.getId(), seq, text) != 1) {
             throw new IllegalStateException("The request " + request.getId() + " did not take its answer");

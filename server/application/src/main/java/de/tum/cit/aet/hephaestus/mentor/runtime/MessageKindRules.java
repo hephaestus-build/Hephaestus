@@ -127,8 +127,6 @@ class MessageKindRules implements MentorRequestKindRules {
             MentorAttempt.EndReason end,
             MentorRequest.State state) {
         @Nullable UUID basis = null;
-        // Only this commit's own answer is written: a fenced attempt of a request that another attempt answered writes
-        // nothing, and the effect writer finds the terminal effect that the answering commit wrote.
         if (end == MentorAttempt.EndReason.ANSWERED
                 && outcome instanceof Outcome.Answered(@Nullable BasisRef ref, String text)) {
             answers.write(request, text);

@@ -6,9 +6,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Reads the app conversation without a workspace, inside the caller's owner-bound transaction. */
+/** Reads the account's app history, including places kept after a purge, inside the caller's owner-bound transaction. */
 public interface PersonalConversationQuery {
 
+    /** The personal place when present, or a kept place, with the bounds of the visible account history. */
     Optional<Place> place(long account);
 
     List<Turn> activeTurns(long account, UUID place);

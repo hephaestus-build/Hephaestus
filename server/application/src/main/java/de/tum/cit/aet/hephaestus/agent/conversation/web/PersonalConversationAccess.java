@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Admission to the caller's personal app place. All lookups run under the transaction's bound owner. */
+/** Admission to the caller's account app history. All lookups run under the transaction's bound owner. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

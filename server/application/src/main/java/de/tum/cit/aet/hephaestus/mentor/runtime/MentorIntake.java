@@ -465,19 +465,28 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         owners.ofJob(account);
         // The owner row serializes the person's asks and deletes, so no question enters the place while it goes.
         if (rows.lockOwner(account).isEmpty()) return false;
-        Optional<UUID> place = place(account, mount);
-        if (place.isEmpty()) return false;
-        List<MentorAppQuestionRepository.Withdrawn> withdrawn = questions.withdrawnInPlace(account, place.get());
+        List<UUID> visible = mount == null
+                ? places.findAccountAppPlaces(account)
+                : places.findInWorkspace(account, mount).stream().toList();
+        boolean deleted = false;
+        for (UUID place : visible) {
+            deleted |= deletePlace(account, mount, place);
+        }
+        return deleted;
+    }
+
+    private boolean deletePlace(long account, @Nullable Long mount, UUID place) {
+        List<MentorAppQuestionRepository.Withdrawn> withdrawn = questions.withdrawnInPlace(account, place);
         for (var question : withdrawn) {
             var _ = rows.markDeleted(question.sourceId(), account);
             var _ = rows.stop(question.requestId(), account, DeliveryFence.SOURCE_DELETED.name());
         }
-        List<UUID> messages = questions.messageIdsInPlace(account, place.get());
-        boolean deleted = places.deleteOwn(account, place.get()) > 0;
+        List<UUID> messages = questions.messageIdsInPlace(account, place);
+        boolean deleted = places.deleteOwn(account, place) > 0;
         record(ConversationEntriesDeleted.mentor(
                 mount,
                 messages,
-                List.of(place.get()),
+                List.of(place),
                 withdrawn.stream()
                         .map(MentorAppQuestionRepository.Withdrawn::sourceId)
                         .toList(),
