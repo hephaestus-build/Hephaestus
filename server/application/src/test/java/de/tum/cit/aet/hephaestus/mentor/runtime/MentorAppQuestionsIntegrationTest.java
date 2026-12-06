@@ -431,6 +431,18 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         assertKept(asked, "Before the purge");
     }
 
+    @Test
+    void shouldDeleteAKeptQuestionFromTheAccountWhenTheWorkspaceIsPurged() {
+        Ask.Asked asked = asked(questions.ask(question(workspaceId, "Before the purge")));
+
+        lifecycle.purgeWorkspace(workspaces.findById(workspaceId).orElseThrow().getWorkspaceSlug());
+        assertKept(asked, "Before the purge");
+
+        assertThat(intake.delete(owner, null, asked.questionId())).isTrue();
+        assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", asked.questionId()))
+                .isZero();
+    }
+
     /** Leaving a workspace keeps the person's history too, and the workspace conversation no longer reads it. */
     @Test
     void shouldKeepThePersonsHistoryWhenTheyLeaveTheWorkspace() {

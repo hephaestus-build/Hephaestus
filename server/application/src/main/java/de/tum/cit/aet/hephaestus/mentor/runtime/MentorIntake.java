@@ -430,11 +430,12 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         if (!fence.holdForAccountWrite(account)) return false;
         owners.ofJob(account);
         if (rows.lockOwner(account).isEmpty()) return false;
-        Optional<MentorAppQuestionRepository.Found> found = questions.find(account, questionId);
-        if (found.isEmpty()
-                || !found.get().kind().equals(MentorMessage.Kind.QUESTION.name())
-                || !found.get().placeKind().equals(MentorPlace.Kind.APP.name())
-                || !Objects.equals(found.get().placeWorkspace(), mount)) return false;
+        var found = questions.find(account, questionId).orElse(null);
+        if (found == null
+                || !found.kind().equals(MentorMessage.Kind.QUESTION.name())
+                || !found.placeKind().equals(MentorPlace.Kind.APP.name())) return false;
+        // A purge keeps the place under its original workspace id. Its owner can still delete from the account.
+        if (!Objects.equals(found.placeWorkspace(), mount) && !(mount == null && found.workspacePurged())) return false;
         List<MentorAppQuestionRepository.Withdrawn> withdrawn = questions.withdrawn(account, questionId);
         for (var question : withdrawn) {
             // The tombstone keeps a retry of the same client event id from asking again.

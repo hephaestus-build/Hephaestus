@@ -17,8 +17,8 @@ public interface AppQuestions {
 
     /**
      * Deletes the person's own question with what Hephaestus derived from it: its answer, and the questions of its
-     * thread with theirs. Each one's request is fenced, so nothing more is sent for it. False for an id that is not the
-     * person's question in this mount.
+     * thread with theirs. Each one's request is fenced, so nothing more is sent for it. The account mount also accepts
+     * a question kept after its workspace was purged. False for an id that does not match the account and mount.
      */
     boolean delete(long verifiedAccountId, @Nullable Long mount, UUID questionId);
 

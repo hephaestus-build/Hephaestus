@@ -43,7 +43,7 @@ public interface MentorAppQuestionRepository extends Repository<MentorMessage, U
             @Nullable String pageContext) {}
 
     /** A message as a delete finds it, with its place. */
-    record Found(String kind, String placeKind, @Nullable Long placeWorkspace) {}
+    record Found(String kind, String placeKind, @Nullable Long placeWorkspace, boolean workspacePurged) {}
 
     /** A question's request and source, which a delete fences and marks deleted. */
     record Withdrawn(UUID requestId, UUID sourceId) {}
@@ -84,7 +84,8 @@ public interface MentorAppQuestionRepository extends Repository<MentorMessage, U
     int insertQuestion(@Param("q") NewQuestion q);
 
     @Query(value = """
-            SELECT m.kind AS kind, p.kind AS placeKind, p.workspace_id AS placeWorkspace
+            SELECT m.kind AS kind, p.kind AS placeKind, p.workspace_id AS placeWorkspace,
+                EXISTS (SELECT 1 FROM workspace w WHERE w.id = p.workspace_id AND w.status = 'PURGED') AS workspacePurged
             FROM mentor_message m JOIN mentor_place p ON p.account_id = m.account_id AND p.id = m.place_id
             WHERE m.account_id = :account AND m.id = :message
             """, nativeQuery = true)
