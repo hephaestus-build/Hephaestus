@@ -28,9 +28,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The member routes of a team project's reviews (ADR 0167 decision 3; REVIEWS-CONTRACT W1, W5). A current member and
- * the workspace's staff read the team's reviews; every other reader gets the answer for an unknown review. A joined
- * before the reviews sealed, C after the first one sealed. Each case of the route table has its test. The rows are
+ * The member routes of a team project's reviews. Current members read the team's reviews. Other readers get the
+ * answer for an unknown review. A joined before the reviews sealed, C after the first one sealed. The rows are
  * written with SQL, because nothing writes team reviews yet.
  */
 class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
@@ -168,13 +167,16 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Course staff, a workspace owner or admin outside the team, read the team's reviews as a member does. */
     @Test
-    void shouldShowTheTeamsReviewsToStaffOutsideTheTeam() {
+    void shouldShowTeamReviewsToWorkspaceAdministratorsOnlyAsTeamMembers() {
         UUID review = review(SEALED, CLOSED);
 
         for (var role : List.of(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)) {
             long staff = account(course, role);
+            historyRequest(staff, team).expectStatus().isNotFound().expectBody(Void.class);
+            detail(staff, review).expectStatus().isNotFound().expectBody(Void.class);
+
+            join(team, staff, JOINED);
             assertThat(ids(history(staff, team, 25))).as(role.name()).containsExactly(review.toString());
             var detail = detail(staff, review)
                     .expectStatus()

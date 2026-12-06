@@ -117,7 +117,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
                         notAVersion.getId(), noSuchVersion.getId(), gone.getId(), notTeamWork.getId());
     }
 
-    /** Staff and the team's current members read its reviews through the guard; anyone else reads their metadata. */
+    /** Current team members read its reviews through the guard. Other readers see review metadata. */
     @Test
     void shouldShowATeamReviewOnlyToAReaderWhomTheGuardLetsReadItsTeam() {
         var team = repository(ReviewAudience.TEAM);

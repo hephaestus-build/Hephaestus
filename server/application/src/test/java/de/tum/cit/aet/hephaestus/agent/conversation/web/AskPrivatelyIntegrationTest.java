@@ -198,7 +198,6 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         List<ConversationAnchors.Anchor> anchors = evidence();
         switch (refused) {
             case NOT_A_MEMBER -> asker = account();
-            // Staff read team content on their own routes; this path attaches a team's evidence for its members only.
             case WORKSPACE_ADMIN_OUTSIDE_THE_TEAM -> asker = account(WorkspaceRole.ADMIN);
             case ANOTHER_TEAM -> anchors = withTeam(anchors, team(member));
             case UNKNOWN_ITEM -> anchors = List.of(work(String.valueOf(teamItem + 1000), version.toString()));
