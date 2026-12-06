@@ -156,7 +156,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                         ? MentorAuthorization.Recheck.BUSY
                         : !authorized
                                 ? MentorAuthorization.Recheck.STALE
-                                : grantEnded ? MentorAuthorization.Recheck.GRANT_ENDED : MentorAuthorization.Recheck.CURRENT);
+                                : grantEnded
+                                        ? MentorAuthorization.Recheck.GRANT_ENDED
+                                        : MentorAuthorization.Recheck.CURRENT);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         effects = new MentorEffects(effectRows, actions, secrets, authorization);

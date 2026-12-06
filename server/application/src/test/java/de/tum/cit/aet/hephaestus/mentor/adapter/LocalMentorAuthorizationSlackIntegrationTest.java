@@ -627,7 +627,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var revoke = CompletableFuture.runAsync(() -> grants.revoke(workspaceId(), account));
         reader.commitAfter(
                 revoke,
-                () -> assertThat(revoke).as("the revocation waits for the recheck").isNotDone());
+                () -> assertThat(revoke)
+                        .as("the revocation waits for the recheck")
+                        .isNotDone());
         revoke.join();
 
         assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
@@ -638,8 +640,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     void shouldAnswerBusyWhileARevocationOfTheGrantIsUncommitted() throws Exception {
         grants.grant(workspaceId(), account, 1);
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        var revoking = HeldTransaction.holdIn(
-                transactions, jdbc, () -> grants.revoke(workspaceId(), account));
+        var revoking = HeldTransaction.holdIn(transactions, jdbc, () -> grants.revoke(workspaceId(), account));
 
         try {
             assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);

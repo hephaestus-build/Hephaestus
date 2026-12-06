@@ -219,7 +219,11 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 Guard.GRANT,
                 onBusy,
                 () -> grants.holdActive(
-                        stamp.accountId(), slack.workspaceId(), slack.bindingId(), held.teamId(), slack.nativeActorId()));
+                        stamp.accountId(),
+                        slack.workspaceId(),
+                        slack.bindingId(),
+                        held.teamId(),
+                        slack.nativeActorId()));
         return switch (grant) {
             case Hold.Held<Long>(Long current) ->
                 current == stamp.consentEpoch() ? Recheck.CURRENT : Recheck.GRANT_ENDED;

@@ -123,7 +123,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldPutTheGrantGenerationInTheConsentEpochOfADirectMessage() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(new Hold.Held<>(17L));
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(new Hold.Held<>(17L));
 
         ScopeStamp stamp = stamp(authorization.captureSlack(ACTOR, BINDING, DM));
 
@@ -141,7 +142,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldAdmitOnTheDefaultListWithoutAGrant() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(Hold.missing());
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(Hold.missing());
 
         assertThat(stamp(authorization.captureSlack(ACTOR, BINDING, DM)).consentEpoch())
                 .isEqualTo(ScopeStamp.NO_GRANT);
@@ -151,7 +153,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldReadNoGrantOutsideADirectMessage() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(new Hold.Held<>(17L));
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(new Hold.Held<>(17L));
 
         assertThat(stamp(authorization.captureSlack(ACTOR, BINDING, CHANNEL)).consentEpoch())
                 .isEqualTo(ScopeStamp.NO_GRANT);
@@ -162,7 +165,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldAnswerBusyAtCaptureWhileARevocationHoldsTheGrant() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(new Hold.Busy<>());
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(new Hold.Busy<>());
 
         assertThat(authorization.captureSlack(ACTOR, BINDING, DM)).isEqualTo(new Capture.Busy());
         verify(grants, times(LocalMentorAuthorization.READS))
@@ -174,7 +178,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldKeepAStampCurrentWhileItsGrantHoldsAtTheSameGeneration() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(new Hold.Held<>(17L));
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(new Hold.Held<>(17L));
 
         assertThat(authorization.recheck(granted(17), DM)).isEqualTo(Recheck.CURRENT);
         var order = inOrder(accounts, workspaces, bindings, grants);
@@ -188,7 +193,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldEndTheGrantNotTheRequestWhenTheGrantIsRevoked() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(Hold.missing());
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(Hold.missing());
 
         assertThat(authorization.recheck(granted(17), DM)).isEqualTo(Recheck.GRANT_ENDED);
     }
@@ -197,7 +203,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldEndTheOldGrantAndStampTheNewGenerationAfterAGrantAgain() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(new Hold.Held<>(23L));
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(new Hold.Held<>(23L));
 
         assertThat(authorization.recheck(granted(17), DM)).isEqualTo(Recheck.GRANT_ENDED);
         assertThat(stamp(authorization.captureSlack(ACTOR, BINDING, DM)).consentEpoch())
@@ -208,7 +215,8 @@ class LocalMentorAuthorizationTest {
     @Test
     void shouldAnswerBusyAtRecheckWhileARevocationHoldsTheGrant() {
         slackGuardsHold();
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(new Hold.Busy<>());
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(new Hold.Busy<>());
 
         assertThat(authorization.recheck(granted(17), DM)).isEqualTo(Recheck.BUSY);
         assertThat(count("grant", "busy")).isEqualTo(1);
@@ -228,7 +236,8 @@ class LocalMentorAuthorizationTest {
         verify(grants, never()).holdActive(anyLong(), anyLong(), anyLong(), anyString(), anyString());
 
         when(workspaces.holdMember(WORKSPACE, ACCOUNT)).thenReturn(new Hold.Held<>(9L));
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(Hold.missing());
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(Hold.missing());
         assertThat(stamp(authorization.captureSlack(ACTOR, BINDING, DM)).consentEpoch())
                 .isEqualTo(ScopeStamp.NO_GRANT);
     }
@@ -246,7 +255,8 @@ class LocalMentorAuthorizationTest {
         verify(grants, never()).holdActive(anyLong(), anyLong(), anyLong(), anyString(), anyString());
 
         when(accounts.holdLinked(ACCOUNT, PROVIDER, SLACK_USER, TEAM)).thenReturn(new Hold.Held<>(4L));
-        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER)).thenReturn(Hold.missing());
+        when(grants.holdActive(ACCOUNT, WORKSPACE, CONNECTION, TEAM, SLACK_USER))
+                .thenReturn(Hold.missing());
         ScopeStamp relinked = stamp(authorization.captureSlack(ACTOR, BINDING, DM));
         assertThat(relinked.accountGeneration()).isEqualTo(4);
         assertThat(relinked.consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
@@ -270,7 +280,8 @@ class LocalMentorAuthorizationTest {
         when(accounts.holdActive(ACCOUNT)).thenReturn(new Hold.Held<>(3L));
 
         assertThat(authorization.recheck(
-                        new ScopeStamp(ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, 17, new AuthorityScope.Personal()), APP))
+                        new ScopeStamp(ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, 17, new AuthorityScope.Personal()),
+                        APP))
                 .isEqualTo(Recheck.STALE);
     }
 
