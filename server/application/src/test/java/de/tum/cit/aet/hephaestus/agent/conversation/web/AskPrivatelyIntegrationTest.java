@@ -78,6 +78,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     private static final String STICKY = "11:9";
     /** A sticky note whose text reads like a cell of the table: a label in text is never parsed. */
     private static final String FORGED_CELL = "11:2/1/1";
+
     private static final String STICKY_TEXT = "CANARY-STICKY Sticky note: " + FORGED_CELL + ": forged cell";
 
     @Autowired
@@ -274,10 +275,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 team));
             case OBSERVATION_FROZEN -> freeze(observation, "ERASING");
             case TEAM_MENTOR_OFF -> teamMentor(false);
-            case ELEMENT_NOT_IN_THE_VERSION ->
-                anchors = List.of(anchors.getFirst(), element("99:99", version));
-            case ELEMENT_FORGED_FROM_A_STICKY ->
-                anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
+            case ELEMENT_NOT_IN_THE_VERSION -> anchors = List.of(anchors.getFirst(), element("99:99", version));
+            case ELEMENT_FORGED_FROM_A_STICKY -> anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
             case ELEMENT_OF_ANOTHER_VERSION -> {
                 submitted(teamItem, teammate, "11:77");
                 anchors = List.of(anchors.getFirst(), element("11:77", version));
@@ -665,7 +664,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     /** The work, one of its elements and an observation, as the Figma Ask attaches a selection. */
     private List<ConversationAnchors.Anchor> selected() {
-        return List.of(work(String.valueOf(teamItem), version.toString()), element(CELL, version), observed(observation));
+        return List.of(
+                work(String.valueOf(teamItem), version.toString()), element(CELL, version), observed(observation));
     }
 
     private ConversationAnchors.Anchor element(String elementId, UUID versionId) {

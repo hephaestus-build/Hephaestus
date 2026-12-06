@@ -2372,7 +2372,7 @@ export const ConversationSchema = {
 export const ConversationAnchorKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["WORK_ITEM", "OBSERVATION"],
+	examples: ["WORK_ITEM", "ELEMENT", "OBSERVATION"],
 } as const;
 
 export const ConversationAnchorUseSchema = {
@@ -2390,7 +2390,7 @@ export const ConversationAnchorUseSchema = {
 		label: {
 			type: "string",
 			description:
-				"The version's title or the observation's practice; absent when it is not available, or for a version without a title",
+				"The version's title, the element's label or the observation's practice; absent when it is not available, or for a version without a title",
 		},
 	},
 	required: ["available", "kind"],
@@ -2853,8 +2853,9 @@ export const ConversationTurnAnchorSchema = {
 	properties: {
 		id: {
 			type: "string",
-			description: "WORK_ITEM: the team item's id. OBSERVATION: the observation's id.",
-			maxLength: 64,
+			description:
+				"WORK_ITEM: the team item's id. ELEMENT: the element's id in the version's snapshot. OBSERVATION: the observation's id.",
+			maxLength: 128,
 			minLength: 0,
 		},
 		kind: {
@@ -2863,7 +2864,7 @@ export const ConversationTurnAnchorSchema = {
 		revision: {
 			type: "string",
 			description:
-				"WORK_ITEM: the submitted version's id. OBSERVATION: the observation's id again.",
+				"WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION: the observation's id again.",
 			maxLength: 64,
 			minLength: 0,
 		},
@@ -2934,11 +2935,11 @@ export const ConversationTurnRequestSchema = {
 		anchors: {
 			type: "array",
 			description:
-				"Team evidence to answer from, in order: the team's work at one version first, then at most three observations of that version. Any one that the developer cannot read now refuses the whole question (conversation-rejected), and nothing is stored.",
+				"Team evidence to answer from, in order: the team's work at one version first, then at most eight elements of that version, then at most three observations of that version. Any one that the developer cannot read now, or an element id that the version does not hold, refuses the whole question (conversation-rejected), and nothing is stored.",
 			items: {
 				$ref: "#/components/schemas/ConversationTurnAnchor",
 			},
-			maxItems: 4,
+			maxItems: 12,
 		},
 		pageContext: {
 			type: "string",

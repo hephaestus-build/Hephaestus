@@ -186,7 +186,11 @@ public class ConversationAnchors {
                 case ELEMENT -> {
                     var element = element(anchor, first) ? elements.get(anchor.id()) : null;
                     checked.add(new Checked(
-                            Kind.ELEMENT, anchor, element != null, element == null ? null : element.label(), element,
+                            Kind.ELEMENT,
+                            anchor,
+                            element != null,
+                            element == null ? null : element.label(),
+                            element,
                             null));
                 }
                 case OBSERVATION -> {

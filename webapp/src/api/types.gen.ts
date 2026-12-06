@@ -1174,7 +1174,7 @@ export type ConversationAnchorUse = {
 	available: boolean;
 	kind: ConversationAnchorKind;
 	/**
-	 * The version's title or the observation's practice; absent when it is not available, or for a version without a title
+	 * The version's title, the element's label or the observation's practice; absent when it is not available, or for a version without a title
 	 */
 	label?: string;
 };
@@ -1480,12 +1480,12 @@ export type ConversationTurn = {
  */
 export type ConversationTurnAnchor = {
 	/**
-	 * WORK_ITEM: the team item's id. OBSERVATION: the observation's id.
+	 * WORK_ITEM: the team item's id. ELEMENT: the element's id in the version's snapshot. OBSERVATION: the observation's id.
 	 */
 	id: string;
 	kind: ConversationAnchorKind;
 	/**
-	 * WORK_ITEM: the submitted version's id. OBSERVATION: the observation's id again.
+	 * WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION: the observation's id again.
 	 */
 	revision: string;
 	/**
@@ -1534,7 +1534,7 @@ export type ConversationTurnPhase = string;
  */
 export type ConversationTurnRequest = {
 	/**
-	 * Team evidence to answer from, in order: the team's work at one version first, then at most three observations of that version. Any one that the developer cannot read now refuses the whole question (conversation-rejected), and nothing is stored.
+	 * Team evidence to answer from, in order: the team's work at one version first, then at most eight elements of that version, then at most three observations of that version. Any one that the developer cannot read now, or an element id that the version does not hold, refuses the whole question (conversation-rejected), and nothing is stored.
 	 */
 	anchors?: Array<ConversationTurnAnchor>;
 	/**
