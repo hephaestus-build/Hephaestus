@@ -1,16 +1,23 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -61,6 +68,11 @@ class CompositionClosedDestinationTest {
                 server.job,
                 identity,
                 new CompositionSessions.ToolCall(destination, "check", "check_package", arguments, null, deadline));
+        verify(server.admission)
+                .checkPackage(
+                        eq(identity),
+                        argThat(batch -> batch.composition().size() == 2
+                                && batch.basisResultIds().contains(answered.resultId())));
         var mapper = new JsonMapper();
         var receipt = mapper.readTree(checked.text());
         var publish = JsonNodeFactory.instance
@@ -81,6 +93,84 @@ class CompositionClosedDestinationTest {
         var publishedReceipt = mapper.readTree(published.text());
         assertThat(publishedReceipt.path("feedbackIds").size()).isEqualTo(1);
         assertThat(publishedReceipt.has("digest")).isFalse();
+    }
+
+    @Test
+    void shouldCheckPublishAndCloseAConversationBatchWithThirtyPendingPractices() throws Exception {
+        var replay = ComposerReplay.load("resumed-private");
+        replay.putObject("earlierDecisions");
+        var basis = ComposerReplay.basis(replay);
+        var input = (ObjectNode) basis.admission();
+        input.withObject("/practicePageSupport").put("state", "REFUSED");
+        var admitted = input.withArray("admitted");
+        var conversation = input.withObject("/conversationEligibility").withArray("results");
+        var template = (ObjectNode) admitted.get(1);
+        IntStream.range(1, 30).forEach(i -> {
+            var result = UUID.randomUUID().toString();
+            var added = template.deepCopy().put("resultId", result).put("practiceSlug", "pending-" + i);
+            ((ObjectNode) added.withArray("problems").get(0))
+                    .put("id", UUID.randomUUID().toString());
+            admitted.add(added);
+            conversation.addObject().put("resultId", result).put("decision", "ADMIT");
+        });
+        var server = new ComposerReplay.Server(basis);
+        var read = server.compositionAdmissions.compositionAdmission(server.job);
+        var destination = FeedbackDestination.CONVERSATION;
+        var pending = read.response().admitted().stream()
+                .skip(1)
+                .filter(row -> row.outcome() == ResultOutcome.NOT_MET)
+                .toList();
+        assertThat(pending).hasSize(30);
+        when(server.compositionAdmissions.compositionAdmission(server.job))
+                .thenReturn(new CompositionAdmissions.CompositionAdmission(
+                        read.response(),
+                        pending.stream()
+                                .flatMap(result -> result.problems().stream())
+                                .map(problem -> problem.id())
+                                .collect(Collectors.toSet()),
+                        Map.of(
+                                destination,
+                                pending.stream()
+                                        .map(result -> result.resultId())
+                                        .toList())));
+
+        var sessions = server.sessions();
+        var identity = identity(server);
+        var deadline = Instant.now().plusSeconds(60);
+        var checked = sessions.tool(
+                server.job,
+                identity,
+                new CompositionSessions.ToolCall(
+                        destination,
+                        "check",
+                        "check_package",
+                        replay.path("responses").path(2).path("arguments"),
+                        null,
+                        deadline));
+        verify(server.admission)
+                .checkPackage(eq(identity), argThat(batch -> batch.composition().size() == 31));
+        var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
+        assertThat(sessions.tool(
+                                server.job,
+                                identity,
+                                new CompositionSessions.ToolCall(
+                                        destination,
+                                        "publish",
+                                        "publish_package",
+                                        JsonNodeFactory.instance.objectNode().put("draftId", id),
+                                        null,
+                                        deadline))
+                        .published())
+                .isTrue();
+        assertThat(server.closing().close(server.job, identity, Map.of())).isNull();
+        assertThat(server.accepted)
+                .singleElement()
+                .satisfies(batch -> assertThat(batch.composition()).hasSize(31));
+    }
+
+    private static ResultAdmissionService.AdmissionIdentity identity(ComposerReplay.Server server) {
+        return new ResultAdmissionService.AdmissionIdentity(
+                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
     }
 
     @Test

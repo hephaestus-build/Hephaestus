@@ -173,6 +173,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             entries.add(new PrivateFeedbackHistory.Entry(
                     facts.entry(),
                     facts.support().stream()
+                            .filter(result -> facts.entry().resultIds().contains(result.getId()))
                             .map(result -> new PrivateFeedbackHistory.Basis(
                                     result.getId(),
                                     Objects.requireNonNull(slugs.get(result.getId())),
@@ -459,6 +460,9 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             withdrawn,
                             textAllowed)
                     : null;
+            var shownEdges = edges.stream()
+                    .filter(edge -> !FeedbackDisplayEvidence.excludes(row, edge.ordinal()))
+                    .toList();
             var visible = new FeedbackHistoryEntry(
                     row.getId(),
                     row.getReviewId(),
@@ -469,8 +473,11 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     body,
                     row.getCreatedAt(),
                     row.getDeliveredAt(),
-                    ids,
-                    edges.stream()
+                    shownEdges.stream()
+                            .map(FeedbackBasisRepository.ReadRow::resultId)
+                            .distinct()
+                            .toList(),
+                    shownEdges.stream()
                             .map(FeedbackBasisRepository.ReadRow::problemId)
                             .filter(Objects::nonNull)
                             .distinct()

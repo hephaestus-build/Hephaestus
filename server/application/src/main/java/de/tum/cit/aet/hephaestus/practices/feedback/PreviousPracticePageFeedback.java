@@ -26,7 +26,15 @@ public class PreviousPracticePageFeedback {
     private final FeedbackVisibilityService visibility;
 
     public record Previous(
-            UUID id, Instant preparedAt, @Nullable Instant closedAt, boolean withdrawn) {
+            UUID id,
+            Instant preparedAt,
+            @Nullable Instant closedAt,
+            boolean withdrawn,
+            @Nullable Instant deliveryClosedAt) {
+        public Previous(UUID id, Instant preparedAt, @Nullable Instant closedAt, boolean withdrawn) {
+            this(id, preparedAt, closedAt, withdrawn, closedAt);
+        }
+
         public boolean isOpen() {
             return closedAt == null && !withdrawn;
         }
@@ -34,6 +42,10 @@ public class PreviousPracticePageFeedback {
         public Instant nextEvidenceSince(Instant windowStart) {
             Instant leftOff = closedAt == null ? preparedAt : closedAt;
             return leftOff.isAfter(windowStart) ? leftOff : windowStart;
+        }
+
+        public Instant deliveryEvidenceSince() {
+            return deliveryClosedAt == null ? preparedAt : deliveryClosedAt;
         }
     }
 
@@ -52,12 +64,14 @@ public class PreviousPracticePageFeedback {
         var changedAt = basis.practiceChangedAt(evidence);
         var work = basis.workResolutions(workspaceId, List.of(feedback), evidence, changedAt, now)
                 .getOrDefault(feedback.getId(), WorkResolution.NONE);
-        var answer = (answerAsOf == null
-                        ? responses.findCurrent(workspaceId, feedback.getId())
-                        : responses.findCurrentBefore(workspaceId, feedback.getId(), answerAsOf))
-                .map(FeedbackResponseDTO::from)
-                .orElse(null);
-        var closure = FeedbackClosure.of(
+        var answer = answerAsOf == null
+                ? null
+                : responses
+                        .findCurrentBefore(workspaceId, feedback.getId(), answerAsOf)
+                        .map(FeedbackResponseDTO::from)
+                        .orElse(null);
+        var closure = FeedbackClosure.of(work.resolvedAt(), null, changedAt.get(feedback.getId()));
+        var deliveryClosure = FeedbackClosure.of(
                 work.resolvedAt(),
                 PracticePageFeedbackBasis.resolvedByDeveloperAt(answer),
                 changedAt.get(feedback.getId()));
@@ -65,6 +79,7 @@ public class PreviousPracticePageFeedback {
                 feedback.getId(),
                 feedback.getCreatedAt(),
                 closure == null ? null : closure.at(),
-                visibility.withdrawn(workspaceId, feedback.getId())));
+                visibility.withdrawn(workspaceId, feedback.getId()),
+                deliveryClosure == null ? null : deliveryClosure.at()));
     }
 }

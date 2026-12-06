@@ -135,18 +135,20 @@ class FeedbackPreparationServiceTest {
     }
 
     @Test
-    void shouldKeepAnsweredHistoryOutOfThePreparedCardsEvidence() {
+    void shouldKeepAnsweredHistoryInTheBasisAndOmitItFromTheCardsEvidence() {
         UUID answered = UUID.randomUUID(), visible = UUID.randomUUID();
         var cutoff = now.minusSeconds(1);
-        when(support.select(1, 7, 5, now, cutoff))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(
                         Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
         var window = new FeedbackStore.PageAnswerWindow(cutoff, Set.of(resultId, visible));
 
-        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window)
-                .draft();
-        assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
-        assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, visible);
+        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window);
+        assertThat(prepared.draft().state()).isEqualTo(FeedbackState.READY);
+        assertThat(prepared.draft().basis())
+                .extracting(FeedbackBasisInput::resultId)
+                .containsExactly(resultId, answered, visible);
+        assertThat(prepared.omittedEvidenceOrdinals()).containsExactly(1);
     }
 
     @Test

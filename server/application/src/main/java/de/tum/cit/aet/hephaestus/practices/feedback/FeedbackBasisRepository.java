@@ -212,7 +212,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds) AND fresh.key IS NOT NULL
           AND current_result.person_account_id=:developerId
           AND answer.resolution IN ('DISAGREE','NOT_APPLICABLE')
-        """, nativeQuery = true)
+          AND\s""" + FeedbackDisplayEvidence.COMMUNICATED, nativeQuery = true)
     List<UUID> findAnsweredProblems(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,

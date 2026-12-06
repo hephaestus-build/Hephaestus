@@ -8,10 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultQueryService;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,16 +20,12 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FeedbackBasisRead {
-    static final String PAGE_STAFF_BASIS = "pageStaffBasis";
-    private static final JsonMapper JSON = new JsonMapper();
-
     private final FeedbackBasisRepository basis;
     private final ResultRepository results;
     private final ResultViewQuery views;
@@ -48,31 +41,14 @@ public class FeedbackBasisRead {
         }
     }
 
-    public Snapshot read(Feedback feedback) {
-        return Objects.requireNonNull(
-                readAll(feedback.getWorkspaceId(), List.of(feedback)).get(feedback.getId()));
+    public Snapshot read(long workspaceId, UUID feedbackId) {
+        return Objects.requireNonNull(readAll(workspaceId, List.of(feedbackId)).get(feedbackId));
     }
 
-    public Map<UUID, Snapshot> readAll(long workspaceId, List<Feedback> feedback) {
-        if (feedback.isEmpty()) return Map.of();
-        var feedbackIds = feedback.stream().map(Feedback::getId).toList();
-        var byFeedback = basis.findReadRows(workspaceId, feedbackIds).stream()
-                .collect(Collectors.groupingBy(FeedbackBasisRepository.ReadRow::feedbackId));
-        var projectedPages = new HashSet<UUID>();
-        for (var row : feedback) {
-            var stored = row.getComposition().path(PAGE_STAFF_BASIS);
-            if (row.getDestination() != FeedbackDestination.PRACTICE_PAGE || !stored.isArray()) continue;
-            var projected = new ArrayList<FeedbackBasisRepository.ReadRow>();
-            for (var edge : stored) {
-                var input = JSON.treeToValue(edge, FeedbackBasisInput.class);
-                projected.add(new FeedbackBasisRepository.ReadRow(
-                        row.getId(), input.resultId(), input.problemId(), input.ordinal()));
-            }
-            byFeedback.put(row.getId(), projected);
-            projectedPages.add(row.getId());
-        }
-        var ids = byFeedback.values().stream()
-                .flatMap(List::stream)
+    public Map<UUID, Snapshot> readAll(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        var edges = basis.findReadRows(workspaceId, feedbackIds);
+        var ids = edges.stream()
                 .map(FeedbackBasisRepository.ReadRow::resultId)
                 .distinct()
                 .toList();
@@ -80,16 +56,10 @@ public class FeedbackBasisRead {
         var permitted = evidence.permitsHistory(
                 workspaceId, support.stream().map(Result::facts).toList(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var byResult = support.stream().collect(Collectors.toMap(Result::getId, Function.identity()));
+        var byFeedback = edges.stream().collect(Collectors.groupingBy(FeedbackBasisRepository.ReadRow::feedbackId));
         Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
-        for (var row : feedback) {
-            var selected = byFeedback.getOrDefault(row.getId(), List.of());
-            if (projectedPages.contains(row.getId()))
-                selected = selected.stream()
-                        .filter(edge -> {
-                            var result = byResult.get(edge.resultId());
-                            return result != null && Objects.equals(result.getDeveloperId(), row.getDeveloperId());
-                        })
-                        .toList();
+        for (var id : feedbackIds) {
+            var selected = byFeedback.getOrDefault(id, List.of());
             var resultIds = selected.stream()
                     .map(FeedbackBasisRepository.ReadRow::resultId)
                     .distinct()
@@ -101,7 +71,7 @@ public class FeedbackBasisRead {
             var selectedPermitted =
                     resultIds.stream().filter(permitted::contains).collect(Collectors.toSet());
             snapshots.put(
-                    row.getId(),
+                    id,
                     new Snapshot(
                             selected,
                             selectedResults,

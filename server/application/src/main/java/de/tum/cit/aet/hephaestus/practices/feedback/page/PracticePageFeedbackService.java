@@ -179,7 +179,7 @@ public class PracticePageFeedbackService {
             return List.of();
         }
         var ids = feedback.stream().map(Feedback::getId).toList();
-        var evidence = basis.visibleEvidence(workspaceId, ids);
+        var evidence = basis.cardEvidence(workspaceId, feedback);
         var practices = basis.practices(
                 workspaceId,
                 evidence.values().stream().flatMap(Collection::stream).toList());

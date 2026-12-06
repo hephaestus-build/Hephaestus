@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
@@ -114,8 +115,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        // Server withholdings are bounded by the review's eligible results. They share the composer's transaction.
+        var authored = drafts.stream()
+                .filter(draft -> draft.state() != FeedbackState.WITHHELD
+                        || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
+                .count();
         if (workspaceId <= 0
-                || drafts.size() > 30
+                || authored > 30
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
                                 || !draft.reviewId().equals(reviewId))
@@ -353,8 +359,10 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 throw new IllegalArgumentException("On-work copies must match their summary and anchored text.");
         }
         var composition = JsonNodeFactory.instance.objectNode();
-        if (!prepared.staffBasis().isEmpty())
-            composition.set(FeedbackBasisRead.PAGE_STAFF_BASIS, new JsonMapper().valueToTree(prepared.staffBasis()));
+        if (!prepared.omittedEvidenceOrdinals().isEmpty()) {
+            var omitted = composition.putArray(FeedbackDisplayEvidence.OMITTED);
+            prepared.omittedEvidenceOrdinals().forEach(ordinal -> omitted.add(Integer.toString(ordinal)));
+        }
         var row = Feedback.builder()
                 .id(draft.id())
                 .workspaceId(draft.workspaceId())

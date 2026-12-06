@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDisplayEvidence;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
@@ -14,6 +16,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,6 +59,42 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .sorted()
                 .toList();
         assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void onlyTheDeveloperCardUsesFilteredCardEvidence() {
+        var callers = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
+                        && call.getTarget().getName().equals("cardEvidence"))
+                .map(JavaMethodCall::getOriginOwner)
+                .map(JavaClass::getSimpleName)
+                .distinct()
+                .toList();
+        assertThat(callers).containsExactly("PracticePageFeedbackService");
+
+        var projectionReaders = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackDisplayEvidence")
+                        && call.getTarget().getName().equals("excludes"))
+                .map(JavaMethodCall::getOriginOwner)
+                .map(JavaClass::getSimpleName)
+                .distinct()
+                .toList();
+        assertThat(projectionReaders).containsExactlyInAnyOrder("PracticePageFeedbackBasis", "Page");
+
+        var projectionQueries = classes.stream()
+                .flatMap(type -> type.getMethods().stream())
+                .filter(method -> method.isAnnotatedWith(Query.class)
+                        && method.getAnnotationOfType(Query.class)
+                                .value()
+                                .contains(FeedbackDisplayEvidence.COMMUNICATED))
+                .map(method -> method.getOwner().getSimpleName() + "#" + method.getName())
+                .distinct()
+                .toList();
+        assertThat(projectionQueries)
+                .containsExactlyInAnyOrder(
+                        "FeedbackBasisRepository#findAnsweredProblems", "ResultCommunicationRepository#ownFeedback");
     }
 
     private static Stream<JavaClass> profileControllers() {

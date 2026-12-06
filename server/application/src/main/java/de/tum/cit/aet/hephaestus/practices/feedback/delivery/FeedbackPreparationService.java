@@ -53,7 +53,7 @@ public class FeedbackPreparationService {
     private final PracticePageSupportReader pageSupport;
     private final FeedbackCompositionContextService composition;
 
-    public record Preparation(FeedbackDraft draft, @Nullable UUID replacesId, List<FeedbackBasisInput> staffBasis) {}
+    public record Preparation(FeedbackDraft draft, @Nullable UUID replacesId, List<Integer> omittedEvidenceOrdinals) {}
 
     public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing) {
         return prepare(draft, existing, false);
@@ -98,7 +98,6 @@ public class FeedbackPreparationService {
         String body = clean(rendered);
         FeedbackStopReason reason = draft.stopReason();
         UUID replacesId = null;
-        List<FeedbackBasisInput> staffBasis = List.of();
         var trace = draft.composition();
         if (trace != null && trace.replacesId() != null) {
             if (draft.destination() != FeedbackDestination.CONVERSATION || trace.primaryResultId() == null)
@@ -140,11 +139,7 @@ public class FeedbackPreparationService {
             } else {
                 var now = clock.instant();
                 var selection = pageSupport.select(
-                        draft.workspaceId(),
-                        draft.developerId(),
-                        primary.getPracticeId(),
-                        now,
-                        window == null ? null : window.asOf());
+                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), now, null);
                 var selectedIds =
                         selection.evidence().stream().map(Result::getId).toList();
                 if (support.stream()
@@ -164,13 +159,6 @@ public class FeedbackPreparationService {
                                     .noneMatch(row -> row.getRecordedAt()
                                             .isAfter(prior.get().nextEvidenceSince(Instant.EPOCH))))
                         reason = FeedbackStopReason.NOTHING_NEW;
-                }
-                if (window != null && reason == null) {
-                    var visible = support.stream()
-                            .filter(row -> window.occurrenceIds().contains(row.getId()))
-                            .toList();
-                    if (visible.size() < support.size()) staffBasis = withSupport(draft, ids, support);
-                    support = visible;
                 }
             }
         }
@@ -234,6 +222,16 @@ public class FeedbackPreparationService {
         }
         if (reason == null && body == null && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;
+        var omitted = window != null
+                        && draft.destination() == FeedbackDestination.PRACTICE_PAGE
+                        && existing.isEmpty()
+                        && reason == null
+                ? edges.stream()
+                        .filter(edge -> !ids.contains(edge.resultId())
+                                && !window.occurrenceIds().contains(edge.resultId()))
+                        .map(FeedbackBasisInput::ordinal)
+                        .toList()
+                : List.<Integer>of();
         return new Preparation(
                 new FeedbackDraft(
                         draft.id(),
@@ -254,7 +252,7 @@ public class FeedbackPreparationService {
                         null,
                         draft.model()),
                 replacesId,
-                staffBasis);
+                omitted);
     }
 
     private static List<FeedbackBasisInput> withSupport(

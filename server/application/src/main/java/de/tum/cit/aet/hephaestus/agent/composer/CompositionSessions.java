@@ -597,7 +597,9 @@ public class CompositionSessions {
                             + (missing.isEmpty() ? "" : " Decide all eligible practices: " + missing));
         try {
             var proposal = CompositionPackages.pieces(inspected.feedback, targets, piece -> primary(state, piece));
-            admission.checkPackage(identity, proposal);
+            var pending = state.nothingNew().getOrDefault(destination, List.of());
+            admission.checkPackage(
+                    identity, CompositionPackages.withPrivateWithholdings(proposal, destination, pending));
             String id = proposal.draftId(job.getReviewId());
             return new Answered(
                     ToolResult.text(checkedReceipt(id, List.of())),

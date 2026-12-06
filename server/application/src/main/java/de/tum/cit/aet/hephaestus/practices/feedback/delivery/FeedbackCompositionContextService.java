@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
+import de.tum.cit.aet.hephaestus.practices.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
@@ -150,18 +151,25 @@ public class FeedbackCompositionContextService {
                                 answerAsOf,
                                 reviewId);
                 // An occurrence carries result-level words. Keep them out if they could include an answered problem.
+                var deliverySince = selection
+                        .previous()
+                        .map(PreviousPracticePageFeedback.Previous::deliveryEvidenceSince)
+                        .orElse(Instant.MIN);
+                var byResult = support.stream().collect(Collectors.toMap(Result::getId, row -> row));
                 var visible = authorized.stream()
+                        .filter(entry -> entry.recordedAt().isAfter(deliverySince))
                         .filter(entry ->
                                 entry.problems().stream().noneMatch(problem -> answered.contains(problem.problemId())))
                         .toList();
-                var byResult = support.stream().collect(Collectors.toMap(Result::getId, row -> row));
                 if (candidates.stream().allMatch(row -> answeredResultIds.contains(row.getId()))
                         || (visible.size() < authorized.size()
-                                && !pageRouter.supportsPattern(
-                                        about,
-                                        visible.stream()
-                                                .map(entry -> Objects.requireNonNull(byResult.get(entry.resultId())))
-                                                .toList()))) {
+                                && (visible.isEmpty()
+                                        || !pageRouter.supportsPattern(
+                                                about,
+                                                visible.stream()
+                                                        .map(entry ->
+                                                                Objects.requireNonNull(byResult.get(entry.resultId())))
+                                                        .toList())))) {
                     decision =
                             new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
                 } else {

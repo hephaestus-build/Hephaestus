@@ -49,7 +49,7 @@ class PreviousPracticePageFeedbackTest {
         var card = Feedback.builder().id(id).createdAt(cutoff.minusSeconds(30)).build();
         when(feedback.findLatestPracticePage(1, 2, "testing")).thenReturn(List.of(card));
         when(basis.visibleEvidence(1, List.of(id))).thenReturn(Map.of(id, List.of()));
-        when(responses.findCurrent(1, id))
+        when(responses.findCurrentBefore(1, id, now.plusSeconds(1)))
                 .thenReturn(Optional.of(FeedbackResponse.builder()
                         .createdAt(now)
                         .resolution(FeedbackResolution.NOT_APPLICABLE)
@@ -58,8 +58,10 @@ class PreviousPracticePageFeedbackTest {
         when(visibility.withdrawn(1, id)).thenReturn(true);
         var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility);
 
-        assertThat(previous.find(1, 2, "testing", now, null).orElseThrow().closedAt())
-                .isEqualTo(now);
+        var afterAnswer =
+                previous.find(1, 2, "testing", now, now.plusSeconds(1)).orElseThrow();
+        assertThat(afterAnswer.closedAt()).isNull();
+        assertThat(afterAnswer.deliveryEvidenceSince()).isEqualTo(now);
         var atCutoff = previous.find(1, 2, "testing", now, cutoff).orElseThrow();
         assertThat(atCutoff.closedAt()).isNull();
         assertThat(atCutoff.withdrawn()).isTrue();

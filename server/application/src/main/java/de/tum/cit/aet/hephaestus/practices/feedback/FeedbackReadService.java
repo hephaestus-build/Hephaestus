@@ -93,7 +93,7 @@ public class FeedbackReadService {
                 queries.locations(workspaceId, List.of(id), content.teamsParameter(), content.endedReviewsParameter())
                         .getFirst()
                         .getLocation());
-        var selected = basisRead.read(row);
+        var selected = basisRead.read(workspaceId, id);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()

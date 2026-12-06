@@ -442,6 +442,9 @@ final class ComposerReplay {
             when(compositionAdmissions.compositionAdmission(job))
                     .thenAnswer(invocation ->
                             new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+            when(compositionAdmissions.beforeAnswers(job))
+                    .thenAnswer(invocation ->
+                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
             JsonNode history = basis.history();
             if (history != null)
                 when(admission.publicFeedbackHistory(any()))

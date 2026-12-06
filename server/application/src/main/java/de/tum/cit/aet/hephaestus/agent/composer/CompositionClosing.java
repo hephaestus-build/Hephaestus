@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -83,57 +84,94 @@ public class CompositionClosing {
             ReviewJob job,
             ResultAdmissionService.AdmissionIdentity identity,
             Map<FeedbackDestination, CompositionStop> stops) {
-        return close(job, identity, stops, plans.plan(job, identity));
+        var plan = plans.plan(job, identity);
+        if (plan == null) return null;
+        var confirmed = confirmed(job, plan, stops);
+        var original = confirmed.values().stream().anyMatch(CompositionClosing::failed)
+                ? plans.beforeAnswers(job, identity)
+                : null;
+        return close(job, plan, original, confirmed);
     }
 
     private @Nullable CompositionStop close(
             ReviewJob job,
-            ResultAdmissionService.AdmissionIdentity identity,
-            Map<FeedbackDestination, CompositionStop> stops,
-            @Nullable CompositionPlans.Plan plan) {
-        if (plan == null) return null;
+            CompositionPlans.Plan plan,
+            @Nullable CompositionPlans.Plan original,
+            Map<FeedbackDestination, CompositionStop> stops) {
         boolean last = lastAttempt(job);
-        var confirmed = confirmed(job, plan, stops);
-        var requested = Set.copyOf(plan.request().destinations.keySet());
-        var owed = open(plan).stream()
-                .collect(Collectors.groupingBy(Open::destination, LinkedHashMap::new, Collectors.toList()));
+        var projected = routes(plan);
+        var unfiltered = original == null ? projected : routes(original);
+        var destinations = new LinkedHashSet<>(projected.open().keySet());
+        destinations.addAll(unfiltered.open().keySet());
+        destinations.addAll(projected.plan().state().nothingNew().keySet());
+        destinations.addAll(unfiltered.plan().state().nothingNew().keySet());
         CompositionStop handedOn = null;
-        for (var pending : plan.state().nothingNew().entrySet()) {
-            if (pending.getKey() == FeedbackDestination.ON_WORK && plan.state().publicReviewed()) {
+        for (var destination : destinations) {
+            var cause = stops.getOrDefault(destination, CompositionStop.NO_DECISION);
+            var routes = failed(cause) ? unfiltered : projected;
+            if (!routes.requested().contains(destination.name())) continue;
+            var owed = routes.open().getOrDefault(destination, List.of());
+            var pending = routes.plan().state().nothingNew().getOrDefault(destination, List.of());
+            if (destination == FeedbackDestination.ON_WORK
+                    && routes.plan().state().publicReviewed()
+                    && !pending.isEmpty()) {
                 if (repairs.pending(job.getWorkspaceId(), job.getReviewId()))
                     repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.NO_DECISION.name());
                 continue;
             }
-            if (!requested.contains(pending.getKey().name()) || owed.containsKey(pending.getKey())) continue;
-            var stop = new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW);
-            for (var results : pending.getValue())
-                if (!withhold(plan, pending.getKey(), stop, results)) handedOn = stop.cause();
-        }
-        for (var route : owed.entrySet()) {
-            var destination = route.getKey();
-            var stop = route.getValue().getFirst().routingUnavailable()
-                    ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
-                    : stop(identity, destination, confirmed.getOrDefault(destination, CompositionStop.NO_DECISION));
+            if (owed.isEmpty() && pending.isEmpty()) continue;
+            var stop = owed.isEmpty()
+                    ? new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW)
+                    : owed.getFirst().routingUnavailable()
+                            ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
+                            : stop(plan.identity(), destination, cause);
             if (stop.cause().passing() && !last) {
                 if (handedOn == null) handedOn = stop.cause();
                 continue;
             }
-            var pending = plan.state().nothingNew().getOrDefault(destination, List.of());
+
+            var bases = owed.stream().map(Open::resultIds).toList();
             if (pending.isEmpty()) {
-                for (var open : route.getValue())
-                    if (!withhold(plan, destination, stop, open.resultIds()) && handedOn == null)
-                        handedOn = stop.cause();
-            } else {
-                // A retry leaves both sets open. On the final attempt, settle the mixed destination together.
-                var bases = route.getValue().stream().map(Open::resultIds).toList();
-                var batch = CompositionPackages.withPrivateWithholdings(
-                        CompositionPackages.withheldBatch(destination, stop.reason(), bases), destination, pending);
-                if (!withhold(plan, destination, stop, batch, bases.size()) && handedOn == null)
-                    handedOn = stop.cause();
+                for (var ids : bases)
+                    if (!ids.isEmpty()
+                            && !withhold(
+                                    routes.plan(),
+                                    destination,
+                                    stop,
+                                    CompositionPackages.withheld(destination, stop.reason(), ids),
+                                    1)
+                            && handedOn == null) handedOn = stop.cause();
+                continue;
             }
+            var batch = owed.isEmpty()
+                    ? CompositionPackages.withheldBatch(destination, stop.reason(), pending)
+                    : CompositionPackages.withPrivateWithholdings(
+                            CompositionPackages.withheldBatch(destination, stop.reason(), bases), destination, pending);
+            if (!withhold(
+                            routes.plan(),
+                            destination,
+                            stop,
+                            batch,
+                            batch.composition().size())
+                    && handedOn == null) handedOn = stop.cause();
         }
         if (handedOn != null) count(handedOn, "handed_on", 1);
         return handedOn;
+    }
+
+    private static boolean failed(CompositionStop stop) {
+        return stop != CompositionStop.NO_DECISION;
+    }
+
+    private record Routes(
+            CompositionPlans.Plan plan, Set<String> requested, Map<FeedbackDestination, List<Open>> open) {}
+
+    private Routes routes(CompositionPlans.Plan plan) {
+        // Routing narrows the request, while closing also owes the practices routed out before composition.
+        var requested = Set.copyOf(plan.request().destinations.keySet());
+        var open = open(plan).stream()
+                .collect(Collectors.groupingBy(Open::destination, LinkedHashMap::new, Collectors.toList()));
+        return new Routes(plan, requested, open);
     }
 
     /**
@@ -167,7 +205,8 @@ public class CompositionClosing {
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), stop.name());
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
-        return close(job, identity, all, plans.beforeAnswers(job, identity));
+        var plan = plans.beforeAnswers(job, identity);
+        return plan == null ? null : close(job, plan, null, confirmed(job, plan, all));
     }
 
     /**
@@ -212,14 +251,6 @@ public class CompositionClosing {
                 open.add(new Open(FeedbackDestination.valueOf(destination), notMet(state, slug), false));
         });
         return open;
-    }
-
-    /** Whether the server recorded the withholding; there is nothing to record without results. */
-    private boolean withhold(
-            CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, List<UUID> resultIds) {
-        if (resultIds.isEmpty()) return true;
-        return withhold(
-                plan, destination, stop, CompositionPackages.withheld(destination, stop.reason(), resultIds), 1);
     }
 
     private boolean withhold(

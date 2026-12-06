@@ -1,13 +1,21 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Builds packages by the same calls the composer and closing use. */
 public final class FeedbackPackageFixtures {
@@ -15,6 +23,80 @@ public final class FeedbackPackageFixtures {
 
     public static FeedbackPackage nothingNew(FeedbackDestination destination, UUID result) {
         return CompositionPackages.withheld(destination, FeedbackStopReason.NOTHING_NEW, List.of(result));
+    }
+
+    public static FeedbackPackage quietBatch(FeedbackDestination destination, List<UUID> results) {
+        return new FeedbackPackage(
+                results,
+                results.stream()
+                        .map(result -> quiet(destination, result).composition().getFirst())
+                        .toList(),
+                false,
+                null);
+    }
+
+    public static FeedbackPackage withPending(FeedbackDestination destination, UUID authored, List<UUID> pending) {
+        return CompositionPackages.withPrivateWithholdings(
+                quiet(destination, authored),
+                destination,
+                pending.stream().map(List::of).toList());
+    }
+
+    /** Drives actual closing with the replay's eligible routes and the caller's two sealed result IDs. */
+    public static List<FeedbackPackage> closeConversation(
+            List<UUID> resultIds, Set<UUID> answered, @Nullable CompositionStop cause) throws IOException {
+        var replay = ComposerReplay.load("resumed-private");
+        replay.putObject("earlierDecisions");
+        var basis = ComposerReplay.basis(replay);
+        var input = (ObjectNode) basis.admission();
+        input.withObject("/practicePageSupport").put("state", "REFUSED");
+        var admitted = input.withArray("admitted");
+        var routes = input.withObject("/conversationEligibility").withArray("results");
+        for (int i = 0; i < resultIds.size(); i++) {
+            ((ObjectNode) admitted.get(i)).put("resultId", resultIds.get(i).toString());
+            ((ObjectNode) routes.get(i)).put("resultId", resultIds.get(i).toString());
+        }
+        var server = new ComposerReplay.Server(basis);
+        var read = server.compositionAdmissions.compositionAdmission(server.job);
+        var destination = FeedbackDestination.CONVERSATION;
+        if (!answered.isEmpty()) {
+            var problems = read.response().admitted().stream()
+                    .filter(result -> answered.contains(result.resultId()))
+                    .flatMap(result -> result.problems().stream())
+                    .map(problem -> problem.id())
+                    .collect(Collectors.toSet());
+            when(server.compositionAdmissions.compositionAdmission(server.job))
+                    .thenReturn(new CompositionAdmissions.CompositionAdmission(
+                            read.response(),
+                            problems,
+                            Map.of(
+                                    destination,
+                                    resultIds.stream()
+                                            .filter(answered::contains)
+                                            .toList())));
+        }
+        var identity = new ResultAdmissionService.AdmissionIdentity(
+                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
+        server.closing().close(server.job, identity, cause == null ? Map.of() : Map.of(destination, cause));
+        return server.accepted.stream()
+                .filter(batch -> batch.composition().getFirst().destination() == destination)
+                .toList();
+    }
+
+    public static FeedbackPackage pageCard(UUID result) {
+        var piece = new PrivateFeedback.Piece(
+                FeedbackDestination.PRACTICE_PAGE.name(),
+                "focused-tests",
+                "NEW",
+                List.of(new Evidence.Ref(result.toString(), null)),
+                null,
+                null,
+                List.of(),
+                "Check error paths",
+                "Keep the cause when an operation fails.",
+                "Add a focused regression test.",
+                null);
+        return CompositionPackages.piece(piece, List.of(), result.toString());
     }
 
     public static FeedbackPackage mixedPrivateBatch(

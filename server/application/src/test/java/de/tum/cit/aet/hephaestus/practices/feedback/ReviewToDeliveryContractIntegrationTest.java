@@ -240,6 +240,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -3778,10 +3779,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         assertThat(quietReview(false, false)).isEqualTo(quietReview(true, false));
     }
 
-    @Test
-    void shouldReadTheSameWithholdingDuringAModelOutageWithOrWithoutAnAnswer() {
-        assertThat(quietReview(false, false, CompositionStop.MODEL_UNAVAILABLE))
-                .isEqualTo(quietReview(true, false, CompositionStop.MODEL_UNAVAILABLE));
+    @ParameterizedTest
+    @EnumSource(
+            value = CompositionStop.class,
+            names = {"MODEL_UNAVAILABLE", "BUDGET"})
+    void shouldReadTheSameWithholdingDuringAClaimTimeStopWithOrWithoutAnAnswer(CompositionStop stop) {
+        assertThat(quietReview(false, false, stop)).isEqualTo(quietReview(true, false, stop));
     }
 
     private byte[] quietReview(boolean answered, boolean sibling) {
