@@ -501,7 +501,9 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         Ask.Asked asked = asked(questions.ask(question(workspaceId, "In the workspace")));
         Map<String, String> before = snapshot(asked);
 
-        assertThat(questions.deleteConversation(owner, workspaceId)).isTrue();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> assertThat(questions.deleteConversation(owner, workspaceId))
+                        .isTrue());
         Map<String, List<UUID>> fact = fact("mentorPlaceIds", asked.placeId());
         restore(before);
         replay(fact);
