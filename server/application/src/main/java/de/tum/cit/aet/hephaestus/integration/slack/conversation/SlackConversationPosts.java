@@ -30,8 +30,6 @@ import org.jspecify.annotations.Nullable;
 /** What Hephaestus's Slack messages look like: answer blocks, notification text, feedback buttons and post metadata. */
 public final class SlackConversationPosts {
 
-    private static final String NOTICE_EVENT_TYPE = "heph_notice";
-
     private static final Pattern DELIVERY_KEY = Pattern.compile("(slack|task|channel|notify|card):v1:[0-9a-f]{40}");
 
     /** The {@code action_id} of the feedback buttons under an answer in a Slack thread. */
@@ -82,23 +80,6 @@ public final class SlackConversationPosts {
                 .filter(delivery ->
                         delivery.kind() == SlackKind.NOTIFY && delivery.key().equals(deliveryKey))
                 .isPresent();
-    }
-
-    /** Used by SlackConsentAdapter. BL-SLACK-TRANSPORT unit 5 removes this writer and its reader. */
-    static Message.Metadata noticeMetadata(UUID actionId) {
-        return Message.Metadata.builder()
-                .eventType(NOTICE_EVENT_TYPE)
-                .eventPayload(Map.of("action_id", actionId.toString()))
-                .build();
-    }
-
-    static boolean isNoticeOf(Message message, UUID actionId) {
-        var metadata = message.getMetadata();
-        return metadata != null
-                && NOTICE_EVENT_TYPE.equals(metadata.getEventType())
-                && metadata.getEventPayload() != null
-                && actionId.toString()
-                        .equals(String.valueOf(metadata.getEventPayload().get("action_id")));
     }
 
     /** Whether Slack returned a post with this delivery key. */

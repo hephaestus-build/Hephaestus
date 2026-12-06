@@ -200,23 +200,14 @@ class SlackPostAdapter implements ActionAdapter {
 
     ActionResult postNotice(ActionAttempt attempt, Post post, boolean readBeforeWrite, int readbackPages) {
         String key = attempt.deliveryKey();
-        if (!key.startsWith("notify:v1:")) return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
+        // A notice carries its action's delivery key: a notify key, or the channel key of the consent announcement.
+        if (!key.startsWith("notify:v1:") && !key.startsWith("channel:v1:"))
+            return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
         return post(
                 attempt,
                 post,
                 SlackConversationPosts.noticeMetadata(key),
                 message -> SlackConversationPosts.isNoticeOf(message, key),
-                readBeforeWrite,
-                readbackPages,
-                () -> true);
-    }
-
-    ActionResult postNotice(ActionAttempt attempt, UUID marker, Post post, boolean readBeforeWrite, int readbackPages) {
-        return post(
-                attempt,
-                post,
-                SlackConversationPosts.noticeMetadata(marker),
-                message -> SlackConversationPosts.isNoticeOf(message, marker),
                 readBeforeWrite,
                 readbackPages,
                 () -> true);

@@ -7,8 +7,8 @@ page_type: how-to
 This release changes the marker on Slack replies and notices. Settle writes that started on the old
 release before you upgrade. Posts remain in Slack during the upgrade.
 
-1. Pause new Slack submissions and scheduled Slack notices.
-2. Let the old release drain queued Slack replies and notices and settle every write that started.
+1. Pause new Slack submissions, channel consent announcements and scheduled Slack notices.
+2. Let the old release drain queued Slack replies, notices and consent announcements and settle every write that started.
    For a write with an unknown outcome,
    check the destination in Slack and record the result before you continue.
 3. Use the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades). Keep every runtime role
