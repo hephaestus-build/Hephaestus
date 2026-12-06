@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -57,4 +58,12 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT p FROM LoginProvider p WHERE p.registrationId = :registrationId")
     Optional<LoginProvider> findByRegistrationIdForShare(@Param("registrationId") String registrationId);
+
+    @Modifying
+    @Query(value = """
+        UPDATE identity SET identifier = NULL
+         WHERE provider_id = (SELECT id FROM identity_provider WHERE type = 'OIDC' AND server_url = :issuer)
+           AND identifier IS NOT NULL
+        """, nativeQuery = true)
+    void clearOidcIdentifiers(@Param("issuer") String issuer);
 }

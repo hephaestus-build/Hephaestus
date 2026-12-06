@@ -21,6 +21,40 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
+    @Query(value = """
+        SELECT i.identifier
+          FROM login_provider lp
+          JOIN identity_provider p ON p.type = lp.type AND p.server_url = lp.base_url
+          JOIN identity i ON i.provider_id = p.id
+         WHERE lp.registration_id = :registrationId AND lp.type = 'OIDC'
+           AND i.account_id = :accountId AND i.team_key = '' AND i.disabled_at IS NULL AND i.identifier IS NOT NULL
+        """, nativeQuery = true)
+    Optional<String> findIdentifier(@Param("accountId") long accountId, @Param("registrationId") String registrationId);
+
+    @Query(value = """
+        SELECT i.account_id
+          FROM login_provider lp
+          JOIN identity_provider p ON p.type = lp.type AND p.server_url = lp.base_url
+          JOIN identity i ON i.provider_id = p.id
+         WHERE lp.registration_id = :registrationId AND lp.type = 'OIDC'
+           AND i.identifier = :identifier AND i.team_key = '' AND i.disabled_at IS NULL
+         LIMIT :limit
+        """, nativeQuery = true)
+    List<Long> findIdentifierHolders(
+            @Param("registrationId") String registrationId, @Param("identifier") String identifier, @Param("limit") int limit);
+
+    @Modifying
+    @Query("""
+        UPDATE Identity i SET i.identifier = :identifier
+         WHERE i.providerId = :providerId AND i.providerUserKey = :subject
+           AND i.teamKey = '' AND i.disabledAt IS NULL AND i.account.id = :accountId
+        """)
+    void updateOidcIdentifier(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("accountId") long accountId,
+            @Param("identifier") @Nullable String identifier);
+
     @Query(value = "SELECT account_id FROM identity WHERE id=:identityId", nativeQuery = true)
     Optional<Long> findOwnerId(@Param("identityId") long identityId);
 

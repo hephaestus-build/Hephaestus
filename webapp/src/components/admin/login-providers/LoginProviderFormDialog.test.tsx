@@ -180,6 +180,65 @@ describe("LoginProviderFormDialog", () => {
 		});
 	});
 
+	it("edits and clears the optional OpenID Connect identifier claim", async () => {
+		const onUpdate = vi.fn<ComponentProps<typeof LoginProviderFormDialog>["onUpdate"]>();
+		const provider: LoginProviderView = {
+			...outlineProvider,
+			type: "OIDC",
+			registrationId: "school",
+			baseUrl: "https://login.school.test/realms/students",
+			scopes: "openid profile email",
+			identifierClaim: "uid",
+		};
+		render(
+			<LoginProviderFormDialog
+				open
+				onOpenChange={vi.fn()}
+				editing={provider}
+				pending={false}
+				onCreate={vi.fn()}
+				onUpdate={onUpdate}
+			/>,
+		);
+
+		const claim = screen.getByRole<HTMLInputElement>("textbox", { name: "Identifier claim" });
+		const save = screen.getByRole("button", { name: "Save changes" });
+		expect(claim.value).toBe("uid");
+
+		fireEvent.change(claim, { target: { value: "invalid claim" } });
+		fireEvent.click(save);
+		await waitFor(() => expect(claim.getAttribute("aria-invalid")).toBe("true"));
+		expect(onUpdate).not.toHaveBeenCalled();
+
+		fireEvent.change(claim, { target: { value: "preferred_username" } });
+		fireEvent.click(save);
+		expect(onUpdate).toHaveBeenLastCalledWith(
+			"school",
+			expect.objectContaining({ identifierClaim: "preferred_username" }),
+		);
+
+		fireEvent.change(claim, { target: { value: "" } });
+		fireEvent.click(save);
+		expect(onUpdate).toHaveBeenLastCalledWith("school", expect.objectContaining({ identifierClaim: "" }));
+	});
+
+	it("sends no identifier claim for an OpenID Connect edit that leaves it unchanged", () => {
+		const onUpdate = vi.fn<ComponentProps<typeof LoginProviderFormDialog>["onUpdate"]>();
+		render(
+			<LoginProviderFormDialog
+				open
+				onOpenChange={vi.fn()}
+				editing={{ ...outlineProvider, type: "OIDC", registrationId: "school", identifierClaim: "uid" }}
+				pending={false}
+				onCreate={vi.fn()}
+				onUpdate={onUpdate}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		expect(onUpdate.mock.calls[0]?.[1]).not.toHaveProperty("identifierClaim");
+	});
+
 	it("tells the admin Outline is connect-only and which redirect URI to register in Outline", () => {
 		render(
 			<LoginProviderFormDialog

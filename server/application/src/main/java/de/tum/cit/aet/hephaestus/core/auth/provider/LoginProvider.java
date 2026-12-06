@@ -21,6 +21,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.jspecify.annotations.Nullable;
 
 /** Provider rows are instance-scoped; environment values seed missing rows without overwriting administrator edits. */
 @Entity
@@ -93,6 +94,9 @@ public class LoginProvider {
     /** Space-separated OAuth scopes. */
     @Column(name = "scopes", nullable = false, length = 512)
     private String scopes;
+
+    @Column(name = "identifier_claim", length = 64)
+    private @Nullable String identifierClaim;
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled = true;

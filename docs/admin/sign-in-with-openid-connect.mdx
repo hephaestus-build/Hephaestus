@@ -47,9 +47,13 @@ Ask the provider's administrator for a client with these values:
 4. Enter the **Issuer URL**.
 5. Enter the client ID and the client secret.
 6. Leave **Scopes** blank to use `openid profile email`. Scopes must contain `openid`.
-7. Select **Add provider**.
+7. To record an identifier at sign-in, enter the exact ID token claim name in **Identifier claim**, for example `uid`.
+8. Select **Add provider**.
 
 Hephaestus reads the discovery document before it saves the provider. If it cannot read the document, or the document names another issuer or an endpoint that is not HTTPS, it saves nothing and shows the reason.
+
+Use an identifier that only the provider can set. Add any scopes that the provider needs to include the claim in the ID token.
+Hephaestus updates the identifier at each sign-in and clears it if the claim is missing or invalid.
 
 You cannot change the issuer of a saved provider. Each person's account is keyed on it. For another issuer, add another provider.
 
