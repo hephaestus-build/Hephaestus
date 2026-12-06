@@ -53,7 +53,12 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
 
     /** A person's Slack place by its coordinates: a DM has no thread root, and a DM thread has its root. */
     record SlackPlace(
-            long account, String kind, long workspace, long binding, String container, @Nullable String threadRoot) {}
+            long account,
+            String kind,
+            long workspace,
+            long binding,
+            String container,
+            @Nullable String threadRoot) {}
 
     /** Every account's Slack places of the workspace; each message goes with its place, and an app place stays. */
     // The released function keeps its Slack-only flag, so a server of the previous release still finds it.
