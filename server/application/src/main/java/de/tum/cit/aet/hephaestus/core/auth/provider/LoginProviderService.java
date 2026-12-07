@@ -237,6 +237,13 @@ public class LoginProviderService implements SystemSecretOwner {
             if (!Objects.equals(claim, provider.getIdentifierClaim())) {
                 provider.setIdentifierClaim(claim);
                 changed.add("identifierClaim");
+                if (provider.getType() == LoginProvider.ProviderType.OIDC) {
+                    // A stored value came from the old claim and must not answer for the new one. Each person's next
+                    // sign-in captures it again. The row lock and the version check keep an in-flight sign-in out.
+                    providerRegistry
+                            .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                            .ifPresent(identities::clearOidcIdentifiers);
+                }
             }
         }
         if (patch.enabled() != null && !patch.enabled() && provider.isEnabled()) {

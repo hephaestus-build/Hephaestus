@@ -481,6 +481,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("Custom.UID:1-2");
         assertThat(configuredClaim(registration)).isEqualTo("Custom.UID:1-2");
         SignIn login = signIn(registration, null, claims -> claims.claim("Custom.UID:1-2", "zz00aaa"));
+        long account = onlyIdentity(registration, login.subject()).accountId();
         assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("zz00aaa");
 
         patchProvider(admin, registration, Map.of("displayName", "School Login"))
@@ -488,6 +489,20 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .isOk()
                 .expectBody(Void.class);
         assertThat(configuredClaim(registration)).isEqualTo("Custom.UID:1-2");
+        assertThat(identityAttributes.identifierOf(account, registration))
+                .as("an edit that keeps the claim keeps the values")
+                .contains("zz00aaa");
+
+        // A value read under the old claim must not answer for the new one before the person signs in again.
+        patchProvider(admin, registration, Map.of("identifierClaim", "other_claim"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(identityAttributes.identifierOf(account, registration)).isEmpty();
+        assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).isEmpty();
+        SignIn again = signIn(registration, null, claims -> claims.claim("other_claim", "zz11bbb"), login.subject());
+        assertThat(onlyIdentity(registration, again.subject()).identifier()).isEqualTo("zz11bbb");
+
         patchProvider(admin, registration, Map.of("identifierClaim", ""))
                 .expectStatus()
                 .isOk()
@@ -495,6 +510,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .jsonPath("$.identifierClaim")
                 .doesNotExist();
         assertThat(configuredClaim(registration)).isNull();
+        assertThat(identityAttributes.identifierOf(account, registration)).isEmpty();
+        assertThat(identityAttributes.holdersOf(registration, "zz11bbb", 2)).isEmpty();
         SignIn next = signIn(registration, null, claims -> claims.claim("Custom.UID:1-2", "zz00aaa"), login.subject());
         assertThat(next.sessionCookie()).isTrue();
         assertThat(onlyIdentity(registration, next.subject()).identifier()).isNull();
