@@ -19,6 +19,10 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
+    /** Locks the workspace's mentor sources in id order. Returns the number of sources locked. */
+    @Query(value = "SELECT public.mentor_lock_workspace_sources(:workspaceId)", nativeQuery = true)
+    int lockWorkspaceSources(@Param("workspaceId") long workspaceId);
+
     /**
      * The workspace's own rows: its teams' questions and every Slack question, with every effect of the workspace,
      * locking the sources first as intake does. A person's app questions stay. Returns the sources erased.

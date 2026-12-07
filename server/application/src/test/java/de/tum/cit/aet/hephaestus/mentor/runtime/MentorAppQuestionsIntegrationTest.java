@@ -55,6 +55,9 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -569,6 +572,54 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.FAILED));
         assertEnded(asked);
         assertNoReply(asked);
+    }
+
+    @Test
+    void shouldPurgeWhilePersonErasureLocksTheSameAppAndSlackSources() throws Exception {
+        long prefix = UUID.randomUUID().getMostSignificantBits();
+        UUID app = new UUID(prefix, 0);
+        UUID slack = new UUID(prefix, 1);
+        tableOwner.update(
+                """
+                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
+                    producer, revision, state, transport)
+                VALUES (?, ?, NULL, ?, 'app-place', ?, 'MENTOR', '1', 'LIVE', 'APP'),
+                       (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
+                """,
+                app, owner, workspaceId, app.toString(), slack, owner, workspaceId, slack.toString());
+
+        var tx = new TransactionTemplate(transactions);
+        var holdingSlack = HeldTransaction.holdIn(tx, jdbc, () -> {
+            owners.ofJob(owner);
+            assertThat(jdbc.queryForObject("SELECT id FROM mentor_source WHERE id = ? FOR UPDATE", UUID.class, slack))
+                    .isEqualTo(slack);
+        });
+        var purge = CompletableFuture.runAsync(this::purgeWorkspace);
+        var startErasure = new CompletableFuture<Void>();
+        var erasurePid = new AtomicInteger();
+        var erasure = startErasure.thenRunAsync(() -> tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            erasurePid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+            assertThat(jdbc.queryForObject(
+                            "SELECT public.mentor_erase_member(?, 'mentor_source')", Integer.class, owner))
+                    .isZero();
+        }));
+
+        // Start person erasure once the purge waits for Slack, and release Slack once both writers are waiting.
+        // If the purge skipped the earlier app source, person erasure holds it and the two writers deadlock.
+        holdingSlack.commitAfter(purge, () -> {
+            assertThat(purge).isNotDone();
+            startErasure.complete(null);
+            Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                    assertThat(jdbc.queryForObject(
+                                    "SELECT cardinality(pg_blocking_pids(?)) > 0", Boolean.class, erasurePid.get()))
+                            .isTrue());
+        });
+        purge.get(20, TimeUnit.SECONDS);
+        erasure.get(20, TimeUnit.SECONDS);
+
+        assertThat(count("SELECT count(*) FROM mentor_source WHERE id = ?", app)).isOne();
+        assertThat(count("SELECT count(*) FROM mentor_source WHERE id = ?", slack)).isZero();
     }
 
     @Test

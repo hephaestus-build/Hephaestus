@@ -6,5 +6,8 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
  * both.
  */
 public interface MentorWorkspaceErasure {
+    /** Locks all of the workspace's mentor sources in id order across the Slack and workspace phases of a purge. */
+    void lockWorkspaceSources(long workspaceId);
+
     void eraseSlackRows(long workspaceId);
 }

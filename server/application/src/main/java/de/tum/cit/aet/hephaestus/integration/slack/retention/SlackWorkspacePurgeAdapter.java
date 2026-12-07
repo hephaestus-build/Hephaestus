@@ -16,7 +16,7 @@ public class SlackWorkspacePurgeAdapter implements WorkspacePurgeContributor {
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        contentEraser.eraseWorkspace(workspaceId);
+        contentEraser.purgeWorkspace(workspaceId);
     }
 
     @Override

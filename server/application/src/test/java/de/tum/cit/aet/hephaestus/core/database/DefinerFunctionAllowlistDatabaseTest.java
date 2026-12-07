@@ -42,6 +42,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_erase_places(workspace bigint, slack_only boolean)",
             "public.mentor_erase_slack(workspace bigint)",
             "public.mentor_erase_workspace(workspace bigint)",
+            "public.mentor_lock_workspace_sources(workspace bigint)",
             "public.mentor_member_rows(account bigint, store text)",
             "public.mentor_review_owners(after bigint, lim integer)",
             "public.mentor_review_teams(after_workspace bigint, after_team uuid, lim integer)",

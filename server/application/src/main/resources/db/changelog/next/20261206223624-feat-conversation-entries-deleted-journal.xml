@@ -119,4 +119,25 @@ DROP FUNCTION public.mentor_end_personal_delivery(uuid[], bigint, text, text, te
             ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1796596584000-4" author="hephaestus">
+        <comment>The purge locks every mentor source of the workspace in id order before it removes the Slack sources.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_lock_workspace_sources(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE locked integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        GET DIAGNOSTICS locked = ROW_COUNT;
+        RETURN locked;
+    END
+    $$;
+ALTER FUNCTION public.mentor_lock_workspace_sources(bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_lock_workspace_sources(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_lock_workspace_sources(bigint) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.mentor_lock_workspace_sources(bigint);</sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
