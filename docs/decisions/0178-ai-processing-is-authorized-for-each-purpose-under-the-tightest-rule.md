@@ -49,13 +49,13 @@ The ceiling grants no processing permission. “Not now” leaves PM0.
 **R2. Join without AI.** Show where the space policy differs from the person's ceiling. Remove the “choice required” latch.
 Joining makes no model call. Every required task has a path without AI.
 
-**R3. Authorize at use.** An Ask request authorizes that use within R4, subject to a question on first use or when terms change. Automatic reviews and digests require a standing permission for that purpose.
+**R3. Authorize at use.** An Ask request authorizes that use within R4, subject to a question on first use or when terms change. In the personal scope, automatic reviews and digests require a standing permission for that purpose. An institutional review follows the amendment of 2026-12-07.
 
 Ask when the purpose, audience, processor organization or jurisdiction, data category, capability, payer, or retention terms change.
 Batch questions for the same change. The person can grant standing permission. A refusal keeps their words and the manual path.
 
 **R4. Intersect the allowed sets.** For the purpose, intersect the space policy, instance catalog, source permissions, and the ceiling of every included subject (personal scope; see the amendment of 2026-12-07).
-Apply the requester's ceiling as well.
+In the personal scope, apply the requester's ceiling as well.
 
 The declared tier supplies the processor class. Include processor classes and named processors in the sets. Require valid authorization within the intersection and an enabled assignment.
 
@@ -188,7 +188,7 @@ Exercise revocation races at each existing fence and compare outcomes across cli
 
 - A study or an institution can require independent approval of a research release. It then names the approver ([ADR 0141](0141-research-datasets-build-on-the-research-module.md)).
 
-**Open (Felix):** the caps, the funding model, payer transfer, and the size of the personal allowance.
+**Open (Felix):** the caps, the funding model, payer transfer, and the size of the personal allowance. The retention duration stays open too (ADR 0157).
 The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) decides the null migration and unknown retention.
 
 ## Amendment of 2026-12-07: one Mentor, two processing scopes
@@ -202,20 +202,21 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
    - **Personal scope:** a person's own mentoring, such as Ask privately.
 3. **Institutional reviews.** An authorized course or team review does not need each student to set up personal mentoring before it runs.
    - The institution gives a clear notice before the first review. The notice names the choices that the institution approved. The first review comment is not the notice.
-   - The course rule for team AI of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) applies. A person's personal AI setting governs the personal scope only.
+   - The course rule for team AI of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decides who turns on team AI. A person's personal AI setting governs the personal scope only.
 4. **Personal mentoring.**
    - Hephaestus never turns it on silently for an account that has no choice.
    - A valid explicit choice stays, as the migration table maps it.
    - An account with no choice gets no personal processing until the person answers at their first personal use.
 5. **Migration.** The migration table applies to the personal scope only. No mapping applies a blanket No AI setting to an authorized institutional review.
 6. **Retention.** The operator records the retention terms of a route when they set up the provider, not for each request.
-   A route with unknown retention is not allowed for this work until its terms are recorded. A route with approved terms keeps working.
+   A route with unknown retention is not allowed for processing a person's or a team's work until its terms are recorded. A route with approved terms keeps working.
+   The retention duration stays open ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md)).
 7. **Institutional sign-off.** Hephaestus never infers an institution's approval. The inputs of Part B come from the institution.
 
 - **This replaces these clauses:**
-  - R4: the ceiling of every included subject applies in the personal scope. An institutional review uses the institution's authorization and its notice.
+  - R3 and R4: the standing permission, the ceiling of every included subject and the requester's ceiling apply in the personal scope. An institutional review uses the institution's authorization and its notice.
   - R9: the open question on an allowance for an existing route with unknown retention.
-  - § Consequences: the "Decision for Felix" in the row for `ai_choice = null`.
+  - § Consequences: the row for `ai_choice = null` now states the decision.
   - The amendment of 2026-12-06: its open items on the null migration and unknown retention.
 
 **Confirmation of this amendment:** tests before release.
@@ -223,7 +224,7 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 - A team review that the institution authorized runs for a student who never chose a personal AI setting, after the notice.
 - That student's first personal use asks the question. No personal processing runs before the answer.
 - An explicit `NO_AI` choice stops personal processing and does not change the team review.
-- A route with unknown retention is refused for a person's work. A route with recorded terms is selected.
+- A route with unknown retention is refused for every review and personal use. A route with recorded terms is selected.
 
 ## Revisit trigger
 
