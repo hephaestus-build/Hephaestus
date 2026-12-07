@@ -3,9 +3,13 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -17,7 +21,9 @@ import tools.jackson.databind.ObjectMapper;
  * workspace that the person left.
  *
  * <p>The stores are live: a message recorded between the preview and the erasure goes too. The messages go before
- * their places, so that each store counts its own rows.
+ * their places, so that each store counts its own rows. Before it deletes, the message step locks the person's messages
+ * by id, and the place step their messages and then their places, in the order of every mentor eraser. A workspace
+ * purge then waits instead of deadlocking.
  */
 @Component
 @ConditionalOnServerRole
@@ -30,25 +36,39 @@ public class MentorPlacePersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
+                new PlaceStore(
                         "mentor_message",
-                        "mentor_message",
-                        "t.account_id = :account",
                         "id,place_id,kind,native_id,request_id,parent_message_id,text,created_at",
-                        "id",
-                        "",
                         387),
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "mentor_place",
-                        "mentor_place",
-                        "t.account_id = :account",
-                        "id,kind,workspace_id,binding_id,container_id,thread_root,created_at",
-                        "id",
-                        "",
-                        388));
+                new PlaceStore(
+                        "mentor_place", "id,kind,workspace_id,binding_id,container_id,thread_root,created_at", 388));
+    }
+
+    private final class PlaceStore extends LiveJdbcPersonDataStore {
+        private final boolean place;
+
+        PlaceStore(String table, String columns, int order) {
+            super(jdbc, mapper, table, table, "t.account_id = :account", columns, "id", "", order);
+            this.place = table.equals("mentor_place");
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            if (account != null) {
+                var bound = Map.of("account", account);
+                jdbc.queryForList(
+                        "SELECT id FROM mentor_message WHERE account_id = :account ORDER BY id FOR UPDATE",
+                        bound,
+                        UUID.class);
+                if (place) {
+                    jdbc.queryForList(
+                            "SELECT id FROM mentor_place WHERE account_id = :account ORDER BY id FOR UPDATE",
+                            bound,
+                            UUID.class);
+                }
+            }
+            return super.erase(selection, frozenScope);
+        }
     }
 }

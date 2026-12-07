@@ -155,6 +155,14 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   One that commits after the lease check does not refuse that call, also while the grant still waits for the settings row.
   The next call checks the lease again and is refused.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
+- Every mentor eraser locks its mentor rows before its first delete, each table in one pass by id: sources, requests, events, effects, messages, then places.
+  A member's erasure step locks the account's rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
+  The workspace's rows include those that no source holds, such as a sealed review's request.
+  The purge runs its mentor step after the Slack content eraser and before the practices purge.
+  So the deletion of a review or a project team reaches no mentor row that a member's erasure locks: only the team's ordering row (`mentor_team_owner`) goes with the team.
+- A writer that holds a mentor event or effect never then waits on a source or a request.
+  The review intake pass tries each event's workspace row shared, without a wait, and a team's attempts hold theirs.
+  The purge holds that row first, so neither opens a request between the purge's lock passes.
 - An erasure and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
   2. The owner's history scope (`ConversationScopeFence`).

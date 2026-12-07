@@ -28,7 +28,9 @@ public interface WorkspacePurgeContributor {
      * Lower values are executed first. Default is 0.
      *
      * <p>Use this to ensure correct deletion order when there are
-     * foreign key constraints between modules.
+     * foreign key constraints between modules. It sets the order of a purge: contributors with the same value run in
+     * the order Spring injects them, which {@code @Order} sets. A contributor whose position matters gives itself a
+     * value of its own.
      *
      * @return the execution order (lower = earlier)
      */

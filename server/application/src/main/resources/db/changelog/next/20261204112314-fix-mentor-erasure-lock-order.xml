@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796287451895-1" author="hephaestus">
+        <comment>A workspace purge, a Slack disconnect and a member's erasure lock the mentor rows in one order: sources, requests, events, effects, messages, then places, each by id, before any delete. The purge and the disconnect also lock the rows that no source holds, such as a sealed review's request, and the purge deletes them itself. A review's deletion then finds no mentor row. The functions keep their owners and grants.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- Locks every mentor row of a workspace that a purge or a Slack disconnect can delete, before the first delete. Every
+-- mentor eraser locks in one order: sources, requests, events, effects, messages, then places, each table in one pass
+-- by id. A row that no source holds, such as a sealed review's request or a notice, then has one lock order too. The
+-- function runs as its caller: in the owner functions it reaches every row, and for the app row security limits it to
+-- the bound owner's rows.
+CREATE FUNCTION public.mentor_lock_workspace_rows(workspace bigint) RETURNS void
+    LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
+    AS $$
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_request r WHERE r.workspace_id = $1
+            OR r.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1)
+            ORDER BY r.id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_event e WHERE e.workspace_id = $1
+            OR e.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1)
+            ORDER BY e.id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_effect f WHERE f.workspace_id = $1
+            OR f.request_id IN (SELECT r.id FROM public.mentor_request r WHERE r.workspace_id = $1
+                OR r.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1))
+            ORDER BY f.id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_message m
+            WHERE m.place_id IN (SELECT p.id FROM public.mentor_place p WHERE p.workspace_id = $1)
+            OR m.request_id IN (SELECT r.id FROM public.mentor_request r WHERE r.workspace_id = $1
+                OR r.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1))
+            ORDER BY m.id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_place WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+    END
+    $$;
+ALTER FUNCTION public.mentor_lock_workspace_rows(bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_lock_workspace_rows(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_lock_workspace_rows(bigint) TO hephaestus_app;
+
+-- The purge deletes every mentor row of the workspace, also the sealed reviews' requests and events and the team's
+-- rows, before the practices purge deletes the reviews and before the project teams go.
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM public.mentor_lock_workspace_rows($1);
+        DELETE FROM public.mentor_event e WHERE e.workspace_id = $1
+            OR e.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1);
+        DELETE FROM public.mentor_request r WHERE r.workspace_id = $1
+            OR r.source_id IN (SELECT s.id FROM public.mentor_source s WHERE s.workspace_id = $1);
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1;
+        DELETE FROM public.mentor_source WHERE workspace_id = $1;
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+
+-- A Slack disconnect locks the whole workspace, so a purge that runs it first holds every row in one pass.
+CREATE OR REPLACE FUNCTION public.mentor_erase_slack(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM public.mentor_lock_workspace_rows($1);
+        DELETE FROM public.mentor_event e USING public.mentor_source s
+            WHERE e.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1 AND transport = 'SLACK';
+        DELETE FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK';
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+
+-- A member's erasure takes the account's events, effects and messages after its sources and requests.
+CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer := 0;
+    BEGIN
+        -- Only for the account that the person-data job binds: no other caller reaches a member's team rows.
+        IF $1 IS DISTINCT FROM public.current_owner_account() THEN
+            RAISE EXCEPTION 'The person-data job binds another account' USING ERRCODE = '42501';
+        END IF;
+        PERFORM 1 FROM public.mentor_source WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_request WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_event WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_effect WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_message WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        IF $2 = 'mentor_source' THEN
+            DELETE FROM public.mentor_source WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_request' THEN
+            DELETE FROM public.mentor_request WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_event' THEN
+            DELETE FROM public.mentor_event WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt' THEN
+            DELETE FROM public.mentor_attempt WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt_basis' THEN
+            DELETE FROM public.mentor_attempt_basis WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt_basis_edge' THEN
+            DELETE FROM public.mentor_attempt_basis_edge WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_effect' THEN
+            DELETE FROM public.mentor_effect WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 <> 'mentor_owner' THEN
+            RAISE EXCEPTION 'Unknown mentor store %', $2;
+        END IF;
+        RETURN erased;
+    END
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s WHERE e.source_id = s.id AND s.workspace_id = $1;
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1;
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1;
+        DELETE FROM public.mentor_source WHERE workspace_id = $1;
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+
+CREATE OR REPLACE FUNCTION public.mentor_erase_slack(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK' ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s
+            WHERE e.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1 AND transport = 'SLACK';
+        DELETE FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK';
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+
+CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer := 0;
+    BEGIN
+        -- Only for the account that the person-data job binds: no other caller reaches a member's team rows.
+        IF $1 IS DISTINCT FROM public.current_owner_account() THEN
+            RAISE EXCEPTION 'The person-data job binds another account' USING ERRCODE = '42501';
+        END IF;
+        PERFORM 1 FROM public.mentor_source WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_request WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        IF $2 = 'mentor_source' THEN
+            DELETE FROM public.mentor_source WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_request' THEN
+            DELETE FROM public.mentor_request WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_event' THEN
+            DELETE FROM public.mentor_event WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt' THEN
+            DELETE FROM public.mentor_attempt WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt_basis' THEN
+            DELETE FROM public.mentor_attempt_basis WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt_basis_edge' THEN
+            DELETE FROM public.mentor_attempt_basis_edge WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_effect' THEN
+            DELETE FROM public.mentor_effect WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 <> 'mentor_owner' THEN
+            RAISE EXCEPTION 'Unknown mentor store %', $2;
+        END IF;
+        RETURN erased;
+    END
+    $$;
+
+DROP FUNCTION public.mentor_lock_workspace_rows(bigint);
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
