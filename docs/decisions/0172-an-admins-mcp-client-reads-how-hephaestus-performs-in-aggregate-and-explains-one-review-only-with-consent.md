@@ -207,12 +207,15 @@ The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-ne
 - **The cells follow ADR 0125 decision 14 in full.** Each cell of decision 2 counts at least 5 people. A unanimous cell is suppressed. A closed week is released once and never recomputed. A correction can only suppress a released cell.
   - The suppression rules of decision 2 stay and apply on top of this floor.
   - A cell of the reader's own work follows the same floor. The reader's own work is not an exception.
-- **`explain_review` exposes observations only where ADR 0125 decision 3 allows it.** It returns the result of a practice for a review of a person's work only inside an approval or a required validation, or inside a correction that the person started.
+- **`explain_review` exposes observations only where ADR 0125 decision 3 allows it.** It returns the result of a practice for a review of a person's work only inside an approval or a correction. A correction starts when the person asks for it (ADR 0125 § Consequences). The maintainer's words are "only in required validation, or in a person-started correction". An approval is the validation that ADR 0125 decision 3 names today.
   - This also holds when the review is about the reader's own work.
   - Otherwise it returns each practice's status and reason code, and each feedback's destination, state and stop reason, with no result.
-- **The source and audience checks stay.** A team review's content goes only to a current member of the team ([ADR 0167](0167-a-project-has-one-reviews-workflow.md), amendment of 2026-12-07). The console's overview counts only reviews that its reader may read.
+- **The source and audience checks stay.** A team review's content goes only to a current member of the team ([ADR 0167](0167-a-project-has-one-reviews-workflow.md), amendment of 2026-12-07, in #6245). The console's overview counts only reviews that its reader may read.
 - **This replaces these clauses:**
-  - Decision 2: "An admin's own work is never hidden from that admin", the exception for a review that attributes its item only to the reading admin, and the accepted trade-off for cells of two people.
+  - Decision 2: "An admin's own work is never hidden from that admin", the exception for a review that attributes its item only to the reading admin, and the accepted trade-off for cells of two people. Dropping the exception for a review of the reading admin's item is the author's reading of "no extra broad self-review exception".
+  - § Decision drivers, **Least data**, and § Consequences, the line on new consent: the words "outside the accepted trade-off of decision 2" and "outside the accepted trade-off" are dropped.
+  - Decision 5: the consent text of `reviews:explain` promises each practice's result only inside an approval or a correction.
+  - Considered option 5 rejected a floor as too strict for a small team. That cost is now accepted: many cells of a small course team are suppressed.
   - Decision 2: the sentence that the console counts a team's results and feedback for staff.
   - Decision 6: the result of each practice outside the cases above.
   - § Consequences: the line on cells of two people. § Revisit trigger: the two-person trade-off.
@@ -221,4 +224,4 @@ The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-ne
 **Confirmation of this amendment:**
 
 - `PracticeInsightServiceTest` fails when a cell of fewer than 5 people goes out, the reader's own work included, when a unanimous cell goes out, or when a released week changes.
-- `McpExplainReviewIntegrationTest` fails when `explain_review` returns a result outside an approval, a required validation or a correction that the person started, the reader's own review included.
+- `McpExplainReviewIntegrationTest` fails when `explain_review` returns a result outside an approval or a correction, the reader's own review included.
