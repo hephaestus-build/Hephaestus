@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -277,6 +278,42 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                     .jsonPath("$.error")
                     .isNotEmpty();
         }
+    }
+
+    @Test
+    void shouldPageAcrossPersonalAndPurgedWorkspacePlacesWithoutRepeatingOrSkippingEntries() {
+        setUpPersonalModel();
+        var firstWorkspace = createWorkspace("mentor-first", "First", "mentor-first", AccountType.ORG, developer);
+        var secondWorkspace = createWorkspace("mentor-second", "Second", "mentor-second", AccountType.ORG, developer);
+        var live = createWorkspace("mentor-live", "Live", "mentor-live", AccountType.ORG, developer);
+        Asked first = ask(account, null, "Oldest personal question", null);
+        Asked keptFirst = ask(account, firstWorkspace.getId(), "First workspace question", null);
+        var _ = ask(account, live.getId(), "Live workspace question", null);
+        Asked middle = ask(account, null, "Another personal question", null);
+        Asked keptSecond = ask(account, secondWorkspace.getId(), "Second workspace question", null);
+        Asked latest = ask(account, null, "Newest personal question", null);
+        lifecycle.purgeWorkspace(firstWorkspace.getWorkspaceSlug());
+        lifecycle.purgeWorkspace(secondWorkspace.getWorkspaceSlug());
+
+        var newest = entryPage(null);
+        assertThat(newest.content())
+                .extracting(ConversationEntryDTO::id)
+                .containsExactly(
+                        keptSecond.receipt().questionId(), latest.receipt().questionId());
+        assertThat(newest.nextCursor()).isEqualTo("5");
+
+        var older = entryPage(newest.nextCursor());
+        assertThat(older.content())
+                .extracting(ConversationEntryDTO::id)
+                .containsExactly(
+                        keptFirst.receipt().questionId(), middle.receipt().questionId());
+        assertThat(older.nextCursor()).isEqualTo("2");
+
+        var oldest = entryPage(older.nextCursor());
+        assertThat(oldest.content())
+                .extracting(ConversationEntryDTO::id)
+                .containsExactly(first.receipt().questionId());
+        assertThat(oldest.nextCursor()).isNull();
     }
 
     @Test
@@ -736,6 +773,18 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .uri(path, args)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange();
+    }
+
+    private CursorPageDTO<ConversationEntryDTO> entryPage(@Nullable String cursor) {
+        String path = PATH + "/entries?size=2";
+        var response = cursor == null ? get(path) : get(path + "&cursor={cursor}", cursor);
+        var page = response.expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<CursorPageDTO<ConversationEntryDTO>>() {})
+                .returnResult()
+                .getResponseBody();
+        assertNotNull(page);
+        return page;
     }
 
     private WebTestClient.ResponseSpec stop(UUID turn, String status) {

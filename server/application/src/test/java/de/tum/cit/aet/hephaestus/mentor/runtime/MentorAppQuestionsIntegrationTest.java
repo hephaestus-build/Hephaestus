@@ -70,8 +70,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The app's intake on the database: the rows of a question in the person's own conversation (no workspace) and in a
- * workspace conversation, the place's numbering, the retry of a client event id, the delete that a retry does not
- * undo, the refusals that store nothing, and the owner policy for both shapes. The authority capture and personal-model
+ * workspace conversation, the account's app message order, the retry of a client event id, the delete that a retry
+ * does not undo, the refusals that store nothing, and the owner policy for both shapes. The authority capture and personal-model
  * readiness are the real ones: the instance has a personal model, and the person chose AI and confirmed it for their
  * own use.
  */
@@ -126,6 +126,12 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorPlaces places;
+
+    @Autowired
+    private MentorPlaceRepository placeRows;
+
+    @Autowired
+    private MentorSourceRepository sources;
 
     @Autowired
     private MentorIntake intake;
@@ -190,18 +196,21 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNumberTheMessagesOfEachPlaceAndKeepAWorkspaceQuestionsWorkspace() {
+    void shouldNumberAppMessagesAcrossPlacesAndKeepAWorkspaceQuestionsWorkspace() {
         Ask.Asked first = asked(questions.ask(question(workspaceId, "First")));
         Ask.Asked second = asked(questions.ask(question(workspaceId, "Second")));
         Ask.Asked own = asked(questions.ask(question(null, "Mine")));
+        Ask.Asked fourth = asked(questions.ask(question(workspaceId, "Back in the workspace")));
 
         assertThat(second.placeId()).isEqualTo(first.placeId());
+        assertThat(fourth.placeId()).isEqualTo(first.placeId());
         assertThat(own.placeId()).isNotEqualTo(first.placeId());
         assertThat(seq(first.questionId())).isEqualTo(1);
         assertThat(seq(second.questionId())).isEqualTo(2);
-        assertThat(seq(own.questionId()))
-                .as("each place counts its own messages")
-                .isEqualTo(1);
+        assertThat(seq(own.questionId())).isEqualTo(3);
+        assertThat(seq(fourth.questionId())).isEqualTo(4);
+        assertThat(lastSeq(first.placeId())).isEqualTo(4);
+        assertThat(lastSeq(own.placeId())).isEqualTo(3);
         assertThat(tableOwner.queryForObject(
                         "SELECT s.workspace_id FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id"
                                 + " WHERE r.id = ?",
@@ -218,13 +227,7 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     void shouldStoreTheAnswerToAnAppQuestionInItsPlaceAfterTheQuestion() {
         Ask.Asked asked = asked(questions.ask(question(null, "How do I start?")));
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            owners.ofJob(owner);
-            answers.write(
-                    attempts.requestOf(owner, OwnerKind.PERSONAL, asked.requestId())
-                            .orElseThrow(),
-                    "Start with one goal.");
-        });
+        writeAnswer(asked, "Start with one goal.");
 
         var answer = row("SELECT * FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'", asked.requestId());
         assertThat(answer)
@@ -234,6 +237,74 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("text", "Start with one goal.");
         assertThat(row("SELECT * FROM mentor_place WHERE id = ?", asked.placeId()))
                 .containsEntry("last_seq", 2L);
+    }
+
+    @Test
+    void shouldNumberAWorkspaceAnswerAfterTheLatestPersonalQuestion() {
+        Ask.Asked work = asked(questions.ask(question(workspaceId, "Workspace question")));
+        Ask.Asked personal = asked(questions.ask(question(null, "Personal question")));
+
+        writeAnswer(work, "Workspace answer");
+
+        long personalSeq = seq(personal.questionId());
+        assertThat(row(
+                        "SELECT place_id, seq FROM mentor_message WHERE request_id = ? AND kind = 'ANSWER'",
+                        work.requestId()))
+                .containsEntry("place_id", work.placeId())
+                .containsEntry("seq", personalSeq + 1);
+        assertThat(lastSeq(work.placeId())).isEqualTo(personalSeq + 1);
+        assertThat(lastSeq(personal.placeId())).isEqualTo(personalSeq);
+    }
+
+    @Test
+    void shouldNumberSlackPlacesIndependentlyOfAppMessages() {
+        UUID dm = UUID.randomUUID();
+        UUID thread = UUID.randomUUID();
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(sources.insertOwner(owner)).isOne();
+            assertThat(sources.lockOwner(owner)).isPresent();
+            assertThat(placeRows.insertSlack(
+                            dm, new MentorPlaceRepository.SlackPlace(owner, "SLACK_DM", workspaceId, 7, "D1", null)))
+                    .isOne();
+            assertThat(placeRows.insertSlack(
+                            thread,
+                            new MentorPlaceRepository.SlackPlace(
+                                    owner, "SLACK_DM_THREAD", workspaceId, 7, "D1", "1700000000.000100")))
+                    .isOne();
+            assertThat(placeRows.nextSeq(owner, dm)).isEqualTo(1);
+        });
+
+        Ask.Asked personal = asked(questions.ask(question(null, "Personal")));
+        Ask.Asked work = asked(questions.ask(question(workspaceId, "Workspace")));
+
+        assertThat(seq(personal.questionId())).isEqualTo(1);
+        assertThat(seq(work.questionId())).isEqualTo(2);
+        assertThat(lastSeq(dm)).isEqualTo(1);
+        assertThat(lastSeq(thread)).isZero();
+        transaction.executeWithoutResult(status -> {
+            holdOwner();
+            assertThat(placeRows.nextSeq(owner, dm)).isEqualTo(2);
+            assertThat(placeRows.nextSeq(owner, thread)).isEqualTo(1);
+        });
+        assertThat(lastSeq(personal.placeId())).isEqualTo(1);
+        assertThat(lastSeq(work.placeId())).isEqualTo(2);
+    }
+
+    private void writeAnswer(Ask.Asked asked, String text) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            holdOwner();
+            answers.write(
+                    attempts.requestOf(owner, OwnerKind.PERSONAL, asked.requestId())
+                            .orElseThrow(),
+                    text);
+        });
+    }
+
+    private void holdOwner() {
+        owners.ofJob(owner);
+        assertThat(sources.lockOwner(owner)).isPresent();
     }
 
     @Test
@@ -819,6 +890,11 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     private long seq(UUID message) {
         return Objects.requireNonNull(
                 tableOwner.queryForObject("SELECT seq FROM mentor_message WHERE id = ?", Long.class, message));
+    }
+
+    private long lastSeq(UUID place) {
+        return Objects.requireNonNull(
+                tableOwner.queryForObject("SELECT last_seq FROM mentor_place WHERE id = ?", Long.class, place));
     }
 
     private Map<String, @Nullable Object> row(String sql, Object... args) {
