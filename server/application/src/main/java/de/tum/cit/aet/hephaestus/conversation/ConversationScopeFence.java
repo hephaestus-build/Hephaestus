@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationScopeFence {
     private final ConversationRepository conversations;
     private final OwnerScope owners;
+    private final PersonDataWriteFence writeFence;
 
     public record Scope(long workspaceId, long accountId, long epoch) {}
 
@@ -33,6 +37,24 @@ public class ConversationScopeFence {
     /** For a gateway claim or write that already has a transaction. */
     public void share(long workspaceId, long accountId) {
         conversations.shareHistory(key(workspaceId, accountId));
+    }
+
+    /** A turn submission takes both fences before it locks its conversation row. */
+    long holdForSubmission(long workspaceId, UUID conversationId) {
+        long accountId = accountId(workspaceId, conversationId);
+        ConversationService.holdWrite(writeFence, accountId);
+        share(workspaceId, accountId);
+        return accountId;
+    }
+
+    long accountId(long workspaceId, UUID conversationId) {
+        return conversations
+                .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
+    }
+
+    long requireEpoch(long workspaceId, long accountId) {
+        return conversations.readScopeEpoch(workspaceId, accountId).orElseThrow();
     }
 
     void exclude(long workspaceId, long accountId) {

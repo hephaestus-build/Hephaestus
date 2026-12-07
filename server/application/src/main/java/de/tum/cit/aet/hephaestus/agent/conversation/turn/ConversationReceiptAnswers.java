@@ -26,7 +26,7 @@ public class ConversationReceiptAnswers {
     @Transactional(readOnly = true)
     public Optional<Map<UUID, UUID>> shownIn(long workspaceId, long personAccountId, UUID turnId) {
         owners.ofJob(personAccountId);
-        if (!turns.readable(workspaceId, turnId)) return Optional.empty();
+        if (turns.find(workspaceId, turnId).isEmpty()) return Optional.empty();
         return Optional.of(turns.answer(workspaceId, turnId).shownIn());
     }
 }

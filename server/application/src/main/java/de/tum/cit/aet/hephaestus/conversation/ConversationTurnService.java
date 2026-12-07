@@ -37,7 +37,6 @@ public class ConversationTurnService {
     /** Shown to the developer as the failed reply, so it is in the product voice. */
     private static final String LEASE_EXPIRED = "Hephaestus could not finish this reply. Try again.";
 
-    private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationEntryService entryService;
@@ -52,7 +51,6 @@ public class ConversationTurnService {
     private final int maxFollowUps;
 
     public ConversationTurnService(
-            ConversationRepository conversations,
             ConversationEntryRepository entries,
             ConversationTurnRepository turns,
             ConversationEntryService entryService,
@@ -65,7 +63,6 @@ public class ConversationTurnService {
             ApplicationEventPublisher events,
             Clock clock,
             @Value("${hephaestus.conversation.turn.max-follow-ups:3}") int maxFollowUps) {
-        this.conversations = conversations;
         this.entries = entries;
         this.turns = turns;
         this.entryService = entryService;
@@ -155,11 +152,7 @@ public class ConversationTurnService {
     @Transactional
     public Submission submit(long workspaceId, UUID conversationId, Question asked) {
         String requestId = asked.requestId();
-        long owner = conversations
-                .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        ConversationService.holdWrite(writeFence, owner);
-        history.share(workspaceId, owner);
+        long owner = history.holdForSubmission(workspaceId, conversationId);
         Conversation conversation = entryService.lock(workspaceId, conversationId);
         Optional<ConversationTurn> earlier = turns.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
@@ -199,11 +192,7 @@ public class ConversationTurnService {
     /** A digest is a system stimulus on the same conversation ledger, with no invented user question. */
     @Transactional
     public boolean submitDigest(long workspaceId, UUID conversationId, DigestRequest request) {
-        long owner = conversations
-                .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        ConversationService.holdWrite(writeFence, owner);
-        history.share(workspaceId, owner);
+        var _ = history.holdForSubmission(workspaceId, conversationId);
         Conversation conversation = entryService.lock(workspaceId, conversationId);
         if (turns.findByWorkspaceIdAndRequestId(workspaceId, request.requestId())
                         .isPresent()
@@ -251,9 +240,7 @@ public class ConversationTurnService {
     public void admit(long workspaceId, UUID turnId, int epoch, UUID runId, JsonNode admission) {
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);
         if (admission instanceof ObjectNode document) {
-            long historyEpoch = conversations
-                    .readScopeEpoch(workspaceId, turn.getAccountId())
-                    .orElseThrow();
+            long historyEpoch = history.requireEpoch(workspaceId, turn.getAccountId());
             ObjectNode admitted = document.deepCopy();
             // The JSON column reads a small number back as an int node, which never equals a long node. A long would
             // make the turn look changed after every flush, so each flush would write the row again.
@@ -525,12 +512,6 @@ public class ConversationTurnService {
         return turns.databaseNow();
     }
 
-    /** Whether the turn exists and the transaction's owner may read it. */
-    @Transactional(readOnly = true)
-    public boolean readable(long workspaceId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId).isPresent();
-    }
-
     /** The real question or proactive stimulus that started the turn. */
     @Transactional(readOnly = true)
     public ConversationEntry question(long workspaceId, UUID turnId) {
@@ -542,6 +523,8 @@ public class ConversationTurnService {
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
     }
 
+    /** The turn, if it exists and the transaction's owner may read it. */
+    @Transactional(readOnly = true)
     public Optional<ConversationTurn> find(long workspaceId, UUID turnId) {
         return turns.findByIdAndWorkspaceId(turnId, workspaceId);
     }
@@ -639,10 +622,7 @@ public class ConversationTurnService {
 
     /** The account the turn answers: its conversation's owner. */
     public long accountId(ConversationTurn turn) {
-        return conversations
-                .findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId())
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Conversation", turn.getConversationId().toString()));
+        return history.accountId(turn.getWorkspaceId(), turn.getConversationId());
     }
 
     /**
