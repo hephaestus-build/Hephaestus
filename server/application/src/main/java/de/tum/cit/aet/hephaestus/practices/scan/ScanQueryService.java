@@ -76,10 +76,10 @@ public class ScanQueryService {
     }
 
     public ScanSummaryDTO summary(Review review) {
-        return summary(review, reports.currentCounts(review));
+        return summary(review, contentStates.shows(review.getWorkspaceId(), review), reports.currentCounts(review));
     }
 
-    private ScanSummaryDTO summary(Review review, ScanCountsDTO counts) {
+    private ScanSummaryDTO summary(Review review, boolean shown, ScanCountsDTO counts) {
         var frozen = reports.recorded(review);
         var refs = references.items(review.getWorkspaceId(), List.of(review.getItemId()));
         var account = review.getRequestedById() == null
@@ -87,13 +87,7 @@ public class ScanQueryService {
                 : references
                         .accounts(review.getWorkspaceId(), List.of(review.getRequestedById()))
                         .get(review.getRequestedById());
-        return summary(
-                review,
-                contentStates.shows(review.getWorkspaceId(), review),
-                Objects.requireNonNull(refs.get(review.getItemId())),
-                account,
-                frozen,
-                counts);
+        return summary(review, shown, Objects.requireNonNull(refs.get(review.getItemId())), account, frozen, counts);
     }
 
     /**
@@ -130,7 +124,7 @@ public class ScanQueryService {
     public ScanDetailDTO detail(long workspaceId, UUID id) {
         var review = reports.require(workspaceId, id);
         var counts = reports.currentCounts(review);
-        var summary = summary(review, counts);
+        var summary = summary(review, contentStates.shows(workspaceId, review), counts);
         var report = reports.recorded(review);
         var usage = runtime.usage(workspaceId, id);
         var jobs = runtime.jobCounts(workspaceId, List.of(id)).getOrDefault(id, Map.of());
@@ -170,7 +164,9 @@ public class ScanQueryService {
         var expired = reports.expired(review);
         int withheld = expired ? 0 : reports.withheldProofPairs(review, null);
         return new ScanReportDTO(
-                summary(review),
+                // One admission decision per request: requireShown admitted this read, and a second membership read
+                // that disagreed would mark the summary hidden beside the report's content.
+                summary(review, true, reports.currentCounts(review)),
                 review.getStatus() == ReviewStatus.COMPLETE,
                 recorded.listingComplete(),
                 recorded.baselineScanId(),
