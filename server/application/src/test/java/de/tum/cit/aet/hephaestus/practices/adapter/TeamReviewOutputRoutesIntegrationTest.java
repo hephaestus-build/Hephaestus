@@ -211,6 +211,13 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                         .getFirst()
                         .anchor())
                 .isEqualTo(expected);
+        // A denied projection carries no citation, so no nested anchor either.
+        assertThat(presentation.evidence(stored, false)).isNull();
+        assertThat(presentation.example(stored, false)).isNull();
+        assertThat(presentation
+                        .problem(presentation.problems(stored).getFirst(), false)
+                        .citations())
+                .isEmpty();
 
         jdbc.update(
                 "UPDATE review_item SET detail = detail - 'custody' WHERE workspace_id = ? AND review_id = ?",

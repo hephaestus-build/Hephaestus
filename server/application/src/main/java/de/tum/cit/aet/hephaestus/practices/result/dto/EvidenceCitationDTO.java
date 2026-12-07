@@ -34,4 +34,10 @@ public record EvidenceCitationDTO(
         CitationProofDTO verification,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ElementAnchorDTO anchor) {}
+        ElementAnchorDTO anchor) {
+
+    /** A stored anchor that lacks a field reads as absent: a response never carries a partial anchor. */
+    public EvidenceCitationDTO {
+        if (anchor != null && !anchor.complete()) anchor = null;
+    }
+}

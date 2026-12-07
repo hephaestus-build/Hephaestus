@@ -32,6 +32,22 @@ class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
     private static final ElementAnchor ANCHOR = new ElementAnchor("version", "main", "1:1", "figma.sticky", "Cup");
 
     @Test
+    void shouldServeNoAnchorForAStoredAnchorWithoutALabel() {
+        var json = JsonMapper.builder().build();
+        // The shape that a prerelease stored: the label under another name.
+        var stored = json.readTree("""
+            {"sourceKind":"team.work.elements","quote":"Return the cup","anchor":{"versionId":"version",
+             "snapshotKey":"main","elementId":"1:1","kind":"figma.sticky","labelAtCapture":"Cup"}}
+            """);
+
+        var served = json.treeToValue(stored, EvidenceCitationDTO.class);
+
+        assertThat(served.quote()).isEqualTo("Return the cup");
+        assertThat(served.anchor()).isNull();
+        assertThat(json.valueToTree(served).path("anchor").isNull()).isTrue();
+    }
+
+    @Test
     void shouldAdmitTeamWorkWhoseEveryCitationNamesItsElement() {
         assertThat(ResultAdmissionWriter.refusal(notMet(cite(ELEMENTS, ANCHOR))))
                 .isNull();

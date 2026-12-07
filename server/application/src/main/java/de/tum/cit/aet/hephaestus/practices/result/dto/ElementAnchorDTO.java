@@ -8,4 +8,10 @@ public record ElementAnchorDTO(
         @NonNull String snapshotKey,
         @NonNull String elementId,
         @NonNull String kind,
-        @NonNull String label) {}
+        @NonNull String label) {
+
+    /** Whether every field was stored: an anchor from a prerelease can lack one. */
+    boolean complete() {
+        return versionId != null && snapshotKey != null && elementId != null && kind != null && label != null;
+    }
+}

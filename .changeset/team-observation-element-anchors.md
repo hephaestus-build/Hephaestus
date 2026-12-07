@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-When you compare reviews for your team, a problem’s citation includes the board element’s name from the reviewed version.
+Team review responses from the API name the board element that each visible quote comes from. The element keeps the name it had in the reviewed version.
