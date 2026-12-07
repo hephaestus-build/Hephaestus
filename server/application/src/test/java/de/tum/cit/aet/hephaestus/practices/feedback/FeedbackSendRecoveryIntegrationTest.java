@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
@@ -74,7 +75,12 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 workspace.getId(),
                 developerId);
         var other = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var posted = summary(other, FeedbackCopyState.POSTED);
+        // The fake provider reads a posted summary's receipt as its copy id.
+        var posted = summary(
+                other,
+                FeedbackCopyState.POSTED,
+                null,
+                FeedbackIds.copy(other.getId(), FeedbackCopyKind.SUMMARY, 0).toString());
         provider.physical.put(posted.getId(), "Previously posted");
         feedbackId = other.getId();
 

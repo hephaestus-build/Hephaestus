@@ -70,14 +70,10 @@ public final class ActionTestSupport {
     /** The lane of the newest action in the workspace whose key starts with {@code keyPrefix}. */
     public static Optional<String> laneOf(JdbcTemplate jdbc, long workspaceId, String keyPrefix) {
         return jdbc
-                .query(
-                        """
+                .query("""
                         SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
                         ORDER BY created_at DESC, id DESC LIMIT 1
-                        """,
-                        (row, index) -> Objects.requireNonNull(row.getString("lane_key")),
-                        workspaceId,
-                        keyPrefix)
+                        """, (row, index) -> Objects.requireNonNull(row.getString("lane_key")), workspaceId, keyPrefix)
                 .stream()
                 .findFirst();
     }

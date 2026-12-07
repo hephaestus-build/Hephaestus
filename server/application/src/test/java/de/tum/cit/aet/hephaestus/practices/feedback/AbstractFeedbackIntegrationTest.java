@@ -151,6 +151,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason) {
+        return summary(parent, state, reason, "copy-" + FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0));
+    }
+
+    /** A summary whose shown states carry {@code externalRef} as their provider receipt. */
+    protected FeedbackCopy summary(
+            Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason, String externalRef) {
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
         boolean fenced = state == FeedbackCopyState.WRITE_STARTED
                 || state == FeedbackCopyState.POSTED
@@ -167,7 +173,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .writeKey(id.toString())
                 .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(fenced ? AT : null)
-                .externalRef(shown ? "copy-" + id : null)
+                .externalRef(shown ? externalRef : null)
                 .postedAt(shown ? AT : null)
                 .createdAt(AT)
                 .build());
