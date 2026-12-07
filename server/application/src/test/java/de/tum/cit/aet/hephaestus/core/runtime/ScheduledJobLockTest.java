@@ -52,6 +52,7 @@ class ScheduledJobLockTest {
             Map.entry("ActionExecutor#runDue", "ROW"),
             Map.entry("RestoreChecks#runDue", "ROW"),
             Map.entry("ActionBacklogSampler#sample", "LOCAL"),
+            Map.entry("UnknownCostSampler#sample", "LOCAL"),
             Map.entry("ProviderEventConsumer#reap", "ROW"),
             Map.entry("ProviderEventBacklogSampler#sample", "LOCAL"),
             Map.entry("WalArchiveMonitor#sample", "LOCAL"),
