@@ -206,12 +206,13 @@ export function ConversationMessage({
 }: ConversationMessageProps) {
 	const author = authorOf(message, developer);
 	const groupedAuthor = grouped && message.kind === "USER";
-	// A link that the reader can no longer read carries no words, and shows nothing until #4919 gives it its line.
-	const links = message.links.flatMap((link) =>
-		link.available && link.text !== undefined && hasText(link.text.trim())
-			? [{ link, text: link.text }]
-			: [],
-	);
+	// A link that the reader can no longer read carries only its kind and id, so it shows one line that names none of it.
+	const links = message.links.flatMap((link): { link: ConversationLink; text?: string }[] => {
+		if (!link.available) {
+			return [{ link }];
+		}
+		return link.text !== undefined && hasText(link.text.trim()) ? [{ link, text: link.text }] : [];
+	});
 	return (
 		<Message className="gap-3">
 			<div className="w-8 shrink-0 pt-0.5">{!groupedAuthor && author.avatar}</div>
@@ -231,14 +232,20 @@ export function ConversationMessage({
 				)}
 				<MessageBody message={message} streaming={streaming} />
 				{!message.deleted &&
-					links.map(({ link, text }) => (
-						<LinkBody
-							key={`${link.kind}:${link.id}`}
-							link={link}
-							text={text}
-							workspaceSlug={workspaceSlug}
-						/>
-					))}
+					links.map(({ link, text }) =>
+						text === undefined ? (
+							<p key={`${link.kind}:${link.id}`} className="text-sm text-muted-foreground">
+								This source is no longer available.
+							</p>
+						) : (
+							<LinkBody
+								key={`${link.kind}:${link.id}`}
+								link={link}
+								text={text}
+								workspaceSlug={workspaceSlug}
+							/>
+						),
+					)}
 				{!message.deleted && !streaming && message.used !== undefined && (
 					<AnswerUse used={message.used} answeredAt={message.createdAt} text={message.text} />
 				)}
