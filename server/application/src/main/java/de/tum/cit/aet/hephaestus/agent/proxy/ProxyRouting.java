@@ -120,7 +120,8 @@ public record ProxyRouting(
          */
         public int epoch() {
             if (draftEpoch != null) return draftEpoch;
-            return sourceType == UsageSourceType.CONVERSATION_TURN || sourceType == UsageSourceType.PERSONAL_CONVERSATION
+            return sourceType == UsageSourceType.CONVERSATION_TURN
+                            || sourceType == UsageSourceType.PERSONAL_CONVERSATION
                     ? number
                     : ReviewRunKind.epoch(number);
         }

@@ -895,9 +895,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(outcome).isEqualTo(new PersonalCallOutcome.Refused(PersonalCallOutcome.Cause.FAILED));
         assertThat(providerCalls).hasValue(1);
-        assertThat(personalCall(lease))
-                .containsEntry("call_state", "ENDED")
-                .containsEntry("output_tokens", 0L);
+        assertThat(personalCall(lease)).containsEntry("call_state", "ENDED").containsEntry("output_tokens", 0L);
     }
 
     /**
@@ -1821,11 +1819,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     .build());
         };
         return SandboxModelProxy.personalCalls(
-                context, provider, beans(PersonalAttemptLeases.class, leases), beans(PersonalAttemptGrants.class, grants));
+                context,
+                provider,
+                beans(PersonalAttemptLeases.class, leases),
+                beans(PersonalAttemptGrants.class, grants));
     }
 
     private static <T> ObjectProvider<T> beans(Class<T> type, @Nullable T bean) {
-        var beans = bean == null ? new StaticListableBeanFactory() : new StaticListableBeanFactory(Map.of("bean", bean));
+        var beans =
+                bean == null ? new StaticListableBeanFactory() : new StaticListableBeanFactory(Map.of("bean", bean));
         return beans.getBeanProvider(type);
     }
 

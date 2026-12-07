@@ -79,7 +79,8 @@ class PersonalCallCheck {
      */
     PersonalGrant grant(PersonalAttemptCredential credential, ProxyCallLedger.Bound bound) {
         var frozen = prices.findById(credential.route().priceId()).orElse(null);
-        @Nullable BigDecimal cost =
+        @Nullable
+        BigDecimal cost =
                 frozen == null ? null : ProxyCallLedger.costBound(LlmAdmissionService.instanceSnapshot(frozen), bound);
         return admission.grant(credential, cost, null);
     }

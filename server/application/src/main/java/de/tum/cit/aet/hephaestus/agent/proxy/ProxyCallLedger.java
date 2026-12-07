@@ -210,7 +210,8 @@ class ProxyCallLedger {
         var credential = Objects.requireNonNull(routing.attempt().personal());
         return switch (personal.grant(credential, bound)) {
             case PersonalGrant.Granted granted -> granted.callId();
-            case PersonalGrant.Refused refused when refused.reason() == PersonalGrant.Reason.STALE_ATTEMPT ->
+            case PersonalGrant.Refused refused
+            when refused.reason() == PersonalGrant.Reason.STALE_ATTEMPT ->
                 throw new ClaimLost(new IllegalStateException("The personal attempt's lease ended"));
             case PersonalGrant.Refused _ -> throw new BudgetHeld(ProxyRefusal.PERSONAL_NOT_GRANTED);
         };

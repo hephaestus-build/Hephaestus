@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
 /** What one model call of a personal attempt ended with ({@link PersonalModelCalls#send}). */
 public sealed interface PersonalCallOutcome {
     /** The provider answered the call with a success status. The ledger measures the call from that answer. */
+    @SuppressWarnings("ArrayRecordComponent") // the provider's answer bytes; never compared, hashed or printed
     record Answered(byte[] body) implements PersonalCallOutcome {}
 
     /** The call got no answer that the attempt can use. */

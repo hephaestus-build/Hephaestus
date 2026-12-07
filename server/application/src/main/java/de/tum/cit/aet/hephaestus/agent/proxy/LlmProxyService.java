@@ -619,7 +619,8 @@ class LlmProxyService {
                 permit.released();
                 // A personal grant counts its own refusals, by reason.
                 if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                        && attempt.sourceType() != UsageSourceType.PERSONAL_CONVERSATION) accounting.budgetHeld(routing);
+                        && attempt.sourceType() != UsageSourceType.PERSONAL_CONVERSATION)
+                    accounting.budgetHeld(routing);
                 String reason = switch (attempt.sourceType()) {
                     case PRODUCT_FEEDBACK_DRAFT -> "The report draft allowance is unavailable.";
                     case PERSONAL_CONVERSATION -> "The personal AI grant refused this call.";
