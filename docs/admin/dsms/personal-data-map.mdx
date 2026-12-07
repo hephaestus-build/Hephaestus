@@ -526,7 +526,10 @@ Person erasure removes the login from a purged workspace:
 - If the workspace is purged when the erasure runs, the erasure removes the login at once.
 - If the workspace still exists, the erasure records the workspace with the ids of the selected connections.
   The purge of the workspace then removes the login, also after the erasure is complete.
-  The record holds only these ids, and the purge deletes it.
+  The record holds only these ids, in `workspace_namespace_erasure_connection`.
+  The workspace keeps the time in `workspace.namespace_erasure_pending_at`.
+  It names no person, like the record of the Slack replies that an erasure deletes.
+  It stays until the purge removes the login and deletes it, or until the workspace is deleted.
 - The slug and the account login become `erased-<id>`.
   If that name is taken, or is a form of the person's login such as `erased_<id>`, they become `erased-<id>-<n>`.
 - The display name becomes `Erased workspace`, and the selected connections are named `Erased connection`.

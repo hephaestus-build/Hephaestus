@@ -77,7 +77,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
-            // A workspace and the ids of its connections whose login the workspace's purge erases, no account.
+            // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
+            // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
+            // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
