@@ -237,10 +237,10 @@ Anyone who can merge into the default branch wrote the folder names, so the tool
 
 **Status of this amendment:** Accepted (Felix, 2026-12-07, voice).
 
-- **The exact version.** Each observation and each feedback keeps the practice version that it was made under. A result records it today (`result.practice_version_id`). A new version never rewrites an earlier observation, feedback or standing.
+- **The exact version.** Each observation keeps the practice version that it was made under, and each feedback keeps it through its results. A result records it today (`result.practice_version_id`). A new version never rewrites an earlier observation, feedback or standing.
 - **A clarification of wording keeps continuity.** Standing reads observations of the earlier version and of the clarified version together.
 - **A change to the standard starts a new line.** Standing shows observations under the changed standard apart from earlier ones. It does not rewrite or recount the earlier standing.
-- **How a version records its kind is open.** The person who makes the version knows whether it changes the standard. Until a version records this, every new version counts as a change to the standard. Standing then never mixes two standards, and continuity waits for that record.
+- **How a version records its kind is open.** The person who makes the version knows whether it changes the standard. Until a version records this, every new version counts as a change to the standard. Standing then never mixes two standards, and continuity waits for that record. This default ends when a version records its kind.
 - **This changes these clauses:**
   - Decision 5, "A changed practice keeps its mode, so a live practice changes on merge": the mode stays, and standing follows the rules above.
   - [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md): standing reads the newest decision within one standard, not across a change to the standard.
@@ -249,7 +249,7 @@ Anyone who can merge into the default branch wrote the folder names, so the tool
 
 - A new version leaves every earlier observation, feedback and its standing unchanged.
 - After a change to the standard, standing shows the new observations apart from the earlier ones.
-- A version that records a clarification of wording keeps one standing across both versions.
+- Once a version records its kind: a version that records a clarification of wording keeps one standing across both versions.
 
 ## Revisit trigger
 
