@@ -65,9 +65,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "agent.conversation.turn.ConversationTurnCompletion.billTakenBack(conversation.ConversationLedgerEvents$AttemptTakenBack)",
-                    new Escape(Set.of("core.exception.EntityNotFoundException"), "#5196: the turn is gone")),
-            Map.entry(
                     "agent.conversation.turn.ConversationTurnCompletion.settle(agent.conversation.turn.ConversationReceiptsDue)",
                     new Escape(Set.of("core.exception.EntityNotFoundException"), "#5196: the turn is gone")),
             Map.entry(
