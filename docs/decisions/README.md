@@ -82,5 +82,6 @@ To read the numbers, titles and statuses as one table, run `vp run report:decisi
 - [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends ADR 0110's data contract with workspace aggregates and a consented explanation of one review.
 - [ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md) amends ADR 0092's build-time vulnerability verdict on a `main` push.
 - [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) would replace ADR 0083 decisions 5 and 9–11 with authorization for each purpose (proposed). Its amendment of 2026-12-07 is accepted.
+- [ADR 0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md) would amend ADR 0162 decision 2: a selected practice links to an Expectation only when a person sets one (proposed). Its amendment of 2026-12-07 is accepted.
 
 Template: [0000-template.md](0000-template.md).
