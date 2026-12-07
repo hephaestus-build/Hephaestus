@@ -17306,15 +17306,16 @@ export const SessionViewSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		jti: {
+		sessionId: {
 			type: "string",
 			format: "uuid",
+			description: "the session, unchanged while its tokens rotate; signing out takes it",
 		},
 		userAgent: {
 			type: "string",
 		},
 	},
-	required: ["client", "current", "expiresAt", "jti"],
+	required: ["client", "current", "expiresAt", "sessionId"],
 } as const;
 
 export const SetCatalogStatusRequestSchema = {

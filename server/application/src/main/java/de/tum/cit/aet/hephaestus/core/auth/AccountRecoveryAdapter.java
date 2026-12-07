@@ -59,6 +59,16 @@ class AccountRecoveryAdapter implements RestoredAccounts {
                 tokens.revokeBrowserDescendants(accountId, token, through, REASON.name());
             }
             case "SESSION" -> endSession(Objects.requireNonNull(credential), through);
+            case "BROWSER_SESSION" -> {
+                UUID session = Objects.requireNonNull(credential);
+                tokens.revokeBrowserSession(accountId, session, through, REASON);
+                // The id is the jti of one token of the session. A database restored from before the column existed
+                // backfills that token from its oldest ancestor in the backup, which the live cleanup could have
+                // removed.
+                tokens.findBrowserSessionId(accountId, session)
+                        .filter(restoredId -> !restoredId.equals(session))
+                        .ifPresent(restoredId -> tokens.revokeBrowserSession(accountId, restoredId, through, REASON));
+            }
             case "MCP_GRANT" -> {
                 UUID grant = Objects.requireNonNull(credential);
                 handoffs.consumeForGrant(grant, through);

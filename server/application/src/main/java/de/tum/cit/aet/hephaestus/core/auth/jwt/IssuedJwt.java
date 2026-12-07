@@ -14,7 +14,9 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
@@ -32,18 +34,20 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A token an installed-client session issued carries its {@code session_id} and the hash of the
  * refresh secret issued with it. Those rows outlive their access-token expiry for as long as the session
- * row exists, so any refresh secret or JTI the session ever handed out still resolves its family: a
- * replayed old secret revokes the live session, and revoking a stale session-list entry ends it.
+ * row exists, so any refresh secret the session ever handed out still resolves its family: a replayed
+ * old secret revokes the live session. The session list and its sign-out name the session by its id.
  *
- * <p>A refreshed browser token keeps its predecessor link after first use so a racing logout can end the chain. The rotation
- * contract is in {@code docs/auth-architecture.md} § Browser session coordination.
+ * <p>A refreshed browser token keeps its predecessor link after first use so a racing logout can end the chain. Every
+ * token of one browser sign-in carries the same {@code browser_session_id}, which outlives the cleanup of the chain's first
+ * token. The rotation contract is in {@code docs/auth-architecture.md} § Browser session coordination.
  */
 @Entity
 @Table(
         name = "issued_jwt",
         indexes = {
             @Index(name = "ix_issued_jwt_session_id", columnList = "session_id"),
-            @Index(name = "ix_issued_jwt_predecessor_jti", columnList = "account_id,predecessor_jti,issued_at")
+            @Index(name = "ix_issued_jwt_predecessor_jti", columnList = "account_id,predecessor_jti,issued_at"),
+            @Index(name = "ix_issued_jwt_browser_session_id", columnList = "account_id,browser_session_id")
         },
         uniqueConstraints =
                 @UniqueConstraint(name = "uq_issued_jwt_refresh_token_hash", columnNames = "refresh_token_hash"))
@@ -95,6 +99,16 @@ public class IssuedJwt {
     @Column(name = "refresh_token_hash", length = 64)
     @Nullable
     private String refreshTokenHash;
+
+    /**
+     * The browser sign-in this token belongs to: the jti of its first token, copied to every successor. Null for an
+     * installed-client token, which has {@code session_id} instead. The database sets it on insert (trigger
+     * {@code trg_issued_jwt_browser_session}), its only writer.
+     */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "browser_session_id", columnDefinition = "uuid", insertable = false, updatable = false)
+    @Nullable
+    private UUID browserSessionId;
 
     /** The browser predecessor, retained after first use so revocation can follow the chain. */
     @Column(name = "predecessor_jti", columnDefinition = "uuid")

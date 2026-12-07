@@ -6435,14 +6435,14 @@ paths:
       summary: List active sessions for the current user
       tags:
       - Account
-  /user/sessions/{jti}:
+  /user/sessions/{sessionId}:
     delete:
-      description: "Requires a recent sign-in. Any token of an installed-client session,\
-        \ even one it rotated away, ends that session."
+      description: Requires a recent sign-in. Ends the session with every token it
+        rotated through. An id that is not one of your sessions is not found.
       operationId: revokeSession
       parameters:
       - in: path
-        name: jti
+        name: sessionId
         required: true
         schema:
           type: string
@@ -6450,6 +6450,12 @@ paths:
       responses:
         "204":
           description: Session revoked
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Not one of your sessions
         "4XX":
           content:
             application/problem+json:
@@ -33652,16 +33658,18 @@ components:
         issuedAt:
           type: string
           format: date-time
-        jti:
+        sessionId:
           type: string
           format: uuid
+          description: "the session, unchanged while its tokens rotate; signing out\
+            \ takes it"
         userAgent:
           type: string
       required:
       - client
       - current
       - expiresAt
-      - jti
+      - sessionId
     SetCatalogStatusRequest:
       type: object
       properties:

@@ -5,7 +5,7 @@ import { daysAfter, daysBefore, hoursBefore } from "./story-clock";
 /** The current device, two other browsers and a browser extension. */
 export const storySessions: SessionView[] = [
 	{
-		jti: "sess-current-001",
+		sessionId: "sess-current-001",
 		client: "WEB",
 		current: true,
 		userAgent:
@@ -15,7 +15,7 @@ export const storySessions: SessionView[] = [
 		expiresAt: daysAfter(30),
 	},
 	{
-		jti: "sess-other-002",
+		sessionId: "sess-other-002",
 		client: "WEB",
 		current: false,
 		userAgent: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0",
@@ -24,7 +24,7 @@ export const storySessions: SessionView[] = [
 		expiresAt: daysAfter(26),
 	},
 	{
-		jti: "sess-other-003",
+		sessionId: "sess-other-003",
 		client: "WEB",
 		current: false,
 		userAgent:
@@ -34,7 +34,7 @@ export const storySessions: SessionView[] = [
 		expiresAt: daysAfter(22),
 	},
 	{
-		jti: "sess-extension-004",
+		sessionId: "sess-extension-004",
 		client: "BROWSER_EXTENSION",
 		current: false,
 		userAgent:
@@ -44,7 +44,7 @@ export const storySessions: SessionView[] = [
 		expiresAt: daysAfter(7),
 	},
 	{
-		jti: "sess-mcp-005",
+		sessionId: "sess-mcp-005",
 		client: "MCP_CLIENT",
 		current: false,
 		userAgent: "node",

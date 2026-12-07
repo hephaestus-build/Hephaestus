@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt.RevokedReason;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -190,11 +191,13 @@ public class AuthSessionService {
     }
 
     /**
-     * One signed-in place in the session list: a browser token, or an installed-client session shown once
-     * by its current token with the session's deadline, even while its access token has lapsed.
+     * One signed-in place in the session list: a browser session shown by its current token, or an
+     * installed-client session shown once by its current token with the session's deadline, even while its
+     * access token has lapsed.
      *
-     * @param sessionId  the installed-client session, or null for a browser token
-     * @param clientKind the installed client, or null for a browser token
+     * @param sessionId  the id that stays while the session's tokens rotate: the installed-client session, or
+     *                   the browser session
+     * @param clientKind the installed client, or null for a browser session
      */
     public record SessionEntry(
             UUID jti,
@@ -202,7 +205,7 @@ public class AuthSessionService {
             Instant expiresAt,
             @Nullable String userAgent,
             @Nullable String ip,
-            @Nullable UUID sessionId,
+            UUID sessionId,
             @Nullable InstalledClientKind clientKind) {}
 
     /** Every signed-in place of an account: active browser tokens and live installed-client sessions. */
@@ -220,7 +223,7 @@ public class AuthSessionService {
                         token.getExpiresAt(),
                         token.getUserAgent(),
                         token.getIpInet(),
-                        null,
+                        Objects.requireNonNull(token.getBrowserSessionId()),
                         null));
             }
         }
@@ -245,17 +248,20 @@ public class AuthSessionService {
     }
 
     /**
-     * Revokes one session owned by {@code accountId}. A token of an installed-client session, current or
-     * long rotated away, ends that whole session; a browser token is revoked on its own, with ownership
-     * checked in the update.
+     * Signs out one session of {@code accountId} by the id the session list shows: an installed-client session
+     * ends with every token it rotated through, and a browser session with every token of its sign-in. An id that
+     * is not one of the account's sessions is not found, whoever it belongs to.
      */
     @Transactional
-    public void revokeSession(Long accountId, UUID jti) {
-        UUID sessionId =
-                issuedJwtRepository.findSessionIdOwnedBy(jti, accountId).orElse(null);
-        boolean revoked = sessionId != null
-                ? clientSessionService.endSession(accountId, sessionId, RevokedReason.SELF_REVOKE)
-                : revokeBrowserChain(accountId, jti, RevokedReason.SELF_REVOKE) > 0;
+    public void revokeSession(Long accountId, UUID sessionId) {
+        boolean revoked;
+        if (clientSessionService.isSessionOf(accountId, sessionId)) {
+            revoked = clientSessionService.endSession(accountId, sessionId, RevokedReason.SELF_REVOKE);
+        } else if (issuedJwtRepository.existsByAccountIdAndBrowserSessionId(accountId, sessionId)) {
+            revoked = endBrowserSession(accountId, sessionId, RevokedReason.SELF_REVOKE) > 0;
+        } else {
+            throw new EntityNotFoundException("Session", sessionId.toString());
+        }
         if (revoked) {
             authEventLogger
                     .event(AuthEvent.EventType.JWT_REVOKED, AuthEvent.Result.SUCCESS)
@@ -264,6 +270,31 @@ public class AuthSessionService {
                     .details("{\"reason\":\"SELF_REVOKE\"}")
                     .record();
         }
+    }
+
+    private int endBrowserSession(Long accountId, UUID browserSessionId, RevokedReason reason) {
+        // Stop issuance and first use, so no successor of this session is minted while it ends.
+        accountRepository.lockStatusForUpdate(accountId);
+        Instant now = clock.instant();
+        int revoked = issuedJwtRepository.revokeBrowserSession(accountId, browserSessionId, now, reason);
+        if (revoked > 0) {
+            journal.record(
+                    PrivacyJournalKind.SESSION_REVOKED,
+                    Map.of(
+                            "accountId",
+                            accountId,
+                            "through",
+                            now,
+                            "target",
+                            "BROWSER_SESSION",
+                            "browserSessionId",
+                            browserSessionId));
+        } else {
+            journal.confirmPending(
+                    PrivacyJournalKind.SESSION_REVOKED,
+                    Map.of("accountId", accountId, "target", "BROWSER_SESSION", "browserSessionId", browserSessionId));
+        }
+        return revoked;
     }
 
     /**

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796324442000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'issued_jwt' AND column_name = 'browser_session_id'</sqlCheck>
+        </preConditions>
+        <comment>A browser sign-in keeps one id while its tokens rotate, so the session list and its sign-out name the same session after a refresh. The database sets the id on every insert, so no writer can leave it out: a new sign-in takes its own jti, and a successor takes its predecessor's id. Existing browser rows take the oldest surviving ancestor of their chain. Liquibase can commit this change set before it records it, so a rerun finds the column and marks it ran.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.issued_jwt ADD COLUMN browser_session_id UUID;
+
+CREATE FUNCTION public.issued_jwt_browser_session() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+    BEGIN
+        IF NEW.session_id IS NULL AND NEW.browser_session_id IS NULL THEN
+            NEW.browser_session_id := COALESCE(
+                (SELECT predecessor.browser_session_id
+                   FROM public.issued_jwt predecessor
+                  WHERE predecessor.jti = NEW.predecessor_jti
+                    AND predecessor.account_id = NEW.account_id
+                    AND predecessor.session_id IS NULL),
+                NEW.jti);
+        END IF;
+        RETURN NEW;
+    END
+    $$;
+
+CREATE TRIGGER trg_issued_jwt_browser_session
+    BEFORE INSERT ON public.issued_jwt
+    FOR EACH ROW EXECUTE FUNCTION public.issued_jwt_browser_session();
+
+WITH RECURSIVE chain AS (
+    SELECT jti AS leaf, account_id, jti AS ancestor, predecessor_jti, 0 AS depth
+      FROM public.issued_jwt
+     WHERE session_id IS NULL
+    UNION ALL
+    SELECT chain.leaf, chain.account_id, parent.jti, parent.predecessor_jti, chain.depth + 1
+      FROM chain
+      JOIN public.issued_jwt parent
+        ON parent.jti = chain.predecessor_jti
+       AND parent.account_id = chain.account_id
+       AND parent.session_id IS NULL
+     WHERE chain.depth < 100000
+), oldest AS (
+    SELECT DISTINCT ON (leaf) leaf, ancestor
+      FROM chain
+     ORDER BY leaf, depth DESC
+)
+UPDATE public.issued_jwt token
+   SET browser_session_id = oldest.ancestor
+  FROM oldest
+ WHERE token.jti = oldest.leaf;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP TRIGGER trg_issued_jwt_browser_session ON public.issued_jwt;
+DROP FUNCTION public.issued_jwt_browser_session();
+ALTER TABLE public.issued_jwt DROP COLUMN browser_session_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796324442000-2" author="hephaestus" runInTransaction="false">
+        <comment>A sign-out by session id finds the browser session's rows of one account.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS ix_issued_jwt_browser_session_id; CREATE INDEX CONCURRENTLY ix_issued_jwt_browser_session_id ON public.issued_jwt (account_id, browser_session_id)</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS ix_issued_jwt_browser_session_id</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

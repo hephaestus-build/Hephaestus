@@ -341,9 +341,18 @@ public class ClientSessionService {
         });
     }
 
+    /** Whether {@code accountId} signed in this installed-client session, live or ended. */
+    @Transactional(readOnly = true)
+    public boolean isSessionOf(Long accountId, UUID sessionId) {
+        return sessionRepository
+                .findById(sessionId)
+                .map(session -> session.getAccountId().equals(accountId))
+                .orElse(false);
+    }
+
     /**
-     * Ends one session of {@code accountId}: signing out with a client-session access token, or revoking
-     * any token of its family from the session list.
+     * Ends one session of {@code accountId}: signing out with a client-session access token, or signing it
+     * out by its id from the session list.
      *
      * @return whether a live session was ended
      */

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -183,17 +185,16 @@ class AuthSessionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldEndTheFamilyWhenARevokedJtiBelongsToAClientSession() {
-        UUID oldJti = UUID.randomUUID();
+    void shouldEndTheWholeClientSessionWhenSignedOutByItsSessionId() {
         UUID sid = UUID.randomUUID();
-        when(issuedJwtRepository.findSessionIdOwnedBy(oldJti, ACCOUNT_ID)).thenReturn(Optional.of(sid));
+        when(clientSessionService.isSessionOf(ACCOUNT_ID, sid)).thenReturn(true);
         when(clientSessionService.endSession(ACCOUNT_ID, sid, IssuedJwt.RevokedReason.SELF_REVOKE))
                 .thenReturn(true);
 
-        service.revokeSession(ACCOUNT_ID, oldJti);
+        service.revokeSession(ACCOUNT_ID, sid);
 
         verify(clientSessionService).endSession(ACCOUNT_ID, sid, IssuedJwt.RevokedReason.SELF_REVOKE);
-        verify(issuedJwtRepository, never()).revokeOwned(any(), any(), any(), any());
+        verify(issuedJwtRepository, never()).revokeBrowserSession(any(), any(), any(), any());
         AuthEventData event = capturedEvent();
         assertThat(event.type()).isEqualTo(AuthEvent.EventType.JWT_REVOKED);
         assertThat(event.result()).isEqualTo(AuthEvent.Result.SUCCESS);
@@ -202,31 +203,57 @@ class AuthSessionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void revokeSession_endsABrowserTogetherWithItsUnusedSuccessor() {
-        UUID jti = UUID.randomUUID();
-        when(issuedJwtRepository.revokeOwned(eq(jti), eq(ACCOUNT_ID), any(), eq(IssuedJwt.RevokedReason.SELF_REVOKE)))
-                .thenReturn(1);
+    void revokeSession_endsEveryTokenOfABrowserSessionAndJournalsIt() {
+        UUID browserSession = UUID.randomUUID();
+        when(issuedJwtRepository.existsByAccountIdAndBrowserSessionId(ACCOUNT_ID, browserSession))
+                .thenReturn(true);
+        when(issuedJwtRepository.revokeBrowserSession(
+                        eq(ACCOUNT_ID), eq(browserSession), any(), eq(IssuedJwt.RevokedReason.SELF_REVOKE)))
+                .thenReturn(2);
 
-        service.revokeSession(ACCOUNT_ID, jti);
+        service.revokeSession(ACCOUNT_ID, browserSession);
 
-        verify(issuedJwtRepository).revokeBrowserDescendants(eq(ACCOUNT_ID), eq(jti), any(), eq("SELF_REVOKE"));
+        verify(accountRepository).lockStatusForUpdate(ACCOUNT_ID);
+        verify(journal)
+                .record(
+                        PrivacyJournalKind.SESSION_REVOKED,
+                        Map.of(
+                                "accountId",
+                                ACCOUNT_ID,
+                                "through",
+                                NOW,
+                                "target",
+                                "BROWSER_SESSION",
+                                "browserSessionId",
+                                browserSession));
         AuthEventData event = capturedEvent();
         assertThat(event.type()).isEqualTo(AuthEvent.EventType.JWT_REVOKED);
-        assertThat(event.result()).isEqualTo(AuthEvent.Result.SUCCESS);
         assertThat(event.details()).isEqualTo("{\"reason\":\"SELF_REVOKE\"}");
+    }
+
+    @Test
+    void revokeSession_ofAnIdThatIsNotOneOfTheAccountsSessions_isNotFound() {
+        UUID foreign = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.revokeSession(ACCOUNT_ID, foreign))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(clientSessionService, never()).endSession(any(), any(), any());
+        verify(issuedJwtRepository, never()).revokeBrowserSession(any(), any(), any(), any());
     }
 
     @Test
     void activeSessions_showsABrowserOnceWhileItsSuccessorIsUnused() {
         UUID held = UUID.randomUUID();
+        IssuedJwt live = new IssuedJwt(held, ACCOUNT_ID, NOW, SESSION_CEILING);
+        live.setBrowserSessionId(held);
         IssuedJwt unused = new IssuedJwt(UUID.randomUUID(), ACCOUNT_ID, NOW, SESSION_CEILING);
         unused.setPredecessorJti(held);
-        when(issuedJwtRepository.findActiveByAccountId(eq(ACCOUNT_ID), any()))
-                .thenReturn(List.of(new IssuedJwt(held, ACCOUNT_ID, NOW, SESSION_CEILING), unused));
+        unused.setBrowserSessionId(held);
+        when(issuedJwtRepository.findActiveByAccountId(eq(ACCOUNT_ID), any())).thenReturn(List.of(live, unused));
 
         assertThat(service.activeSessions(ACCOUNT_ID))
-                .extracting(AuthSessionService.SessionEntry::jti)
-                .containsExactly(held);
+                .extracting(AuthSessionService.SessionEntry::jti, AuthSessionService.SessionEntry::sessionId)
+                .containsExactly(tuple(held, held));
     }
 
     @Test

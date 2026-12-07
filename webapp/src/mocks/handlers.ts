@@ -190,8 +190,8 @@ export const handlers = [
 	http.get("*/user/identities", () => HttpResponse.json(linkedIdentities)),
 
 	http.get("*/user/sessions", () => HttpResponse.json(sessions)),
-	http.delete("*/user/sessions/:jti", () => new HttpResponse(null, { status: 204 })),
-	// Revoke-all-others (no path param) — registered after the `:jti` route so the
+	http.delete("*/user/sessions/:sessionId", () => new HttpResponse(null, { status: 204 })),
+	// Revoke-all-others (no path param) — registered after the `:sessionId` route so the
 	// more specific match wins for single-session revocation.
 	http.delete("*/user/sessions", () => new HttpResponse(null, { status: 204 })),
 

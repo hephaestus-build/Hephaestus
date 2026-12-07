@@ -111,6 +111,40 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRevokeAgainEveryTokenOfTheBrowserSessionThatTheRevocationNamed() {
+        long account = account("Restored browser owner");
+        Instant through = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
+        UUID signIn = browserToken(account, through.minus(Duration.ofMinutes(20)), null);
+        UUID successor = browserToken(account, through.minus(Duration.ofMinutes(10)), signIn);
+        UUID otherBrowser = browserToken(account, through.minus(Duration.ofMinutes(10)), null);
+
+        restored.revokeAgain(account, through, "BROWSER_SESSION", signIn, null, null);
+
+        assertThat(tokenRevokedAt(signIn)).isEqualTo(through);
+        assertThat(tokenRevokedAt(successor)).isEqualTo(through);
+        assertThat(tokenRevokedAt(otherBrowser)).isNull();
+    }
+
+    @Test
+    void shouldRevokeAgainABrowserSessionWhoseBackupKeptAnAncestorThatTheLiveCleanupRemoved() {
+        long account = account("Restored browser owner with an older backup");
+        Instant through = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
+        // Live, the cleanup removed the sign-in before the migration, so the journal names the successor's jti.
+        UUID signIn = browserToken(account, through.minus(Duration.ofMinutes(30)), null);
+        UUID named = browserToken(account, through.minus(Duration.ofMinutes(20)), signIn);
+        UUID latest = browserToken(account, through.minus(Duration.ofMinutes(10)), named);
+        // The backup still holds the sign-in, so its backfill gave the whole chain the sign-in's id.
+        assertThat(jdbc.queryForObject("SELECT browser_session_id FROM issued_jwt WHERE jti = ?", UUID.class, latest))
+                .isEqualTo(signIn);
+
+        restored.revokeAgain(account, through, "BROWSER_SESSION", named, null, null);
+
+        assertThat(tokenRevokedAt(signIn)).isEqualTo(through);
+        assertThat(tokenRevokedAt(named)).isEqualTo(through);
+        assertThat(tokenRevokedAt(latest)).isEqualTo(through);
+    }
+
+    @Test
     void shouldWithdrawResearchParticipationAgainUnlessThePersonGrantedItLater() {
         Instant withdrawnAt = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
         long withdrawn = account("Restored withdrawn participant");
@@ -140,6 +174,15 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
     private UUID token(long account, Instant issuedAt) {
         UUID jti = UUID.randomUUID();
         tokens.saveAndFlush(new IssuedJwt(jti, account, issuedAt, Instant.now().plus(Duration.ofHours(1))));
+        return jti;
+    }
+
+    /** A browser token that succeeds {@code predecessor}, or starts a new browser session when it is null. */
+    private UUID browserToken(long account, Instant issuedAt, @Nullable UUID predecessor) {
+        UUID jti = UUID.randomUUID();
+        IssuedJwt row = new IssuedJwt(jti, account, issuedAt, Instant.now().plus(Duration.ofHours(1)));
+        row.setPredecessorJti(predecessor);
+        tokens.saveAndFlush(row);
         return jti;
     }
 

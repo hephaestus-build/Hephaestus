@@ -33,10 +33,10 @@ describe("active sessions on the settings page", () => {
 		server.use(
 			http.get("*/user/sessions", () => HttpResponse.json(sessions), { once: true }),
 			http.get("*/user/sessions", () =>
-				HttpResponse.json(sessions.filter((s) => s.jti !== "sess-other-002")),
+				HttpResponse.json(sessions.filter((s) => s.sessionId !== "sess-other-002")),
 			),
-			http.delete("*/user/sessions/:jti", ({ params }) => {
-				revoked.push(String(params.jti));
+			http.delete("*/user/sessions/:sessionId", ({ params }) => {
+				revoked.push(String(params.sessionId));
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
@@ -60,7 +60,7 @@ describe("active sessions on the settings page", () => {
 	it("holds only the revoked row while the request is in flight", async () => {
 		const deletion = deferred();
 		server.use(
-			http.delete("*/user/sessions/:jti", async () => {
+			http.delete("*/user/sessions/:sessionId", async () => {
 				await deletion.promise;
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -146,7 +146,7 @@ describe("active sessions on the settings page", () => {
 
 	it("asks to confirm access when signing out one other session needs a recent sign-in", async () => {
 		server.use(
-			http.delete("*/user/sessions/:jti", () =>
+			http.delete("*/user/sessions/:sessionId", () =>
 				HttpResponse.json(
 					{
 						status: 403,

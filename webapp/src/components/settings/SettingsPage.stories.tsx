@@ -46,7 +46,7 @@ const meta = preview.meta({
 			state: {
 				status: "ready",
 				sessions: storySessions,
-				revokingJti: null,
+				revokingSessionId: null,
 				revokingOthers: false,
 				onRevoke: fn(),
 				onRevokeOthers: fn(),

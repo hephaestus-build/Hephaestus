@@ -89,7 +89,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
         webTestClient
                 .delete()
-                .uri("/user/sessions/{jti}", other.jti())
+                .uri("/user/sessions/{sessionId}", other.jti())
                 .headers(h -> h.setBearerAuth(stale))
                 .exchange()
                 .expectStatus()

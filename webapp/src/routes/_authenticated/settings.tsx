@@ -544,9 +544,9 @@ function RouteComponent() {
 		sessionsState = {
 			status: "ready",
 			sessions: sessionsQuery.data,
-			revokingJti: revokeSession.isPending ? revokeSession.variables.path.jti : null,
+			revokingSessionId: revokeSession.isPending ? revokeSession.variables.path.sessionId : null,
 			revokingOthers: revokeOtherSessions.isPending,
-			onRevoke: (jti) => revokeSession.mutate({ path: { jti } }),
+			onRevoke: (sessionId) => revokeSession.mutate({ path: { sessionId } }),
 			onRevokeOthers: () => revokeOtherSessions.mutate({}),
 		};
 	}

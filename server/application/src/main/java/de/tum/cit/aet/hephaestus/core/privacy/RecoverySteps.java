@@ -76,6 +76,7 @@ class RecoverySteps {
                     target,
                     switch (target) {
                         case "SESSION" -> RecoveryOrder.uuid(fact, "sessionId");
+                        case "BROWSER_SESSION" -> RecoveryOrder.uuid(fact, "browserSessionId");
                         case "TOKEN" -> RecoveryOrder.uuid(fact, "tokenId");
                         case "MCP_GRANT" -> RecoveryOrder.uuid(fact, "grantId");
                         default -> null;
