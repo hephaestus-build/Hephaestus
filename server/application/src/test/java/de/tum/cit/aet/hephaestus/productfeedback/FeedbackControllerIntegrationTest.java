@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -368,26 +369,42 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isOk()
                 .expectBody(Void.class);
         var report = feedback.findAllByAccountId(reporter.accountId()).getFirst();
-        var draft = new Draft(
-                Draft.Disposition.ISSUE,
-                Draft.Type.BUG,
-                "Dark mode resets",
-                "Dark mode resets after sign-out.",
-                "Dark mode should persist.",
-                List.of("Choose dark mode", "Sign out"),
-                "",
-                "",
-                List.of(),
-                "",
-                null,
-                false,
-                false,
-                true,
-                Draft.Confidence.HIGH);
 
         var outcome = RoutingGate.evaluate(
-                true, true, true, report.getMessage(), knownIdentities.of(report.getAccountId()), "", draft, false);
+                true,
+                true,
+                true,
+                report.getMessage(),
+                knownIdentities.of(report.getAccountId()),
+                "",
+                darkModeDraft(),
+                false);
 
+        assertThat(outcome.decision().route()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(outcome.decision().reason()).isEqualTo(FilingReason.REDACTION);
+        assertThat(outcome.original().text()).isEqualTo("[name removed] noticed that dark mode resets after sign-out.");
+    }
+
+    @Test
+    void shouldKeepReportPrivateWhenItNamesAColleagueWhoseNameSortsAfterTheFirstThousandMembers() {
+        Member reporter = user("feedback-large-workspace");
+        var others = new ArrayList<Account>();
+        for (int i = 0; i < 1000; i++) others.add(new Account("Ash Member %04d".formatted(i)));
+        for (var other : accounts.saveAllAndFlush(others)) {
+            workspaceMembershipService.createMembership(
+                    reporter.workspace(), Objects.requireNonNull(other.getId()), Membership.WorkspaceRole.MEMBER);
+        }
+        addColleague(reporter, "Zuri Quill", "zuri-quill");
+        send(reporter, "Zuri Quill noticed that dark mode resets after sign-out.")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        var report = feedback.findAllByAccountId(reporter.accountId()).getFirst();
+        var known = knownIdentities.of(report.getAccountId());
+
+        var outcome = RoutingGate.evaluate(true, true, true, report.getMessage(), known, "", darkModeDraft(), false);
+
+        assertThat(known.names()).contains("Ash Member 0000", "Ash Member 0999", "Zuri Quill", "zuri-quill");
         assertThat(outcome.decision().route()).isEqualTo(FilingRoute.PRIVATE);
         assertThat(outcome.decision().reason()).isEqualTo(FilingReason.REDACTION);
         assertThat(outcome.original().text()).isEqualTo("[name removed] noticed that dark mode resets after sign-out.");
@@ -646,6 +663,25 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .headers(member.headers())
                 .bodyValue(Map.of("kind", "IDEA", "message", message))
                 .exchange();
+    }
+
+    private static Draft darkModeDraft() {
+        return new Draft(
+                Draft.Disposition.ISSUE,
+                Draft.Type.BUG,
+                "Dark mode resets",
+                "Dark mode resets after sign-out.",
+                "Dark mode should persist.",
+                List.of("Choose dark mode", "Sign out"),
+                "",
+                "",
+                List.of(),
+                "",
+                null,
+                false,
+                false,
+                true,
+                Draft.Confidence.HIGH);
     }
 
     private long addColleague(Member reporter, String displayName, String emailLocalPart) {
