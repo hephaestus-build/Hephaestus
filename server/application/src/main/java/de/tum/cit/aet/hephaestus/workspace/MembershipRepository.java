@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -44,20 +42,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.BLOCKED)
-        ORDER BY a.displayName, a.id
-        """)
-    Page<Long> findViewableAccountIds(@Param("workspaceId") long workspaceId, Pageable pageable);
-
-    @Query("""
-        SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING
+          AND a.status <> de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED
         ORDER BY m.id.accountId
         """)
-    List<Long> findErasingAccountIds(@Param("workspaceId") long workspaceId);
+    List<Long> findAccountIdsToRedact(@Param("workspaceId") long workspaceId);
 
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId

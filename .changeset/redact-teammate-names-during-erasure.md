@@ -2,4 +2,5 @@
 "hephaestus": patch
 ---
 
-Product feedback redaction also removes the names of workspace members while account deletion runs or after it fails.
+Product feedback redaction removes the name of every workspace member, also in a workspace with more than 1,000 members.
+This includes members whose account deletion runs or failed.

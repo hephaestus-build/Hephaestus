@@ -35,7 +35,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -244,31 +243,13 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPageOnlyCurrentViewableAccountsInDisplayNameOrder() {
-        var first = accounts.saveAndFlush(new Account("Alpha developer"));
-        var firstMember = membership(first, "bounded-account-page");
-        var workspace = firstMember.getWorkspace();
-        var second = accounts.saveAndFlush(new Account("Bravo developer"));
-        var third = accounts.saveAndFlush(new Account("Charlie developer"));
-        var deleting = accounts.saveAndFlush(new Account("Deleted developer"));
-        deleting.startDeletion(Instant.now());
-        accounts.saveAndFlush(deleting);
-        var former = accounts.saveAndFlush(new Account("Former developer"));
-        addMember(workspace, second, Membership.WorkspaceRole.MEMBER, null);
-        addMember(workspace, third, Membership.WorkspaceRole.MEMBER, null);
-        addMember(workspace, deleting, Membership.WorkspaceRole.MEMBER, null);
-        addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
-        membership(accounts.saveAndFlush(new Account("Foreign developer")), "foreign-bounded-page");
-        var page = memberships.findViewableAccountIds(workspace.getId(), PageRequest.of(1, 1));
-        assertThat(page.getTotalElements()).isEqualTo(3);
-        assertThat(page.getTotalPages()).isEqualTo(3);
-        assertThat(page.getContent()).containsExactly(second.getId());
-    }
-
-    @Test
-    void shouldListEveryCurrentMemberWhoseErasureRunsOrFailedWithoutAPage() {
+    void shouldListEveryCurrentMemberWhoseAccountIsNotDeletedWithoutAPage() {
         var active = accounts.saveAndFlush(new Account("Active developer"));
-        var workspace = membership(active, "erasing-members").getWorkspace();
+        var workspace = membership(active, "redaction-members").getWorkspace();
+        var blocked = accounts.saveAndFlush(new Account("Blocked developer"));
+        blocked.block();
+        accounts.saveAndFlush(blocked);
+        addMember(workspace, blocked, Membership.WorkspaceRole.MEMBER, null);
         var running = erasing("Running developer");
         var failed = erasing("Failed developer");
         var deleted = erasing("Deleted developer");
@@ -281,8 +262,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
         membership(erasing("Foreign developer"), "foreign-erasing-members");
 
-        assertThat(memberships.findErasingAccountIds(workspace.getId()))
-                .containsExactly(running.getId(), failed.getId());
+        assertThat(memberships.findAccountIdsToRedact(workspace.getId()))
+                .containsExactly(active.getId(), blocked.getId(), running.getId(), failed.getId());
     }
 
     private Account erasing(String name) {
