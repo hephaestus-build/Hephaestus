@@ -250,6 +250,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         blocked.block();
         accounts.saveAndFlush(blocked);
         addMember(workspace, blocked, Membership.WorkspaceRole.MEMBER, null);
+        var unclaimed = accounts.saveAndFlush(Account.unclaimed("Unclaimed developer"));
+        addMember(workspace, unclaimed, Membership.WorkspaceRole.MEMBER, null);
         var running = erasing("Running developer");
         var failed = erasing("Failed developer");
         var deleted = erasing("Deleted developer");
@@ -263,7 +265,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         membership(erasing("Foreign developer"), "foreign-erasing-members");
 
         assertThat(memberships.findAccountIdsToRedact(workspace.getId()))
-                .containsExactly(active.getId(), blocked.getId(), running.getId(), failed.getId());
+                .containsExactly(active.getId(), blocked.getId(), unclaimed.getId(), running.getId(), failed.getId());
     }
 
     private Account erasing(String name) {
