@@ -435,10 +435,10 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("claims", 0)
                 .containsEntry("lease_epoch", 0L);
         assertThat(owner.queryForObject("""
-            SELECT a.deadline <= r.deadline AND a.deadline <= a.created_at + interval '10 minutes'
-                AND a.due_at <= clock_timestamp()
-            FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id WHERE a.request_id = ?
-            """, Boolean.class, request)).isTrue();
+                        SELECT a.deadline <= r.deadline AND a.deadline <= a.created_at + interval '10 minutes'
+                            AND a.due_at <= clock_timestamp()
+                        FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id WHERE a.request_id = ?
+                        """, Boolean.class, request)).isTrue();
 
         admit(IngressKind.MESSAGE_EDITED, "e2", message, EDITED);
         deny = true;
@@ -971,9 +971,9 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable UUID> requests(String message) {
         return owner.queryForList("""
-            SELECT r.id FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id
-            WHERE s.native_message_id = ?
-            """, UUID.class, message);
+                SELECT r.id FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id
+                WHERE s.native_message_id = ?
+                """, UUID.class, message);
     }
 
     private @Nullable Object column(UUID request, String column) {
@@ -990,8 +990,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     /** The sessions that wait for a lock of this test's winner, by its backend: the loser of a forced-order race. */
     private int waitingOn(int holder) {
         return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(DISTINCT l.pid) FROM pg_locks l WHERE NOT l.granted AND ? = ANY"
-                        + " (pg_blocking_pids(l.pid))",
+                "SELECT count(DISTINCT l.pid) FROM pg_locks l WHERE NOT l.granted AND ? = ANY (pg_blocking_pids(l.pid))",
                 Integer.class,
                 holder));
     }
