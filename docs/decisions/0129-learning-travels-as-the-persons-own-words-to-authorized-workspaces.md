@@ -112,7 +112,6 @@ Not enforced. The implementing issues add the checks below, and review of each i
 **Decision 12 (proposed).** Hephaestus asks about a change at the point of use, as [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision) (proposed) R3 defines.
 Each AI result has a receipt from the events in the call ledger, as R9 defines.
 It shows the purpose, processor organization and jurisdiction, model, payer, retention terms, audience and context used.
-The receipt says "retention not recorded" until the ledger has the terms in force.
 
 **AM-1: a person's own records do not travel, because they already belong to the account.** [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05, makes them account-owned.
 
@@ -126,7 +125,7 @@ The receipt says "retention not recorded" until the ledger has the terms in forc
 **C3: what stays when access to a source ends.**
 
 - The conversation, independent guidance, and a confirmed AI-assisted goal that stands on its own stay.
-- Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), amendment of 2026-12-06).
+- Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
 - A link or citation to the source shows "Source unavailable". New answers do not use the source.
 - Only a passage that would itself reveal restricted material is handled. Such a part has the source as its origin.
   Examples are a quote block, an attachment or tool output ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md) decision 3).

@@ -156,7 +156,7 @@ This amendment adds one conversation to decision 1. The other decisions do not c
 5. **The other decisions apply as written.** Decisions 5 to 21 apply to the personal conversation, with these readings:
    - Decision 5: only the owner reads it. No staff role reads it.
    - Decision 6: the person's AI choice for personal questions decides whether Hephaestus answers.
-   - Funding follows [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 5 and its proposed amendment. By default a run uses the instance binding, the personal purse and the shared cap. A named space sponsor pays only by the person's explicit choice. The same instance switch turns personal runs off.
+   - Funding follows [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 5 and its funding amendment of 2026-12-05 (accepted). By default a run uses the personal allowance under the instance cap. A workspace sponsorship for a named purpose pays only when the person chooses it for the request. The same instance switch turns personal runs off.
    - Decision 18: each ledger write holds the owner's person-data write fence.
    - Slack does not reach it. [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md) does not change.
    - Decision 21 does not apply. The digest and the weekly reflection stay with their workspaces.
@@ -184,7 +184,7 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
    - No project keeps a second transcript or a private chat record of its own. This amends decision 1, which keys each conversation by workspace.
    - Team history stays with the team, in its team place ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
    - Only the person reads this history. No staff role reads it (decision 5).
-   - Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), amendment of 2026-12-06).
+   - Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
 2. **Each turn has one work context.** The work context is personal, or one workspace, project or item. The server fixes it before the turn reads a source.
    - Hephaestus infers the context and shows it. When the scope is ambiguous, it asks.
    - Only the person's act changes the context for the next turn. A change carries no content of earlier turns into a context where the person cannot read it.

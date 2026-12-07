@@ -90,7 +90,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W4.2.
 
-This proposal extends the same rows to both directions of the Practice Review trace.
+This amendment extends the same rows to both directions of the Practice Review trace.
 
 1. Build the trace from the recorded occasion, version, review and Result or Problem.
    Include validation, the mentor's decision and delivery facts when those records exist.

@@ -183,19 +183,17 @@ Step 3 starts, and a workspace turns its rollout on, only when all of these hold
 - **Cost.** Each open pull request costs one more composer turn in the sandbox and the queue. That cost is measured against interactive service (ADR 0147). The first-response time of interactive turns does not regress.
 - **Quality.** An Ichnaea composition run of the composer against `REVIEW_COMPOSE` gives no REGRESSION verdict. Ichnaea cannot prove isolation, an effect that happens once, or useful mentoring. The other lines of this gate cover the first two.
 
-<a id="amendment-of-2026-12-05-proposed-delivery-goes-to-an-authorized-audience-and-approval-is-the-exception"></a>
-
 ## Amendment of 2026-12-06: review validation precedes feedback on the work
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W3.6, the cutover from Approve first, and W3.4, who validates.
 
-This proposal keeps the audience and work-copy rules in decisions 1 to 8.
+This amendment keeps the audience and work-copy rules in decisions 1 to 8.
 Decision 3 keeps issue feedback private. The legacy issue summary differs from that rule. Resolve that difference before changing its producer.
 
 1. **A review can stay in Results.**
    Use a trial from [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) for a draft practice. Use internal review to check an active practice without delivery.
    A proposed sub-decision, not accepted with this amendment: a new or changed practice stays internal until its evidence supports delivery. It is optional and not a release gate.
-   It would amend ADR 0118 decision 5, which keeps the mode of a changed practice. Request coverage on Results and host reads stays as ADR 0137 states.
+   It would amend ADR 0118 decision 5, which keeps the mode of a changed practice. It conflicts with the [ADR 0118 amendment of 2026-12-07](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-07-a-new-practice-version-and-standing), so that amendment must change first. Request coverage on Results and host reads stays as ADR 0137 states.
    A workspace admin can then enable automatic delivery under [ADR 0137](0137-on-request-is-a-feedback-mode.md).
    The check-only composer can compare outputs in shadow.
    Require human validation for a named practice and version when it serves a stated need.

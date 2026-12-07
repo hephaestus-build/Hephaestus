@@ -564,7 +564,7 @@ Enforced by:
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W4.2, produced and delivered stay distinct.
 
-This proposal separates review completion from composition and delivery.
+This amendment separates review completion from composition and delivery.
 It keeps the rules for evidence, admission and the seal.
 
 1. A Practice Review records its triggering occasion and the reviewed version.

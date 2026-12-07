@@ -210,7 +210,7 @@ Its synthetic accounts set their AI choice, so the staging proof checks the prod
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W4.2 and the cutover.
 
-This proposal updates decisions 1 to 5. The seal still pins one producer for the review.
+This amendment updates decisions 1 to 5. The seal still pins one producer for the review.
 
 1. When a Result or Problem is eligible, send its reference to the inbox of the producer that the seal pinned.
    - The work-place producer receives only references for shared output. A reference reaches personal intake only when the pinned producer is the personal producer.

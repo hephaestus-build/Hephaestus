@@ -117,7 +117,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W4.2.
 
-This proposal separates what starts a review from how Hephaestus can use its Results.
+This amendment separates what starts a review from how Hephaestus can use its Results.
 
 1. A review trigger is Off, On request or Automatic.
 2. Workspace policy sets whether Hephaestus can answer a question and whether it can offer feedback after a review.

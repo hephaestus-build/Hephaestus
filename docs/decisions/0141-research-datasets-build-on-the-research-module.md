@@ -153,7 +153,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 **Status of this amendment:** Accepted (Felix, 12-05 call). It changes decisions 1, 8 and 10. The other decisions stay.
 
-- **Decision 8: no steward approval by default.** An authorized admin builds, previews and releases a dataset over its eligible scope. The same person can be admin and researcher.
+- **Decision 8: no steward approval by default.** An authorized admin builds, previews and releases a dataset over its eligible scope. A dataset never adds team content that the admin cannot read ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), amendment of 2026-12-07). The same person can be admin and researcher.
   - The admin can run an export again. Each run builds a new dataset under the checks of decisions 2, 3, 5 and 11.
   - Filters and a preview narrow the scope before the build. The admin chooses the de-identification that the study needs, such as pseudonyms.
   - The receipt records the provenance: the scope, the filters, the content hash, the recipient and the time (decision 7). Withdrawal handling stays (decision 5).

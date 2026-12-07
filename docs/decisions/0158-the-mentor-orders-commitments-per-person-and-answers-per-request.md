@@ -158,7 +158,7 @@ Not enforced. The mentor runtime's units add these checks beside the code, and t
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W4.2, one effect for each input.
 
-This proposal applies only to a shared-thread Conversation, the work place of [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md).
+This amendment applies only to a shared-thread Conversation, the work place of [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md).
 Decisions of this ADR keep the order of commitments per person, of answers per request, and of sealed outcomes. The personal and private conversations keep them unchanged.
 
 1. A Conversation has an audience. One turn at a time writes to that Conversation. Each turn has one output route.

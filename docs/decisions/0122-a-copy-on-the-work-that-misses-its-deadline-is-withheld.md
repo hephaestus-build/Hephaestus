@@ -126,7 +126,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): W3.6 and W4.2.
 
-This proposal applies the existing time limits to the delivery that [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) selects.
+This amendment applies the existing time limits to the delivery that [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) selects.
 
 1. Keep the two-hour window from the seal to staging and to the first write of an automatic work copy.
    A decision to defer uses the same window. Late validation keeps the original deadline.

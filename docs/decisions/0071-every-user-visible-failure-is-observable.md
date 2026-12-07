@@ -131,7 +131,7 @@ Follow-up ADR-4 in the 1.0 ledger corrects that line (PR #4105).
 
 **Status of this amendment:** Accepted (Felix, 12-05 call): quality work inside existing access.
 
-This proposal extends decision 6 to reports and failures across clients and services.
+This amendment extends decision 6 to reports and failures across clients and services.
 It keeps the existing rules for telemetry. Use the existing process for product reports and issue review.
 
 1. Record the stage and outcome for failures in sign-in, a host operation, a Practice Review, consideration or delivery.
