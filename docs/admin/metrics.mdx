@@ -410,7 +410,7 @@ The four `personal_` values count personal AI calls.
 `personal_unavailable` counts a call that the server cannot check: it sends no personal AI call, and `HephaestusPersonalCallsUnavailable` fires.
 `personal_grant_ended` and `personal_grant_busy` count a call stopped by the grant that the conversation's reads need: it ended, or a change held it.
 `personal_not_granted` counts a call that the personal grant refused. `llm_personal_grants_total` names the reason.
-A personal call that lost its lease counts as `attempt_ended`.
+A personal call that lost its lease counts as `attempt_ended`, or as `capacity` when it lost it while it waited for the pool.
 
 `draft_quota` counts a draft call refused at the instance or per-account daily limit.
 `authority_changed` counts a call whose workspace access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
