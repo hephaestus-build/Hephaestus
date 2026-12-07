@@ -13133,6 +13133,25 @@ export const ReviewSchema = {
 	],
 } as const;
 
+export const ReviewAnchorSchema = {
+	type: "object",
+	description: "An element of the submitted version that an observation cites.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		snapshotId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["elementId", "snapshotId", "versionId"],
+} as const;
+
 export const ReviewAudienceSchema = {
 	type: "object",
 	description:
@@ -15309,6 +15328,12 @@ export const ReviewResultSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		anchors: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewAnchor",
+			},
+		},
 		capturedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -15392,6 +15417,7 @@ export const ReviewResultSchema = {
 	},
 	required: [
 		"acceptedAt",
+		"anchors",
 		"capturedAt",
 		"currentness",
 		"feedback",

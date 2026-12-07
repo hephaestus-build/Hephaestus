@@ -210,6 +210,23 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         int getNumber();
     }
 
+    /** The matching snapshot ids in the workspace, without loading the snapshots' content. */
+    @NativeQuery("SELECT s.id AS \"snapshotId\", s.version_id AS \"versionId\", s.snapshot_key AS \"snapshotKey\""
+            + " FROM team_snapshot s WHERE s.workspace_id = :workspaceId"
+            + " AND s.version_id IN (:versionIds) AND s.snapshot_key IN (:snapshotKeys)")
+    List<SnapshotId> findSnapshotIds(
+            @Param("workspaceId") long workspaceId,
+            @Param("versionIds") Collection<UUID> versionIds,
+            @Param("snapshotKeys") Collection<String> snapshotKeys);
+
+    interface SnapshotId {
+        UUID getSnapshotId();
+
+        UUID getVersionId();
+
+        String getSnapshotKey();
+    }
+
     interface VersionEnd {
         UUID getVersionId();
 

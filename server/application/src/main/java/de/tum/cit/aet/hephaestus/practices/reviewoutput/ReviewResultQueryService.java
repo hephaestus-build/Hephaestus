@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.review.TeamContentReader;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewAnchorDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDetailDTO;
@@ -29,15 +31,19 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -45,6 +51,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -59,6 +66,7 @@ public class ReviewResultQueryService {
     private final ResultMarkService marks;
     private final ReviewResultListRepository listRows;
     private final TeamContentReader teamContent;
+    private final SubmittedSnapshots snapshots;
 
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
         var content = teamContent.read(workspaceId);
@@ -99,6 +107,7 @@ public class ReviewResultQueryService {
             long workspaceId, List<Result> content, SourceUsePurpose purpose, boolean member, TeamContent visibility) {
         var facts = content.stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(workspaceId, facts, purpose);
+        var anchors = anchors(workspaceId, content, permitted);
         var ids = content.stream().map(Result::getId).toList();
         var marked = listRows.markTimes(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(
@@ -143,11 +152,77 @@ public class ReviewResultQueryService {
                             activeMarks.get(ResultMarkKind.INCORRECT),
                             activeMarks.get(ResultMarkKind.ACCEPTED),
                             summaries.getOrDefault(r.id(), List.of()),
+                            anchors.getOrDefault(r.id(), List.of()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
                             feedbackCounts(feedback.getOrDefault(r.id(), List.of()), member));
                 })
                 .toList();
     }
+
+    private Map<UUID, List<ReviewAnchorDTO>> anchors(long workspaceId, List<Result> content, Set<UUID> permitted) {
+        Map<UUID, List<CitedElement>> byResult = new HashMap<>();
+        Set<SubmittedSnapshots.SnapshotRef> refs = new HashSet<>();
+        var readable =
+                content.stream().map(Result::getId).filter(permitted::contains).toList();
+        // A problem's citations name elements too, and the permit above read their sources as it read the result's.
+        Map<UUID, List<JsonNode>> problemCitations = new HashMap<>();
+        if (!readable.isEmpty())
+            for (var row : problems.findCitations(workspaceId, readable))
+                row.citations()
+                        .forEach(citation -> problemCitations
+                                .computeIfAbsent(row.resultId(), id -> new ArrayList<>())
+                                .add(citation));
+        for (var result : content) {
+            if (!permitted.contains(result.getId())) continue;
+            var elements = Stream.concat(
+                            result.citations().stream(),
+                            problemCitations.getOrDefault(result.getId(), List.of()).stream())
+                    .map(citation -> citedElement(citation.path("anchor"), result.getItemVersion()))
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (elements.isEmpty()) continue;
+            byResult.put(result.getId(), elements);
+            elements.forEach(element -> refs.add(element.snapshot()));
+        }
+        if (refs.isEmpty()) return Map.of();
+
+        var snapshotIds = snapshots.ids(workspaceId, refs);
+        return byResult.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        row -> row.getValue().stream()
+                                .map(element -> {
+                                    var id = snapshotIds.get(element.snapshot());
+                                    return id == null
+                                            ? null
+                                            : new ReviewAnchorDTO(
+                                                    element.snapshot().versionId(), id, element.elementId());
+                                })
+                                .filter(Objects::nonNull)
+                                .toList()));
+    }
+
+    private static @Nullable CitedElement citedElement(JsonNode anchor, @Nullable String itemVersion) {
+        var version = anchor.path("versionId");
+        var key = anchor.path("snapshotKey");
+        var element = anchor.path("elementId");
+        if (!version.isString() || !key.isString() || !element.isString()) return null;
+        var versionId = version.asString();
+        if (!versionId.equals(itemVersion)
+                || key.asString().isBlank()
+                || element.asString().isBlank()) return null;
+        try {
+            var id = UUID.fromString(versionId);
+            return id.toString().equals(versionId)
+                    ? new CitedElement(new SubmittedSnapshots.SnapshotRef(id, key.asString()), element.asString())
+                    : null;
+        } catch (IllegalArgumentException notAVersionId) {
+            return null;
+        }
+    }
+
+    private record CitedElement(SubmittedSnapshots.SnapshotRef snapshot, String elementId) {}
 
     private static ReviewFeedbackCountsDTO feedbackCounts(
             List<ReviewResultListRepository.FeedbackCount> rows, boolean member) {

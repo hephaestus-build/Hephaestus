@@ -30293,6 +30293,22 @@ components:
       - startedBy
       - status
       - stopReason
+    ReviewAnchor:
+      type: object
+      description: An element of the submitted version that an observation cites.
+      properties:
+        elementId:
+          type: string
+        snapshotId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - elementId
+      - snapshotId
+      - versionId
     ReviewAudience:
       type: object
       description: Who reads a review. A team review names its team project; no other
@@ -32084,6 +32100,10 @@ components:
           - string
           - "null"
           format: date-time
+        anchors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewAnchor"
         capturedAt:
           type:
           - string
@@ -32145,6 +32165,7 @@ components:
             work; null unless currentness is UNVERIFIABLE.
       required:
       - acceptedAt
+      - anchors
       - capturedAt
       - currentness
       - feedback
