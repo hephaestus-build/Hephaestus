@@ -124,7 +124,8 @@ public class SlackAppHomeService {
                 identityResolver.resolveDeveloper(workspaceId, teamId, slackUserId);
         Optional<String> login = developer.map(AccountSummaryQuery.AccountSummary::displayName);
         // An erasure that commits after the resolver read hides the summary, yet the account stays linked and refused.
-        Optional<Long> accountId = developer.map(AccountSummaryQuery.AccountSummary::id)
+        Optional<Long> accountId = developer
+                .map(AccountSummaryQuery.AccountSummary::id)
                 .or(() -> identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId));
         Optional<ConversationRefusal> refusal = conversationReady
                 ? accountId.flatMap(id -> conversationAdmission.refusal(workspaceId, id))
@@ -135,9 +136,8 @@ public class SlackAppHomeService {
         long activeChannels =
                 monitoredChannelRepository.countByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE);
 
-        blocks.addAll(overviewBlocks(
-                new HomeOverviewState(
-                        conversationReady, accountId.isPresent(), login, refusal, channelMessagesAllowed, activeChannels)));
+        blocks.addAll(overviewBlocks(new HomeOverviewState(
+                conversationReady, accountId.isPresent(), login, refusal, channelMessagesAllowed, activeChannels)));
         blocks.addAll(openHephaestusBlocks(uiLinks.userSettingsUrl()));
         blocks.add(divider());
         blocks.addAll(channelMessageBlocks(channelMessagesAllowed));
