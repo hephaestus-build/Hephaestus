@@ -421,6 +421,8 @@ config:
   pageTools: false
   # Workspace admins can connect MCP clients, such as Claude Code, to a workspace: docs/admin/mcp-clients.mdx.
   mcpEnabled: false
+  # Asking Hephaestus in a person's own conversation. Not ready for use: keep it off until a release that answers app
+  # questions. While it is on, questions are stored but not answered.
   appQuestionsEnabled: false
   # The scheduled sync of each workspace's repositories.
   sync:

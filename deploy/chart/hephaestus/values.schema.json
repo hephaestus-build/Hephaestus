@@ -1348,7 +1348,7 @@
 				},
 				"appQuestionsEnabled": {
 					"type": "boolean",
-					"description": "Lets people ask questions in their own conversation and delete their whole workspace conversation."
+					"description": "Lets people ask questions in their own conversation and delete their whole workspace conversation. Keep it off until a release that answers app questions: while it is on, questions are stored but not answered."
 				},
 				"sync": {
 					"type": "object",

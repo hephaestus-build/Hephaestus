@@ -35,7 +35,8 @@ A stopped upgrade, or the loss of all server replicas, stops reception.
 Without it, the server submits and claims no practice reviews, runs no conversation turn, and starts no sandbox.
 It still takes back expired review leases, closes finished reviews, and records the spend of attempts that already ran.
 
-Set `config.appQuestionsEnabled` to `true` to let people ask Hephaestus in their own conversation and delete their whole conversation in a workspace. The default is `false`.
+`config.appQuestionsEnabled` lets people ask Hephaestus in their own conversation and delete their whole conversation in a workspace. The default is `false`.
+Keep it off until a release that answers app questions: while it is on, questions are stored but not answered.
 
 The server needs no LLM environment variable.
 Register providers under **Instance administration → AI models**, or on the AI models page of a workspace ([AI providers](./ai-providers)).
