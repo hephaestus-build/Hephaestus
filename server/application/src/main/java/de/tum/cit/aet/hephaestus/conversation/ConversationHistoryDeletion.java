@@ -80,8 +80,12 @@ public class ConversationHistoryDeletion {
     }
 
     private void closeClaims(long workspaceId, List<UUID> treeIds) {
-        List<UUID> turnIds = turns.findIdsInConversations(workspaceId, treeIds);
-        if (!turnIds.isEmpty()) claims.closeDeletedConversationClaims(workspaceId, turnIds);
+        int size = ConversationEntriesDeleted.MAX_IDS;
+        for (int from = 0; from < treeIds.size(); from += size) {
+            var batch = treeIds.subList(from, Math.min(treeIds.size(), from + size));
+            List<UUID> turnIds = turns.findIdsInConversations(workspaceId, batch);
+            if (!turnIds.isEmpty()) claims.closeDeletedConversationClaims(workspaceId, turnIds);
+        }
     }
 
     private void deleteTree(Conversation root, List<UUID> treeIds) {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.conversation.adapter;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationHistoryDeletion;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -28,7 +29,7 @@ class ConversationDeletionRecoveryAdapter implements RestoredConversationDeletio
     @Transactional
     public void deleteAgain(long workspaceId, List<UUID> entryIds, List<UUID> residueIds, List<UUID> conversationIds) {
         // The fact lists the final set, so no reader is added; every copy of a listed entry goes with it.
-        int size = ConversationRedaction.REDACTION_BATCH;
+        int size = ConversationEntriesDeleted.MAX_IDS;
         for (int from = 0; from < entryIds.size(); from += size) {
             var batch = entryIds.subList(from, Math.min(entryIds.size(), from + size));
             redaction.redact(entries.findPresentIds(workspaceId, batch));

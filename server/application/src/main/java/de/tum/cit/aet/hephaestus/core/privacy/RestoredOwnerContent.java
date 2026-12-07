@@ -55,10 +55,7 @@ final class RestoredOwnerContent {
      */
     void deleteConversationsAgain(List<ConversationEntriesDeleted> deletions) {
         var legacyByWorkspace = new LinkedHashMap<Long, List<ConversationEntriesDeleted>>();
-        List<UUID> messageIds = new ArrayList<>();
-        List<UUID> placeIds = new ArrayList<>();
-        List<UUID> sourceIds = new ArrayList<>();
-        List<UUID> requestIds = new ArrayList<>();
+        List<ConversationEntriesDeleted> mentorFacts = new ArrayList<>();
         for (var deletion : deletions) {
             @Nullable Long workspaceId = deletion.workspaceId();
             if (workspaceId != null) {
@@ -66,10 +63,12 @@ final class RestoredOwnerContent {
                         .computeIfAbsent(workspaceId, key -> new ArrayList<>())
                         .add(deletion);
             }
-            messageIds.addAll(deletion.mentorMessageIds());
-            placeIds.addAll(deletion.mentorPlaceIds());
-            sourceIds.addAll(deletion.mentorSourceIds());
-            requestIds.addAll(deletion.mentorRequestIds());
+            if (!deletion.mentorMessageIds().isEmpty()
+                    || !deletion.mentorPlaceIds().isEmpty()
+                    || !deletion.mentorSourceIds().isEmpty()
+                    || !deletion.mentorRequestIds().isEmpty()) {
+                mentorFacts.add(deletion);
+            }
         }
         // A whole deletion can span several journal facts. Decide whether a tree is empty after
         // considering all of them.
@@ -87,8 +86,7 @@ final class RestoredOwnerContent {
                         .flatMap(fact -> fact.conversationIds().stream())
                         .distinct()
                         .toList()));
-        var mentor = ConversationEntriesDeleted.mentor(null, messageIds, placeIds, sourceIds, requestIds);
-        if (mentor.isEmpty()) return;
+        if (mentorFacts.isEmpty()) return;
         long afterId = 0L;
         while (true) {
             var page = jdbc.query(
@@ -97,7 +95,10 @@ final class RestoredOwnerContent {
                     afterId,
                     PAGE_SIZE);
             if (page.isEmpty()) return;
-            for (long accountId : page) mentorRows.deleteAgain(accountId, mentor);
+            // Each validated fact has at most MAX_IDS ids. Merging them can exceed PostgreSQL's bind limit.
+            for (long accountId : page) {
+                for (var fact : mentorFacts) mentorRows.deleteAgain(accountId, fact);
+            }
             afterId = page.getLast();
         }
     }
