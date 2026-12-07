@@ -1,30 +1,32 @@
 package de.tum.cit.aet.hephaestus.core.auth;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @WorkspaceAgnostic("Accounts are instance principals; a name lookup spans workspaces by design")
+@RequiredArgsConstructor
 class AccountSummaryQueryService implements AccountSummaryQuery {
     private final AccountRepository accounts;
-
-    AccountSummaryQueryService(AccountRepository accounts) {
-        this.accounts = accounts;
-    }
+    private final PersonProcessingSuppression suppression;
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, AccountSummary> findAllByIds(Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
-        return accounts.findAllByIdInAndStatusNot(accountIds, Account.Status.DELETED).stream()
+        var matches = accounts.findAllById(accountIds);
+        var suppressed = suppression.suppressedAccountIds(accountIds);
+        return matches.stream()
+                .filter(account -> !suppressed.contains(account.getId()))
                 .map(a ->
                         new AccountSummary(Objects.requireNonNull(a.getId()), a.getDisplayName(), a.getPrimaryEmail()))
                 .collect(Collectors.toMap(AccountSummary::id, s -> s));

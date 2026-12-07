@@ -64,8 +64,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             nativeQuery = true)
     int forgetPublicActivityHiddenByDefault(@Param("accountId") long accountId);
 
-    List<Account> findAllByIdInAndStatusNot(Collection<Long> ids, Account.Status status);
-
     @Query("""
         SELECT a.id FROM Account a
          WHERE a.appRole = de.tum.cit.aet.hephaestus.core.auth.domain.Account.AppRole.APP_ADMIN
