@@ -202,13 +202,13 @@ The query still lists the person, because the person stays erased.
 If that workspace was purged after the erasure, its slug, account login and connection names can still hold the login.
 The current release removes the login at the purge. It cannot find these older workspaces by itself.
 
-**Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 2.
+**Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 3.
 
 1. List the candidates. This query changes nothing:
 
    ```sql
-   SELECT w.id AS workspace_id, w.account_login, w.updated_at AS last_changed,
-          c.id AS connection_id, c.kind, c.config->>'serverUrl' AS host, c.display_name
+   SELECT w.id AS workspace_id, w.account_login, w.updated_at AS last_changed, c.id AS connection_id, c.kind,
+          coalesce(c.config->>'serverUrl', 'https://github.com') AS provider_host, c.display_name
    FROM workspace w
    LEFT JOIN connection c ON c.workspace_id = w.id AND c.kind IN ('GITHUB', 'GITLAB')
    WHERE w.status = 'PURGED' AND w.account_type = 'USER' AND w.namespace_erased_at IS NULL
@@ -218,21 +218,36 @@ The current release removes the login at the purge. It cannot find these older w
    ```
 
    GitLab workspaces are not listed, because Hephaestus does not record whether a GitLab namespace is a person's or a group's ([#6184](https://github.com/hephaestus-build/Hephaestus/issues/6184)).
-2. Match each candidate to a completed erasure:
-   1. Take the native GitHub user ID of each completed erasure from your restricted incident record.
-   2. Ask GitHub for the current login of that ID: `GET https://api.github.com/user/<id>`.
+   The query also lists workspaces that an older erasure renamed to `erased-<id>`. No login matches them, so leave them.
+2. List the GitHub identities that a completed erasure erased, with their host. This query changes nothing:
+
+   ```sql
+   SELECT p.server_url AS provider_host, r.provider_user_key AS github_user_id
+   FROM identity_restriction r
+   JOIN identity_provider p ON p.id = r.provider_id
+   WHERE r.kind = 'ERASED' AND p.type = 'GITHUB' AND r.active_request_id IS NULL;
+   ```
+
+3. Match each candidate to one of these identities:
+   1. Take only the identities whose `provider_host` is the same host as the `provider_host` of the candidate.
+   2. Ask that host for the current login of each ID.
+      For github.com, send `GET https://api.github.com/user/<id>`.
+      For GitHub Enterprise Server, send `GET <provider_host>/api/v3/user/<id>`.
    3. Compare that login with `account_login`, without regard to case.
-   4. Make sure in your incident record that the erasure completed before `last_changed`.
+   4. Make sure in your incident record that this erasure started before `last_changed`.
 
    A candidate without such a match belongs to a person who was not erased. Leave it as it is.
-   A login can move to another person after a rename on GitHub, so never match on the login alone.
-3. Get an access token, as in [Call the API](./instance-admin#call-the-api).
-   Sign in again first: the call needs a recent sign-in.
-4. For each matched workspace, send `POST https://<host>/api/admin/person-data/erased-namespaces`.
+   Logins and IDs are separate on each GitHub host, and a login can move to another person after a rename.
+   So never match on the login alone, and never across hosts.
+   A candidate without a connection has no host. Match it only if the instance has one GitHub host.
+4. Get an access token, as in [Call the API](./instance-admin#call-the-api).
+   Sign in again first: the call needs a sign-in in the last 5 minutes.
+   If a call answers `403`, sign in again and copy the new cookie.
+5. For each matched workspace, send `POST https://<host of Hephaestus>/api/admin/person-data/erased-namespaces`.
    Give the workspace id and the ids of its connections that carry the login.
    For example: `{"workspaceId": 42, "connectionIds": [7]}`.
    Send an empty `connectionIds` list for a workspace without such a connection.
-5. Hephaestus checks the workspace again: purged, installed on a person's account, not erased yet and not a GitLab group's.
+6. Hephaestus checks the workspace again: purged, installed on a person's account, not erased yet and not a GitLab group's.
    If a check fails, it answers `409` and changes nothing.
    Otherwise, it replaces the namespace as an erasure does, and it changes only the connections that you named.
    It also keeps the old slug reserved only as a keyed hash.

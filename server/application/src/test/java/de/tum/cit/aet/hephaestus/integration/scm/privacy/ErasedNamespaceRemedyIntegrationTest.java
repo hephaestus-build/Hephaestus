@@ -226,12 +226,17 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
         post("mock-jwt-admin-" + adminId, body).expectStatus().isEqualTo(409).expectBody(Void.class);
 
         assertThat(workspace(mixed.workspace())).containsEntry("account_login", "erased-" + mixed.workspace());
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM auth_event WHERE event_type = 'PERSON_DATA_NAMESPACE_REMEDIED'"
+        assertThat(jdbc.queryForList(
+                        "SELECT workspace_id, details FROM auth_event WHERE event_type = 'PERSON_DATA_NAMESPACE_REMEDIED'"
                                 + " AND acting_account_id = ? AND result = 'SUCCESS'",
-                        Long.class,
                         adminId))
-                .isOne();
+                .as("one event names the workspace and only the count, never the login")
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(((Number) Objects.requireNonNull(event.get("workspace_id"))).longValue())
+                            .isEqualTo(mixed.workspace());
+                    assertThat(String.valueOf(event.get("details"))).isEqualTo("{\"erasedConnections\":1}");
+                });
     }
 
     private WebTestClient.ResponseSpec post(String token, String body) {
