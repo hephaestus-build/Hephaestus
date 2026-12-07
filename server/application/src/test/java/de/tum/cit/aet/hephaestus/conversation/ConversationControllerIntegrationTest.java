@@ -50,6 +50,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -133,6 +134,11 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private WebTestClient.ResponseSpec ask(UUID requestId, String text, @Nullable UUID parentEntryId) {
+        return ask(client, requestId, text, parentEntryId);
+    }
+
+    private static WebTestClient.ResponseSpec ask(
+            WebTestClient client, UUID requestId, String text, @Nullable UUID parentEntryId) {
         Map<String, Object> body = new HashMap<>();
         body.put("requestId", requestId);
         body.put("text", text);
@@ -147,6 +153,10 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private WebTestClient.BodyContentSpec get(String path) {
+        return get(client, path);
+    }
+
+    private static WebTestClient.BodyContentSpec get(WebTestClient client, String path) {
         return client.get()
                 .uri("/workspaces/ask-api/conversation" + path)
                 .headers(headers -> headers.setBearerAuth(MEMBER))
@@ -185,6 +195,10 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .doesNotExist()
                 .jsonPath("$.latestSeq")
                 .isEqualTo(0)
+                .jsonPath("$.canAsk")
+                .isEqualTo(true)
+                .jsonPath("$.canDeleteConversation")
+                .isEqualTo(true)
                 .jsonPath("$.activeTurns.length()")
                 .isEqualTo(0);
         get("/entries").jsonPath("$.content.length()").isEqualTo(0);
@@ -919,6 +933,11 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         void shouldPreserveTheLegacyHistoryWhenWholeConversationDeletionIsDisabled() {
             var question = submit(main(), "Keep this question.").question();
 
+            get(disabledClient, "")
+                    .jsonPath("$.canAsk")
+                    .isEqualTo(true)
+                    .jsonPath("$.canDeleteConversation")
+                    .isEqualTo(false);
             disabledClient
                     .delete()
                     .uri("/workspaces/ask-api/conversation")
@@ -928,19 +947,18 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                     .isNotFound()
                     .expectBody(Void.class);
 
-            disabledClient
-                    .get()
-                    .uri("/workspaces/ask-api/conversation/entries")
-                    .headers(headers -> headers.setBearerAuth(MEMBER))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
+            get(disabledClient, "/entries")
                     .jsonPath("$.content[0].id")
                     .isEqualTo(question.getId().toString())
                     .jsonPath("$.content[0].text")
                     .isEqualTo("Keep this question.");
 
+            ask(disabledClient, UUID.randomUUID(), "A new workspace question.", null)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.question.text")
+                    .isEqualTo("A new workspace question.");
             disabledClient
                     .delete()
                     .uri("/workspaces/ask-api/conversation/entries/{id}", question.getId())
@@ -957,33 +975,35 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         Conversation main = main();
         ConversationTurnService.Submission question = submit(main, "Delete this question.");
         UUID parent = question.question().getId();
-        ask(UUID.randomUUID(), "Delete this reply too.", parent).expectStatus().isOk();
+        get("").jsonPath("$.canAsk")
+                .isEqualTo(true)
+                .jsonPath("$.canDeleteConversation")
+                .isEqualTo(true);
+        ask(UUID.randomUUID(), "Delete this reply too.", parent)
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
 
         User colleague = persistUser("ask-colleague");
         ensureMembership(workspace, colleague, WorkspaceRole.MEMBER);
         Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(colleague));
         ConversationTurnService.Submission other = submit(theirs, "Keep this question.");
 
-        write("DELETE", "/entries/" + parent, null).expectStatus().isNoContent();
+        write("DELETE", "/entries/" + parent, null).expectStatus().isNoContent().expectBody(Void.class);
         int previousEpoch = Integer.parseInt(Objects.requireNonNull(scopeEpochOf("")));
-        write("DELETE", "", null).expectStatus().isNoContent();
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
         int deletedEpoch = Integer.parseInt(Objects.requireNonNull(scopeEpochOf("")));
         assertThat(deletedEpoch).isGreaterThan(previousEpoch);
 
-        client.get()
-                .uri("/workspaces/ask-api/conversation")
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(ConversationDTO.class)
-                .isEqualTo(ConversationDTO.NONE);
+        get("").json("""
+            {"latestSeq":0,"scopeEpoch":%d,"canAsk":true,"canDeleteConversation":true,"activeTurns":[],"threads":[]}
+            """.formatted(deletedEpoch), JsonCompareMode.STRICT);
         get("/entries").jsonPath("$.content").isEmpty().jsonPath("$.nextCursor").doesNotExist();
         assertThat(threadReadProblem(parent))
                 .usingRecursiveComparison()
                 .ignoringFields("instance", "properties.requestId")
                 .isEqualTo(threadReadProblem(UUID.randomUUID()));
-        write("DELETE", "", null).expectStatus().isNoContent();
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
         assertThat(scopeEpochOf("")).isEqualTo(Integer.toString(deletedEpoch));
 
         assertThat(conversationRepository.findMain(workspace.getId(), accountId(colleague)))
@@ -996,7 +1016,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .map(ConversationTurn::getStatus)
                 .contains(ConversationTurn.Status.QUEUED);
 
-        ask(UUID.randomUUID(), "A fresh question.", null).expectStatus().isOk();
+        ask(UUID.randomUUID(), "A fresh question.", null).expectStatus().isOk().expectBody(Void.class);
         get("").jsonPath("$.id")
                 .value(
                         String.class,

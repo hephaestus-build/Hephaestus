@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationSubmissionDTO;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
@@ -56,8 +57,8 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     private static final String PATH = "/user/conversation";
     private static final String TURN = PATH + "/turns/{id}";
     private static final String EMPTY = """
-            {"latestSeq":0,"scopeEpoch":0,"activeTurns":[],"threads":[]}
-            """;
+        {"latestSeq":0,"scopeEpoch":0,"canAsk":%b,"canDeleteConversation":true,"activeTurns":[],"threads":[]}
+        """;
 
     @Autowired
     private WebTestClient client;
@@ -67,6 +68,12 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private ConversationTurnRepository legacyTurns;
+
+    @Autowired
+    private ConversationService legacyConversations;
+
+    @Autowired
+    private ConversationEntryService legacyEntries;
 
     @Autowired
     private AppQuestions questions;
@@ -109,14 +116,23 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         private WebTestClient disabledClient;
 
         @Test
-        void shouldReturnTheSameNotFoundAndStoreNothingWhenAppQuestionsAreDisabled() {
+        void shouldRefuseBothGatedWritersAndPreserveWorkspaceHistoryWhenAppQuestionsAreDisabled() {
             setUpPersonalModel();
             ready(account);
-            ProblemDetail missing = notFound(disabledClient
-                    .get()
-                    .uri(TURN, UUID.randomUUID())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange());
+            var workspace =
+                    createWorkspace("mentor-gate", "Mentor", "mentor-gate", AccountType.ORG, persistUser("mentor"));
+            ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
+            var main = legacyConversations.findOrCreateMain(workspace.getId(), account);
+            var entry = legacyEntries.append(
+                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Keep this answer."));
+            String workspacePath = "/workspaces/" + workspace.getWorkspaceSlug() + "/conversation";
+            ProblemDetail missing = notFound(get(disabledClient, TURN, UUID.randomUUID()));
+
+            get(disabledClient, PATH)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .json(EMPTY.formatted(false), JsonCompareMode.STRICT);
 
             var submission = submit(disabledClient, Map.of("requestId", UUID.randomUUID(), "text", "How do I start?"));
             assertThat(notFound(submission))
@@ -130,15 +146,82 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 assertThat(jdbc.queryForObject(
                                 "SELECT count(*) FROM mentor_request WHERE account_id = ?", Integer.class, account))
                         .isZero();
+                assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM mentor_place WHERE account_id = ?", Integer.class, account))
+                        .isZero();
             });
+
+            assertThat(notFound(disabledClient
+                            .delete()
+                            .uri(workspacePath)
+                            .headers(TestAuthUtils.withCurrentUser())
+                            .exchange()))
+                    .usingRecursiveComparison()
+                    .ignoringFields("instance", "properties.requestId")
+                    .isEqualTo(missing);
+            get(disabledClient, workspacePath + "/entries")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(entry.getId().toString())
+                    .jsonPath("$.content[0].text")
+                    .isEqualTo("Keep this answer.");
+        }
+
+        @Test
+        void shouldReadStopAndDeleteAnEntryWhenAppQuestionsAreTurnedOff() {
+            setUpPersonalModel();
+            ready(account);
+            var submission = submit(Map.of("requestId", UUID.randomUUID(), "text", "Take this back"))
+                    .expectStatus()
+                    .isAccepted()
+                    .expectBody(ConversationSubmissionDTO.class)
+                    .returnResult()
+                    .getResponseBody();
+            assertNotNull(submission);
+            UUID turnId = submission.turn().id();
+            UUID entryId = submission.question().id();
+
+            get(disabledClient, PATH)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.canAsk")
+                    .isEqualTo(false)
+                    .jsonPath("$.canDeleteConversation")
+                    .isEqualTo(true)
+                    .jsonPath("$.activeTurns[0].id")
+                    .isEqualTo(turnId.toString());
+            get(disabledClient, PATH + "/entries")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(entryId.toString());
+            get(disabledClient, TURN, turnId)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.status")
+                    .isEqualTo("QUEUED");
+
+            stop(disabledClient, turnId, "STOPPED")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.status")
+                    .isEqualTo("STOPPED");
             disabledClient
                     .delete()
-                    .uri(PATH)
+                    .uri(PATH + "/entries/{id}", entryId)
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isNoContent()
                     .expectBody(Void.class);
+
+            notFound(get(disabledClient, TURN, turnId));
         }
 
         @Test
@@ -152,6 +235,14 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                     .jsonPath("$.question.id")
                     .isNotEmpty();
 
+            get(disabledClient, PATH)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.canAsk")
+                    .isEqualTo(false)
+                    .jsonPath("$.canDeleteConversation")
+                    .isEqualTo(true);
             disabledClient
                     .delete()
                     .uri(PATH)
@@ -164,28 +255,11 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                             "SELECT count(*) FROM mentor_message WHERE account_id = ?", Integer.class, account))
                     .isZero());
         }
-
-        @Test
-        void shouldDeleteAnEntryWhenAppQuestionsAreTurnedOff() {
-            setUpPersonalModel();
-            Asked asked = ask(account, null, "Take this back", null);
-
-            disabledClient
-                    .delete()
-                    .uri(PATH + "/entries/{id}", asked.receipt().questionId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isNoContent()
-                    .expectBody(Void.class);
-
-            notFound(get(TURN, asked.receipt().requestId()));
-        }
     }
 
     @Test
     void shouldReturnExactlyTheEmptyConversationWhenTheAccountHasNoPlace() {
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY, JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
         get(PATH + "/entries").expectStatus().isOk().expectBody().json("{\"content\":[]}", JsonCompareMode.STRICT);
     }
 
@@ -481,7 +555,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
         delete(PATH).expectStatus().isNoContent();
 
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY, JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
         notFound(get(TURN, kept.receipt().requestId()));
         owned(() -> assertThat(jdbc.queryForObject(
                         "SELECT text FROM mentor_message WHERE id = ?",
@@ -617,7 +691,9 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     void shouldStartEveryStreamWithAFreshSnapshot() {
         var empty = firstEvent();
         assertThat(empty.event()).isEqualTo("snapshot");
-        assertThat(empty.data()).contains("\"latestSeq\":0").doesNotContain("\"id\"");
+        assertThat(empty.data())
+                .contains("\"latestSeq\":0", "\"canAsk\":true", "\"canDeleteConversation\":true")
+                .doesNotContain("\"id\"");
         setUpPersonalModel();
         Asked asked = ask(account, null, "A question", null);
         var populated = firstEvent();
@@ -666,6 +742,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         UUID event = UUID.randomUUID();
         Map<String, Object> body = Map.of("requestId", event, "text", "How do I start?", "pageContext", "Goals");
 
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
         var first = submit(body)
                 .expectStatus()
                 .isAccepted()
@@ -770,7 +847,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
         delete(PATH).expectStatus().isNoContent();
 
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY, JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
         owned(() -> {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM mentor_place WHERE account_id = ?", Integer.class, account))
@@ -854,6 +931,10 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private WebTestClient.ResponseSpec get(String path, Object... args) {
+        return get(client, path, args);
+    }
+
+    private static WebTestClient.ResponseSpec get(WebTestClient client, String path, Object... args) {
         return client.get()
                 .uri(path, args)
                 .headers(TestAuthUtils.withCurrentUser())
@@ -873,6 +954,10 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private WebTestClient.ResponseSpec stop(UUID turn, String status) {
+        return stop(client, turn, status);
+    }
+
+    private static WebTestClient.ResponseSpec stop(WebTestClient client, UUID turn, String status) {
         return client.patch()
                 .uri(TURN + "/status", turn)
                 .headers(TestAuthUtils.withCurrentUser())
