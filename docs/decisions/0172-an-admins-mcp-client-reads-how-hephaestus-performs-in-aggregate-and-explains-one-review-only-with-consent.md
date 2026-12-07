@@ -212,7 +212,7 @@ The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-ne
   - Otherwise it returns each practice's status and reason code, and each feedback's destination, state and stop reason, with no result.
 - **The source and audience checks stay.** A team review's content goes only to a current member of the team ([ADR 0167](0167-a-project-has-one-reviews-workflow.md), amendment of 2026-12-07, in #6245). The console's overview counts only reviews that its reader may read.
 - **This replaces these clauses:**
-  - Decision 2: "An admin's own work is never hidden from that admin", the exception for a review that attributes its item only to the reading admin, and the accepted trade-off for cells of two people. Dropping the exception for a review of the reading admin's item is the author's reading of "no extra broad self-review exception".
+  - Decision 2: "An admin's own work is never hidden from that admin", the exception for a review that attributes its item only to the reading admin, and the accepted trade-off for cells of two people. Dropping the exception for a review of the reading admin's item is a coordinator decision of 2026-12-07, within the maintainer's "no extra broad self-review exception".
   - § Decision drivers, **Least data**, and § Consequences, the line on new consent: the words "outside the accepted trade-off of decision 2" and "outside the accepted trade-off" are dropped.
   - Decision 5: the consent text of `reviews:explain` promises each practice's result only inside an approval or a correction.
   - Considered option 5 rejected a floor as too strict for a small team. That cost is now accepted: many cells of a small course team are suppressed.
