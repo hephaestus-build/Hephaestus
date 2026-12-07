@@ -1,7 +1,10 @@
 import { addDays, format, parse, startOfDay } from "date-fns";
-import type { DateRange } from "react-day-picker";
-
 import { hasText } from "@/lib/text";
+
+export interface DateRange {
+	from: Date;
+	to?: Date;
+}
 
 const DAY = "yyyy-MM-dd";
 
@@ -30,7 +33,7 @@ export function toDateRange(search: { from?: string; to?: string }): DateRange |
 
 export function fromDateRange(range: DateRange | undefined): { from?: string; to?: string } {
 	return {
-		from: range?.from ? toDayParam(range.from) : undefined,
+		from: range ? toDayParam(range.from) : undefined,
 		to: range?.to ? toDayParam(range.to) : undefined,
 	};
 }

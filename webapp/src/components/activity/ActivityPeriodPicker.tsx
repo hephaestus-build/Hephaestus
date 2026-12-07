@@ -1,13 +1,18 @@
+import { format, subMonths } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
-import type { DateRange } from "react-day-picker";
 
 import { RangeControls } from "@/components/common/RangeControls";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import {
+	Calendar,
+	calendarDefaults,
+	CalendarMonth,
+	CalendarNavigation,
+} from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
+import { fromDayParam, toDayParam } from "@/lib/date-range-search";
 
 import {
 	ACTIVITY_PRESET_OPTIONS,
@@ -23,10 +28,9 @@ export interface ActivityPeriodPickerProps {
 	updating: boolean;
 }
 
-/**
- * The period a page counts: one press for a preset, or a custom range of days from a calendar.
- * The calendar applies a range only when asked, so the page does not count a half-picked range.
- */
+type CustomPeriod = Extract<ActivityPeriod, { kind: "custom" }>;
+
+/** A preset applies on press. The calendar waits for Apply so a draft cannot change the count. */
 export function ActivityPeriodPicker({
 	period,
 	onPeriodChange,
@@ -34,6 +38,7 @@ export function ActivityPeriodPicker({
 }: ActivityPeriodPickerProps) {
 	const [open, setOpen] = useState(false);
 	const custom = period.kind === "custom" ? period : undefined;
+
 	return (
 		<RangeControls
 			options={ACTIVITY_PRESET_OPTIONS}
@@ -54,13 +59,17 @@ export function ActivityPeriodPicker({
 						</Button>
 					}
 				/>
-				{/* Capped at `--available-height`, the space UI SDK measures between the trigger and the screen edge, so on a short screen the months scroll and Apply stays on screen. */}
-				<PopoverContent className="max-h-(--available-height) w-auto p-0" align="end">
+				{/* Keep Apply on screen while the months scroll on short viewports. */}
+				<PopoverContent
+					align="end"
+					className="max-h-(--available-height) w-auto max-w-(--available-width) gap-0 p-0"
+					initialFocus="[data-slot='calendar-day'][tabindex='0']"
+				>
 					<PopoverTitle className="sr-only">Choose the days to count</PopoverTitle>
 					<CustomRange
 						initial={custom}
-						onApply={(range) => {
-							onPeriodChange({ kind: "custom", ...range });
+						onApply={(picked) => {
+							onPeriodChange(picked);
 							setOpen(false);
 						}}
 					/>
@@ -70,50 +79,58 @@ export function ActivityPeriodPicker({
 	);
 }
 
-/** The calendar's draft, seeded each time the popover opens, since its content mounts on open. */
+/** The popover mounts this draft on open so it starts from the applied range each time. */
 function CustomRange({
 	initial,
 	onApply,
 }: {
-	initial: { from: Date; to: Date } | undefined;
-	onApply: (range: { from: Date; to: Date }) => void;
+	initial: CustomPeriod | undefined;
+	onApply: (period: CustomPeriod) => void;
 }) {
 	const today = new Date(useNow());
-	const [draft, setDraft] = useState<DateRange | undefined>(initial);
-	const from = draft?.from;
+	const lastMonth = subMonths(today, 1);
+	const [anchor, setAnchor] = useState<string | null>(null);
+	const [draft, setDraft] = useState<string[] | null>(() =>
+		initial ? [toDayParam(initial.from), toDayParam(initial.to)] : null,
+	);
+	const from = fromDayParam(anchor ?? draft?.[0]);
+	const to = anchor === null ? fromDayParam(draft?.[1]) : from;
+	const picked: CustomPeriod | undefined = from && to ? { kind: "custom", from, to } : undefined;
+
 	return (
 		<>
-			<div className="min-h-0 overflow-y-auto">
+			<div className="min-h-0 overflow-y-auto p-2">
 				<Calendar
-					// oxlint-disable-next-line jsx-a11y/no-autofocus -- The popover holds this calendar and its button, so opening it puts the arrow keys on the day grid.
-					autoFocus
+					{...calendarDefaults}
 					mode="range"
-					defaultMonth={initial?.from ?? today}
-					selected={draft}
-					onSelect={setDraft}
-					startMonth={EARLIEST_CUSTOM_DAY}
-					endMonth={today}
-					disabled={{ before: EARLIEST_CUSTOM_DAY, after: today }}
-					excludeDisabled
-					numberOfMonths={2}
-				/>
-			</div>
-			<Separator />
-			<div className="flex items-center justify-between gap-3 p-2">
-				<p className="text-xs text-muted-foreground" aria-live="polite">
-					{from
-						? periodLabel({ kind: "custom", from, to: draft.to ?? from })
-						: "Pick the first day"}
-				</p>
-				<Button
-					size="sm"
-					disabled={from === undefined}
-					onClick={() => {
-						if (from) {
-							onApply({ from, to: draft.to ?? from });
+					months={2}
+					min={toDayParam(EARLIEST_CUSTOM_DAY)}
+					max={toDayParam(today)}
+					today={toDayParam(today)}
+					defaultMonth={format(
+						initial && initial.from < lastMonth ? initial.from : lastMonth,
+						"yyyy-MM",
+					)}
+					value={draft}
+					onAnchorChange={setAnchor}
+					onValueChange={(next) => {
+						if (Array.isArray(next)) {
+							setDraft(next);
 						}
 					}}
 				>
+					<CalendarNavigation />
+					<div className="flex flex-col gap-3 md:flex-row">
+						<CalendarMonth />
+						<CalendarMonth offset={1} />
+					</div>
+				</Calendar>
+			</div>
+			<div className="flex shrink-0 items-center justify-between gap-3 border-t p-2">
+				<p className="text-xs text-muted-foreground" aria-live="polite">
+					{picked ? periodLabel(picked) : "Pick the first day"}
+				</p>
+				<Button size="sm" disabled={!picked} onClick={() => picked && onApply(picked)}>
 					Apply
 				</Button>
 			</div>
