@@ -1149,7 +1149,7 @@ export type Conversation = {
 	/**
 	 * The conversation tree generation. A removal advances it and invalidates older partial answers.
 	 */
-	scopeEpoch?: number;
+	scopeEpoch: number;
 	/**
 	 * The newest threads, latest activity first
 	 */
@@ -1463,7 +1463,7 @@ export type ConversationTurn = {
 	/**
 	 * The conversation tree generation. A removal advances it and invalidates older partial answers.
 	 */
-	scopeEpoch?: number;
+	scopeEpoch: number;
 	status: ConversationTurnStatus;
 	surface: ConversationTurnSurface;
 	/**

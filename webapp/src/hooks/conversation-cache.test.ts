@@ -84,6 +84,7 @@ function turn(
 		status,
 		attempt: status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		scopeEpoch: 0,
 		surface: "APP",
 		createdAt: new Date(Date.UTC(2026, 9, 9, 9, 0)),
 		...fields,
@@ -116,6 +117,7 @@ function conversation(fields: Partial<Conversation> = {}) {
 	queryClient.setQueryData<Conversation>(conversationKey, {
 		id: MAIN,
 		latestSeq: 3,
+		scopeEpoch: 0,
 		canAsk: true,
 		canDeleteConversation: true,
 		activeTurns: [],
@@ -286,6 +288,7 @@ describe("applySnapshot", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 2,
+			scopeEpoch: 0,
 			canAsk: true,
 			canDeleteConversation: true,
 			activeTurns: [],
@@ -316,6 +319,7 @@ describe("applySnapshot", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 1,
+			scopeEpoch: 0,
 			canAsk: true,
 			canDeleteConversation: true,
 			activeTurns: [],
@@ -430,6 +434,7 @@ describe("applyTurn", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 1,
+			scopeEpoch: 0,
 			canAsk: true,
 			canDeleteConversation: true,
 			activeTurns: [turn("RUNNING", { attempt: 1 })],

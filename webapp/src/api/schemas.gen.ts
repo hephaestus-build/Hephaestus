@@ -2361,7 +2361,14 @@ export const ConversationSchema = {
 			},
 		},
 	},
-	required: ["activeTurns", "canAsk", "canDeleteConversation", "latestSeq", "threads"],
+	required: [
+		"activeTurns",
+		"canAsk",
+		"canDeleteConversation",
+		"latestSeq",
+		"scopeEpoch",
+		"threads",
+	],
 } as const;
 
 export const ConversationAnchorKindSchema = {
@@ -2837,6 +2844,7 @@ export const ConversationTurnSchema = {
 		"id",
 		"maxAttempts",
 		"requestId",
+		"scopeEpoch",
 		"status",
 		"surface",
 	],

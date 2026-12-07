@@ -21609,6 +21609,7 @@ components:
       - canAsk
       - canDeleteConversation
       - latestSeq
+      - scopeEpoch
       - threads
     ConversationAnchorKind:
       type: string
@@ -22052,6 +22053,7 @@ components:
       - id
       - maxAttempts
       - requestId
+      - scopeEpoch
       - status
       - surface
     ConversationTurnAnchor:

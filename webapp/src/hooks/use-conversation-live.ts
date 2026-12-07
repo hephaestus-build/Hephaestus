@@ -49,7 +49,7 @@ export function useConversationLive(workspaceSlug: string): boolean {
 			const live = parseLiveEvent(event.type, event.data);
 			switch (live?.type) {
 				case "snapshot": {
-					observeScopeEpoch(queryClient, workspaceSlug, live.conversation.scopeEpoch ?? 0);
+					observeScopeEpoch(queryClient, workspaceSlug, live.conversation.scopeEpoch);
 					rereadInOrder(queryClient, workspaceSlug, async () =>
 						applySnapshot(queryClient, workspaceSlug, live.conversation),
 					);
@@ -57,7 +57,7 @@ export function useConversationLive(workspaceSlug: string): boolean {
 				}
 				case "turn": {
 					// A turn of a newer scope: what the shown pages hold may be withdrawn.
-					if (observeScopeEpoch(queryClient, workspaceSlug, live.turn.scopeEpoch ?? 0)) {
+					if (observeScopeEpoch(queryClient, workspaceSlug, live.turn.scopeEpoch)) {
 						rereadInOrder(queryClient, workspaceSlug, async () =>
 							rereadConversation(queryClient, workspaceSlug),
 						);
