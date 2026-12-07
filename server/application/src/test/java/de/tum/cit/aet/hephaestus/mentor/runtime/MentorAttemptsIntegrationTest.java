@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.agent.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -44,9 +45,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptGrants;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCallOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalGrant;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
@@ -60,6 +64,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -75,24 +80,34 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import reactor.core.publisher.Mono;
 
 /** The attempt leases of R2-DESIGN.md (T11, T13b, Own, Fence, Renew): claims, reclaims, renewals and the dispatch fence. */
 class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
@@ -139,6 +154,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** The server's personal admission, whose grant checks a credential through {@link #personalLeases}. */
     @Autowired
     private PersonalModelAdmission serverAdmission;
+
+    @Autowired
+    private ApplicationContext context;
+
+    /** A chat request as the runner sends it: no stream, an output limit under the route's. */
+    private static final byte[] CHAT = """
+            {"model":"mentor","messages":[{"role":"user","content":"What should I check first?"}],"max_tokens":64}
+            """.getBytes(StandardCharsets.UTF_8);
+
+    private static final String ANSWER = """
+            {"id":"c1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},
+            "finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}
+            """;
+
+    /** The model calls that reached the provider. */
+    private final AtomicInteger providerCalls = new AtomicInteger();
+
+    private volatile HttpStatus providerAnswer = HttpStatus.OK;
+    private volatile PersonalAttemptGrants.GrantCheck grantCheck = PersonalAttemptGrants.GrantCheck.HELD;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -723,6 +757,145 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
                 .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.OPERATOR_STOPPED));
         assertThat(personalCalls(lease)).isZero();
+    }
+
+    /** Case 1: a held lease and grant send the call once, and the ledger measures it on the person's purse. */
+    @Test
+    void shouldSendAPersonalCallOnceAndMeasureItWhenTheLeaseAndGrantHold() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+
+        var outcome = modelCalls().send(personal(lease, route), CHAT);
+
+        assertThat(outcome)
+                .asInstanceOf(InstanceOfAssertFactories.type(PersonalCallOutcome.Answered.class))
+                .extracting(answered -> new String(answered.body(), StandardCharsets.UTF_8))
+                .asString()
+                .contains("\"content\":\"ok\"");
+        assertThat(providerCalls).hasValue(1);
+        assertThat(personalCall(lease))
+                .containsEntry("call_state", "ENDED")
+                .containsEntry("payer_account_id", account)
+                .containsEntry("input_tokens", 12L)
+                .containsEntry("output_tokens", 3L);
+    }
+
+    /** Case 2: a Stop ends the lease, so the next call is refused before any byte leaves and holds nothing. */
+    @Test
+    void shouldRefuseAPersonalCallWithoutSendingItWhenTheOwnerStopsTheRequest() {
+        PersonalRoute route = personalPurseReady();
+        String message = message();
+        AttemptLease lease = personalAttempt(ask(message), route);
+        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+
+        assertNotSent(lease, modelCalls().send(personal(lease, route), CHAT), PersonalCallOutcome.Cause.STALE_ATTEMPT);
+    }
+
+    /** Case 3: after a reclaim, the old holder's call is refused; the new holder's credential is another one. */
+    @Test
+    void shouldRefuseTheOldHoldersPersonalCallWhenAReclaimTookTheLease() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease first = personalAttempt(ask(message()), route);
+        lapse(first);
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        assertThat(second.attemptId()).isEqualTo(first.attemptId());
+
+        assertNotSent(first, modelCalls().send(personal(first, route), CHAT), PersonalCallOutcome.Cause.STALE_ATTEMPT);
+    }
+
+    /** Case 4: a lapsed lease sends no call. */
+    @Test
+    void shouldRefuseAPersonalCallWithoutSendingItWhenTheLeaseLapsed() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        lapse(lease);
+
+        assertNotSent(lease, modelCalls().send(personal(lease, route), CHAT), PersonalCallOutcome.Cause.STALE_ATTEMPT);
+    }
+
+    /** Case 5: a settled request sends no call. */
+    @Test
+    void shouldRefuseAPersonalCallWithoutSendingItWhenTheRequestSettled() {
+        PersonalRoute route = personalPurseReady();
+        UUID request = ask(message());
+        AttemptLease lease = personalAttempt(request, route);
+        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
+
+        assertNotSent(lease, modelCalls().send(personal(lease, route), CHAT), PersonalCallOutcome.Cause.STALE_ATTEMPT);
+    }
+
+    /**
+     * Cases 6 and 6a: an ended grant refuses the call, and a busy grant refuses it so the runner asks again. Both stop
+     * before the dispatch grant, so the purse holds nothing.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = PersonalAttemptGrants.GrantCheck.class,
+            names = {"ENDED", "BUSY"})
+    void shouldRefuseAPersonalCallBeforeItsDispatchGrantWhenTheGrantCheckRefuses(
+            PersonalAttemptGrants.GrantCheck refused) {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        grantCheck = refused;
+
+        assertNotSent(
+                lease,
+                modelCalls().send(personal(lease, route), CHAT),
+                refused == PersonalAttemptGrants.GrantCheck.ENDED
+                        ? PersonalCallOutcome.Cause.GRANT_ENDED
+                        : PersonalCallOutcome.Cause.GRANT_BUSY);
+    }
+
+    /**
+     * Case 6b: once an earlier call holds the account's whole share, the dispatch grant refuses the next call, and it is
+     * not sent.
+     */
+    @Test
+    void shouldRefuseAPersonalCallWithoutSendingItWhenTheDispatchGrantRefusesIt() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 0.01 WHERE id = 1");
+        try {
+            assertThat(serverAdmission.grant(personal(lease, route), new BigDecimal("0.01"), null))
+                    .isInstanceOf(PersonalGrant.Granted.class);
+
+            assertThat(modelCalls().send(personal(lease, route), CHAT))
+                    .isEqualTo(new PersonalCallOutcome.Refused(PersonalCallOutcome.Cause.NOT_GRANTED));
+            assertThat(providerCalls).hasValue(0);
+            assertThat(personalCalls(lease)).as("only the earlier hold").isEqualTo(1);
+        } finally {
+            owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 50 WHERE id = 1");
+        }
+    }
+
+    /** Cases 7 and 7a: without the lease check or the grant check, this runtime sends no personal call. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseEveryPersonalCallWhenACheckIsAbsent(boolean withLeaseCheck) {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        var calls = withLeaseCheck
+                ? modelCalls(personalLeases, null)
+                : modelCalls(null, credential -> PersonalAttemptGrants.GrantCheck.HELD);
+
+        assertNotSent(lease, calls.send(personal(lease, route), CHAT), PersonalCallOutcome.Cause.UNAVAILABLE);
+    }
+
+    /**
+     * Case 8: a provider that asks for a short wait gets the call once. The proxy absorbs such an answer for other calls;
+     * a personal call is answered as failed, and its row ends with no cost. Asking again is the runner's decision.
+     */
+    @Test
+    void shouldSendAThrottledPersonalCallOnlyOnce() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        providerAnswer = HttpStatus.TOO_MANY_REQUESTS;
+
+        var outcome = modelCalls().send(personal(lease, route), CHAT);
+
+        assertThat(outcome).isEqualTo(new PersonalCallOutcome.Refused(PersonalCallOutcome.Cause.FAILED));
+        assertThat(providerCalls).hasValue(1);
+        assertThat(personalCall(lease)).containsEntry("call_state", "ENDED").containsEntry("output_tokens", 0L);
     }
 
     /**
@@ -1619,6 +1792,56 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 route.priceId(),
                 route.contextWindowTokens(),
                 route.maxOutputTokens(),
+                lease.attemptId());
+    }
+
+    /** A request whose leased attempt froze the purse's {@code route}. */
+    private AttemptLease personalAttempt(UUID request, PersonalRoute route) {
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(lease.requestId()).isEqualTo(request);
+        freezeOn(lease, route);
+        return lease;
+    }
+
+    /** The personal model call port with the server's lease check and this test's grant answer. */
+    private PersonalModelCalls modelCalls() {
+        return modelCalls(personalLeases, credential -> grantCheck);
+    }
+
+    /** The port on the real proxy and dispatch grant, with these checks and a provider that counts what reaches it. */
+    private PersonalModelCalls modelCalls(
+            @Nullable PersonalAttemptLeases leases, @Nullable PersonalAttemptGrants grants) {
+        ExchangeFilterFunction provider = (request, next) -> {
+            providerCalls.incrementAndGet();
+            return Mono.just(ClientResponse.create(providerAnswer)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(providerAnswer.is2xxSuccessful() ? ANSWER : "{\"error\":{\"message\":\"slow down\"}}")
+                    .build());
+        };
+        return SandboxModelProxy.personalCalls(
+                context,
+                provider,
+                beans(PersonalAttemptLeases.class, leases),
+                beans(PersonalAttemptGrants.class, grants));
+    }
+
+    private static <T> ObjectProvider<T> beans(Class<T> type, @Nullable T bean) {
+        var beans =
+                bean == null ? new StaticListableBeanFactory() : new StaticListableBeanFactory(Map.of("bean", bean));
+        return beans.getBeanProvider(type);
+    }
+
+    /** The call was refused for {@code cause} before any byte left, and the purse holds nothing for it. */
+    private void assertNotSent(AttemptLease lease, PersonalCallOutcome outcome, PersonalCallOutcome.Cause cause) {
+        assertThat(outcome).isEqualTo(new PersonalCallOutcome.Refused(cause));
+        assertThat(providerCalls).hasValue(0);
+        assertThat(personalCalls(lease)).isZero();
+    }
+
+    private Map<String, @Nullable Object> personalCall(AttemptLease lease) {
+        return owner.queryForMap(
+                "SELECT call_state, payer_account_id, input_tokens, output_tokens FROM llm_usage_event"
+                        + " WHERE source_id = ?",
                 lease.attemptId());
     }
 

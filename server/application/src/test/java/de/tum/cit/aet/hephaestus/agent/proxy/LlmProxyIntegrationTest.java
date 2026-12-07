@@ -1497,6 +1497,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new ProxyBudgetGate(mock(LlmBudgetService.class)),
                 objectMapper,
                 meterRegistry,
+                mock(PersonalCallCheck.class),
                 transactionManager);
         var routing = new ProxyRouting(
                 "job",
@@ -1792,6 +1793,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 gate,
                 objectMapper,
                 meterRegistry,
+                mock(PersonalCallCheck.class),
                 transactionManager);
         return new LlmProxyService(
                 Tracer.NOOP,
@@ -1811,7 +1813,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         draftCalls,
                         modelResolver,
                         runAuthority,
-                        sandboxRevocations),
+                        sandboxRevocations,
+                        mock(PersonalCallCheck.class)),
                 new ProxyCallsInFlight(12),
                 health,
                 capacity,
@@ -1890,7 +1893,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         draftCalls,
                         modelResolver,
                         runAuthority,
-                        sandboxRevocations)
+                        sandboxRevocations,
+                        mock(PersonalCallCheck.class))
                 .resolve((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal()));
     }
 

@@ -56,6 +56,8 @@ class ProxyRequestPolicy {
         if (request.attempt().sourceType() == UsageSourceType.REVIEW_JOB && workspaceId != null)
             return reviewRefusal(workspaceId, request);
         if (request.attempt().sourceType() == UsageSourceType.MENTOR_ATTEMPT) return mentorRefusal(request);
+        // The dispatch grant decides a personal call: the person's consent, the operator's model and both caps.
+        if (request.attempt().sourceType() == UsageSourceType.PERSONAL_CONVERSATION) return null;
         return allows(request) ? null : ProxyRefusal.AI_CHOICE;
     }
 
@@ -124,7 +126,7 @@ class ProxyRequestPolicy {
         return switch (attempt.sourceType()) {
             // reviewRefusal() decides a review call; the other two are decided above.
             case REVIEW_JOB, PRODUCT_FEEDBACK_DRAFT, PROBE -> false;
-            // A personal call has no workspace and no admission path yet, so it is refused here.
+            // refusal() leaves a personal call to its dispatch grant.
             case PERSONAL_CONVERSATION -> false;
             // mentorRefusal() decides a mentor call.
             case MENTOR_ATTEMPT -> false;

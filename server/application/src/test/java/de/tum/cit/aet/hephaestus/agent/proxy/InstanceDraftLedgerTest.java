@@ -52,6 +52,7 @@ class InstanceDraftLedgerTest extends BaseUnitTest {
                 mock(ProxyBudgetGate.class),
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
+                mock(PersonalCallCheck.class),
                 transactions);
         UUID report = UUID.randomUUID();
         UUID call = UUID.randomUUID();

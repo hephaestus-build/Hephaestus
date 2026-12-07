@@ -309,6 +309,14 @@ At most one instance call can be active in each pool: a draft or an instance mod
 Another such call does not wait for it, and a waiting one stops when another one gets its grant.
 A personal AI call also has no workspace, but it is an interactive call. It waits like a conversation turn, and the one-instance-call rule does not apply to it.
 A personal AI call that never returns is settled at its upper cost bound after its deadline, as an abandoned probe is.
+Before a personal AI call leaves, the proxy checks it in this order, each check in its own short transaction:
+
+1. The lease of the conversation's attempt, before the wait for the pool and while the call waits.
+2. The grant that the attempt's reads need, after the wait.
+3. The personal grant, which holds the call's cost bound against the personal budget and opens its usage row.
+
+A refused check sends nothing and holds nothing.
+The proxy sends a personal AI call once and does not absorb a provider's refusal of it: the runner decides whether to ask again.
 A draft that the pool could not take returns to the queue without spending an attempt. Its deadline stays the same.
 A probe gets no permit and reports unknown capabilities.
 A later call does not revoke an active draft: it can wait for that draft's transport to close.

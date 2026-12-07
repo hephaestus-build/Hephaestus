@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.LlmModelProbeGateway;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;
@@ -202,7 +203,8 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
                         || (owner.equals(GitRepositoryManager.class.getName())
                                 && Set.of("ensureRepository", "fetchRemoteCommit")
                                         .contains(method))
-                        || (owner.equals(LlmModelProbeGateway.class.getName()) && method.equals("call"));
+                        || (owner.equals(LlmModelProbeGateway.class.getName()) && method.equals("call"))
+                        || (owner.equals(PersonalModelCalls.class.getName()) && method.equals("send"));
         };
     }
 

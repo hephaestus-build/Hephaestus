@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalGrant;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
@@ -90,6 +91,7 @@ class ProxyCallLedger {
     private final ProxyBudgetGate budgetGate;
     private final ObjectMapper mapper;
     private final MeterRegistry meterRegistry;
+    private final PersonalCallCheck personal;
     private final TransactionTemplate ownTransaction;
 
     ProxyCallLedger(
@@ -102,7 +104,9 @@ class ProxyCallLedger {
             ProxyBudgetGate budgetGate,
             ObjectMapper mapper,
             MeterRegistry meterRegistry,
+            PersonalCallCheck personal,
             PlatformTransactionManager transactionManager) {
+        this.personal = personal;
         this.admission = admission;
         this.drafts = drafts;
         this.recorder = recorder;
@@ -141,6 +145,7 @@ class ProxyCallLedger {
 
         if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
         if (attempt.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
+        if (attempt.sourceType() == UsageSourceType.PERSONAL_CONVERSATION) return personalCall(routing, bound);
         long workspaceId = Objects.requireNonNull(routing.workspaceId(), "a billed call has a workspace");
         UUID runId = Objects.requireNonNull(attempt.runId(), "a billed call has a run");
         UUID call;
@@ -195,6 +200,21 @@ class ProxyCallLedger {
         } catch (StaleRunException lost) {
             throw new ClaimLost(lost);
         }
+    }
+
+    /**
+     * A personal call's row is opened by its dispatch grant, which holds the person's fence, the lease and both personal
+     * caps in one transaction of its own. Any refusal but a lost lease is the grant's.
+     */
+    private UUID personalCall(ProxyRouting routing, Bound bound) {
+        var credential = Objects.requireNonNull(routing.attempt().personal());
+        return switch (personal.grant(credential, bound)) {
+            case PersonalGrant.Granted granted -> granted.callId();
+            case PersonalGrant.Refused refused
+            when refused.reason() == PersonalGrant.Reason.STALE_ATTEMPT ->
+                throw new ClaimLost(new IllegalStateException("The personal attempt's lease ended"));
+            case PersonalGrant.Refused _ -> throw new BudgetHeld(ProxyRefusal.PERSONAL_NOT_GRANTED);
+        };
     }
 
     /** After the call's row committed, so a failure here cannot refuse the call: readers only see the change late. */

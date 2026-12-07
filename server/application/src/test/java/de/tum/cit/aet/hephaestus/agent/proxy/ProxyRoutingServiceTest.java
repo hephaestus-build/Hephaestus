@@ -80,7 +80,8 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
             Mockito.mock(ProductFeedbackDraftCalls.class),
             Mockito.mock(LlmModelResolver.class),
             authority,
-            mock(ConversationSandboxRevocations.class));
+            mock(ConversationSandboxRevocations.class),
+            mock(PersonalCallCheck.class));
     private final ReviewJob job = new ReviewJob();
     private final Instant workDeadline = Instant.now().plusSeconds(30);
     private ProxyIdentity identity;
@@ -320,7 +321,8 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 Mockito.mock(ProductFeedbackDraftCalls.class),
                 Mockito.mock(LlmModelResolver.class),
                 authority,
-                mock(ConversationSandboxRevocations.class));
+                mock(ConversationSandboxRevocations.class),
+                mock(PersonalCallCheck.class));
         when(turns.runningScope(anyLong(), any(), anyInt(), any()))
                 .thenReturn(Optional.of(new ConversationScopeFence.Scope(7L, 8L, 0L)));
         when(fence.admit(any(), any(), any())).thenThrow(new CannotAcquireLockException("lock timeout"));

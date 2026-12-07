@@ -489,7 +489,8 @@ class LlmProxyService {
         }
 
         LlmModelResolver.ProxyCredential credential;
-        if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) {
+        if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
+                || attempt.sourceType() == UsageSourceType.PERSONAL_CONVERSATION) {
             var instance = resolver.resolveInstanceModel(Objects.requireNonNull(routing.modelId()));
             credential = instance != null && Objects.equals(instance.ref().connectionId(), routing.connectionId())
                     ? instance.credential()
@@ -616,10 +617,15 @@ class LlmProxyService {
                         HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
-                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(routing);
-                String reason = attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                        ? "The report draft allowance is unavailable."
-                        : ProxyAccounting.budgetReachedMessage(routing.connectionScope());
+                // A personal grant counts its own refusals, by reason.
+                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT
+                        && attempt.sourceType() != UsageSourceType.PERSONAL_CONVERSATION)
+                    accounting.budgetHeld(routing);
+                String reason = switch (attempt.sourceType()) {
+                    case PRODUCT_FEEDBACK_DRAFT -> "The report draft allowance is unavailable.";
+                    case PERSONAL_CONVERSATION -> "The personal AI grant refused this call.";
+                    default -> ProxyAccounting.budgetReachedMessage(routing.connectionScope());
+                };
                 return refusal(spendingRefusal, held.refusal, reason);
             } catch (RuntimeException failure) {
                 // The call never reached its provider, so the provider's health takes no failure from it.
@@ -788,8 +794,10 @@ class LlmProxyService {
                 Duration asked = callPermits
                         .learning()
                         .throttled(poolPermit, upstream.status(), upstream.headers(), instanceCredential);
+                // A personal call is sent once: its runner decides whether to ask again.
                 if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                         && attempt.sourceType() != UsageSourceType.PROBE
+                        && attempt.sourceType() != UsageSourceType.PERSONAL_CONVERSATION
                         && asked != null
                         && routingService.ownsAttempt(routing)
                         && absorbs(upstream, asked, absorbUntil)) {
@@ -1095,7 +1103,7 @@ class LlmProxyService {
         };
     }
 
-    private boolean requestsStream(byte[] body) {
+    boolean requestsStream(byte[] body) {
         try {
             return objectMapper.readTree(body).path("stream").asBoolean(false);
         } catch (RuntimeException unreadable) {

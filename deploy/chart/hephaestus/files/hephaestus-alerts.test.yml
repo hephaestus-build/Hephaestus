@@ -756,6 +756,29 @@ tests:
               summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: one personal call refused for a missing check fires at once, other proxy refusals do not
+    interval: 1m
+    input_series:
+      - series: 'llm_proxy_refused_total{job="hephaestus",instance="server:9090",refusal="personal_unavailable"}'
+        values: "0 0 0 1 1 1"
+      - series: 'llm_proxy_refused_total{job="hephaestus",instance="server-b:9090",refusal="personal_not_granted"}'
+        values: "0+2x40"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HephaestusPersonalCallsUnavailable
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HephaestusPersonalCallsUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A server sends no personal AI call, because it cannot check a conversation's lease or grant
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 20m
+        alertname: HephaestusPersonalCallsUnavailable
+        exp_alerts: []
+
   - name: personal grants refused only for unbounded calls never fire the unknown cost alert
     interval: 1m
     input_series:

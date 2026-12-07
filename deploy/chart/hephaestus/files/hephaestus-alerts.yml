@@ -319,6 +319,13 @@ groups:
         annotations:
           summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusPersonalCallsUnavailable
+        expr: sum(increase(llm_proxy_refused_total{job="hephaestus",refusal="personal_unavailable"}[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A server sends no personal AI call, because it cannot check a conversation's lease or grant
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusModelRefusalsReachCallers
         expr: >-
           sum by (pool) (increase(llm_pool_upstream_throttled_total{job="hephaestus"}[10m]))
