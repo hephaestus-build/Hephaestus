@@ -6,6 +6,8 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing.
+
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
 ## Context
@@ -230,6 +232,24 @@ The tools follow [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practi
 
 The report holds workspace configuration and operational facts only: slugs, file names, problem codes and messages, and the commit id.
 Anyone who can merge into the default branch wrote the folder names, so the tool descriptions mark them as configuration text to treat as data.
+
+## Amendment of 2026-12-07: a new practice version and standing
+
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice).
+
+- **The exact version.** Each observation and each feedback keeps the practice version that it was made under. A result records it today (`result.practice_version_id`). A new version never rewrites an earlier observation, feedback or standing.
+- **A clarification of wording keeps continuity.** Standing reads observations of the earlier version and of the clarified version together.
+- **A change to the standard starts a new line.** Standing shows observations under the changed standard apart from earlier ones. It does not rewrite or recount the earlier standing.
+- **How a version records its kind is open.** The person who makes the version knows whether it changes the standard. Until a version records this, every new version counts as a change to the standard. Standing then never mixes two standards, and continuity waits for that record.
+- **This changes these clauses:**
+  - Decision 5, "A changed practice keeps its mode, so a live practice changes on merge": the mode stays, and standing follows the rules above.
+  - [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md): standing reads the newest decision within one standard, not across a change to the standard.
+
+**Confirmation of this amendment:** tests before release.
+
+- A new version leaves every earlier observation, feedback and its standing unchanged.
+- After a change to the standard, standing shows the new observations apart from the earlier ones.
+- A version that records a clarification of wording keeps one standing across both versions.
 
 ## Revisit trigger
 
