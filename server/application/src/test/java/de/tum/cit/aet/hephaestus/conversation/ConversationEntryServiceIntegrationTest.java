@@ -60,6 +60,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationHistoryDeletion historyDeletion;
 
     @Autowired
+    private ConversationTimeline timeline;
+
+    @Autowired
     private ConversationEntryRepository entryRepository;
 
     @Autowired
@@ -286,34 +289,60 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldDeleteTheWholeConversationWithItsThreadsAndRecordItForErasureRecovery() {
+    void shouldDeleteTheWholeConversationAndReplayItsJournalAgainstTheRestoredTree() {
         ConversationTurnService.Submission asked = ask(main, "Whole secret");
         ConversationEntry answer = ended(
                 claim(asked),
                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "About the whole secret"));
         Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
         ConversationTurnService.Submission inThread = ask(thread, "Thread secret");
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
 
+        var recordedEntries = new TransactionTemplate(transactionManager).execute(status -> {
+            historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
+            assertThat(timeline.conversation(workspace.getId(), developerAccountId).id())
+                    .isNull();
+            var ids = jdbcTemplate.queryForList("""
+                    SELECT jsonb_array_elements_text(refs -> 'entryIds')::uuid
+                    FROM privacy_journal WHERE kind = 'CONVERSATION_ENTRIES_DELETED'
+                      AND (refs ->> 'workspaceId')::bigint = ? AND jsonb_exists(refs -> 'conversationIds', ?)
+                    """, UUID.class, workspace.getId(), main.getId().toString());
+            assertThat(ids).contains(asked.question().getId(), answer.getId(), inThread.question().getId());
+            // Return to the database state before this delete, as a restored backup would.
+            status.setRollbackOnly();
+            return ids;
+        });
+
+        restoredDeletes.deleteAgain(
+                workspace.getId(), Objects.requireNonNull(recordedEntries), List.of(), List.of(main.getId()));
+        assertWholeTreeGone(thread, inThread);
+
+        restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
+        assertWholeTreeGone(thread, inThread);
+        assertThat(recordedDeletes(asked.question().getId())).as("recovery records no new facts").isZero();
+    }
 
-        for (UUID id : List.of(
-                asked.question().getId(), answer.getId(), inThread.question().getId())) {
-            assertThat(entryRepository.findById(id).orElseThrow().isRedacted())
-                    .as("%s", id)
-                    .isTrue();
-        }
-        assertThat(turnRepository
-                        .findById(inThread.turn().getId())
-                        .orElseThrow()
-                        .getStatus())
-                .isEqualTo(ConversationTurn.Status.STOPPED);
-        assertThat(recordedDeletes(asked.question().getId())).isOne();
+    @Test
+    void shouldKeepAListedConversationWithAnUnlistedRestoredEntry() {
+        ConversationTurnService.Submission named = ask(main, "Delete this question.");
+        ConversationTurnService.Submission kept = ask(main, "Keep this question.");
 
-        historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
+        restoredDeletes.deleteAgain(
+                workspace.getId(), List.of(named.question().getId()), List.of(), List.of(main.getId()));
 
-        assertThat(recordedDeletes(asked.question().getId()))
-                .as("a second delete records nothing")
-                .isOne();
+        assertThat(conversationRepository.findById(main.getId())).isPresent();
+        assertThat(stored(named.question()).isRedacted()).isTrue();
+        assertThat(stored(kept.question()).getText()).isEqualTo("Keep this question.");
+    }
+
+    private void assertWholeTreeGone(Conversation thread, ConversationTurnService.Submission inThread) {
+        assertThat(conversationRepository.findAllById(List.of(main.getId(), thread.getId())))
+                .isEmpty();
+        assertThat(entryRepository.findById(inThread.question().getId())).isEmpty();
+        assertThat(turnRepository.findById(inThread.turn().getId())).isEmpty();
+        assertThat(timeline.conversation(workspace.getId(), developerAccountId).id())
+                .isNull();
     }
 
     @Test

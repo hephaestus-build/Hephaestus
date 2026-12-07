@@ -906,6 +906,73 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldLeaveNoReadableHistoryAfterDeletingTheWholeConversation() {
+        Conversation main = main();
+        ConversationTurnService.Submission question = submit(main, "Delete this question.");
+        UUID parent = question.question().getId();
+        ask(UUID.randomUUID(), "Delete this reply too.", parent).expectStatus().isOk();
+
+        User colleague = persistUser("ask-colleague");
+        ensureMembership(workspace, colleague, WorkspaceRole.MEMBER);
+        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(colleague));
+        ConversationTurnService.Submission other = submit(theirs, "Keep this question.");
+
+        write("DELETE", "/entries/" + parent, null).expectStatus().isNoContent();
+        int previousEpoch = Integer.parseInt(Objects.requireNonNull(scopeEpochOf("")));
+        write("DELETE", "", null).expectStatus().isNoContent();
+        int deletedEpoch = Integer.parseInt(Objects.requireNonNull(scopeEpochOf("")));
+        assertThat(deletedEpoch).isGreaterThan(previousEpoch);
+
+        client.get()
+                .uri("/workspaces/ask-api/conversation")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ConversationDTO.class)
+                .isEqualTo(ConversationDTO.NONE);
+        get("/entries").jsonPath("$.content").isEmpty().jsonPath("$.nextCursor").doesNotExist();
+        assertThat(threadReadProblem(parent))
+                .usingRecursiveComparison()
+                .ignoringFields("instance", "properties.requestId")
+                .isEqualTo(threadReadProblem(UUID.randomUUID()));
+        write("DELETE", "", null).expectStatus().isNoContent();
+        assertThat(scopeEpochOf("")).isEqualTo(Integer.toString(deletedEpoch));
+
+        assertThat(conversationRepository.findMain(workspace.getId(), accountId(colleague)))
+                .map(Conversation::getId)
+                .contains(theirs.getId());
+        assertThat(entryRepository.findById(other.question().getId()))
+                .map(ConversationEntry::getText)
+                .contains("Keep this question.");
+        assertThat(turnRepository.findById(other.turn().getId()))
+                .map(ConversationTurn::getStatus)
+                .contains(ConversationTurn.Status.QUEUED);
+
+        ask(UUID.randomUUID(), "A fresh question.", null).expectStatus().isOk();
+        get("").jsonPath("$.id").value(String.class, id -> assertThat(id).isNotEqualTo(main.getId().toString()));
+        assertThat(scopeEpochOf("")).isEqualTo(Integer.toString(deletedEpoch));
+        get("/entries").jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].text")
+                .isEqualTo("A fresh question.");
+    }
+
+    private ProblemDetail threadReadProblem(UUID entryId) {
+        ProblemDetail problem = Objects.requireNonNull(client.get()
+                .uri("/workspaces/ask-api/conversation/entries/" + entryId + "/thread")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+        problem.setDetail(Objects.requireNonNull(problem.getDetail()).replace(entryId.toString(), "{id}"));
+        return problem;
+    }
+
+    @Test
     void shouldNameTheScopeItReadInOnEveryReadOfTheConversation() {
         Conversation main = main();
         ConversationEntry answer =
