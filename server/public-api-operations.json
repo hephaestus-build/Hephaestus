@@ -190,6 +190,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		"access": "internal"
 	},
@@ -1934,6 +1938,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/personal-context",
 		"access": "internal"
 	},
 	{
