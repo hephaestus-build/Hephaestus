@@ -33,6 +33,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,11 +44,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Flux;
 
+@TestPropertySource(properties = "hephaestus.mentor.runtime.app-questions-enabled=true")
 class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String PATH = "/user/conversation";
@@ -96,6 +99,71 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     void signIn() {
         developer = persistUser("testuser");
         account = accountId(developer);
+    }
+
+    @Nested
+    @TestPropertySource(properties = "hephaestus.mentor.runtime.app-questions-enabled=false")
+    class AppQuestionsDisabled {
+
+        @Autowired
+        private WebTestClient disabledClient;
+
+        @Test
+        void shouldReturnTheSameNotFoundAndStoreNothingWhenAppQuestionsAreDisabled() {
+            setUpPersonalModel();
+            ready(account);
+            ProblemDetail missing = notFound(disabledClient
+                    .get()
+                    .uri(TURN, UUID.randomUUID())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange());
+
+            var submission = submit(disabledClient, Map.of("requestId", UUID.randomUUID(), "text", "How do I start?"));
+            assertThat(notFound(submission))
+                    .usingRecursiveComparison()
+                    .ignoringFields("instance", "properties.requestId")
+                    .isEqualTo(missing);
+            owned(() -> {
+                assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM mentor_message WHERE account_id = ?", Integer.class, account))
+                        .isZero();
+                assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM mentor_request WHERE account_id = ?", Integer.class, account))
+                        .isZero();
+            });
+            disabledClient
+                    .delete()
+                    .uri(PATH)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isNoContent()
+                    .expectBody(Void.class);
+        }
+
+        @Test
+        void shouldDeleteStoredQuestionsWhenAppQuestionsAreTurnedOff() {
+            setUpPersonalModel();
+            ready(account);
+            submit(Map.of("requestId", UUID.randomUUID(), "text", "Delete my question"))
+                    .expectStatus()
+                    .isAccepted()
+                    .expectBody()
+                    .jsonPath("$.question.id")
+                    .isNotEmpty();
+
+            disabledClient
+                    .delete()
+                    .uri(PATH)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isNoContent()
+                    .expectBody(Void.class);
+            owned(() -> assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM mentor_message WHERE account_id = ?", Integer.class, account))
+                    .isZero());
+        }
     }
 
     @Test
@@ -796,6 +864,10 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private WebTestClient.ResponseSpec submit(Map<String, Object> body) {
+        return submit(client, body);
+    }
+
+    private static WebTestClient.ResponseSpec submit(WebTestClient client, Map<String, Object> body) {
         return client.post()
                 .uri(PATH + "/turns")
                 .headers(TestAuthUtils.withCurrentUser())

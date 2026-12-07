@@ -40,6 +40,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -48,6 +49,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -56,6 +58,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The app's Hephaestus routes, through the real filter chain, as the developer the token signs in. */
+@TestPropertySource(properties = "hephaestus.mentor.runtime.app-questions-enabled=true")
 class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -903,6 +906,50 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(ProblemType.CONVERSATION_REJECTED.uri().toString())
                 .jsonPath("$.label.code")
                 .isEqualTo("conversation.rejected.not-deletable");
+    }
+
+    @Nested
+    @TestPropertySource(properties = "hephaestus.mentor.runtime.app-questions-enabled=false")
+    class AppQuestionsDisabled {
+
+        @Autowired
+        private WebTestClient disabledClient;
+
+        @Test
+        void shouldPreserveTheLegacyHistoryWhenWholeConversationDeletionIsDisabled() {
+            var question = submit(main(), "Keep this question.").question();
+
+            disabledClient
+                    .delete()
+                    .uri("/workspaces/ask-api/conversation")
+                    .headers(headers -> headers.setBearerAuth(MEMBER))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+
+            disabledClient
+                    .get()
+                    .uri("/workspaces/ask-api/conversation/entries")
+                    .headers(headers -> headers.setBearerAuth(MEMBER))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(question.getId().toString())
+                    .jsonPath("$.content[0].text")
+                    .isEqualTo("Keep this question.");
+
+            disabledClient
+                    .delete()
+                    .uri("/workspaces/ask-api/conversation/entries/{id}", question.getId())
+                    .headers(headers -> headers.setBearerAuth(MEMBER))
+                    .exchange()
+                    .expectStatus()
+                    .isNoContent()
+                    .expectBody(Void.class);
+        }
     }
 
     @Test

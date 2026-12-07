@@ -55,6 +55,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.PersonOutlineCopiesIntegrationTest", "outline-enabled"),
             assignment("core.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
+            assignment("conversation.ConversationControllerIntegrationTest", "app-questions-enabled"),
+            assignment("conversation.PersonalConversationControllerIntegrationTest", "app-questions-enabled"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
@@ -183,6 +185,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " sandbox container, the model provider, and the repository's remote and credential"
                             + " stubbed"),
             Map.entry("base", "shared PostgreSQL, HTTP, security, review fixtures and application acceptance context"),
+            Map.entry("app-questions-enabled", "the conversation routes with app questions enabled"),
             Map.entry(
                     "gitlab-workspace-creation",
                     "real workspace creation and purge, persisted group identity and endpoint validation with only the provider group confirmation controlled"),
@@ -407,6 +410,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "core.privacy.PersonOutlineCopiesIntegrationTest",
             "core.privacy.LeftoverOutlineErasureIntegrationTest",
             "conversation.OutlineSourceErasureIntegrationTest",
+            "conversation.ConversationControllerIntegrationTest",
+            "conversation.ConversationControllerIntegrationTest$AppQuestionsDisabled",
+            "conversation.PersonalConversationControllerIntegrationTest",
+            "conversation.PersonalConversationControllerIntegrationTest$AppQuestionsDisabled",
             "practices.mcp.McpPracticeToolsIntegrationTest",
             "practices.mcp.McpWriteToolsIntegrationTest",
             "integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest",
