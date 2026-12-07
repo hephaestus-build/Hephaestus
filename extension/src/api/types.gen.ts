@@ -1123,6 +1123,14 @@ export type Conversation = {
 	 */
 	activeTurns: Array<ConversationTurn>;
 	/**
+	 * Whether this mount accepts a question POST
+	 */
+	canAsk: boolean;
+	/**
+	 * Whether this mount accepts a DELETE of the whole conversation
+	 */
+	canDeleteConversation: boolean;
+	/**
 	 * The main conversation; absent until the developer writes to Hephaestus or gets a weekly digest
 	 */
 	id?: string;

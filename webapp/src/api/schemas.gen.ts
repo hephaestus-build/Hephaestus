@@ -2316,6 +2316,14 @@ export const ConversationSchema = {
 				$ref: "#/components/schemas/ConversationTurn",
 			},
 		},
+		canAsk: {
+			type: "boolean",
+			description: "Whether this mount accepts a question POST",
+		},
+		canDeleteConversation: {
+			type: "boolean",
+			description: "Whether this mount accepts a DELETE of the whole conversation",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -2353,7 +2361,7 @@ export const ConversationSchema = {
 			},
 		},
 	},
-	required: ["activeTurns", "latestSeq", "threads"],
+	required: ["activeTurns", "canAsk", "canDeleteConversation", "latestSeq", "threads"],
 } as const;
 
 export const ConversationAnchorKindSchema = {

@@ -21595,6 +21595,12 @@ components:
             \ oldest first"
           items:
             $ref: "#/components/schemas/ConversationTurn"
+        canAsk:
+          type: boolean
+          description: Whether this mount accepts a question POST
+        canDeleteConversation:
+          type: boolean
+          description: Whether this mount accepts a DELETE of the whole conversation
         id:
           type: string
           format: uuid
@@ -21629,6 +21635,8 @@ components:
             $ref: "#/components/schemas/ConversationThreadSummary"
       required:
       - activeTurns
+      - canAsk
+      - canDeleteConversation
       - latestSeq
       - threads
     ConversationAnchorKind:

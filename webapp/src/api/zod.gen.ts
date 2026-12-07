@@ -1862,6 +1862,8 @@ export const zConversationTurn = z.object({
  */
 export const zConversation = z.object({
 	activeTurns: z.array(zConversationTurn),
+	canAsk: z.boolean(),
+	canDeleteConversation: z.boolean(),
 	id: z.uuid().optional(),
 	lastAnswerAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
