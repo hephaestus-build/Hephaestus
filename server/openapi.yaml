@@ -5688,82 +5688,6 @@ paths:
       summary: Delete a question you wrote in your own conversation
       tags:
       - Conversation
-  /user/conversation/entries/{entryId}/vote:
-    delete:
-      operationId: clearPersonalConversationVote
-      parameters:
-      - in: path
-        name: entryId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationEntry"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Clear the vote on one of Hephaestus's answers in your own conversation
-      tags:
-      - Conversation
-    put:
-      operationId: setPersonalConversationVote
-      parameters:
-      - in: path
-        name: entryId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConversationVoteRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationEntry"
-          description: The answer with its vote
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No answer of Hephaestus to the person has this id
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Rate one of Hephaestus's answers in your own conversation as helpful
-        or not helpful
-      tags:
-      - Conversation
   /user/conversation/turns:
     post:
       description: Stores the question before anything is shown and opens one request.
@@ -5783,6 +5707,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConversationSubmission"
           description: The stored question and its request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Asking in your own conversation is off on this server, or\
+            \ Hephaestus cannot answer the person here"
         "409":
           content:
             application/problem+json:
@@ -9848,12 +9779,31 @@ paths:
       responses:
         "204":
           description: The conversation is deleted
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Deleting a conversation is off on this server
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus is busy with this conversation (conversation-busy)
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              required: true
+              schema:
+                type: integer
+              style: simple
         "5XX":
           content:
             application/problem+json:

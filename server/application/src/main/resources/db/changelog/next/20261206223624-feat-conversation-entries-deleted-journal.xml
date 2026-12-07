@@ -37,4 +37,9 @@ ALTER TABLE public.privacy_journal
         <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
         <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
+    <changeSet id="1796596584000-3" author="hephaestus">
+        <comment>Each deletion from a person's own conversation raises its generation, so their other open streams read it again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_owner ADD COLUMN personal_scope_epoch BIGINT DEFAULT 0 NOT NULL;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_owner DROP COLUMN personal_scope_epoch;</sql></rollback>
+    </changeSet>
 </databaseChangeLog>

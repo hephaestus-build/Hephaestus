@@ -18,6 +18,11 @@ class MentorPersonalConversationQuery implements PersonalConversationQuery {
     private final MentorAccountAppPlaces accountPlaces;
 
     @Override
+    public long scopeEpoch(long account) {
+        return rows.scopeEpoch(account);
+    }
+
+    @Override
     public Optional<Place> place(long account) {
         return rows.place(account, accountPlaces.visible(account))
                 .map(row -> new Place(row.getId(), row.getLatestSeq(), row.getLastAnswerAt()));

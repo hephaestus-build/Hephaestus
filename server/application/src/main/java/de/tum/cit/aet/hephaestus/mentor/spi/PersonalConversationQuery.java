@@ -9,6 +9,12 @@ import org.jspecify.annotations.Nullable;
 /** Reads the account's app history, including places kept after a purge, inside the caller's owner-bound transaction. */
 public interface PersonalConversationQuery {
 
+    /**
+     * The generation of the account's own conversation: a deletion from it raises it. Read it before the rows, in the
+     * same transaction, so a read never names a newer generation than the rows it returns.
+     */
+    long scopeEpoch(long account);
+
     /** The personal place when present, or a kept place, with the bounds of the visible account history. */
     Optional<Place> place(long account);
 

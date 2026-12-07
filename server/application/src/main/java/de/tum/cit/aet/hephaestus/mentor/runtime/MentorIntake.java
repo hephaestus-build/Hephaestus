@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationScopeChange;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -458,10 +459,12 @@ public class MentorIntake implements MentorIngress, AppQuestions {
                         .map(MentorAppQuestionRepository.Withdrawn::sourceId)
                         .toList(),
                 requests));
+        if (mount == null) raisePersonalScope(account);
         return true;
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public boolean deleteConversation(long verifiedAccountId, @Nullable Long mount) {
         long account = verifiedAccountId;
         if (!fence.holdForAccountWrite(account)) return false;
@@ -475,7 +478,14 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         for (UUID place : visible) {
             deleted |= deletePlace(account, mount, place);
         }
+        if (deleted && mount == null) raisePersonalScope(account);
         return deleted;
+    }
+
+    /** Under the owner lock: every open view of the person's own conversation reads it again at the new generation. */
+    private void raisePersonalScope(long account) {
+        var _ = rows.raisePersonalScopeEpoch(account);
+        events.publishEvent(new PersonalConversationScopeChange(account));
     }
 
     private boolean deletePlace(long account, @Nullable Long mount, UUID place) {

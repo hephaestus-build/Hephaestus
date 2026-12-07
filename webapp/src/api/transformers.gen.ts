@@ -41,7 +41,6 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
-	ClearPersonalConversationVoteResponse,
 	CompareTeamReviewResponse,
 	CreateCheckInResponse,
 	CreateFeedbackDecisionResponse,
@@ -193,7 +192,6 @@ import type {
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
-	SetPersonalConversationVoteResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeRepositoryResponse,
 	SetReviewScheduleEnabledResponse,
@@ -1150,20 +1148,6 @@ export const listPersonalConversationEntriesResponseTransformer = async (
 	data: any,
 ): Promise<ListPersonalConversationEntriesResponse> => {
 	data = cursorPageDtoConversationEntrySchemaResponseTransformer(data);
-	return data;
-};
-
-export const clearPersonalConversationVoteResponseTransformer = async (
-	data: any,
-): Promise<ClearPersonalConversationVoteResponse> => {
-	data = conversationEntrySchemaResponseTransformer(data);
-	return data;
-};
-
-export const setPersonalConversationVoteResponseTransformer = async (
-	data: any,
-): Promise<SetPersonalConversationVoteResponse> => {
-	data = conversationEntrySchemaResponseTransformer(data);
 	return data;
 };
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationChange;
+import de.tum.cit.aet.hephaestus.conversation.spi.PersonalConversationScopeChange;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -54,7 +55,8 @@ public class ConversationLedgerNotifications implements DisposableBean {
 
         default void contextChanged(ConversationLedgerEvents.ContextChanged change) {}
 
-        default void scopeChanged(ConversationLedgerEvents.ScopeChanged change) {}
+        /** A removal raised the generation of the account's conversation. A null workspace is the account's own. */
+        default void scopeChanged(@Nullable Long workspaceId, long accountId) {}
 
         default void personalChanged(PersonalConversationChange change) {}
 
@@ -91,6 +93,11 @@ public class ConversationLedgerNotifications implements DisposableBean {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void notifyPersonal(PersonalConversationChange change) {
         notify(new ConversationLedgerEvents.PersonalChanged(change));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void notifyPersonalScope(PersonalConversationScopeChange change) {
+        notify(new ConversationLedgerEvents.PersonalScopeChanged(change.accountId()));
     }
 
     /** Starts listening on first use. The listener stays registered until the process stops. */
@@ -192,9 +199,12 @@ public class ConversationLedgerNotifications implements DisposableBean {
                 case ConversationLedgerEvents.EntryChanged entry -> deliver(() -> listener.entryChanged(entry));
                 case ConversationLedgerEvents.ReadChanged read -> deliver(() -> listener.readChanged(read));
                 case ConversationLedgerEvents.ContextChanged context -> deliver(() -> listener.contextChanged(context));
-                case ConversationLedgerEvents.ScopeChanged scope -> deliver(() -> listener.scopeChanged(scope));
+                case ConversationLedgerEvents.ScopeChanged scope ->
+                    deliver(() -> listener.scopeChanged(scope.workspaceId(), scope.accountId()));
                 case ConversationLedgerEvents.PersonalChanged personal ->
                     deliver(() -> listener.personalChanged(personal.change()));
+                case ConversationLedgerEvents.PersonalScopeChanged personal ->
+                    deliver(() -> listener.scopeChanged(null, personal.accountId()));
                 case ConversationLedgerEvents.ProgressChanged ignored -> {}
             }
         }

@@ -23,8 +23,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PersonalConversationViews {
 
-    static final long SCOPE_EPOCH = 0;
-
     private final PersonalConversationQuery rows;
     private final ConversationCapabilities capabilities;
 
@@ -32,20 +30,26 @@ class PersonalConversationViews {
     ConversationDTO snapshot(long account) {
         boolean canAsk = capabilities.canAsk(null);
         boolean canDeleteConversation = capabilities.canDeleteConversation(null);
+        long scopeEpoch = rows.scopeEpoch(account);
         return rows.place(account)
                 .map(place -> new ConversationDTO(
                         place.id(),
                         place.latestSeq(),
-                        SCOPE_EPOCH,
+                        scopeEpoch,
                         canAsk,
                         canDeleteConversation,
                         rows.activeTurns(account, place.id()).stream()
-                                .map(PersonalConversationViews::turn)
+                                .map(turn -> turn(turn, scopeEpoch))
                                 .toList(),
                         List.of(),
                         place.lastAnswerAt(),
                         null))
-                .orElseGet(() -> ConversationDTO.emptyAt(SCOPE_EPOCH, canAsk, canDeleteConversation));
+                .orElseGet(() -> ConversationDTO.emptyAt(scopeEpoch, canAsk, canDeleteConversation));
+    }
+
+    /** The generation that a deletion returns, read in the deleting transaction. */
+    long scopeEpoch(long account) {
+        return rows.scopeEpoch(account);
     }
 
     CursorPageDTO<ConversationEntryDTO> entries(long account, @Nullable String cursor, int requested) {
@@ -60,7 +64,8 @@ class PersonalConversationViews {
     }
 
     Optional<ConversationTurnDTO> liveTurn(long account, UUID id) {
-        return rows.turn(account, id).map(PersonalConversationViews::turn);
+        long scopeEpoch = rows.scopeEpoch(account);
+        return rows.turn(account, id).map(turn -> turn(turn, scopeEpoch));
     }
 
     Optional<ConversationEntryDTO> liveEntry(long account, UUID id, boolean answer) {
@@ -70,25 +75,8 @@ class PersonalConversationViews {
                 .map(PersonalConversationViews::entry);
     }
 
-    static ConversationTurnDTO turn(PersonalConversationQuery.Turn request) {
-        var status = switch (request.status()) {
-            case QUEUED -> ConversationTurn.Status.QUEUED;
-            case RUNNING -> ConversationTurn.Status.RUNNING;
-            case ANSWERED -> ConversationTurn.Status.DONE;
-            case STOPPED -> ConversationTurn.Status.STOPPED;
-            case START_WAIT_EXPIRED, ATTEMPTS_EXHAUSTED, FAILED -> ConversationTurn.Status.FAILED;
-        };
-        var failure = switch (request.status()) {
-            case START_WAIT_EXPIRED -> ConversationTurn.FailureReason.START_WAIT_EXPIRED;
-            case ATTEMPTS_EXHAUSTED -> ConversationTurn.FailureReason.ATTEMPTS_EXHAUSTED;
-            case FAILED -> ConversationTurn.FailureReason.UNKNOWN;
-            default -> null;
-        };
-        String error = switch (request.status()) {
-            case START_WAIT_EXPIRED -> "Hephaestus waited too long to start. Try again.";
-            case ATTEMPTS_EXHAUSTED, FAILED -> "Hephaestus could not finish this reply. Try again.";
-            default -> null;
-        };
+    static ConversationTurnDTO turn(PersonalConversationQuery.Turn request, long scopeEpoch) {
+        var status = status(request);
         return new ConversationTurnDTO(
                 request.id(),
                 request.placeId(),
@@ -97,19 +85,42 @@ class PersonalConversationViews {
                 status,
                 null,
                 request.attempt(),
-                SCOPE_EPOCH,
+                scopeEpoch,
                 ConversationTurn.Surface.APP,
                 status == ConversationTurn.Status.RUNNING ? ConversationTurn.Phase.STARTING : null,
                 request.maxAttempts(),
                 null,
-                error,
-                failure,
+                error(request),
+                switch (request.status()) {
+                    case START_WAIT_EXPIRED -> ConversationTurn.FailureReason.START_WAIT_EXPIRED;
+                    case ATTEMPTS_EXHAUSTED -> ConversationTurn.FailureReason.ATTEMPTS_EXHAUSTED;
+                    case FAILED -> ConversationTurn.FailureReason.UNKNOWN;
+                    default -> null;
+                },
                 request.openedAt(),
                 request.settledAt());
     }
 
+    private static ConversationTurn.Status status(PersonalConversationQuery.Turn request) {
+        return switch (request.status()) {
+            case QUEUED -> ConversationTurn.Status.QUEUED;
+            case RUNNING -> ConversationTurn.Status.RUNNING;
+            case ANSWERED -> ConversationTurn.Status.DONE;
+            case STOPPED -> ConversationTurn.Status.STOPPED;
+            case START_WAIT_EXPIRED, ATTEMPTS_EXHAUSTED, FAILED -> ConversationTurn.Status.FAILED;
+        };
+    }
+
+    private static @Nullable String error(PersonalConversationQuery.Turn request) {
+        return switch (request.status()) {
+            case START_WAIT_EXPIRED -> "Hephaestus waited too long to start. Try again.";
+            case ATTEMPTS_EXHAUSTED, FAILED -> "Hephaestus could not finish this reply. Try again.";
+            default -> null;
+        };
+    }
+
     static ConversationEntryDTO entry(PersonalConversationQuery.Message message) {
-        var turn = turn(message.turn());
+        var turn = message.turn();
         boolean answer = message.answer();
         return new ConversationEntryDTO(
                 message.id(),
@@ -119,11 +130,11 @@ class PersonalConversationViews {
                 answer ? ConversationEntryDTO.Kind.ANSWER : ConversationEntryDTO.Kind.USER,
                 ConversationEntry.Surface.APP,
                 message.text(),
-                answer ? null : turn.requestId(),
+                answer ? null : turn.clientEventId(),
                 answer ? null : message.pageContext(),
                 turn.id(),
-                answer ? null : turn.status(),
-                answer ? null : turn.error(),
+                answer ? null : status(turn),
+                answer ? null : error(turn),
                 message.createdAt(),
                 null,
                 null,

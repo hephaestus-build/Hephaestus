@@ -247,9 +247,6 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
-	ClearPersonalConversationVoteData,
-	ClearPersonalConversationVoteErrors,
-	ClearPersonalConversationVoteResponses,
 	ClearTeamWorkRetentionData,
 	ClearTeamWorkRetentionErrors,
 	ClearTeamWorkRetentionResponses,
@@ -1111,9 +1108,6 @@ import type {
 	SetMemberHiddenData,
 	SetMemberHiddenErrors,
 	SetMemberHiddenResponses,
-	SetPersonalConversationVoteData,
-	SetPersonalConversationVoteErrors,
-	SetPersonalConversationVoteResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -4817,62 +4811,6 @@ export const deletePersonalConversationEntry = <ThrowOnError extends boolean = f
 		],
 		url: "/user/conversation/entries/{entryId}",
 		...options,
-	});
-
-/**
- * Clear the vote on one of Hephaestus's answers in your own conversation
- */
-export const clearPersonalConversationVote = <ThrowOnError extends boolean = false>(
-	options: Options<ClearPersonalConversationVoteData, ThrowOnError>,
-): RequestResult<
-	ClearPersonalConversationVoteResponses,
-	ClearPersonalConversationVoteErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).delete<
-		ClearPersonalConversationVoteResponses,
-		ClearPersonalConversationVoteErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/conversation/entries/{entryId}/vote",
-		...options,
-	});
-
-/**
- * Rate one of Hephaestus's answers in your own conversation as helpful or not helpful
- */
-export const setPersonalConversationVote = <ThrowOnError extends boolean = false>(
-	options: Options<SetPersonalConversationVoteData, ThrowOnError>,
-): RequestResult<
-	SetPersonalConversationVoteResponses,
-	SetPersonalConversationVoteErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		SetPersonalConversationVoteResponses,
-		SetPersonalConversationVoteErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/conversation/entries/{entryId}/vote",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

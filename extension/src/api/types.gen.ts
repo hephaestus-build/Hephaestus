@@ -15038,76 +15038,6 @@ export type DeletePersonalConversationEntryResponses = {
 export type DeletePersonalConversationEntryResponse =
 	DeletePersonalConversationEntryResponses[keyof DeletePersonalConversationEntryResponses];
 
-export type ClearPersonalConversationVoteData = {
-	body?: never;
-	path: {
-		entryId: string;
-	};
-	query?: never;
-	url: "/user/conversation/entries/{entryId}/vote";
-};
-
-export type ClearPersonalConversationVoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ClearPersonalConversationVoteError =
-	ClearPersonalConversationVoteErrors[keyof ClearPersonalConversationVoteErrors];
-
-export type ClearPersonalConversationVoteResponses = {
-	/**
-	 * OK
-	 */
-	200: ConversationEntry;
-};
-
-export type ClearPersonalConversationVoteResponse =
-	ClearPersonalConversationVoteResponses[keyof ClearPersonalConversationVoteResponses];
-
-export type SetPersonalConversationVoteData = {
-	body: ConversationVoteRequest;
-	path: {
-		entryId: string;
-	};
-	query?: never;
-	url: "/user/conversation/entries/{entryId}/vote";
-};
-
-export type SetPersonalConversationVoteErrors = {
-	/**
-	 * No answer of Hephaestus to the person has this id
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetPersonalConversationVoteError =
-	SetPersonalConversationVoteErrors[keyof SetPersonalConversationVoteErrors];
-
-export type SetPersonalConversationVoteResponses = {
-	/**
-	 * The answer with its vote
-	 */
-	200: ConversationEntry;
-};
-
-export type SetPersonalConversationVoteResponse =
-	SetPersonalConversationVoteResponses[keyof SetPersonalConversationVoteResponses];
-
 export type SubmitPersonalConversationTurnData = {
 	body: ConversationTurnRequest;
 	path?: never;
@@ -15116,6 +15046,10 @@ export type SubmitPersonalConversationTurnData = {
 };
 
 export type SubmitPersonalConversationTurnErrors = {
+	/**
+	 * Asking in your own conversation is off on this server, or Hephaestus cannot answer the person here
+	 */
+	404: ProblemDetail;
 	/**
 	 * Hephaestus declines the person (conversation-refused), or the question is rejected (conversation-rejected): an anchor, a reused requestId, a thread parent, or erased data
 	 */
@@ -18520,6 +18454,14 @@ export type DeleteConversationData = {
 };
 
 export type DeleteConversationErrors = {
+	/**
+	 * Deleting a conversation is off on this server
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy)
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

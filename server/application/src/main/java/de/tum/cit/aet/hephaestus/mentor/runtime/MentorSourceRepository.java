@@ -50,6 +50,14 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
     @Query(value = "SELECT account_id FROM mentor_owner WHERE account_id = :account FOR UPDATE", nativeQuery = true)
     Optional<Long> lockOwner(@Param("account") long account);
 
+    /** A deletion from the person's own conversation, under the owner lock that the deletion holds. */
+    @Modifying
+    @Query(
+            value =
+                    "UPDATE mentor_owner SET personal_scope_epoch = personal_scope_epoch + 1 WHERE account_id = :account",
+            nativeQuery = true)
+    int raisePersonalScopeEpoch(@Param("account") long account);
+
     /** Bounds waits for a personal Stop without taking the account guard before the native identity locks. */
     @Query(value = "SELECT set_config('lock_timeout', '100ms', true)", nativeQuery = true)
     String boundPersonalStopLocks();

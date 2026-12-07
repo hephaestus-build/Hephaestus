@@ -44,6 +44,12 @@ interface MentorPersonalConversationRepository extends Repository<MentorMessage,
             WHERE
             """ + PLACE;
 
+    /** An account that never asked has no owner row yet, and reads the first generation. */
+    @Query(value = """
+            SELECT COALESCE((SELECT o.personal_scope_epoch FROM mentor_owner o WHERE o.account_id = :account), 0)
+            """, nativeQuery = true)
+    long scopeEpoch(@Param("account") long account);
+
     @Query(
             value = """
             SELECT p.id, max(p.last_seq) OVER () AS "latestSeq", max((SELECT m.created_at FROM mentor_message m

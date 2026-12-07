@@ -31,6 +31,8 @@ class MaintenanceBarrierDatabaseTest {
             "lease_epoch names the epoch of the run whose model call it counts",
             "mentor_effect",
             "its _epoch columns are its scope stamp's reader and consent epochs; its outbox action holds the lease",
+            "mentor_owner",
+            "personal_scope_epoch counts removals from the person's own conversation, as conversation.scope_epoch does",
             "mentor_request",
             "its _epoch columns are authority and reader epochs, not a lease; R2's mentor_attempt holds the lease",
             "review_job",

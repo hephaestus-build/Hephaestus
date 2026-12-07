@@ -229,7 +229,6 @@ export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemova
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen.js";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
-export { clearPersonalConversationVoteMutation } from "./react-query/clearPersonalConversationVote.gen.js";
 export { clearTeamWorkRetentionMutation } from "./react-query/clearTeamWorkRetention.gen.js";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen.js";
 export {
@@ -1024,7 +1023,6 @@ export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracti
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";
 export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
 export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
-export { setPersonalConversationVoteMutation } from "./react-query/setPersonalConversationVote.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeRepositoryMutation } from "./react-query/setPracticeRepository.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";

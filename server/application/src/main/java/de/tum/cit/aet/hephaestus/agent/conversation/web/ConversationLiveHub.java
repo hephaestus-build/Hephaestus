@@ -377,9 +377,10 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         }
     }
 
+    /** A removal from the conversation: each of its streams, on either mount, starts over at the new generation. */
     @Override
-    public void scopeChanged(ConversationLedgerEvents.ScopeChanged change) {
-        Set<Stream> watching = streams.get(new Developer(change.workspaceId(), change.accountId()));
+    public void scopeChanged(@Nullable Long workspaceId, long accountId) {
+        Set<Stream> watching = streams.get(new Developer(workspaceId, accountId));
         if (watching != null) {
             watching.forEach(stream -> read(() -> snapshot(stream)));
         }

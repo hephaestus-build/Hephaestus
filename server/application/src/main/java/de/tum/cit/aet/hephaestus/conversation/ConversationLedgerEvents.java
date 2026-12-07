@@ -43,10 +43,14 @@ public final class ConversationLedgerEvents {
         @JsonSubTypes.Type(value = ProgressChanged.class, name = "progress"),
         @JsonSubTypes.Type(value = ScopeChanged.class, name = "scope"),
         @JsonSubTypes.Type(value = PersonalChanged.class, name = "personal"),
+        @JsonSubTypes.Type(value = PersonalScopeChanged.class, name = "personal-scope"),
     })
     public sealed interface LedgerChanged {}
 
     public record PersonalChanged(PersonalConversationChange change) implements LedgerChanged {}
+
+    /** A deletion raised the generation of the person's own conversation. */
+    public record PersonalScopeChanged(long accountId) implements LedgerChanged {}
 
     /**
      * Data of the workspace that a Hephaestus turn may have staged changed: a person was erased, chose not to have AI read

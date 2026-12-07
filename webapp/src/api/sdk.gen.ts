@@ -99,7 +99,6 @@ export { checkResearchRemovals } from "./sdk/checkResearchRemovals.gen.js";
 export { claimGitHubInstallation } from "./sdk/claimGitHubInstallation.gen.js";
 export { clearConversationVote } from "./sdk/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponse } from "./sdk/clearOwnFeedbackResponse.gen.js";
-export { clearPersonalConversationVote } from "./sdk/clearPersonalConversationVote.gen.js";
 export { clearTeamWorkRetention } from "./sdk/clearTeamWorkRetention.gen.js";
 export { closeResearchDisclosure } from "./sdk/closeResearchDisclosure.gen.js";
 export { compareTeamReview } from "./sdk/compareTeamReview.gen.js";
@@ -387,7 +386,6 @@ export { setCatalogPracticeStatus } from "./sdk/setCatalogPracticeStatus.gen.js"
 export { setConversationVote } from "./sdk/setConversationVote.gen.js";
 export { setGroupFeedbackMode } from "./sdk/setGroupFeedbackMode.gen.js";
 export { setMemberHidden } from "./sdk/setMemberHidden.gen.js";
-export { setPersonalConversationVote } from "./sdk/setPersonalConversationVote.gen.js";
 export { setPracticeFeedbackMode } from "./sdk/setPracticeFeedbackMode.gen.js";
 export { setPracticeRepository } from "./sdk/setPracticeRepository.gen.js";
 export { setReviewScheduleEnabled } from "./sdk/setReviewScheduleEnabled.gen.js";

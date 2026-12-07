@@ -18,7 +18,7 @@ class WorkspaceConversationDeletion {
     private final ConversationHistoryDeletion history;
 
     void delete(long workspaceId, long account) {
-        var _ = questions.deleteConversation(account, workspaceId);
+        var _ = ConversationBusy.orBusy(() -> questions.deleteConversation(account, workspaceId));
         history.deleteConversation(workspaceId, account);
     }
 }

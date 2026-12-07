@@ -176,6 +176,7 @@ erDiagram
     MentorOwner {
         BIGINT account_id PK
         TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT personal_scope_epoch "NOT NULL"
     }
 
     MentorPlace {

@@ -21,6 +21,7 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -69,6 +70,22 @@ public class ConversationController {
                     + "A question Hephaestus has not answered yet is not answered. Deleting a conversation that has "
                     + "nothing in it changes nothing.")
     @ApiResponse(responseCode = "204", description = "The conversation is deleted")
+    @ApiResponse(
+            responseCode = "404",
+            description = "Deleting a conversation is off on this server",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "Hephaestus is busy with this conversation (conversation-busy)",
+            headers =
+                    @Header(
+                            name = HttpHeaders.RETRY_AFTER,
+                            description = "Seconds to wait before trying again",
+                            required = true,
+                            schema = @Schema(type = "integer")))
     public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
         long workspaceId = workspace.id();
         if (!capabilities.canDeleteConversation(workspaceId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);

@@ -56,7 +56,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     private static final String PATH = "/user/conversation";
     private static final String TURN = PATH + "/turns/{id}";
     private static final String EMPTY = """
-        {"latestSeq":0,"scopeEpoch":0,"canAsk":%b,"canDeleteConversation":true,"activeTurns":[],"threads":[]}
+        {"latestSeq":0,"scopeEpoch":%d,"canAsk":%b,"canDeleteConversation":true,"activeTurns":[],"threads":[]}
         """;
 
     @Autowired
@@ -131,7 +131,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .json(EMPTY.formatted(false), JsonCompareMode.STRICT);
+                    .json(EMPTY.formatted(0, false), JsonCompareMode.STRICT);
 
             var submission = submit(disabledClient, Map.of("requestId", UUID.randomUUID(), "text", "How do I start?"));
             assertThat(notFound(submission))
@@ -247,7 +247,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
     @Test
     void shouldReturnExactlyTheEmptyConversationWhenTheAccountHasNoPlace() {
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(0, true), JsonCompareMode.STRICT);
         get(PATH + "/entries").expectStatus().isOk().expectBody().json("{\"content\":[]}", JsonCompareMode.STRICT);
     }
 
@@ -475,7 +475,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
         delete(PATH).expectStatus().isNoContent();
 
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(1, true), JsonCompareMode.STRICT);
         notFound(get(TURN, kept.receipt().requestId()));
         owned(() -> assertThat(jdbc.queryForObject(
                         "SELECT text FROM mentor_message WHERE id = ?",
@@ -656,13 +656,59 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
+    void shouldStartAnotherDevicesOpenStreamOverAtTheRaisedEpochWhenADeleteRemovesFromTheConversation()
+            throws InterruptedException {
+        setUpPersonalModel();
+        Asked asked = ask(account, null, "Take this back", null);
+        var _ = ask(account, null, "Keep this one", null);
+        ConversationLedgerProbe.on(notifications).awaitListening(transactions, legacyTurns, Duration.ofSeconds(10));
+        var snapshots = new LinkedBlockingQueue<ServerSentEvent<String>>();
+        var otherDevice =
+                stream().filter(event -> "snapshot".equals(event.event())).subscribe(snapshots::add);
+        try {
+            var opened = snapshots.poll(5, TimeUnit.SECONDS);
+            assertNotNull(opened);
+            assertThat(opened.data())
+                    .contains("\"scopeEpoch\":0", asked.receipt().requestId().toString());
+
+            delete(PATH + "/entries/{id}", asked.receipt().questionId())
+                    .expectStatus()
+                    .isNoContent()
+                    .expectHeader()
+                    .valueEquals(ConversationController.SCOPE_EPOCH_HEADER, "1")
+                    .expectBody(Void.class);
+
+            var restarted = snapshots.poll(5, TimeUnit.SECONDS);
+            assertNotNull(restarted);
+            assertThat(restarted.data())
+                    .contains("\"scopeEpoch\":1")
+                    .doesNotContain(asked.receipt().requestId().toString());
+            assertThat(firstEvent().data()).as("a reconnect").contains("\"scopeEpoch\":1");
+            get(PATH)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.scopeEpoch")
+                    .isEqualTo(1);
+
+            delete(PATH).expectStatus().isNoContent().expectBody(Void.class);
+
+            var cleared = snapshots.poll(5, TimeUnit.SECONDS);
+            assertNotNull(cleared);
+            assertThat(cleared.data()).contains("\"scopeEpoch\":2");
+        } finally {
+            otherDevice.dispose();
+        }
+    }
+
+    @Test
     void shouldStoreTheQuestionAndAnswer202WithItsRequestAndTheSameBodyOnARetry() {
         setUpPersonalModel();
         ready(account);
         UUID event = UUID.randomUUID();
         Map<String, Object> body = Map.of("requestId", event, "text", "How do I start?", "pageContext", "Goals");
 
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(0, true), JsonCompareMode.STRICT);
         var first = submit(body)
                 .expectStatus()
                 .isAccepted()
@@ -746,7 +792,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .expectStatus()
                 .isNoContent()
                 .expectHeader()
-                .valueEquals(ConversationController.SCOPE_EPOCH_HEADER, "0");
+                .valueEquals(ConversationController.SCOPE_EPOCH_HEADER, "1");
 
         get(PATH + "/entries")
                 .expectStatus()
@@ -767,7 +813,7 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
 
         delete(PATH).expectStatus().isNoContent();
 
-        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(true), JsonCompareMode.STRICT);
+        get(PATH).expectStatus().isOk().expectBody().json(EMPTY.formatted(1, true), JsonCompareMode.STRICT);
         owned(() -> {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM mentor_place WHERE account_id = ?", Integer.class, account))

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
+import static de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationBusy.busy;
+import static de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationBusy.orBusy;
+
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
@@ -18,14 +21,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
-import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.NestedExceptionUtils;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
@@ -36,8 +35,6 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class PersonalConversationAccess {
-
-    private static final String BUSY_DETAIL = "Hephaestus is busy with this conversation. Try again in a moment.";
 
     private final MentorAuthorization authorization;
     private final PersonalConversationViews views;
@@ -117,20 +114,14 @@ class PersonalConversationAccess {
         if (!orBusy(() -> questions.delete(account, null, entryId))) throw notFound();
     }
 
+    /** The generation of the person's own conversation, as the deleting transaction left it. */
+    long scopeEpoch(long account) {
+        return views.scopeEpoch(account);
+    }
+
     /** Deletes the person's whole own conversation. Nothing to delete is no error, so a repeat answers the same. */
     void deleteConversation(long account) {
         orBusy(() -> questions.deleteConversation(account, null));
-    }
-
-    /** A writer that holds the conversation's guard makes the request busy, never refused. */
-    private static <T> T orBusy(Supplier<T> work) {
-        try {
-            return work.get();
-        } catch (RuntimeException failure) {
-            if (NestedExceptionUtils.getMostSpecificCause(failure) instanceof SQLException sql
-                    && "55P03".equals(sql.getSQLState())) throw busy(failure);
-            throw failure;
-        }
     }
 
     private static ConversationRejectedException.Reason rejection(AppQuestions.Rejection reason) {
@@ -171,13 +162,5 @@ class PersonalConversationAccess {
 
     private static ErrorResponseException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND);
-    }
-
-    private static ErrorResponseException busy(@Nullable Throwable cause) {
-        HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
-        var problem = ProblemType.CONVERSATION_BUSY.problem(status, "Conversation busy", BUSY_DETAIL);
-        var failure = new ErrorResponseException(status, problem, cause);
-        failure.getHeaders().set(HttpHeaders.RETRY_AFTER, "2");
-        return failure;
     }
 }

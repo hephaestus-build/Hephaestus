@@ -133,7 +133,12 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         395),
                 // A person's ordering row. A team's is mentor_team_owner, which names no person.
-                new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 396));
+                new MentorStore(
+                        "mentor_owner",
+                        "t.account_id = :account",
+                        "account_id,created_at,personal_scope_epoch",
+                        "account_id",
+                        396));
     }
 
     /** One table: the person's own rows under the binding, and the team questions through the owner functions. */

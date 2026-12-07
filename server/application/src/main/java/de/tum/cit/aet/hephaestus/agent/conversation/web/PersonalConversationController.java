@@ -33,7 +33,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -64,6 +63,14 @@ public class PersonalConversationController {
             description = "Stores the question before anything is shown and opens one request. Repeating a requestId "
                     + "returns the first submission. Anchors and threads are not accepted here in 1.0.")
     @ApiResponse(responseCode = "202", description = "The stored question and its request")
+    @ApiResponse(
+            responseCode = "404",
+            description = "Asking in your own conversation is off on this server, or Hephaestus cannot answer the "
+                    + "person here",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
             description = "Hephaestus declines the person (conversation-refused), or the question is rejected "
@@ -211,28 +218,6 @@ public class PersonalConversationController {
         return scope.write(account -> access.stop(account, turnId));
     }
 
-    @PutMapping("/entries/{entryId}/vote")
-    @Operation(summary = "Rate one of Hephaestus's answers in your own conversation as helpful or not helpful")
-    @ApiResponse(responseCode = "200", description = "The answer with its vote")
-    @ApiResponse(
-            responseCode = "404",
-            description = "No answer of Hephaestus to the person has this id",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
-    public ConversationEntryDTO setPersonalConversationVote(
-            @PathVariable UUID entryId, @Valid @RequestBody ConversationVoteRequestDTO request) {
-        throw notYet();
-    }
-
-    @RecentSignInExempt(reason = "clears the person's own rating, which they can give again")
-    @DeleteMapping("/entries/{entryId}/vote")
-    @Operation(summary = "Clear the vote on one of Hephaestus's answers in your own conversation")
-    public ConversationEntryDTO clearPersonalConversationVote(@PathVariable UUID entryId) {
-        throw notYet();
-    }
-
     @RecentSignInExempt(reason = "removes the person's own conversation entry and changes no access")
     @DeleteMapping("/entries/{entryId}")
     @Operation(
@@ -258,14 +243,8 @@ public class PersonalConversationController {
         return scope.write(account -> {
             access.deleteEntry(account, entryId);
             return ResponseEntity.noContent()
-                    .header(
-                            ConversationController.SCOPE_EPOCH_HEADER,
-                            Long.toString(PersonalConversationViews.SCOPE_EPOCH))
+                    .header(ConversationController.SCOPE_EPOCH_HEADER, Long.toString(access.scopeEpoch(account)))
                     .build();
         });
-    }
-
-    private static ResponseStatusException notYet() {
-        return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

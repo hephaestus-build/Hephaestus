@@ -702,6 +702,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "AiChoiceChangedEvent",
                                         // A personal app conversation is scoped to the stamped account.
                                         "PersonalConversationChange",
+                                        "PersonalConversationScopeChange",
                                         // ConversationLedgerEvents carry workspaceId directly (Hephaestus ledger
                                         // notifications)
                                         "LedgerChanged",
