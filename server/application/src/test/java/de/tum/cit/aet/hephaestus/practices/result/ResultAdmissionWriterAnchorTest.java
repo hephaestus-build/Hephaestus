@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.practices.result.dto.ElementAnchorDTO;
+import de.tum.cit.aet.hephaestus.practices.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
@@ -21,12 +23,29 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The writer admits a citation of team work only with the element that admission named for it. */
 class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
 
     private static final SourceKind ELEMENTS = new SourceKind("team.work.elements");
     private static final ElementAnchor ANCHOR = new ElementAnchor("version", "main", "1:1", "figma.sticky", "Cup");
+
+    @Test
+    void shouldKeepTheLabelWhenReadingAnAnchorStoredBeforeTheRename() {
+        var json = JsonMapper.builder().build();
+        var legacy = json.readTree("""
+            {"versionId":"version","snapshotKey":"main","elementId":"1:1","kind":"figma.sticky","labelAtCapture":"Cup"}
+            """);
+
+        assertThat(json.treeToValue(legacy, ElementAnchor.class)).isEqualTo(ANCHOR);
+        var served = json.treeToValue(legacy, ElementAnchorDTO.class);
+        assertThat(served.label()).isEqualTo("Cup");
+        JsonNode stored = json.valueToTree(ANCHOR);
+        assertThat(stored.path("label").asString()).isEqualTo("Cup");
+        assertThat(stored.has("labelAtCapture")).isFalse();
+    }
 
     @Test
     void shouldAdmitTeamWorkWhoseEveryCitationNamesItsElement() {
@@ -57,8 +76,13 @@ class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
 
     @Test
     void shouldNotAskForAnElementOnASourceThatIsNotTeamWork() {
-        assertThat(ResultAdmissionWriter.refusal(notMet(cite(new SourceKind("scm.repository.tree"), null))))
-                .isNull();
+        var citation = cite(new SourceKind("scm.repository.tree"), null);
+        assertThat(ResultAdmissionWriter.refusal(notMet(citation))).isNull();
+
+        var json = JsonMapper.builder().build();
+        var served = json.convertValue(citation, EvidenceCitationDTO.class);
+        JsonNode wire = json.valueToTree(served);
+        assertThat(wire.path("anchor").isNull()).isTrue();
     }
 
     private static EvidenceCitation cite(SourceKind source, @Nullable ElementAnchor anchor) {

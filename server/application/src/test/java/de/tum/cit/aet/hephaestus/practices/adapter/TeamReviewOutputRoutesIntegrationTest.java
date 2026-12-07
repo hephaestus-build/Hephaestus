@@ -5,9 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
+import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
+import de.tum.cit.aet.hephaestus.practices.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.result.dto.ElementAnchorDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
+import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -25,6 +33,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -42,6 +52,30 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private static final Instant JOINED = Instant.parse("2026-10-01T08:00:00Z");
     private static final Instant FIRST = JOINED.plus(Duration.ofDays(2));
     private static final Instant SECOND = FIRST.plus(Duration.ofDays(4));
+
+    private static final List<String> REVIEW_READ_STATE = List.of(
+            "review",
+            "review_batch",
+            "review_practice",
+            "review_item",
+            "review_job",
+            "result",
+            "problem",
+            "problem_lineage",
+            "membership",
+            "conversation",
+            "team_thread",
+            "feedback",
+            "feedback_basis",
+            "feedback_copy",
+            "feedback_decision",
+            "feedback_response",
+            "agent_action",
+            "feedback_thread_resolution",
+            "team_feedback",
+            "result_mark",
+            "config_audit_event",
+            "auth_event");
 
     @Autowired
     private WebTestClient client;
@@ -67,8 +101,15 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TeamReviewObservations observations;
 
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private ResultPresentation presentation;
+
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
+    private long board;
     private long item;
     private long a;
     private long c;
@@ -89,7 +130,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         c = account();
         team = teams.team(course);
         join(a, JOINED);
-        long board = teams.teamItem(course, team, "team.board");
+        board = teams.teamItem(course, team, "team.board");
         item = teams.item(course, "team.board", board);
         v1 = teams.version(course, board, a);
         v2 = teams.version(course, board, a);
@@ -100,14 +141,136 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         secondReview = reviewOf(second);
         close(firstReview, FIRST);
         close(secondReview, SECOND);
-        // Admission recorded version 1's observation on its pair, and the problem of version 2 against version 1's.
+        // Admission recorded version 1's observation on its pair and compared version 2's problem with it.
         pair(firstReview, first, "JUDGED");
+        sameProblem(first, second);
+    }
+
+    private void sameProblem(UUID prior, UUID current) {
         jdbc.update("""
                 INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, problem_id, prior_problem_id,
                   comparison, recorded_at)
                 SELECT gen_random_uuid(), n.workspace_id, n.result_id, p.result_id, n.id, p.id, 'UNCHANGED', now()
                 FROM problem n JOIN problem p ON p.result_id = ? WHERE n.result_id = ?
-                """, first, second);
+                """, prior, current);
+    }
+
+    @Test
+    void shouldShowTheCapturedElementWhenATeamMemberComparesReviews() {
+        var third = SECOND.plus(Duration.ofDays(1));
+        var version = teams.version(course, board, a);
+        var citation = new EvidenceCitation(
+                new SourceKind("team.work.elements"),
+                "snapshots/main.json",
+                "main",
+                null,
+                null,
+                1,
+                1,
+                "Return the cup at any counter",
+                new CitationProof(CitationVerificationStatus.VERIFIED, "a".repeat(64), "b".repeat(64)),
+                new ElementAnchor(version.toString(), "main", "10:1", "sticky", "Returns"));
+        var anchored = teams.resultWithCitation(scenario, team, item, version, third, citation);
+        var review = reviewOf(anchored);
+        close(review, third);
+        pair(secondReview, second, "JUDGED");
+        pair(review, anchored, "JUDGED");
+        sameProblem(second, anchored);
+        // The source check needs the custody that the capture kept.
+        assertThat(jdbc.update("""
+                UPDATE review_item
+                SET detail = jsonb_set(detail, '{custody}',
+                  '{"complete":true,"refused":false,"repositoryIds":[],"sourceJobIds":[]}')
+                WHERE workspace_id = ? AND review_id = ?
+                """, id(), review)).isOne();
+
+        var comparison = compare(a, review, secondReview);
+        assertThat(comparison.path("comparison").asString()).isEqualTo("COMPARABLE");
+        var problem = comparison.path("problems").path(0).path("problem");
+        assertThat(problem.path("evidenceHidden").asBoolean()).isFalse();
+        var anchor = problem.path("anchor");
+        assertThat(anchor.size()).isEqualTo(5);
+        assertThat(anchor.path("versionId").asString()).isEqualTo(version.toString());
+        assertThat(anchor.path("snapshotKey").asString()).isEqualTo("main");
+        assertThat(anchor.path("elementId").asString()).isEqualTo("10:1");
+        assertThat(anchor.path("kind").asString()).isEqualTo("sticky");
+        assertThat(anchor.path("label").asString()).isEqualTo("Returns");
+
+        var stored = results.findByIdAndWorkspaceId(anchored, id()).orElseThrow();
+        var expected = new ElementAnchorDTO(version.toString(), "main", "10:1", "sticky", "Returns");
+        var evidence = Objects.requireNonNull(presentation.evidence(stored, true));
+        assertThat(evidence.citations().getFirst().anchor()).isEqualTo(expected);
+        assertThat(evidence.openQuestions().getFirst().citation().anchor()).isEqualTo(expected);
+        var example = Objects.requireNonNull(presentation.example(stored, true));
+        assertThat(example.citation().anchor()).isEqualTo(expected);
+        assertThat(presentation
+                        .problem(presentation.problems(stored).getFirst(), true)
+                        .citations()
+                        .getFirst()
+                        .anchor())
+                .isEqualTo(expected);
+
+        jdbc.update(
+                "UPDATE review_item SET detail = detail - 'custody' WHERE workspace_id = ? AND review_id = ?",
+                id(),
+                review);
+        var hidden = compare(a, review, secondReview).path("problems").path(0).path("problem");
+        assertThat(hidden.path("evidenceHidden").asBoolean()).isTrue();
+        assertThat(hidden.path("anchor").isNull()).isTrue();
+    }
+
+    private enum MemberRead {
+        RESULTS,
+        COMPARE,
+        HISTORY,
+        DETAIL,
+        COVERAGE
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(MemberRead.class)
+    void shouldLeaveReviewRowsUnchangedWhenATeamMemberReads(MemberRead route) {
+        pair(secondReview, second, "JUDGED");
+        jdbc.update("""
+                INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                VALUES (gen_random_uuid(), ?, ?, now(), now())
+                """, id(), a);
+        var delivered = teams.resultWithProblem(
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, v1.toString(), a, FIRST.minusSeconds(1));
+        feedback(delivered, "DELIVERED", null);
+
+        var teamPath = "/team-projects/" + team + "/reviews";
+        var path = switch (route) {
+            case RESULTS -> "/reviews/" + secondReview + "/results?size=1";
+            case COMPARE -> "/reviews/" + secondReview + "/compare?baseline=" + firstReview;
+            case HISTORY -> teamPath + "?size=1";
+            case DETAIL -> "/reviews/" + secondReview;
+            case COVERAGE -> teamPath + "/" + secondReview + "/coverage";
+        };
+        var before = reviewReadState();
+
+        client.get()
+                .uri("/workspaces/" + course.getWorkspaceSlug() + path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + a))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(reviewReadState()).as("after a team member reads %s", route).isEqualTo(before);
+    }
+
+    /** A dedicated workspace owns these rows. Copy their contents to detect inserts, deletes and updates alike. */
+    private List<String> reviewReadState() {
+        var state = new ArrayList<String>();
+        for (var table : REVIEW_READ_STATE) {
+            state.addAll(jdbc.queryForList(
+                    "SELECT '" + table + " ' || to_jsonb(t)::text FROM " + table
+                            + " t WHERE workspace_id = ? ORDER BY 1",
+                    String.class,
+                    id()));
+        }
+        return state;
     }
 
     @Test

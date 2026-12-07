@@ -369,6 +369,7 @@ class ReviewsContractTest {
                 null,
                 null,
                 null,
+                null,
                 false,
                 Currentness.CURRENT,
                 null,

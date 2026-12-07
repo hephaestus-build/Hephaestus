@@ -339,6 +339,7 @@ public class ReviewResultQueryService {
                 primary == null ? null : primary.endLine(),
                 primary == null ? null : primary.side(),
                 primary == null ? null : primary.sourceKind(),
+                primary == null ? null : primary.anchor(),
                 !permitted,
                 freshness.currentness(),
                 freshness.unverifiableReason(),

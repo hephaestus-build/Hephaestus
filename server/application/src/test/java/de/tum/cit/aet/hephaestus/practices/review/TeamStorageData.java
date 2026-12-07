@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Project teams, their items and versions, and team results, written with SQL as the project and submission modules
@@ -22,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeamStorageData {
     private final JdbcClient jdbc;
     private final ReviewIntegrationData data;
+    private final JsonMapper json;
 
     /** A project team of the workspace with these members. */
     public UUID team(Workspace workspace, long... members) {
@@ -124,7 +128,8 @@ public class TeamStorageData {
                 itemVersion,
                 person,
                 recordedAt,
-                false);
+                false,
+                null);
     }
 
     /** A team review's result on {@code itemVersion} whose review is still running: it has no seal and no close. */
@@ -139,7 +144,8 @@ public class TeamStorageData {
                 itemVersion,
                 null,
                 Instant.now(),
-                true);
+                true,
+                null);
     }
 
     /**
@@ -166,7 +172,31 @@ public class TeamStorageData {
                 itemVersion,
                 person,
                 recordedAt,
-                false);
+                false,
+                null);
+    }
+
+    /** A team result and problem that both cite the submitted work. */
+    @Transactional
+    public UUID resultWithCitation(
+            ReviewIntegrationData.Scenario scenario,
+            UUID team,
+            long item,
+            UUID version,
+            Instant at,
+            EvidenceCitation citation) {
+        return copy(
+                scenario,
+                ResultOutcome.NOT_MET,
+                "TEAM",
+                team,
+                "SUBMITTED_VERSION",
+                item,
+                version.toString(),
+                null,
+                at,
+                false,
+                citation);
     }
 
     /** The one problem of a result. */
@@ -187,7 +217,8 @@ public class TeamStorageData {
             String itemVersion,
             @Nullable Long person,
             Instant recordedAt,
-            boolean open) {
+            boolean open,
+            @Nullable EvidenceCitation citation) {
         Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
@@ -230,26 +261,42 @@ public class TeamStorageData {
                 .param("base", base.getReviewId())
                 .param("ws", ws)
                 .update();
+        var citations = citation == null ? null : json.writeValueAsString(List.of(citation));
+        // The cited place also stands as the result's example and an open question, as admission stores each.
+        var cited = citation == null ? null : json.writeValueAsString(citation);
         jdbc.sql("""
                 INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
                   'id', CAST(:result AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
                   'person_account_id', CAST(:person AS bigint), 'ended_at', r.recorded_at,
-                  'end_reason', 'REPLACED'))).*
+                  'end_reason', 'REPLACED',
+                  'evidence', CASE WHEN CAST(:citations AS jsonb) IS NULL THEN r.evidence
+                    ELSE jsonb_set(jsonb_set(r.evidence, '{citations}', CAST(:citations AS jsonb)), '{openQuestions}',
+                      jsonb_build_array(jsonb_build_object('openQuestion', 'Which counter takes cups back?',
+                        'wouldSettleIt', 'The board names every counter.', 'citation', CAST(:cited AS jsonb)))) END,
+                  'example', CASE WHEN CAST(:cited AS jsonb) IS NULL THEN r.example
+                    ELSE jsonb_build_object('citation', CAST(:cited AS jsonb), 'note', 'Where cups go back.') END,
+                  'source_kinds', CASE WHEN CAST(:source AS text) IS NULL THEN r.source_kinds
+                    ELSE ARRAY[CAST(:source AS text)] END))).*
                 FROM result r WHERE r.id = :base AND r.workspace_id = :ws
                 """)
                 .param("result", result.toString())
                 .param("review", review.toString())
                 .param("item", itemId)
                 .param("person", person)
+                .param("citations", citations)
+                .param("cited", cited)
+                .param("source", citation == null ? null : citation.sourceKind().value())
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();
         jdbc.sql("""
                 INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
-                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text)))).*
+                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text),
+                  'citations', COALESCE(CAST(:citations AS jsonb), p.citations)))).*
                 FROM problem p WHERE p.result_id = :base AND p.workspace_id = :ws
                 """)
                 .param("result", result.toString())
+                .param("citations", citations)
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();

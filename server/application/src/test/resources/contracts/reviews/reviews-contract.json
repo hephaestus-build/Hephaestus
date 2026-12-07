@@ -1961,6 +1961,7 @@
             "endLine": null,
             "side": null,
             "sourceKind": null,
+            "anchor": null,
             "evidenceHidden": false,
             "currentness": "CURRENT",
             "unverifiableReason": null,
