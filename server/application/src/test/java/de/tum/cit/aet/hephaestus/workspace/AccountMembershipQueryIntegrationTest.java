@@ -264,7 +264,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         addMember(workspace, deleted, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
         membership(accounts.saveAndFlush(new Account("Foreign developer")), "foreign-bounded-page");
-        var page = memberships.findViewableAccountIds(workspace.getId(), PageRequest.of(1, 1));
+        var page = memberships.findAccountIdsForNameRedaction(workspace.getId(), PageRequest.of(1, 1));
         assertThat(page.getTotalElements()).isEqualTo(4);
         assertThat(page.getTotalPages()).isEqualTo(4);
         assertThat(page.getContent()).containsExactly(deleting.getId());

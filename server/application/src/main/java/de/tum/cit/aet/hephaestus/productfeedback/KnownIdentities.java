@@ -33,7 +33,8 @@ class KnownIdentities {
         for (var membership : memberships.membershipsForAccount(accountId)) {
             workspaces.add(membership.workspaceName());
             workspaces.add(membership.workspaceSlug());
-            people.addAll(members.viewableAccountIds(membership.workspaceId(), PageRequest.of(0, MEMBERS_PER_WORKSPACE))
+            people.addAll(members
+                    .accountIdsForNameRedaction(membership.workspaceId(), PageRequest.of(0, MEMBERS_PER_WORKSPACE))
                     .getContent());
         }
         Set<String> names = new LinkedHashSet<>();

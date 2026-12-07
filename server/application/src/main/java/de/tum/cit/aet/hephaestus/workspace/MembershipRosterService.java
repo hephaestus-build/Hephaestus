@@ -22,8 +22,8 @@ public class MembershipRosterService implements MembershipRoster, MembershipPage
 
     @Override
     @Transactional(readOnly = true)
-    public Page<Long> viewableAccountIds(long workspaceId, Pageable pageable) {
-        return memberships.findViewableAccountIds(workspaceId, pageable);
+    public Page<Long> accountIdsForNameRedaction(long workspaceId, Pageable pageable) {
+        return memberships.findAccountIdsForNameRedaction(workspaceId, pageable);
     }
 
     @Override
