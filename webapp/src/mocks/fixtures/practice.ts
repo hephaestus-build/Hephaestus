@@ -179,7 +179,9 @@ export const mockPracticeDefinitionOptions = {
 			scanItemKinds: ["scm.file"],
 			applicabilityClauses: ["CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS"],
 			applicabilitySources: [
-				readSource("scm.review-threads", "Review threads and decisions"),
+				readSource("scm.review-threads", "Review threads"),
+				readSource("scm.review-decision-bodies", "Review decision bodies"),
+				readSource("scm.inline-review-comments", "Inline review comments"),
 				readSource("scm.general-review-comments", "General review comments"),
 			],
 		},

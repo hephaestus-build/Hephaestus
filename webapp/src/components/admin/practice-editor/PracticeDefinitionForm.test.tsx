@@ -231,12 +231,12 @@ describe("the kind a practice is created for", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
 		const user = userEvent.setup();
 		await user.click(screen.getByRole("combobox", { name: "Source 1" }));
-		await user.click(await screen.findByRole("option", { name: "Review threads and decisions" }));
+		await user.click(await screen.findByRole("option", { name: "Review decision bodies" }));
 		fireEvent.click(screen.getByRole("radio", { name: /^Pull request\b(?! review)/u }));
 		expect(screen.queryByRole("combobox", { name: "Source 1" })).toBeNull();
 		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
 		expect(screen.getByRole("combobox", { name: "Source 1" }).textContent).toContain(
-			"Review threads and decisions",
+			"Review decision bodies",
 		);
 	});
 });

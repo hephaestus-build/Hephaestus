@@ -79,7 +79,9 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                             .satisfies(item -> assertThat(item.applicabilitySources())
                                     .extracting(ReadSourceOptionDTO::source, ReadSourceOptionDTO::label)
                                     .containsExactly(
-                                            tuple("scm.review-threads", "Review threads and decisions"),
+                                            tuple("scm.review-threads", "Review threads"),
+                                            tuple("scm.review-decision-bodies", "Review decision bodies"),
+                                            tuple("scm.inline-review-comments", "Inline review comments"),
                                             tuple("scm.general-review-comments", "General review comments")));
                     assertThat(options.itemTypes())
                             .filteredOn(item -> item.kind().equals("scm.issue"))

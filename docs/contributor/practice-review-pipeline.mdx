@@ -282,6 +282,7 @@ After capture readiness passes, the server checks the pinned practice version's 
 The capture adapter interprets its evidence files and returns a decision for each clause through `CapturedApplicability`.
 Capture requests use each collection's owning source from `EvidenceCollection`.
 For example, `scm.inline-review-comments` reads the complete `scm.pull-request.comments` capture.
+The `scm.review-decision-bodies` collection checks for written text in the submitted decisions in `scm.review-threads`.
 SCM changed-path conditions use Spring Ant path patterns with `/` as the separator.
 
 A merged condition reads the pull request's work record.

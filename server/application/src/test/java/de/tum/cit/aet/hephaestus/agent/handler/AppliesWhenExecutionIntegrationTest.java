@@ -561,10 +561,14 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             assertThat(check.clauses())
                     .extracting(c -> c.readFrom().value())
                     .containsExactlyInAnyOrder(
-                            "scm.review-threads", "scm.pull-request.comments", "scm.general-review-comments");
+                            "scm.review-threads",
+                            "scm.review-threads",
+                            "scm.pull-request.comments",
+                            "scm.general-review-comments");
             assertThat(check.clauses())
                     .extracting(c -> c.result())
                     .containsExactlyInAnyOrder(
+                            AppliesWhenCheck.Result.NOT_FOUND,
                             AppliesWhenCheck.Result.NOT_FOUND,
                             AppliesWhenCheck.Result.NOT_FOUND,
                             inlineCommentPresent ? AppliesWhenCheck.Result.FOUND : AppliesWhenCheck.Result.NOT_FOUND);
