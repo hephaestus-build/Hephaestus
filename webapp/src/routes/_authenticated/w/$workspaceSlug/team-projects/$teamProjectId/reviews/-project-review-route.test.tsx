@@ -3,8 +3,10 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+	ReviewComparison,
 	ReviewDetail,
 	ReviewFileCoverage,
+	ReviewProblem,
 	ReviewResult,
 	ReviewSummary,
 	Workspace,
@@ -163,6 +165,40 @@ const fileCoverage = {
 	excludedTruncated: false,
 } satisfies ReviewFileCoverage;
 
+const NEW_PROBLEM = {
+	acceptedAt: null,
+	capturedAt: "2026-12-02T09:59:00Z",
+	currentness: "CURRENT",
+	disagreedAt: null,
+	endLine: null,
+	evidenceHidden: false,
+	group: null,
+	id: "0c000000-0000-4000-8000-000000000001",
+	item: first.item,
+	markedIncorrectAt: null,
+	path: null,
+	practiceName: "Name the people the journey serves",
+	practiceSlug: "name-people",
+	recordedAt: "2026-12-02T10:00:00Z",
+	resultId: observation.id,
+	reviewId: SECOND,
+	severity: "MAJOR",
+	side: null,
+	sourceKind: null,
+	startLine: null,
+	summary: "The caregiver has no lane.",
+	unverifiableReason: null,
+} satisfies Wire<ReviewProblem>;
+
+function comparison(kind: string, problems: Wire<ReviewComparison>["problems"] = []) {
+	return {
+		baselineReviewId: kind === "FIRST_REVIEW" ? null : FIRST,
+		comparison: kind,
+		problems,
+		reviewId: SECOND,
+	};
+}
+
 const workspace = (teamMentorEnabled: boolean) =>
 	({
 		id: 1,
@@ -194,6 +230,7 @@ const REVIEWS = "*/workspaces/:workspaceSlug/team-projects/:teamProjectId/review
 const REVIEW = "*/workspaces/:workspaceSlug/reviews/:reviewId";
 const COVERAGE = `${REVIEWS}/:reviewId/coverage`;
 const COVERAGE_READ = `/api/workspaces/acme/team-projects/${TEAM}/reviews/${SECOND}/coverage`;
+const COMPARE = `${REVIEW}/compare`;
 
 let reads: string[] = [];
 
@@ -221,6 +258,10 @@ beforeEach(() => {
 		http.get(COVERAGE, ({ request }) => {
 			reads.push(new URL(request.url).pathname);
 			return HttpResponse.json(fileCoverage);
+		}),
+		http.get(COMPARE, ({ params }) => {
+			reads.push(`compare ${String(params.reviewId)}`);
+			return HttpResponse.json(comparison("FIRST_REVIEW"));
 		}),
 	);
 });
@@ -308,9 +349,6 @@ describe("the project review page", () => {
 		expect(
 			within(main).getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
 		).toBe(COVERAGE_PAGE);
-		expect(
-			within(main).queryByRole("heading", { name: "What changed since the last review" }),
-		).toBeNull();
 	});
 
 	it("opens the linked observation on the next results page", async ({ onTestFinished }) => {
@@ -352,7 +390,7 @@ describe("the project review page", () => {
 		);
 	});
 
-	it("reads every state other than SHOWN as unavailable, with no observations read", async () => {
+	it("reads every state other than SHOWN as unavailable, with no observations or comparison read", async () => {
 		const hidden = summary(SECOND, 2, "2026-12-02T10:00:00Z", { contentState: "SOMETHING_NEW" });
 		server.use(http.get(REVIEW, () => HttpResponse.json(detail(hidden))));
 		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
@@ -360,6 +398,10 @@ describe("the project review page", () => {
 		await screen.findByRole("heading", { level: 1, name: "Version 2" }, ROUTE_RENDER_WAIT);
 		screen.getByText(/Evidence no longer available\. The observations/u);
 		expect(screen.queryByRole("heading", { name: "Observations" })).toBeNull();
+		expect(
+			screen.queryByRole("heading", { name: "What changed since the last review" }),
+		).toBeNull();
+		expect(reads.filter((read) => read.includes("compare"))).toStrictEqual([]);
 	});
 
 	it("says the evidence is gone when the observations answer 410", async () => {
@@ -379,6 +421,110 @@ describe("the project review page", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await within(observations).findByText("Evidence no longer available");
+	});
+
+	it("shows the problem changes by what became of each problem", async () => {
+		server.use(
+			http.get(COMPARE, () =>
+				HttpResponse.json(
+					comparison("COMPARABLE", [
+						{ priorProblemId: null, problem: NEW_PROBLEM, state: "NEW" },
+						{
+							priorProblemId: "0c000000-0000-4000-8000-000000000009",
+							problem: {
+								...NEW_PROBLEM,
+								id: "0c000000-0000-4000-8000-000000000002",
+								summary: "The second persona has no name.",
+							},
+							state: "ABSENT",
+						},
+					]),
+				),
+			),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const section = await screen.findByRole(
+			"region",
+			{ name: "What changed since the last review" },
+			ROUTE_RENDER_WAIT,
+		);
+		await within(section).findByRole(
+			"heading",
+			{ name: "New in this review (1)" },
+			ROUTE_RENDER_WAIT,
+		);
+		within(section).getByText("The caregiver has no lane.", { exact: false });
+		within(section).getByRole("heading", { name: "Not recorded in this review (1)" });
+		within(section).getByText("The second persona has no name.", { exact: false });
+	});
+
+	it("shows a fixed line for a problem whose evidence the reader may not see", async () => {
+		server.use(
+			http.get(COMPARE, () =>
+				HttpResponse.json(
+					comparison("COMPARABLE", [
+						{
+							priorProblemId: null,
+							problem: { ...NEW_PROBLEM, evidenceHidden: true, summary: "Evidence hidden" },
+							state: "NEW",
+						},
+					]),
+				),
+			),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const section = await screen.findByRole(
+			"region",
+			{ name: "What changed since the last review" },
+			ROUTE_RENDER_WAIT,
+		);
+		await within(section).findByText("Details hidden", { exact: false }, ROUTE_RENDER_WAIT);
+		expect(within(section).queryByText("Evidence hidden", { exact: false })).toBeNull();
+	});
+
+	it("says that a first review has no earlier review", async () => {
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const section = await screen.findByRole(
+			"region",
+			{ name: "What changed since the last review" },
+			ROUTE_RENDER_WAIT,
+		);
+		await within(section).findByText(
+			"This is the first review of this work.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(reads).toContain(`compare ${SECOND}`);
+	});
+
+	it.each(["NOT_COMPARABLE", "SOMETHING_NEW"])(
+		"reads the kind %s as not comparable",
+		async (kind) => {
+			server.use(http.get(COMPARE, () => HttpResponse.json(comparison(kind))));
+			renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+			await screen.findByText(
+				"This review cannot be compared with the last review.",
+				{},
+				ROUTE_RENDER_WAIT,
+			);
+		},
+	);
+
+	it("keeps the page when the comparison answers 404", async () => {
+		server.use(http.get(COMPARE, notFound));
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByText(
+			"This review cannot be compared with the last review.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		screen.getByText("The caregiver has no lane.");
 	});
 
 	it("shows an empty list when the team has no sealed review", async () => {

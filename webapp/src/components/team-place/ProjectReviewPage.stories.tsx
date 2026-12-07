@@ -33,6 +33,7 @@ const READY: ProjectReviewState = {
 	review: LATER_REVIEW_THREAD,
 	observations: { status: "ready", observations: OBSERVATIONS },
 	coverageLink: <a href="#coverage" />,
+	comparison: { status: "ready", kind: "first" },
 };
 
 const meta = preview.meta({
@@ -71,6 +72,9 @@ export const VersionUnavailable = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Version 1" })).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Observations" })).toBeNull();
+		await expect(
+			canvas.queryByRole("heading", { name: "What changed since the last review" }),
+		).toBeNull();
 	},
 });
 
