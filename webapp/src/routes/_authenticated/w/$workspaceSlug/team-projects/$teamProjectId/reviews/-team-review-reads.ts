@@ -1,11 +1,12 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
 	getWorkspaceOptions,
 	listTeamReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewDetail, ReviewResult, ReviewSummary } from "@/api/types.gen";
+import type { ReviewComparison, ReviewDetail, ReviewResult, ReviewSummary } from "@/api/types.gen";
 import { type PanelState, panelState } from "@/components/common/panel-state";
+import type { ProjectComparisonState } from "@/components/team-place/ProjectReviewComparison";
 import type { ProjectObservation } from "@/components/team-place/ProjectReviewPage";
 import type { TeamThreadData } from "@/components/team-place/team-threads";
 import type { TeamThreadListState } from "@/components/team-place/TeamThreadList";
@@ -122,4 +123,40 @@ export function projectObservation(result: ReviewResult): ProjectObservation {
 		summary: result.summary,
 		problems: result.problems.map(({ id, summary }) => ({ id, summary })),
 	};
+}
+
+/** What the comparison shows for a problem whose evidence the reader may not see. */
+const HIDDEN_SUMMARY = "Details hidden";
+
+/**
+ * The comparison with the last review as the page names it. Only COMPARABLE and MIXED carry problem changes, and
+ * FIRST_REVIEW says there is nothing earlier. Every other value, a known one or a later one, reads as not
+ * comparable and names no cause, and so does a 404: the review loaded, so the page stays.
+ */
+export function projectComparison(
+	query: UseQueryResult<ReviewComparison, unknown>,
+): ProjectComparisonState {
+	if (query.isError && isNotFound(query.error)) {
+		return { status: "ready", kind: "unavailable" };
+	}
+	return panelState(query, ({ comparison, problems }): ProjectComparisonState => {
+		if (comparison === "COMPARABLE" || comparison === "MIXED") {
+			return {
+				status: "ready",
+				kind: "changes",
+				partial: comparison === "MIXED",
+				changes: problems.map(({ problem, state }) => ({
+					id: problem.id,
+					practiceName: problem.practiceName,
+					// The server words a hidden summary itself; the page uses its own fixed line.
+					summary: problem.evidenceHidden ? HIDDEN_SUMMARY : problem.summary,
+					state,
+				})),
+			};
+		}
+		if (comparison === "FIRST_REVIEW") {
+			return { status: "ready", kind: "first" };
+		}
+		return { status: "ready", kind: "unavailable" };
+	});
 }

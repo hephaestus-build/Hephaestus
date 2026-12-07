@@ -11,6 +11,7 @@ import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
 
@@ -32,6 +33,8 @@ export type ProjectReviewState = PanelState<{
 	observations: ProjectObservationsState;
 	/** Opens which parts of the work this review covered. */
 	coverageLink: ReactElement;
+	/** Shown only while the review's content is shown. */
+	comparison: ProjectComparisonState;
 }>;
 
 export interface ProjectReviewPageProps {
@@ -96,6 +99,7 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 					<p className="text-sm">
 						<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
 					</p>
+					<ProjectReviewComparison state={state.comparison} />
 					<Section title="Observations">
 						<Observations state={state.observations} />
 					</Section>

@@ -3,6 +3,7 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import {
+	compareTeamReviewOptions,
 	getTeamReviewOptions,
 	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -21,6 +22,7 @@ import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import {
 	isNotFound,
 	isUuid,
+	projectComparison,
 	projectObservation,
 	teamReviewListState,
 	TEAM_REVIEW_PAGE_SIZE,
@@ -58,6 +60,7 @@ function ProjectReviewRoute() {
 	});
 	const { hasNextPage, isFetching, isError, fetchNextPage } = results;
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
+	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||
@@ -104,6 +107,7 @@ function ProjectReviewRoute() {
 							params={params}
 						/>
 					),
+					comparison: projectComparison(comparison),
 				};
 
 	return (

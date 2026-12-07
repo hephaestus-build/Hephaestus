@@ -29,6 +29,7 @@ import type {
 	LoginProviderView,
 	ProductFeedbackDestinations,
 	ReleaseStatus,
+	ReviewComparison,
 	ReviewDetail,
 	ReviewFileCoverage,
 	ReviewResult,
@@ -917,6 +918,14 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}`, () =>
 			HttpResponse.json(teamReviewDetail),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/compare`, () =>
+			HttpResponse.json({
+				baselineReviewId: null,
+				comparison: "FIRST_REVIEW",
+				problems: [],
+				reviewId: TEAM_REVIEW_ID,
+			} satisfies Wire<ReviewComparison>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
