@@ -1087,6 +1087,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/team-projects/mine",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		"access": "internal"
 	},

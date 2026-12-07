@@ -18424,6 +18424,55 @@ export const TeamProjectMemberSchema = {
 	required: ["accountId", "displayName"],
 } as const;
 
+export const TeamProjectRefSchema = {
+	type: "object",
+	description: "A team project that the reader is a current member of",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "name"],
+} as const;
+
+export const TeamProjectViewSchema = {
+	type: "object",
+	description:
+		"A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		members: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamProjectViewMember",
+			},
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "members", "name"],
+} as const;
+
+export const TeamProjectViewMemberSchema = {
+	type: "object",
+	description:
+		"A current member of a team project, by the name the workspace shows for them, the same name as on the admin team list. It can be a provider login or a placeholder.",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+	},
+	required: ["displayName"],
+} as const;
+
 export const TeamRefSchema = {
 	type: "object",
 	description: "A team, by name",

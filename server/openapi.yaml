@@ -205,6 +205,11 @@ tags:
      refusal of a link is the same answer. Every route answers 404 while team mentoring is off in the workspace.
   name: team-project-join
 - description: |-
+    A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
+     on the team's reviews: a current member of the team, or the workspace's owner or admin. Instance-admin elevation
+     gives no access. Every route answers 404 while team mentoring is off in the workspace.
+  name: team-project-read
+- description: |-
     A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
      team mentoring is off in the workspace, as the other team project routes do.
   name: team-review-setup
@@ -18598,6 +18603,94 @@ paths:
       summary: Join a team project through its join link
       tags:
       - team-project-join
+  /workspaces/{workspaceSlug}/team-projects/mine:
+    get:
+      description: "The team projects that you are a current member of, by name. A\
+        \ workspace admin also gets only their own."
+      operationId: listMyTeamProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamProjectRef"
+          description: Your team projects
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List your team projects
+      tags:
+      - team-project-read
+  /workspaces/{workspaceSlug}/team-projects/{teamId}:
+    get:
+      description: Its name and the names of its current members. Reading it changes
+        nothing.
+      operationId: getTeamProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectView"
+          description: The team project
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No team project that the reader may read
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get a team project
+      tags:
+      - team-project-read
   /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me:
     delete:
       description: The caller loses access to the team at once. Joining again is a
@@ -34429,6 +34522,46 @@ components:
           description: A login at one of the workspace's providers
       required:
       - accountId
+      - displayName
+    TeamProjectRef:
+      type: object
+      description: A team project that the reader is a current member of
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
+    TeamProjectView:
+      type: object
+      description: "A team project as its readers see it: its name and its current\
+        \ members' names. It never carries a role, a date or a former member"
+      properties:
+        id:
+          type: string
+          format: uuid
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamProjectViewMember"
+        name:
+          type: string
+      required:
+      - id
+      - members
+      - name
+    TeamProjectViewMember:
+      type: object
+      description: "A current member of a team project, by the name the workspace\
+        \ shows for them, the same name as on the admin team list. It can be a provider\
+        \ login or a placeholder."
+      properties:
+        displayName:
+          type: string
+      required:
       - displayName
     TeamRef:
       type: object

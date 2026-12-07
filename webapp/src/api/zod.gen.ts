@@ -5903,6 +5903,30 @@ export const zOffsetPageDtoTeamProject = z.object({
 });
 
 /**
+ * A team project that the reader is a current member of
+ */
+export const zTeamProjectRef = z.object({
+	id: z.uuid(),
+	name: z.string(),
+});
+
+/**
+ * A current member of a team project, by the name the workspace shows for them, the same name as on the admin team list. It can be a provider login or a placeholder.
+ */
+export const zTeamProjectViewMember = z.object({
+	displayName: z.string(),
+});
+
+/**
+ * A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member
+ */
+export const zTeamProjectView = z.object({
+	id: z.uuid(),
+	members: z.array(zTeamProjectViewMember),
+	name: z.string(),
+});
+
+/**
  * A team, by name
  */
 export const zTeamRef = z.object({

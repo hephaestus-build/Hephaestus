@@ -611,6 +611,7 @@ export {
 	getStoppedGitLabProjectsOptions,
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
+export { getTeamProjectOptions, getTeamProjectQueryKey } from "./react-query/getTeamProject.gen.js";
 export {
 	getTeamProjectJoinLinkOptions,
 	getTeamProjectJoinLinkQueryKey,
@@ -750,6 +751,10 @@ export {
 	listMyProductFeedbackOptions,
 	listMyProductFeedbackQueryKey,
 } from "./react-query/listMyProductFeedback.gen.js";
+export {
+	listMyTeamProjectsOptions,
+	listMyTeamProjectsQueryKey,
+} from "./react-query/listMyTeamProjects.gen.js";
 export {
 	listOutlineCollectionCandidatesOptions,
 	listOutlineCollectionCandidatesQueryKey,
