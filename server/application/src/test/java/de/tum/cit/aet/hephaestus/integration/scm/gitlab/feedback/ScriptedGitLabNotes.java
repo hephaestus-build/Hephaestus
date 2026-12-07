@@ -444,9 +444,11 @@ public final class ScriptedGitLabNotes {
                                                                     Map.of("hasNextPage", false)));
                                                 })
                                                 .toList())));
-            case "CreateMergeRequestNote" ->
+            case "CreateMergeRequestNote", "CreateMergeRequestDiscussionReply" ->
                 threads.write(
-                        request.text("noteableId"),
+                        request.document().equals("CreateMergeRequestNote")
+                                ? request.text("noteableId")
+                                : request.text("discussionId"),
                         request.text("body"),
                         id -> Map.of(
                                 "createNote.note.id",

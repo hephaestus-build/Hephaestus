@@ -133,8 +133,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "integration.scm.domain.common.exception.InstallationNotFoundException",
                                     "integration.scm.domain.common.exception.InstallationSuspendedException",
-                                    "core.exception.InvalidInputException",
-                                    "agent.catalog.LlmModelUnavailableException",
                                     "integration.core.egress.OutboundEgressSuppressedException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
