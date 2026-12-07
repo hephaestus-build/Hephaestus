@@ -97,7 +97,8 @@ The export of a partial scan says that the scan did not complete.
 SARIF export covers only repositories that are public on GitHub or GitLab.
 Hephaestus judges this from what it last recorded, not from the provider at the moment you export.
 If Hephaestus last recorded the repository as not public, **Export SARIF** is unavailable and says why.
-If no sync confirmed in the last 48 hours that it is public, **Export SARIF** is unavailable until a sync confirms it.
+A sync, or on GitLab a system hook, must have confirmed in the last 48 hours that the repository is public.
+Otherwise, **Export SARIF** is unavailable until one confirms it.
 Your admin can change that period.
 
 GitHub usually tells Hephaestus at once when a repository becomes private.
