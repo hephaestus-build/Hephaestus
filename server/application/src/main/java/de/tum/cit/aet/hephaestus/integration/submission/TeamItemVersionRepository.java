@@ -260,10 +260,15 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     boolean existsDue();
 
-    /** Locks the team's version for update until the transaction ends; empty where the team has none with this id. */
-    @NativeQuery("SELECT v.id FROM team_item_version v"
-            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
-            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId FOR UPDATE OF v")
+    /**
+     * Locks the team's version until the transaction ends; empty where the team has none with this id. The lock is
+     * {@code FOR NO KEY UPDATE}: a withdrawal changes no key of the row, so a write that only refers to the version
+     * need not wait for it.
+     */
+    @NativeQuery(
+            "SELECT v.id FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId FOR NO KEY UPDATE OF v")
     Optional<UUID> lockOfTeam(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("versionId") UUID versionId);
 

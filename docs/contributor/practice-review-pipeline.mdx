@@ -612,6 +612,11 @@ Then staging stores nothing, and the seal ends each open or staged assignment as
 It writes no result, keeps no staged content and hands the review to no feedback producer.
 A server also builds no evidence folder for it, and publishes a folder only while the version stands.
 
+A withdrawal takes its locks in the order of a submission: the workspace, the account, the team key, the member row and the team.
+It locks the version last, `FOR NO KEY UPDATE`, because it changes no key of the row.
+A write that only refers to the version does not wait for a withdrawal.
+A stage or a seal of a review waits for a withdrawal, because its share lock conflicts with it.
+
 The fence does not remove what was stored before the end: the [cleanup job](/admin/data-retention) removes results, job output and staged content.
 Captured copies and composition inputs keep their own retention.
 
