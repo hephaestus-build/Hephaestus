@@ -48,8 +48,9 @@ public class LlmCallPermit {
     private Instant renewedAt;
 
     /**
-     * Orders fair grants across a pool's workspaces and scopes nothing. Only a product feedback call has none, and it is
-     * always a background call.
+     * Orders fair grants across a pool's workspaces and scopes nothing. A call without one is an instance call (product
+     * feedback or a model probe), always in the background band, or a personal AI call, always interactive. All of them
+     * share one fairness group: the instance pays for them.
      */
     @Column(name = "workspace_id")
     private @Nullable Long workspaceId;

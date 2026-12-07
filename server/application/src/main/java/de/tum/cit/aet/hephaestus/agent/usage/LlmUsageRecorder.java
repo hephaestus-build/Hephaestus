@@ -287,7 +287,10 @@ public class LlmUsageRecorder {
         return usageRepository.hasReportDraftCall(runId, epoch);
     }
 
-    /** Recovers abandoned model capability probes after their deadline. Late measurement stays possible. */
+    /**
+     * Recovers abandoned model capability probes and personal AI calls after their deadline. Late measurement stays
+     * possible.
+     */
     @Transactional
     public void recoverInstanceCalls() {
         reportSettled(usageRepository.settleAbandonedInstanceCalls());

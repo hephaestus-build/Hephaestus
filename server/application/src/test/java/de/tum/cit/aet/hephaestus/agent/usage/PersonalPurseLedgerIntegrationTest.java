@@ -86,6 +86,30 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(spend.getShared()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
+    /**
+     * A personal call that never returned settles after its deadline and keeps counting at its bound, so the purse never
+     * reads it as an unknown cost. A call within its deadline stays open.
+     */
+    @Test
+    void shouldSettleAnAbandonedPersonalCallAtItsBound() {
+        YearMonth month = YearMonth.of(2025, 6);
+        long ada = accountId(persistUser("purse-abandoned"));
+        UUID abandoned = personal(ada, "OPEN", "PRICED", "0", "0.50", at(month, 2));
+        UUID running = personal(ada, "OPEN", "PRICED", "0", "0.25", Instant.now());
+
+        Integer settled = new TransactionTemplate(transactionManager).execute(tx -> ledger.settleAbandonedInstanceCalls());
+
+        assertThat(settled).isPositive();
+        assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
+        assertThat(column(abandoned, "pricing_state")).isEqualTo("UNPRICED");
+        assertThat(column(abandoned, "cost_usd")).isNull();
+        assertThat(column(abandoned, "measurement_verification")).isEqualTo("UNVERIFIABLE");
+        assertThat(column(running, "call_state")).isEqualTo("OPEN");
+        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        assertThat(spend.getUnknown()).isFalse();
+        assertThat(spend.getAccount()).isEqualByComparingTo("0.50");
+    }
+
     @Test
     void shouldRefuseAPersonalRowWithAWorkspaceAndAPayerOnAnotherSource() {
         long ada = accountId(persistUser("purse-scope"));

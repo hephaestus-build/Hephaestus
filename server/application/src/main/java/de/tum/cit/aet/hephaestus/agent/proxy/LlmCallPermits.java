@@ -214,22 +214,24 @@ public class LlmCallPermits {
     /**
      * No provider call starts without a committed grant, or for a caller that has ended.
      *
-     * @param band the call's grant priority: its run's band. A call without a workspace (a product feedback draft or
-     *     an instance model probe) is {@link AgentRunBand#BACKGROUND}
+     * @param band the call's grant priority: its run's band. A call without a workspace is an instance call (a product
+     *     feedback draft or an instance model probe) in {@link AgentRunBand#BACKGROUND}, or a personal AI call in {@link
+     *     AgentRunBand#INTERACTIVE}
      * @param deadline when the caller stops waiting, and when the call must have ended; {@code null} for a call that
      *     its own ceiling ends
      */
     public @Nullable Permit acquire(
             long poolId, AgentRunBand band, Caller caller, BooleanSupplier ended, @Nullable Instant deadline) {
-        if (caller.workspaceId() == null && band != AgentRunBand.BACKGROUND)
+        if (caller.workspaceId() == null && band == AgentRunBand.BATCH)
             throw new IllegalArgumentException(
-                    "A call without a workspace is product feedback, in the background band");
+                    "A call without a workspace is an instance call in the background band, or a personal call");
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Model calls must acquire capacity outside a database transaction");
         if (ended.getAsBoolean() || expired(deadline)) return null;
-        // A pool runs one call without a workspace at a time. Another one does not wait for it: it gets no permit at
-        // once, so its caller is free while the first runs.
-        boolean instanceCall = caller.workspaceId() == null;
+        // A pool runs one instance call at a time. Another one does not wait for it: it gets no permit at once, so its
+        // caller is free while the first runs. A personal call has no workspace either, but a person waits for it, so it
+        // queues like a conversation turn.
+        boolean instanceCall = caller.workspaceId() == null && band == AgentRunBand.BACKGROUND;
         UUID id = UUID.randomUUID();
         Enqueued enqueued = Objects.requireNonNull(transactions.execute(status -> {
             var admission = pools.lockAdmission(poolId)

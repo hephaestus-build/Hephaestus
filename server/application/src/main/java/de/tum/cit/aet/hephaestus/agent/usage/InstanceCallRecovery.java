@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("Recovery settles only runless draft and synthetic probe calls; it does not claim workspace work")
+@WorkspaceAgnostic("Recovery settles only runless probe and personal calls; it does not claim workspace work")
 class InstanceCallRecovery {
     private static final String INTERVAL = "PT30S";
 
