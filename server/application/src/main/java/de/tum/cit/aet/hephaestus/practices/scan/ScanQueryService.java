@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
@@ -16,12 +17,14 @@ import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeRefDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanProgressDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportDTO;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryVisibilityConfirmations;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +50,8 @@ public class ScanQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
     private final ReviewContentStates contentStates;
+    private final StoredRepositoryVisibility storedVisibility;
+    private final RepositoryVisibilityConfirmations confirmations;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
@@ -193,6 +198,26 @@ public class ScanQueryService {
                                 ? recorded.expiredProofPairs() == 0
                                         ? recorded.recordedCounts().reviewed()
                                         : recorded.expiredProofPairs()
-                                : 0));
+                                : 0,
+                        repositoryVisibility(review)));
+    }
+
+    /**
+     * Whether the scan's repository is public, as Hephaestus last recorded it and a sync or a GitLab system hook confirmed it recently: only such
+     * a scan exports (ADR 0125 decision 7). An item that names no repository is not public.
+     */
+    public ScanRepositoryVisibility repositoryVisibility(Review review) {
+        var item = references
+                .referenced(review.getWorkspaceId(), List.of(review.getItemId()))
+                .get(review.getItemId());
+        Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
+                ? null
+                : item.ref().sourceId();
+        var stored =
+                repository == null ? null : storedVisibility.stored(repository).orElse(null);
+        if (stored == null || !stored.publicOnProvider()) return ScanRepositoryVisibility.NOT_PUBLIC;
+        return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nativeId())
+                ? ScanRepositoryVisibility.PUBLIC
+                : ScanRepositoryVisibility.UNCONFIRMED;
     }
 }

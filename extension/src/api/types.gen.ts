@@ -7352,6 +7352,10 @@ export type ScanAvailability = {
 	expired: boolean;
 	expiredProofPairs: number;
 	rawRetentionEndsAt: string | null;
+	/**
+	 * Whether the scanned repository is public, as Hephaestus last recorded it and a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).
+	 */
+	repositoryVisibility: ScanRepositoryVisibility;
 	withheldProofPairs: number;
 };
 
@@ -7478,6 +7482,8 @@ export type ScanReportProblem = {
 	problem: Problem;
 	resultId: string;
 };
+
+export type ScanRepositoryVisibility = "PUBLIC" | "NOT_PUBLIC" | "UNCONFIRMED";
 
 export type ScanSummary = {
 	baselineScanId?: string;
@@ -23846,6 +23852,10 @@ export type ExportScanSarifData = {
 };
 
 export type ExportScanSarifErrors = {
+	/**
+	 * The scan has not finished, its repository source is unavailable, Hephaestus last recorded the repository as not public, or no sync confirmed it public within the maximum age: the export covers public repositories only (ADR 0125 decision 7)
+	 */
+	409: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

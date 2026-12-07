@@ -79,6 +79,19 @@ public class ScanExportService {
         var summary = query.summary(review);
         if (summary.repository().url() == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
+        // Judged at export time, not when the scan ran, from the visibility Hephaestus last recorded and its
+        // confirmation window (ADR 0125 decision 7).
+        switch (query.repositoryVisibility(review)) {
+            case PUBLIC -> {}
+            case NOT_PUBLIC ->
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The export covers public repositories only.");
+            // The daily sync confirms a public repository again; a stopped or failing sync never does.
+            case UNCONFIRMED ->
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Hephaestus has not confirmed recently that this repository is public. The export covers public"
+                                + " repositories only.");
+        }
         var exportVersions = new HashMap<>(versions
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,

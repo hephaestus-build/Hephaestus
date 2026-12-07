@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.integration.core.framework.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -72,12 +73,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         r.visibility = 'PUBLIC' AND NOT r.is_private
             AND EXISTS (SELECT 1 FROM identity_provider p WHERE p.id = r.provider_id AND p.type IN ('GITHUB', 'GITLAB'))
         """;
-    String PUBLIC_MONITOR = """
-        m.unavailable_since IS NULL
-          AND m.repository_visibility_confirmed_at = m.public_observation_at
-          AND m.repository_visibility_confirmed_at > statement_timestamp() - make_interval(secs => :visibilityMaxAgeSeconds)
-          AND m.repository_visibility_confirmed_at <= statement_timestamp()
-        """;
+    String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R + ")";
     String REPOSITORY_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm"

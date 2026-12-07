@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspace;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.integration.core.framework.MonitoredRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -201,4 +202,14 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             @Param("providerCount") int providerCount,
             @Param("storedCount") long storedCount,
             @Param("repairIncompleteCoverage") boolean repairIncompleteCoverage);
+
+    /** Whether this monitor confirmed its repository public recently ({@link PublicRepositoryVisibility}). */
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspaceId"
+                    + " AND m.id = :monitorId AND " + PublicRepositoryVisibility.MONITOR + ")",
+            nativeQuery = true)
+    boolean confirmedPublic(
+            @Param("workspaceId") long workspaceId,
+            @Param("monitorId") long monitorId,
+            @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 }

@@ -183,8 +183,8 @@
     {
       "name": "hephaestus.public-activity.repository-visibility-max-age",
       "type": "java.time.Duration",
-      "description": "How recently a sync must have confirmed that a repository is public for its work to appear on public activity pages. Must be positive. Accepts 48h, 2d, PT48H.",
-      "sourceType": "de.tum.cit.aet.hephaestus.activity.overview.PublicRepositoryVisibility"
+      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages and for a scan of it to export as SARIF. Must be positive. Accepts 48h, 2d, PT48H.",
+      "sourceType": "de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility"
     },
     {
       "name": "spring.datasource.hikari.maximum-pool-size",

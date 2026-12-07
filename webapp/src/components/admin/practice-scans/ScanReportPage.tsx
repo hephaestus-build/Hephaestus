@@ -146,6 +146,17 @@ function BackToScans({ workspaceSlug }: { workspaceSlug: string }) {
 
 /** Takes focus when a stopped scan takes Cancel scan with it. */
 const EXPORT_SARIF_ID = "scan-report-export-sarif";
+const EXPORT_PUBLIC_ONLY_ID = "scan-report-export-public-only";
+const PUBLIC_ONLY_REASON: Record<
+	ScanReport["availability"]["repositoryVisibility"],
+	string | undefined
+> = {
+	PUBLIC: undefined,
+	NOT_PUBLIC:
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as not public.",
+	UNCONFIRMED:
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
+};
 
 function ScanHeading({ scan }: { scan: ScanDetail }) {
 	return (
@@ -210,6 +221,8 @@ function LoadedReport({
 	const keepFocusOnReport = useFocusOnLeave(EXPORT_SARIF_ID);
 	const { counts } = report;
 	const nothingCounted = countedNothing({ status: scan.status, counts });
+	// The server refuses the export too; the reason shows before anyone tries (ADR 0125 decision 7).
+	const exportRefusal = PUBLIC_ONLY_REASON[report.availability.repositoryVisibility];
 	return (
 		<PageLayout>
 			<div className="space-y-2">
@@ -259,12 +272,23 @@ function LoadedReport({
 								pending={exportSarif.pending}
 								type="button"
 								variant="outline"
-								disabled={exportSarif.pending || report.availability.expired}
+								disabled={
+									exportSarif.pending || report.availability.expired || exportRefusal !== undefined
+								}
+								aria-describedby={exportRefusal === undefined ? undefined : EXPORT_PUBLIC_ONLY_ID}
 								onClick={exportSarif.onRun}
 							>
 								<DownloadIcon aria-hidden />
 								{exportSarif.pending ? "Exporting SARIF…" : "Export SARIF"}
 							</Button>
+						)}
+						{!active && exportRefusal !== undefined && (
+							<p
+								id={EXPORT_PUBLIC_ONLY_ID}
+								className="max-w-xs text-right text-sm text-muted-foreground"
+							>
+								{exportRefusal}
+							</p>
 						)}
 					</div>
 				</header>
