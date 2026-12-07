@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -46,15 +45,6 @@ public class SlackWorkspaceContentEraser {
     /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
     public void eraseWorkspace(long workspaceId) {
-        eraseWorkspace(workspaceId, false);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void purgeWorkspace(long workspaceId) {
-        eraseWorkspace(workspaceId, true);
-    }
-
-    private void eraseWorkspace(long workspaceId, boolean purge) {
         events.deleteHandledByHeader(workspaceId, "slack", ProviderEvent.PRODUCER, Producer.MENTOR.name());
         actions.eraseKinds(
                 workspaceId,
@@ -75,7 +65,6 @@ public class SlackWorkspaceContentEraser {
         conversationEntries.redactCopyingToolResults(workspaceId, null, true);
         conversations.clearSlackIdentities(workspaceId);
         slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
-        if (purge) mentorRows.lockWorkspaceSources(workspaceId);
         mentorRows.eraseSlackRows(workspaceId);
     }
 }

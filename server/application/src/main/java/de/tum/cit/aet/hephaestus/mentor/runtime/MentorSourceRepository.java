@@ -19,10 +19,6 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
-    /** Locks the workspace's mentor sources in id order. Returns the number of sources locked. */
-    @Query(value = "SELECT public.mentor_lock_workspace_sources(:workspaceId)", nativeQuery = true)
-    int lockWorkspaceSources(@Param("workspaceId") long workspaceId);
-
     /**
      * The workspace's own rows: its teams' questions and every Slack question, with every effect of the workspace,
      * locking the sources first as intake does. A person's app questions stay. Returns the sources erased.
@@ -171,8 +167,14 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
      * Fences the request's delivery, and stops it when it is still live. A settled request keeps its terminal state:
      * only its unsent effects are fenced.
      */
+    @Modifying
     @Query(value = """
-            SELECT public.mentor_end_personal_delivery(ARRAY[CAST(:id AS uuid)], :account, :fence, 'STOPPED', :fence)
+            UPDATE mentor_request
+               SET delivery_generation = delivery_generation + 1, delivery_fence = :fence,
+                   end_reason = CASE WHEN state IN ('OPEN', 'RUNNING') THEN :fence ELSE end_reason END,
+                   settled_at = CASE WHEN state IN ('OPEN', 'RUNNING') THEN clock_timestamp() ELSE settled_at END,
+                   state = CASE WHEN state IN ('OPEN', 'RUNNING') THEN 'STOPPED' ELSE state END
+             WHERE id = :id AND account_id = :account AND owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int stop(@Param("id") UUID id, @Param("account") long account, @Param("fence") String fence);
 

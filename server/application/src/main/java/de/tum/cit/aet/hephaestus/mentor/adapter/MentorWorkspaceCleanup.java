@@ -16,11 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
  * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
  * workspace purge erases the Slack questions and the teams' questions. Both erase the Slack places with their answers.
  * A person's app questions and places stay: the account owns its mentoring history, and the workspace is only their
- * work context. The purge ends their open requests and removes their workspace effects. A second call erases nothing.
+ * work context. A second call erases nothing.
  *
- * <p>The Slack purge contributor (order -200) locks every mentor source of the workspace in id order before it erases
- * the Slack rows. This matches the member erasure order. The locks stay held through this contributor (order 10),
- * which ends the remaining requests and erases the teams' mentor rows before the project teams go (order 20).
+ * <p>The purge runs this before it deletes the workspace's project teams (order 20). It locks the sources first and by
+ * id, as a member's erasure does, so the two wait for each other instead of deadlocking. The team deletion then finds
+ * only rows that name no person, which no member's erasure locks.
  */
 @Order(10)
 @Component
@@ -30,11 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, WorkspacePurgeContributor {
     private final MentorSourceRepository sources;
     private final MentorPlaceRepository places;
-
-    @Override
-    public void lockWorkspaceSources(long workspaceId) {
-        var _ = sources.lockWorkspaceSources(workspaceId);
-    }
 
     @Override
     public void eraseSlackRows(long workspaceId) {
