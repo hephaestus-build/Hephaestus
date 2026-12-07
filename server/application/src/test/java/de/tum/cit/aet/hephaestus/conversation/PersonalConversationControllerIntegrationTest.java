@@ -164,6 +164,23 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                             "SELECT count(*) FROM mentor_message WHERE account_id = ?", Integer.class, account))
                     .isZero());
         }
+
+        @Test
+        void shouldDeleteAnEntryWhenAppQuestionsAreTurnedOff() {
+            setUpPersonalModel();
+            Asked asked = ask(account, null, "Take this back", null);
+
+            disabledClient
+                    .delete()
+                    .uri(PATH + "/entries/{id}", asked.receipt().questionId())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isNoContent()
+                    .expectBody(Void.class);
+
+            notFound(get(TURN, asked.receipt().requestId()));
+        }
     }
 
     @Test
