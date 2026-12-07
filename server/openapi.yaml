@@ -22559,6 +22559,26 @@ components:
       required:
       - description
       - title
+    ElementAnchor:
+      type: object
+      description: The element that the citation names in the reviewed version.
+      properties:
+        elementId:
+          type: string
+        kind:
+          type: string
+        label:
+          type: string
+        snapshotKey:
+          type: string
+        versionId:
+          type: string
+      required:
+      - elementId
+      - kind
+      - label
+      - snapshotKey
+      - versionId
     EmailDeliveryResultOutcome:
       type: string
       enum:
@@ -22622,6 +22642,10 @@ components:
     EvidenceCitation:
       type: object
       properties:
+        anchor:
+          anyOf:
+          - $ref: "#/components/schemas/ElementAnchor"
+          - type: "null"
         commit:
           type:
           - string
@@ -22659,6 +22683,7 @@ components:
           - $ref: "#/components/schemas/CitationProof"
           - type: "null"
       required:
+      - anchor
       - commit
       - endLine
       - path
@@ -31458,6 +31483,10 @@ components:
           - string
           - "null"
           format: date-time
+        anchor:
+          anyOf:
+          - $ref: "#/components/schemas/ElementAnchor"
+          - type: "null"
         capturedAt:
           type:
           - string
@@ -31538,6 +31567,7 @@ components:
             work; null unless currentness is UNVERIFIABLE.
       required:
       - acceptedAt
+      - anchor
       - capturedAt
       - currentness
       - disagreedAt

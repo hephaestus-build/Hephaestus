@@ -2111,6 +2111,17 @@ export type EditProductFeedbackDraft = {
 	title: string;
 };
 
+/**
+ * The element that the citation names in the reviewed version.
+ */
+export type ElementAnchor = {
+	elementId: string;
+	kind: string;
+	label: string;
+	snapshotKey: string;
+	versionId: string;
+};
+
 export type EmailDeliveryResultOutcome =
 	| "SENT"
 	| "EXPIRED"
@@ -2162,6 +2173,7 @@ export type ErasureRequest = {
 };
 
 export type EvidenceCitation = {
+	anchor: ElementAnchor | null;
 	commit: string | null;
 	endLine: null | number;
 	path: string | null;
@@ -6826,6 +6838,7 @@ export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WI
 
 export type ReviewProblem = {
 	acceptedAt: string | null;
+	anchor: ElementAnchor | null;
 	/**
 	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
