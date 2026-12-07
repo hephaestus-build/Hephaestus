@@ -98,8 +98,8 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
         when(feedback.deliveredOnWork(1, 2, 5, job.getReviewId(), 100))
                 .thenReturn(List.of(entry(
                         5, FeedbackDestination.ON_WORK, deliveredAt, "Public feedback", UUID.randomUUID(), false)));
-        assertThatThrownBy(() -> source.publicSameItemFeedback(
-                        job, List.of(RuntimeReviewTestData.assignment(5L, null))))
+        assertThatThrownBy(
+                        () -> source.publicSameItemFeedback(job, List.of(RuntimeReviewTestData.assignment(5L, null))))
                 .isInstanceOf(ResultAdmissionService.PublicHistoryRefusedException.class)
                 .hasMessage("Historical feedback has no complete copy authority");
     }

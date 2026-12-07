@@ -984,7 +984,8 @@ A checked answer returns a draft ID. Nothing is stored, and only a commit admits
 
 The public history of the work is the developer's delivered copies on the work of the same item, from other reviews.
 Its query selects only those rows, before it applies the limit.
-Thus a private row of the same developer is never read, and newer private rows never push an older copy on the work off the page.
+Thus the read never sees a private row of the same developer.
+Newer private rows also never push an older copy on the work off the page.
 A workspace, item or review ID of another place resolves to nothing.
 
 `WorkPlaceShadowComparisonTest` compares it with `review_compose` on the composition eval cases, the replay cases and the golden scenarios.
@@ -1358,6 +1359,7 @@ On GitHub it reopens when one of them comes back. On GitLab it stays resolved, a
 One `RESOLVE_FEEDBACK_THREAD` action changes one thread, on GitHub and GitLab.
 The action records the writing account before it writes, so the thread event of its own write is not read as a person's.
 A person's resolve or reopen, or an event without an actor, ends Hephaestus's changes to that thread.
+
 A person's reply after the note keeps Hephaestus from resolving the thread. A reply does not stop a reopen.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) § Update — 2026-11-21: problem lineage resolves and reopens threads owns the rules.
 

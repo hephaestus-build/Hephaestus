@@ -1156,7 +1156,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var now = Instant.now();
                 var hidden = new ArrayList<UUID>();
                 for (var destination : List.of(
-                        FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION, FeedbackDestination.ON_WORK))
+                        FeedbackDestination.PRACTICE_PAGE,
+                        FeedbackDestination.CONVERSATION,
+                        FeedbackDestination.ON_WORK))
                     hidden.add(feedback.saveAndFlush(Feedback.builder()
                                     .id(UUID.randomUUID())
                                     .workspaceId(review.workspaceId())
@@ -1194,9 +1196,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
                 // Each mix of a valid ID of the other work place, or of its workspace, with this one's.
                 var mixed = List.of(
-                        new SealedReviewRef(own.workspaceId(), foreign.reviewId(), foreign.jobId(), foreign.admissionDigest()),
+                        new SealedReviewRef(
+                                own.workspaceId(), foreign.reviewId(), foreign.jobId(), foreign.admissionDigest()),
                         new SealedReviewRef(foreign.workspaceId(), own.reviewId(), own.jobId(), own.admissionDigest()),
-                        new SealedReviewRef(own.workspaceId(), own.reviewId(), foreign.jobId(), foreign.admissionDigest()),
+                        new SealedReviewRef(
+                                own.workspaceId(), own.reviewId(), foreign.jobId(), foreign.admissionDigest()),
                         new SealedReviewRef(own.workspaceId(), own.reviewId(), own.jobId(), foreign.admissionDigest()));
                 for (var ref : mixed) {
                     assertThat(workPlaces.prompt(ref)).as("%s", ref).isEmpty();

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,8 +49,8 @@ final class PlaceTools {
             @Nullable String publicationContext,
             String tool,
             String arguments) {
-        var parts = List.of(
-                handoffDigest, publicHistory, Objects.requireNonNullElse(publicationContext, ""), tool, arguments);
+        String context = publicationContext == null ? "" : publicationContext;
+        List<String> parts = List.of(handoffDigest, publicHistory, context, tool, arguments);
         // Each part is length-prefixed, so no two different calls join to the same bytes.
         var joined = new StringBuilder();
         for (var part : parts) joined.append(part.length()).append(':').append(part);

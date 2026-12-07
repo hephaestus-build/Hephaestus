@@ -411,7 +411,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     void shouldReadNoCopyOnTheWorkOfAnotherWorkspaceItemOrTheExcludedReview() {
         var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var other = createWorkspace(
-                "feedback-tests-other", "Other feedback tests", "feedback-org-other", AccountType.ORG, persistUser("other-owner"));
+                "feedback-tests-other",
+                "Other feedback tests",
+                "feedback-org-other",
+                AccountType.ORG,
+                persistUser("other-owner"));
         assertThat(ensureAdminMembership(other).getAccountId()).isEqualTo(developerId);
         long otherItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
@@ -451,8 +455,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", developerId);
             assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                     .isEmpty();
-            assertThat(onWork(10))
-                    .isEmpty();
+            assertThat(onWork(10)).isEmpty();
         } finally {
             jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", developerId);
         }
@@ -851,9 +854,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
                 reviewId);
 
-        var publicHistory = Objects.requireNonNull(onWork(1)
-                .getFirst()
-                .publicHistory());
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
 
         // Only the practice whose every note is closed: not the one that only the summary carries, nor the mixed one.
         assertThat(publicHistory.path("closedPractices").valueStream().map(JsonNode::asString))
@@ -928,9 +929,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
                 reviewId);
 
-        var publicHistory = Objects.requireNonNull(onWork(1)
-                .getFirst()
-                .publicHistory());
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
 
         var cites = new HashMap<String, JsonNode>();
         publicHistory
@@ -998,9 +997,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         argThat(refs -> refs.containsAll(threads) && refs.size() == threads.size())))
                 .thenReturn(Map.of(threads.get(0), true, threads.get(1), false));
 
-        var publicHistory = Objects.requireNonNull(onWork(1)
-                .getFirst()
-                .publicHistory());
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
 
         var threadStates = new HashMap<String, JsonNode>();
         publicHistory
