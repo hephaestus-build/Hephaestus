@@ -80,8 +80,7 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
     }
 
     /**
-     * Whether the team item still stands. Which person may read it is the reader's check: a current member of the team,
-     * or the workspace's staff.
+     * Whether the team item still stands. Which person may read it is the reader's check: a current member of the team.
      */
     @Override
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
