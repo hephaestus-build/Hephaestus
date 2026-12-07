@@ -524,11 +524,14 @@ The purged workspace keeps its row, so that nobody else can take its slug.
 Person erasure removes the login from a purged workspace:
 
 - The slug, the account login and the connection names become `erased-<id>`.
+  If that name is taken, or is a form of the person's login such as `erased_<id>`, they become `erased-<id>-<n>`.
 - The display name becomes `Erased workspace`.
 - The connection settings lose the login.
 - The old slug stays reserved, so that nobody else can take it.
   For this, Hephaestus keeps a keyed hash of the slug, never the slug itself.
   It keeps the same for the slug that the login names.
+  If another workspace uses that slug now, the slug stays the name of that workspace.
+  A form of the person's login that is one of the names above, such as `erased_<id>`, stays reserved the same way.
 
 Erasure needs the system key, which the `prod` profile always has.
 If the person asks for the login to go, purge their personal workspace first, then request the erasure.

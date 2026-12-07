@@ -85,6 +85,11 @@ public class WorkspaceSlugService {
                 && !workspaceSlugHistoryRepository.existsByOldSlug(slug);
     }
 
+    /** Whether a workspace uses this slug now, as opposed to an earlier slug that only a reservation keeps. */
+    public boolean isCurrentSlug(String slug) {
+        return workspaceRepository.existsByWorkspaceSlug(slug);
+    }
+
     /**
      * Whether a slug of either kind is reserved: as itself, or as the keyed token that an erased namespace or an ended
      * personal space keeps instead. The database cannot check the token, whose key it never holds, so every creator
@@ -101,6 +106,12 @@ public class WorkspaceSlugService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void retire(String slug) {
         reservations.release(slug);
+        reservations.reserve(erasedNamespaces.slugToken(slug));
+    }
+
+    /** Reserves a slug only as its keyed token, in the caller's transaction, so {@link #isReserved} answers true. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reserveAsToken(String slug) {
         reservations.reserve(erasedNamespaces.slugToken(slug));
     }
 
