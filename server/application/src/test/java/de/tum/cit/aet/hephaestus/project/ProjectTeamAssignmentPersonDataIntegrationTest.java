@@ -32,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest {
@@ -191,8 +192,13 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         assertThat(store.export(beforeDisconnect, scope))
                 .extracting(row -> row.path("id").asString())
                 .containsExactly(applied.toString());
-        personData.requestErasure(request, admin, true, false);
-        personData.run(request);
+        // The disconnect changes what the preview listed, so the administrator previews again.
+        assertThatThrownBy(() -> personData.requestErasure(request, admin, true, false))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("The preview scope changed");
+        UUID again = personData.preview(admin, subject, List.of()).request().getId();
+        personData.requestErasure(again, admin, true, false);
+        personData.run(again);
 
         assertThat(exists(applied)).isFalse();
         assertThat(exists(pending)).isTrue();
