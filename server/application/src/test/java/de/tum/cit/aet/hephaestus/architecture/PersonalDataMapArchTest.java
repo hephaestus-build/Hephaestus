@@ -77,6 +77,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
+            // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
+            // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
+            "workspace_namespace_erasure_connection",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
@@ -528,8 +532,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "product_feedback_filing.publish_requested_by",
             "A Hephaestus maintainer's GitHub login on another person's report. It goes when that report is erased",
             "workspace.account_login",
-            "The namespace of the workspace's repositories. InstallationAccountPersonDataStore replaces it in a purged"
-                    + " workspace, which keeps its row");
+            "The namespace of the workspace's repositories. ErasedNamespaces replaces it in a purged workspace, which"
+                    + " keeps its row");
 
     private static final Pattern TARGET = Pattern.compile("^\\s*(?:\\w+\\.)?\"?(\\w+)\"?\\s*=");
     private static final Pattern END_OF_SET = Pattern.compile("(?i)(where|from|returning)\\b");

@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -106,6 +107,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
@@ -126,6 +128,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -245,6 +249,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaceLifecycle;
 
     @Autowired
     private MembershipRepository memberships;
@@ -749,7 +756,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the purged personal workspace keeps no login")
                 .containsEntry("slug", erasedSlug)
                 .containsEntry("display_name", "Erased workspace")
-                .containsEntry("connection_name", erasedSlug)
+                .containsEntry("connection_name", "Erased connection")
                 .containsEntry("has_login", false);
         assertThat(erased.toString()).doesNotContainIgnoringCase("target-login");
         assertThat(erased).containsEntry("account_login", erasedSlug);
@@ -769,8 +776,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The person's own workspace still existed when the installation step ran, so it kept the login. It is purged while
-     * the request is stopped, and Resume finds a new installation. The pass after the Resume takes both (#5258).
+     * The person's own workspace still existed when the installation step ran, so the step left it to its purge. It is
+     * purged while the request is stopped. The purge takes the login, and the Resume completes the erasure (#5258,
+     * #6172).
      */
     @Test
     void shouldEraseTheLoginOfAWorkspacePurgedWhileTheRequestWasStopped() {
@@ -792,18 +800,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
         personData.requestErasure(requestId, administratorId, false, false);
-        // The installation step ran while the workspace existed, then a later store failed.
-        jdbc.update(
-                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',completed_json=?"
-                        + " WHERE id=?",
-                mapper.writeValueAsString(
-                        Map.of("installation_account", new PersonDataStoreReceipt(0, Instant.now(), administratorId))),
-                requestId);
-        jdbc.update(
-                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?", kept);
-        long added = installation("stopped-added", "stopped-login", AccountType.USER);
-        jdbc.update(
-                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?", added);
+        // The installation step runs while the workspace exists, then a later store fails.
+        runStoppingAtTheAccountStep(requestId, targetId);
+        workspaceLifecycle.purgeWorkspace("stopped-kept");
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
@@ -812,15 +811,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
                         .get("installation_account"))
-                .isEqualTo(2L);
-        for (long connection : List.of(kept, added))
-            assertThat(jdbc.queryForObject(
-                            "SELECT w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id"
-                                    + " WHERE c.id=?",
-                            String.class,
-                            connection))
-                    .as("the purged workspace keeps no login")
-                    .startsWith("erased-");
+                .as("the purge erased the namespace, not the step")
+                .isZero();
+        assertThat(namespace(kept))
+                .as("the purged workspace keeps no login")
+                .containsEntry("account_login", "erased-" + namespace(kept).get("id"))
+                .containsEntry("erased", true)
+                .containsEntry("awaiting", 0L);
     }
 
     /**
@@ -879,7 +876,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     .as("the purged workspace keeps no login")
                     .isNotEqualTo(chosen)
                     .isEqualTo(workspace.get("slug"));
-            assertThat(workspace.get("connection_name")).isEqualTo(workspace.get("slug"));
+            assertThat(workspace.get("connection_name")).isEqualTo("Erased connection");
         }
     }
 
@@ -928,8 +925,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
                         + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 connection);
+        assertThat(erased).containsEntry("connection_name", "Erased connection");
         String label = workspaceSlugs.label(login);
-        assertThat(erased.values())
+        assertThat(List.of(erased.get("slug"), erased.get("account_login")))
                 .as("no name keeps the person's login, in any case or as a slug label")
                 .allSatisfy(name -> {
                     assertThat(String.valueOf(name)).startsWith("erased-" + workspaceId + "-");
@@ -980,9 +978,174 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("owned-name-install", namespaceReservations.slugToken("owned-name"));
     }
 
+    /** The person erased, and their personal workspace installed with one GitHub connection; returns that connection. */
+    private long erasableInstallation(long nativeId, String login, String slug) {
+        Account target = accounts.saveAndFlush(new Account("Target"));
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        users.saveAndFlush(TestUserFactory.createUser(nativeId, login, github));
+        link(target, github, Long.toString(nativeId), null);
+        erasedAccount = Objects.requireNonNull(target.getId());
+        return installation(slug, login, AccountType.USER);
+    }
+
+    private long erasedAccount;
+
+    private UUID previewErasure() {
+        Account administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID requestId = personData
+                .preview(administratorId, erasedAccount, List.of())
+                .request()
+                .getId();
+        erasingAdministrator = administratorId;
+        return requestId;
+    }
+
+    private long erasingAdministrator;
+
+    private void eraseAndComplete(UUID requestId) {
+        personData.requestErasure(requestId, erasingAdministrator, false, false);
+        personData.run(requestId);
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private Map<String, @Nullable Object> namespace(long connection) {
+        return jdbc.queryForMap(
+                "SELECT w.id, w.slug, w.account_login, w.display_name, w.namespace_erased_at IS NOT NULL AS erased,"
+                        + " w.namespace_erasure_pending_at IS NOT NULL AS pending, c.display_name AS connection_name,"
+                        + " (c.config->'orgLogin') IS NOT NULL AS has_login,"
+                        + " (SELECT count(*) FROM workspace_namespace_erasure_connection e WHERE e.workspace_id=w.id)"
+                        + " AS awaiting FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                connection);
+    }
+
     /**
-     * A Resume that adds a row runs the installation step again over its whole selection, also over a namespace that it
-     * erased before. That run no longer sees the person's login, and still takes no form of it (#6172).
+     * #6172: the person's personal workspace still existed when the erasure ran and completed. The erasure leaves its
+     * namespace to the workspace's purge, which removes the login later.
+     */
+    @Test
+    void shouldEraseTheLoginOfAPersonalWorkspacePurgedAfterTheErasureCompleted() {
+        long connection = erasableInstallation(4848L, "purged-later", "purged-later-install");
+        UUID requestId = previewErasure();
+
+        eraseAndComplete(requestId);
+
+        assertThat(namespace(connection))
+                .as("the live workspace keeps its login and waits for its purge")
+                .containsEntry("account_login", "purged-later")
+                .containsEntry("pending", true)
+                .containsEntry("awaiting", 1L)
+                .containsEntry("erased", false);
+
+        workspaceLifecycle.purgeWorkspace("purged-later-install");
+
+        var erased = namespace(connection);
+        String erasedSlug = "erased-" + erased.get("id");
+        assertThat(erased)
+                .containsEntry("slug", erasedSlug)
+                .containsEntry("account_login", erasedSlug)
+                .containsEntry("display_name", "Erased workspace")
+                .containsEntry("connection_name", "Erased connection")
+                .containsEntry("has_login", false)
+                .containsEntry("erased", true)
+                .containsEntry("pending", false)
+                .containsEntry("awaiting", 0L);
+    }
+
+    /** #6172: a row key names the workspace too, so a connection deleted before the step still marks it. */
+    @Test
+    void shouldLeaveTheWorkspaceOfAConnectionDeletedBeforeTheStepToItsPurge() {
+        long connection = erasableInstallation(4949L, "deleted-connection", "deleted-connection-install");
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+        UUID requestId = previewErasure();
+        personData.requestErasure(requestId, erasingAdministrator, false, false);
+        jdbc.update("DELETE FROM connection WHERE id=?", connection);
+
+        personData.run(requestId);
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        workspaceLifecycle.purgeWorkspace("deleted-connection-install");
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT account_login, namespace_erased_at IS NOT NULL AS erased FROM workspace WHERE id=?",
+                        workspaceId))
+                .containsEntry("account_login", "erased-" + workspaceId)
+                .containsEntry("erased", true);
+    }
+
+    /** #6172: the step renames a workspace once; running it again over the same rows changes nothing. */
+    @Test
+    void shouldRenameAnErasedWorkspaceOnlyOnce() {
+        long connection = erasableInstallation(5050L, "renamed-once", "renamed-once-install");
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+        jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
+        UUID requestId = previewErasure();
+        eraseAndComplete(requestId);
+        var first = namespace(connection);
+        var store = registry.stores().stream()
+                .filter(candidate -> candidate.store().equals("installation_account"))
+                .findFirst()
+                .orElseThrow();
+        var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                Map.of("id", Long.toString(connection), "workspace_id", Long.toString(workspaceId)))));
+
+        Long again =
+                transactions.execute(status -> store.erase(selection, new PersonScope(null, List.of(), List.of())));
+
+        assertThat(again).as("nothing left to erase").isZero();
+        assertThat(namespace(connection))
+                .containsEntry("slug", first.get("slug"))
+                .containsEntry("account_login", first.get("account_login"))
+                .containsEntry("erased", true);
+    }
+
+    /** #6172: a purge with no namespace left for it keeps the login, as before. */
+    @Test
+    void shouldKeepTheLoginWhenNoErasureLeftTheNamespaceForThePurge() {
+        long connection = installation("kept-namespace", "kept-namespace", AccountType.USER);
+
+        workspaceLifecycle.purgeWorkspace("kept-namespace");
+
+        assertThat(namespace(connection))
+                .containsEntry("account_login", "kept-namespace")
+                .containsEntry("erased", false);
+    }
+
+    /**
+     * #6172: a purge holds the workspace while the erasure's step runs. The step waits for the purge, then finds the
+     * workspace purged with nothing left for it, and erases the namespace itself, once.
+     */
+    @Test
+    void shouldEraseTheNamespaceOnceWhenAPurgeHoldsTheWorkspaceDuringTheStep() throws Exception {
+        long connection = erasableInstallation(5151L, "held-by-purge", "held-by-purge-install");
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+        UUID requestId = previewErasure();
+        personData.requestErasure(requestId, erasingAdministrator, false, false);
+        var purge = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspaceId);
+            jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
+        });
+        var pass = CompletableFuture.runAsync(() -> personData.run(requestId));
+        purge.commitAfter(pass);
+        pass.get(30, TimeUnit.SECONDS);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(namespace(connection))
+                .containsEntry("account_login", "erased-" + workspaceId)
+                .containsEntry("erased", true)
+                .containsEntry("awaiting", 0L);
+    }
+
+    /**
+     * A Resume that adds a row leaves a namespace that the installation step erased before as it is, so the name it took
+     * is no form of the person's login either (#6172).
      */
     @ParameterizedTest
     @ValueSource(strings = {"erased-%d", "Erased-%d", "erased_%d"})
@@ -1039,25 +1202,48 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject(
-                        "SELECT w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
-                        String.class,
-                        added))
-                .as("the Resume added the second workspace, so the step ran again")
-                .startsWith("erased-");
+        var addedNamespace = jdbc.queryForMap(
+                "SELECT w.id, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                added);
+        assertThat(addedNamespace.get("account_login"))
+                .as("the Resume added the second workspace, and its pass erased it")
+                .isEqualTo("erased-" + addedNamespace.get("id"));
         var erased = jdbc.queryForMap(
-                "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
-                        + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                "SELECT w.slug, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 connection);
         String label = workspaceSlugs.label(login);
         assertThat(firstName).startsWith("erased-" + workspaceId + "-");
+        assertThat(erased.get("slug"))
+                .as("the erased namespace is not renamed twice")
+                .isEqualTo(firstName);
         assertThat(erased.values())
-                .as("the second run of the step takes no form of the person's login either")
+                .as("the erased namespace keeps no form of the person's login")
                 .allSatisfy(name -> {
                     assertThat(String.valueOf(name)).startsWith("erased-" + workspaceId + "-");
                     assertThat(String.valueOf(name)).isNotEqualToIgnoringCase(login);
                     assertThat(workspaceSlugs.label(String.valueOf(name))).isNotEqualTo(label);
                 });
+        assertThat(jdbc.queryForObject("SELECT display_name FROM connection WHERE id=?", String.class, connection))
+                .isEqualTo("Erased connection");
+    }
+
+    /** Runs the request's pass. The account step, which runs after the installation step, fails once, so it stops. */
+    private void runStoppingAtTheAccountStep(UUID requestId, long accountId) {
+        var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
+        ownerJdbc.execute("""
+                CREATE FUNCTION test_stop_account_step() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'test stops the account step'; END $$;
+                CREATE TRIGGER test_stop_account_step BEFORE UPDATE ON account
+                   FOR EACH ROW WHEN (NEW.id=%d AND NEW.status='DELETED')
+                   EXECUTE FUNCTION test_stop_account_step();
+                """.formatted(accountId));
+        try {
+            personData.run(requestId);
+        } finally {
+            ownerJdbc.execute(
+                    "DROP TRIGGER test_stop_account_step ON account; DROP FUNCTION test_stop_account_step();");
+        }
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
     }
 
     /** A workspace installed on a provider account with this login, and its GitHub connection. */

@@ -168,6 +168,8 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   2. The owner's history scope (`ConversationScopeFence`).
   3. The erasure's account and request rows, then its integration rows: workspace, connection, channel, collection, document, repository, item.
      The Outline sync shares the collection row after the write fence and before it writes a document, so a collection removal, which locks the row first, never leaves a document behind.
+     The installation step locks each selected workspace row `FOR UPDATE`, in id order, before it erases the namespace or leaves it for the purge.
+     A workspace purge holds that row too, and erases a namespace left for it in a contributor that takes no request row (`ErasedNamespacePurgeContributor`).
   4. The workspace's context fence (`ConversationContextFence`).
   5. Outbox actions, the sandbox, the turn, then its run.
   6. Feedback, then feedback copies.

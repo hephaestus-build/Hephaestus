@@ -372,4 +372,18 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("id") Long id, @Param("workspaceId") Long workspaceId, @Param("ciphertext") byte[] ciphertext);
 
     boolean existsByWorkspace_IdInAndCredentialsEncryptedIsNotNull(List<Long> workspaceIds);
+
+    @Query(
+            value = "SELECT display_name FROM connection WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[])) AND display_name IS NOT NULL",
+            nativeQuery = true)
+    List<String> findDisplayNamesForErasure(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = "UPDATE connection SET display_name = :label, config = config - 'orgLogin', version = version + 1"
+                    + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))"
+                    + " AND (display_name IS DISTINCT FROM :label OR config->'orgLogin' IS NOT NULL)",
+            nativeQuery = true)
+    int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
 }
