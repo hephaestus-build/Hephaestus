@@ -2618,6 +2618,11 @@ export const ConversationLinkSchema = {
 	type: "object",
 	description: "A practice result, problem or prepared feedback Hephaestus showed in a message",
 	properties: {
+		available: {
+			type: "boolean",
+			description:
+				"Whether the developer can still read it; false when it is gone or no longer theirs to read",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -2627,7 +2632,7 @@ export const ConversationLinkSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"The item (pull request, issue, conversation or document) it is about, when the developer may still read it: a problem's through its result",
+				"The item (pull request, issue, conversation or document) it is about: a problem's through its result; only when available",
 		},
 		kind: {
 			$ref: "#/components/schemas/ConversationLinkKind",
@@ -2635,14 +2640,14 @@ export const ConversationLinkSchema = {
 		practiceSlug: {
 			type: "string",
 			description:
-				"The practice it is about: a problem's through its result, feedback's when it is about one practice; absent when the developer can no longer read it",
+				"The practice it is about: a problem's through its result, feedback's when it is about one practice; only when available",
 		},
 		text: {
 			type: "string",
-			description: "Hephaestus's words about it, shown to the developer",
+			description: "Hephaestus's words about it, shown to the developer; only when available",
 		},
 	},
-	required: ["id", "kind", "text"],
+	required: ["available", "id", "kind"],
 } as const;
 
 export const ConversationLinkKindSchema = {

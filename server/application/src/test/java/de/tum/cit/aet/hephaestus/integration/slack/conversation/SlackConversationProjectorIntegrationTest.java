@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
@@ -37,10 +38,17 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider;
@@ -53,6 +61,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.integration.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -60,6 +69,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
+import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -71,6 +81,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -83,7 +94,6 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import okhttp3.Call;
-import okhttp3.Connection;
 import okhttp3.EventListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,6 +114,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Only complete admitted answers reach Slack, once, through the real outbox. */
 class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String FEEDBACK_TEXT = "Your review explains the tradeoff.";
+
     @Autowired
     private ApplicationContext context;
 
@@ -142,6 +154,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private PracticeModelTestFixtures practiceRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -616,6 +634,41 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         }
     }
 
+    /**
+     * B29: the answer's only content is feedback that the developer can no longer read. The turn did not fail, so Slack
+     * gets no failure notice: the reply is withdrawn, and nothing is posted.
+     */
+    @Test
+    void shouldWithdrawNotFailAReplyWhoseOnlySourceTheDeveloperCanNoLongerRead() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        String call = "call-" + UUID.randomUUID();
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.showFeedback(
+                                        ConversationLedgerFixtures.piId(),
+                                        "",
+                                        Map.of(call, UUID.randomUUID()),
+                                        "Say why you chose the cache."),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), call, "show_feedback", "Shown", false)),
+                        null,
+                        null,
+                        null,
+                        null));
+        posts();
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
     @Test
     void shouldRetryAReplyWhenTheCallIsCancelledDuringAdmissionAndSlackHistoryIsEmpty() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
@@ -977,7 +1030,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             }
 
             @Override
-            public void connectionAcquired(Call call, Connection connection) {
+            public void connectionAcquired(Call call, okhttp3.Connection connection) {
                 // The retry has its connection, and it has yet to enter the network interceptor.
                 if (requests.get() == 2 && deleted.compareAndSet(false, true)) {
                     entries.deleteMessage(workspace.getId(), asked.question().getId());
@@ -1354,9 +1407,13 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private UUID endWithFeedback(ConversationTurn running) {
-        String feedbackText = "Your review explains the tradeoff.";
         UUID feedback =
-                ConversationFeedbackRows.claimedBy(jdbc, workspace.getId(), account, running.getId(), feedbackText);
+                ConversationFeedbackRows.claimedBy(jdbc, workspace.getId(), account, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        return feedback;
+    }
+
+    private void endWithFeedback(ConversationTurn running, UUID feedback) {
         String call = "call-" + UUID.randomUUID();
         completion.end(
                 workspace.getId(),
@@ -1370,7 +1427,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                                         ConversationLedgerFixtures.piId(),
                                         "Here is what I saw.",
                                         Map.of(call, feedback),
-                                        feedbackText),
+                                        FEEDBACK_TEXT),
                                 ConversationLedgerFixtures.toolResult(
                                         ConversationLedgerFixtures.piId(), call, "show_feedback", "Shown", false),
                                 ConversationLedgerFixtures.answer(
@@ -1379,7 +1436,34 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         null,
                         null,
                         null));
-        return feedback;
+    }
+
+    private Result readableFeedbackSupport() {
+        long workspaceId = workspace.getId();
+        String team = "T" + workspaceId;
+        String channel = "CFEEDBACK";
+        String threadTs = "100.000001";
+        var connection = new Connection(
+                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        var thread = new SlackThreadTestSupport(jdbc);
+        thread.seedChannel(workspaceId, team, channel, "ACTIVE");
+        thread.seedThread(workspaceId, channel, threadTs, threadTs, 1, "{" + account + "}");
+        thread.seedMessage(workspaceId, team, channel, threadTs, null, "The review explains a tradeoff.");
+        long threadId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM slack_thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
+                Long.class,
+                workspaceId,
+                channel,
+                threadTs));
+        var work = practiceRows.work(workspace, "slack-feedback-support", ThreadEvents.THREAD.value(), threadId);
+        var result = practiceRows.result(work, account, FEEDBACK_TEXT);
+        jdbc.update("""
+                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+                VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
+                """, UUID.randomUUID(), workspaceId, work.job().getId());
+        return result;
     }
 
     @ParameterizedTest
@@ -1400,9 +1484,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldConfirmFeedbackOnlyAfterSlackReadbackConfirmsTheCompleteQuote() {
+        var support = readableFeedbackSupport();
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
-        UUID feedback = endWithFeedback(running);
+        UUID feedback =
+                ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
         when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
             throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
         }));
@@ -1410,6 +1497,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         ConversationReceipts.awaitSettled(jdbc);
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("UNCONFIRMED");
+        verify(slack)
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post -> post.blocks().getFirst() instanceof MarkdownBlock block
+                                && block.getText().contains("> " + FEEDBACK_TEXT)),
+                        any());
         when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
         attempt(asked);

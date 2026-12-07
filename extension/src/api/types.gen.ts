@@ -1323,22 +1323,26 @@ export type ConversationEntryVote = string;
  */
 export type ConversationLink = {
 	/**
+	 * Whether the developer can still read it; false when it is gone or no longer theirs to read
+	 */
+	available: boolean;
+	/**
 	 * The result, problem or feedback id, by kind
 	 */
 	id: string;
 	/**
-	 * The item (pull request, issue, conversation or document) it is about, when the developer may still read it: a problem's through its result
+	 * The item (pull request, issue, conversation or document) it is about: a problem's through its result; only when available
 	 */
 	itemId?: number;
 	kind: ConversationLinkKind;
 	/**
-	 * The practice it is about: a problem's through its result, feedback's when it is about one practice; absent when the developer can no longer read it
+	 * The practice it is about: a problem's through its result, feedback's when it is about one practice; only when available
 	 */
 	practiceSlug?: string;
 	/**
-	 * Hephaestus's words about it, shown to the developer
+	 * Hephaestus's words about it, shown to the developer; only when available
 	 */
-	text: string;
+	text?: string;
 };
 
 /**
