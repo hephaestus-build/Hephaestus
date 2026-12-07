@@ -67,9 +67,9 @@ final class StagedEvidence {
 
     static void merge(ObjectMapper mapper, ReviewCompositionBasis basis, List<StagedPractice> staged) {
         var files = new TreeMap<String, byte[]>();
-        basis.getPayload()
-                .path("files")
-                .properties()
+        basis.getPayload().path("files").properties().stream()
+                // The manifest keeps checkout provenance. The staged copies supply the cited bytes.
+                .filter(entry -> !entry.getKey().startsWith("repos/"))
                 .forEach(entry -> files.put(
                         entry.getKey(),
                         Base64.getDecoder().decode(entry.getValue().asString())));
