@@ -361,6 +361,7 @@ export { reportBrowserFaults } from "./sdk/reportBrowserFaults.gen.js";
 export { reportWebVitals } from "./sdk/reportWebVitals.gen.js";
 export { requestDataExport } from "./sdk/requestDataExport.gen.js";
 export { requestReview } from "./sdk/requestReview.gen.js";
+export { requestTeamReview } from "./sdk/requestTeamReview.gen.js";
 export { resetCatalogGroup } from "./sdk/resetCatalogGroup.gen.js";
 export { resetCatalogOrder } from "./sdk/resetCatalogOrder.gen.js";
 export { resetCatalogPractice } from "./sdk/resetCatalogPractice.gen.js";

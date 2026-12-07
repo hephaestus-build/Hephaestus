@@ -1724,6 +1724,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /admin/llm/call-pools/{id}",
 		"access": "reserved"
 	},

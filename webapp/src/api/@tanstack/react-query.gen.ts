@@ -987,6 +987,7 @@ export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.g
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen.js";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen.js";
 export { requestReviewMutation } from "./react-query/requestReview.gen.js";
+export { requestTeamReviewMutation } from "./react-query/requestTeamReview.gen.js";
 export { resetCatalogGroupMutation } from "./react-query/resetCatalogGroup.gen.js";
 export { resetCatalogOrderMutation } from "./react-query/resetCatalogOrder.gen.js";
 export { resetCatalogPracticeMutation } from "./react-query/resetCatalogPractice.gen.js";

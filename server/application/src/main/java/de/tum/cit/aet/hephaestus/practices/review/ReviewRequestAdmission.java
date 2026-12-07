@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -51,11 +53,19 @@ class ReviewRequestAdmission {
             if (prior.isPresent())
                 return new Admission.Replay(prior.orElseThrow().getId());
         }
-        if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM)
-            policy.refusal(workspace, request.itemId(), Objects.requireNonNull(request.requestedById()))
-                    .ifPresent(reason -> {
-                        throw new ReviewRequestRefused(reason);
-                    });
+        if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
+            long requester = Objects.requireNonNull(request.requestedById());
+            if (request.audience() == ReviewAudience.TEAM) {
+                if (policy.quotaExhausted(request.workspaceId(), requester))
+                    throw new ReviewRequestRejected(
+                            ReviewRequestRejected.Reason.REQUESTER_QUOTA_EXHAUSTED,
+                            "You asked for as many reviews in the last hour as one person may. Try again later.",
+                            ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
+            } else
+                policy.refusal(workspace, request.itemId(), requester).ifPresent(reason -> {
+                    throw new ReviewRequestRefused(reason);
+                });
+        }
         if (!workspace.active())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.WORKSPACE_INACTIVE, "The workspace is inactive.");

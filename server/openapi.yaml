@@ -18894,6 +18894,85 @@ paths:
       summary: List a team project's reviews
       tags:
       - Team reviews
+    post:
+      description: "A current member of the team asks for the review of a version\
+        \ that the team submitted, under the review setup that staff offered the team.\
+        \ Each version gets one review for each setup and set of practice versions:\
+        \ a repeat, or another member's request, returns that review. A review that\
+        \ failed or stopped partway can be asked for again."
+      operationId: requestTeamReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamReviewRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamReviewRequested"
+          description: The review of the version
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No version of a team project that the caller can ask a review\
+            \ for, or no such review setup"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The team or the version changed while the request ran, so\
+            \ no review was started"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The version was withdrawn or has expired, or the workspace\
+            \ reviews no such work now"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller's hourly requests or the workspace's AI budget are
+            used up
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask for a review of your team's version
+      tags:
+      - Team reviews
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage:
     get:
       description: "Each practice with its counts, and each file with what became\
@@ -34706,6 +34785,32 @@ components:
       required:
       - id
       - name
+    TeamReviewRequest:
+      type: object
+      description: |-
+        A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
+         that the member saw and the version. It needs no request key: the server keeps one review for each version, setup and
+         set of practice versions, so a repeat, or another member's request, returns the same review.
+      properties:
+        setupId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - setupId
+      - versionId
+    TeamReviewRequested:
+      type: object
+      description: "The team's review of the version: the one this request started,\
+        \ or the one the version already had."
+      properties:
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - reviewId
     TeamReviewSetup:
       type: object
       description: "The review setup that a team project is offered: one version,\

@@ -1033,6 +1033,9 @@ import type {
 	RequestReviewData,
 	RequestReviewErrors,
 	RequestReviewResponses,
+	RequestTeamReviewData,
+	RequestTeamReviewErrors,
+	RequestTeamReviewResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -11020,6 +11023,34 @@ export const listTeamReviews = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		...options,
+	});
+
+/**
+ * Ask for a review of your team's version
+ *
+ * A current member of the team asks for the review of a version that the team submitted, under the review setup that staff offered the team. Each version gets one review for each setup and set of practice versions: a repeat, or another member's request, returns that review. A review that failed or stopped partway can be asked for again.
+ */
+export const requestTeamReview = <ThrowOnError extends boolean = false>(
+	options: Options<RequestTeamReviewData, ThrowOnError>,
+): RequestResult<RequestTeamReviewResponses, RequestTeamReviewErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RequestTeamReviewResponses,
+		RequestTeamReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

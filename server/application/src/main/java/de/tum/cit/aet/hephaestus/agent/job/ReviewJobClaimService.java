@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -253,9 +254,7 @@ public class ReviewJobClaimService {
         if (refused) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
             job.cancel(
-                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED,
-                    "The review is team work, and no team AI rule lets a model read it.",
-                    Instant.now());
+                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, TeamAiPermission.NOT_PERMITTED, Instant.now());
             jobRepository.save(job);
             jobTelemetry.claimRefused("team_ai_not_permitted");
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);

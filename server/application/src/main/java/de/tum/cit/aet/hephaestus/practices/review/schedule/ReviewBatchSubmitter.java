@@ -65,6 +65,8 @@ public class ReviewBatchSubmitter {
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
                 case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                     throw new IllegalStateException("A batch review has no review setup", refusal);
+                case REQUESTER_QUOTA_EXHAUSTED ->
+                    throw new IllegalStateException("A batch review has no requester", refusal);
             };
         }
         return new SubmissionOutcome.Submitted();

@@ -275,6 +275,8 @@ public class ItemEventReviewListener {
             case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
             case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                 throw new IllegalStateException("An event review has no review setup", refusal);
+            case REQUESTER_QUOTA_EXHAUSTED ->
+                throw new IllegalStateException("Only a team's request counts its requester's quota so", refusal);
         };
         // A refusal that can pass keeps the whole window waiting, so its occasions still select when it is retried. A
         // conflict concerns the newest occasion's version only.
