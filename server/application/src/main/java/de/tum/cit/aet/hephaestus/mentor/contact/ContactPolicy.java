@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.conversation;
+package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Duration;
@@ -9,55 +9,64 @@ import java.time.ZonedDateTime;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/** Contact rules from ADR 0139. Each boundary supplies its current facts. */
-final class ContactPolicy {
+/**
+ * Contact rules from ADR 0139. Each boundary supplies its current facts; {@link ContactDecisions} reads the stored ones.
+ */
+public final class ContactPolicy {
 
     private static final Duration ACTIVITY_WINDOW = Duration.ofMinutes(2);
     private static final Duration ANSWER_DELAY = Duration.ofSeconds(30);
     private static final Duration ANSWER_LIFETIME = Duration.ofHours(1);
     private static final Duration CHECK_IN_GRACE = Duration.ofMinutes(30);
-    private static final Duration OFTEN_SPACING = Duration.ofHours(3);
+    static final Duration OFTEN_SPACING = Duration.ofHours(3);
 
     private ContactPolicy() {}
 
-    sealed interface Contact permits Answer, RequestedResult, Agreed, Unprompted {}
+    public sealed interface Contact permits Answer, RequestedResult, Agreed, Unprompted {}
 
-    record Answer(@Nullable Instant turnEndedAt) implements Contact {}
+    public record Answer(@Nullable Instant turnEndedAt) implements Contact {}
 
-    record RequestedResult() implements Contact {}
+    public record RequestedResult() implements Contact {}
 
-    record Agreed(boolean inScope, Instant dueAt, boolean slotSetInsideQuietHours) implements Contact {}
+    public record Agreed(Agreement agreement, Instant dueAt, boolean slotSetInsideQuietHours) implements Contact {}
 
-    sealed interface Trigger permits Update, WithheldCopy {}
+    /** Whether the check-in is in force and its scope covers the content (ADR 0133). */
+    public enum Agreement {
+        IN_SCOPE,
+        PAUSED,
+        OUTSIDE,
+    }
 
-    enum Update implements Trigger {
+    public sealed interface Trigger permits Update, WithheldCopy {}
+
+    public enum Update implements Trigger {
         NONE,
         NEW_ADMITTED_PROBLEM,
         MATERIAL_CHANGE_ON_AGREED_GOAL,
         AWAITED_RESULT,
     }
 
-    enum WithholdingReason {
+    public enum WithholdingReason {
         DEADLINE_PASSED,
         SECOND_GUARDRAIL_REFUSAL,
         APPROVAL_EXPIRED,
         OTHER,
     }
 
-    record WithheldCopy(WithholdingReason reason, Severity severity) implements Trigger {
+    public record WithheldCopy(WithholdingReason reason, Severity severity) implements Trigger {
         boolean qualifies() {
             return reason != WithholdingReason.OTHER && (severity == Severity.CRITICAL || severity == Severity.MAJOR);
         }
     }
 
-    enum Qualification {
+    public enum Qualification {
         CURRENT,
         MISSING,
         STALE,
     }
 
     /* The duplicate check excludes the current logical message when it runs again. */
-    record Unprompted(
+    public record Unprompted(
             Trigger trigger,
             Qualification qualification,
             boolean heldResult,
@@ -66,12 +75,12 @@ final class ContactPolicy {
             @Nullable Instant nextActiveHoursStart)
             implements Contact {}
 
-    enum Route {
+    public enum Route {
         APP,
         SLACK_DM,
     }
 
-    enum Transport {
+    public enum Transport {
         PUSH,
         EMAIL,
         SLACK_DM,
@@ -143,7 +152,7 @@ final class ContactPolicy {
     }
 
     /* The connection is for a foreground, live client in this workspace. */
-    record Attention(boolean seen, @Nullable Instant foregroundConnectedAt) {}
+    public record Attention(boolean seen, @Nullable Instant foregroundConnectedAt) {}
 
     /* A half-open interval in local wall time. Equal endpoints disable quiet hours. */
     record QuietHours(LocalTime start, LocalTime end) {
@@ -166,7 +175,7 @@ final class ContactPolicy {
         }
     }
 
-    enum Boundary {
+    public enum Boundary {
         DISPATCH,
         COMMIT,
         SEND,
@@ -181,7 +190,7 @@ final class ContactPolicy {
             Attention attention,
             Budget budget) {}
 
-    enum Reason {
+    public enum Reason {
         ELIGIBLE,
         ROUTE_UNAVAILABLE,
         STARTED_MESSAGES_DISABLED,
@@ -211,11 +220,11 @@ final class ContactPolicy {
         NOTIFICATION_SPACING,
     }
 
-    record Decision(Message message, @Nullable Route route, Delivery delivery) {}
+    public record Decision(Message message, @Nullable Route route, Delivery delivery) {}
 
     /* A refusal with a retry time holds the item. A refusal without one settles the attempt. */
-    record Message(Reason reason, @Nullable Instant retryAt) {
-        boolean eligible() {
+    public record Message(Reason reason, @Nullable Instant retryAt) {
+        public boolean eligible() {
             return reason == Reason.ELIGIBLE;
         }
     }
@@ -224,7 +233,7 @@ final class ContactPolicy {
      * A delivery time in the future requires a fresh evaluation at send. SLACK_REPLY is the answer
      * to a person's own message in Slack.
      */
-    record Delivery(
+    public record Delivery(
             Reason reason,
             @Nullable Transport transport,
             @Nullable Instant at) {}
@@ -260,8 +269,13 @@ final class ContactPolicy {
         if (restriction != Reason.ELIGIBLE) {
             return new Message(restriction, null);
         }
-        if (!agreed.inScope()) {
-            return new Message(Reason.OUTSIDE_AGREEMENT, null);
+        Reason agreement = switch (agreed.agreement()) {
+            case IN_SCOPE -> Reason.ELIGIBLE;
+            case PAUSED -> Reason.PAUSED;
+            case OUTSIDE -> Reason.OUTSIDE_AGREEMENT;
+        };
+        if (agreement != Reason.ELIGIBLE) {
+            return new Message(agreement, null);
         }
         Instant now = facts.now().toInstant();
         if (now.isBefore(agreed.dueAt())) {

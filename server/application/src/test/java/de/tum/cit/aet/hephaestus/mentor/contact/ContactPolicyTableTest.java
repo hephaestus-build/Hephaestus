@@ -1,30 +1,31 @@
-package de.tum.cit.aet.hephaestus.conversation;
+package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Agreed;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Answer;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Attention;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Boundary;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Budget;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Contact;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Controls;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Decision;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Delivery;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Facts;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Initiative;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Message;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Qualification;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.QuietHours;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Reason;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.RequestedResult;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Route;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Routing;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Transport;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Unprompted;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.Update;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.WithheldCopy;
-import de.tum.cit.aet.hephaestus.conversation.ContactPolicy.WithholdingReason;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreed;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreement;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Answer;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Attention;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Boundary;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Budget;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Contact;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Controls;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Decision;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Delivery;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Facts;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Initiative;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Message;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Qualification;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.QuietHours;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Reason;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.RequestedResult;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Routing;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Transport;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Unprompted;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Update;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.WithheldCopy;
+import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.WithholdingReason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -153,7 +154,7 @@ class ContactPolicyTableTest {
     })
     void shouldApplyTheAgreedSlotAndGraceAtDispatchAndCommit(long seconds, Reason reason) {
         Instant slot = MIDDAY.toInstant();
-        Agreed agreed = new Agreed(true, slot, false);
+        Agreed agreed = new Agreed(Agreement.IN_SCOPE, slot, false);
         ZonedDateTime time = MIDDAY.plusSeconds(seconds);
 
         for (Boundary boundary : Set.of(Boundary.DISPATCH, Boundary.COMMIT)) {
@@ -166,8 +167,8 @@ class ContactPolicyTableTest {
 
     @Test
     void shouldExemptAnExplicitQuietSlotAndRecheckADeferredNotificationAfterGrace() {
-        Agreed explicit = new Agreed(true, NIGHT.toInstant(), true);
-        Agreed ordinary = new Agreed(true, NIGHT.toInstant(), false);
+        Agreed explicit = new Agreed(Agreement.IN_SCOPE, NIGHT.toInstant(), true);
+        Agreed ordinary = new Agreed(Agreement.IN_SCOPE, NIGHT.toInstant(), false);
         assertThat(decide(explicit, NIGHT).delivery())
                 .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.PUSH, NIGHT.toInstant()));
         assertThat(decide(ordinary, NIGHT).delivery())
@@ -177,10 +178,13 @@ class ContactPolicyTableTest {
         Facts send = new Facts(ordinary, Boundary.SEND, morning, APP_PUSH, OPEN, UNSEEN, EMPTY_BUDGET);
         assertThat(ContactPolicy.decide(send).delivery())
                 .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.PUSH, MORNING));
-        assertThat(decide(new Agreed(false, NIGHT.toInstant(), true), NIGHT)
+        assertThat(decide(new Agreed(Agreement.OUTSIDE, NIGHT.toInstant(), true), NIGHT)
                         .message()
                         .reason())
                 .isEqualTo(Reason.OUTSIDE_AGREEMENT);
+        assertThat(decide(new Agreed(Agreement.PAUSED, NIGHT.toInstant(), true), NIGHT))
+                .isEqualTo(new Decision(
+                        new Message(Reason.PAUSED, null), Route.APP, new Delivery(Reason.NO_MESSAGE, null, null)));
     }
 
     @ParameterizedTest
@@ -511,8 +515,14 @@ class ContactPolicyTableTest {
         Instant now = NIGHT.toInstant();
         Routing routing = new Routing(Set.of(Route.APP), Route.APP, Route.APP, Transport.SLACK_NOTICE);
         Facts requested = new Facts(new RequestedResult(), Boundary.COMMIT, NIGHT, routing, OPEN, UNSEEN, EMPTY_BUDGET);
-        Facts agreed =
-                new Facts(new Agreed(true, now, false), Boundary.COMMIT, NIGHT, routing, OPEN, UNSEEN, EMPTY_BUDGET);
+        Facts agreed = new Facts(
+                new Agreed(Agreement.IN_SCOPE, now, false),
+                Boundary.COMMIT,
+                NIGHT,
+                routing,
+                OPEN,
+                UNSEEN,
+                EMPTY_BUDGET);
         Facts unprompted = new Facts(NEW_PROBLEM, Boundary.COMMIT, NIGHT, routing, OPEN, UNSEEN, EMPTY_BUDGET);
 
         assertThat(ContactPolicy.decide(requested))
@@ -569,7 +579,7 @@ class ContactPolicyTableTest {
             return switch (this) {
                 case ANSWER -> new Answer(now.minusSeconds(30));
                 case REQUESTED_RESULT -> new RequestedResult();
-                case AGREED -> new Agreed(true, now, false);
+                case AGREED -> new Agreed(Agreement.IN_SCOPE, now, false);
                 case UNPROMPTED -> NEW_PROBLEM;
             };
         }

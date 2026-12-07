@@ -513,6 +513,8 @@ de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.expir
 de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
 de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
+de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
+de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
