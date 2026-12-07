@@ -36,5 +36,9 @@ public enum ProxyRefusal {
     /** A writer held the grant of a personal attempt, so the call was not sent: ask again. */
     PERSONAL_GRANT_BUSY,
     /** The dispatch grant refused a personal AI call: the person's consent, the operator's model or the personal caps. */
-    PERSONAL_NOT_GRANTED
+    PERSONAL_NOT_GRANTED,
+    /** A personal AI call's frozen model or its connection is disabled, gone, or no longer serves chat. */
+    PERSONAL_MODEL_GONE,
+    /** A personal AI call's lease epoch is outside what the usage ledger keeps. */
+    PERSONAL_EPOCH_OUT_OF_RANGE
 }

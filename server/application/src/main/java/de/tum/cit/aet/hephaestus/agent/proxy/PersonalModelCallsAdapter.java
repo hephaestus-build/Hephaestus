@@ -55,13 +55,18 @@ class PersonalModelCallsAdapter implements PersonalModelCalls {
             return refused(PersonalCallOutcome.Cause.UNAVAILABLE);
         }
         // The ledger keeps the epoch as an int, as the dispatch grant does.
-        if (credential.leaseEpoch() < 0 || credential.leaseEpoch() > Integer.MAX_VALUE)
+        if (credential.leaseEpoch() < 0 || credential.leaseEpoch() > Integer.MAX_VALUE) {
+            accounting.refused(ProxyRefusal.PERSONAL_EPOCH_OUT_OF_RANGE);
             return refused(PersonalCallOutcome.Cause.STALE_ATTEMPT);
+        }
         var route = credential.route();
         var model = models.resolveInstanceModel(route.modelId());
         if (model == null
                 || !Objects.equals(model.ref().connectionId(), route.connectionId())
-                || !model.protocol().serves(ModelKind.CHAT)) return refused(PersonalCallOutcome.Cause.NOT_GRANTED);
+                || !model.protocol().serves(ModelKind.CHAT)) {
+            accounting.refused(ProxyRefusal.PERSONAL_MODEL_GONE);
+            return refused(PersonalCallOutcome.Cause.NOT_GRANTED);
+        }
         var routing = new ProxyRouting(
                 "personal:" + credential.attemptId(),
                 model.protocol().wire(),
