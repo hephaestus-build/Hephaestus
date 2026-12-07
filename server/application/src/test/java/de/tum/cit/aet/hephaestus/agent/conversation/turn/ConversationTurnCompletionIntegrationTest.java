@@ -568,14 +568,20 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldSettleAClaimAndKeepTheCallLedgerWhenTheTurnsConversationIsDeleted() {
+        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", account);
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         UUID called = claimed(turn);
         proxyCall(turn, 50_000);
+        assertThat(settled(called))
+                .as("the claim has no receipt before the delete")
+                .isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
 
         historyDeletion.deleteConversation(workspace.getId(), account);
 
-        assertThat(settled(called)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
         assertThat(turnRepository.findById(turn.getId())).isEmpty();
+        assertThat(settled(called))
+                .as("the deletion recorded an unconfirmed receipt")
+                .isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
         assertThat(ledger(turn)).singleElement().satisfies(row -> {
             assertThat(row.inputTokens()).isEqualTo(50_000);
             assertThat(row.costUsd()).isEqualByComparingTo("0.50");
