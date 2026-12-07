@@ -23,6 +23,7 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import {
 	type ConversationActions,
 	useConversationActions,
+	useConversationGate,
 	useConversationThread,
 	useConversationTimeline,
 	useDeleteConversation,
@@ -124,6 +125,16 @@ function emptyConversation(canAsk: boolean, onAsk: ((question: string) => void) 
 	return canAsk ? <Greeting onAsk={onAsk} /> : undefined;
 }
 
+/**
+ * In the person's own place, once the conversation is read, asking that the server does not take yet
+ * shows the not-set-up notice where the composer would be. Its history stays to read and delete.
+ */
+function notAskable(place: ConversationPlace, state: ConversationTimelineState) {
+	return place.kind === "personal" && state.status === "ready" ? (
+		<PersonalConversationNotice readiness="NOT_SET_UP" />
+	) : undefined;
+}
+
 /** The turn the composer's Stop ends: the live one. */
 function stoppableTurn(state: ConversationTimelineState): string | undefined {
 	return state.status === "ready" ? liveTurnOf(state.turns)?.id : undefined;
@@ -158,7 +169,7 @@ export interface MainConversationProps extends ConversationAccess {
 
 export function MainConversation({
 	place,
-	canAsk,
+	canAsk: pageAllowsAsking,
 	livePaused,
 	threads,
 	pageContext,
@@ -172,6 +183,10 @@ export function MainConversation({
 	const workspaceSlug = workspaceOf(place);
 	const workspace = useWorkspace(workspaceSlug);
 	const state = useConversationTimeline(place);
+	// The page's own reason, such as the workspace's AI choice, and the server's switch-on gate must
+	// both allow asking.
+	const gate = useConversationGate(place);
+	const canAsk = pageAllowsAsking && gate.canAsk;
 	const draftKey = mainConversationDraftKey(place);
 	const drafting = useHasDraft(draftKey);
 	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
@@ -221,7 +236,7 @@ export function MainConversation({
 			: undefined;
 	return (
 		<>
-			{hasMessages && (
+			{hasMessages && gate.canDeleteConversation && (
 				<div className="flex shrink-0 justify-end px-4 pt-2">
 					<DeleteConversationAction
 						open={deleting}
@@ -285,7 +300,9 @@ export function MainConversation({
 								}
 							/>
 						</>
-					) : undefined
+					) : (
+						notAskable(place, state)
+					)
 				}
 			/>
 			{support && <LazySupportShareDialog {...support.dialog} />}

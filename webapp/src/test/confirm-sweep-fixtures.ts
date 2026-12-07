@@ -589,7 +589,8 @@ const ownActivity = {
  * answer that the reader has not read, the state in which opening the drawer writes the read.
  */
 export function workspaceHandlers() {
-	const conversations = [WORKSPACE, GITLAB_WORKSPACE].map((slug) => {
+	// The reader's own place, which belongs to no workspace, is served beside them.
+	const conversations = [WORKSPACE, GITLAB_WORKSPACE, null].map((slug) => {
 		const conversation = new ConversationFake(slug);
 		conversation.add({ kind: "USER", text: "How do I keep a pull request small?" });
 		conversation.add({ kind: "ANSWER", text: "Split it by the reason each change is needed." });

@@ -800,6 +800,19 @@ it("deletes the whole workspace conversation, with its running answer, once the 
 	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
 });
 
+it("offers no whole delete in a workspace until the operator switches it on", async () => {
+	const fake = new ConversationFake();
+	fake.canDeleteConversation = false;
+	fake.add({ kind: "USER", text: "A question about the team's work" });
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("A question about the team's work", {}, ROUTE_RENDER_WAIT);
+	screen.getByRole("textbox", { name: "Message Hephaestus" });
+	expect(screen.queryByRole("button", { name: "Delete this conversation" })).toBeNull();
+	screen.getByRole("button", { name: /^Delete message/u });
+});
+
 it("clears a revoked partial on DELETE while an older read is still in flight", async () => {
 	const fake = new ConversationFake();
 	const turn = fake.addTurn({

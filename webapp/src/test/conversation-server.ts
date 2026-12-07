@@ -47,6 +47,10 @@ export class ConversationFake {
 	committedAnswer: string | undefined;
 	readonly votes: { entryId: string; vote: ConversationVoteRequest["vote"] | null }[] = [];
 	readonly deletes: string[] = [];
+	/** The mount accepts a question, as the switch-on gate answers it. */
+	canAsk = true;
+	/** The mount accepts the whole-conversation delete, as the switch-on gate answers it. */
+	canDeleteConversation = true;
 	/** How often the whole conversation was deleted. */
 	conversationDeletes = 0;
 	/** False after a whole delete, until the next question starts a new conversation. */
@@ -144,10 +148,10 @@ export class ConversationFake {
 	conversation(): Wire<Conversation> {
 		return {
 			...(this.started ? { id: MAIN_CONVERSATION_ID } : {}),
+			canAsk: this.canAsk,
+			canDeleteConversation: this.canDeleteConversation,
 			latestSeq: this.scope(undefined).at(-1)?.seq ?? 0,
 			scopeEpoch: this.scopeEpoch,
-			canAsk: true,
-			canDeleteConversation: true,
 			activeTurns: this.turns.filter(({ status }) => status === "QUEUED" || status === "RUNNING"),
 			threads: this.scope(undefined).flatMap(({ thread }) => (thread ? [thread] : [])),
 			...this.lastAnswerAt(),
@@ -212,6 +216,9 @@ export class ConversationFake {
 	private writes(base: string) {
 		return [
 			http.post<PathParams, ConversationTurnRequest>(`${base}/turns`, async ({ request }) => {
+				if (!this.canAsk) {
+					return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
+				}
 				const body = await request.json();
 				this.submissions.push(body);
 				this.started = true;
@@ -258,6 +265,9 @@ export class ConversationFake {
 			// The empty state follows. The person's own place goes with its scope, which starts again at
 			// 0; a workspace conversation keeps its row, so its scope advances as for any removal.
 			http.delete(base, () => {
+				if (!this.canDeleteConversation) {
+					return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
+				}
 				this.conversationDeletes += 1;
 				this.entries.length = 0;
 				this.turns.length = 0;

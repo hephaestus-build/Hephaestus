@@ -320,3 +320,16 @@ it("keeps the conversation and shows the server's words when the delete fails, a
 	await screen.findByText("Ask Hephaestus about your work");
 	expect(fake.conversationDeletes).toBe(1);
 });
+
+it("keeps the person's history to read and delete, with no composer, while the operator has not switched asking on", async () => {
+	seedAnsweredQuestion();
+	fake.canAsk = false;
+	serve(fake);
+	renderRouteAt("/ask");
+
+	await screen.findByText(QUESTION, {}, ROUTE_RENDER_WAIT);
+	screen.getByText(PERSONAL_READINESS_COPY.NOT_SET_UP.title);
+	expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Try again/u })).toBeNull();
+	screen.getByRole("button", { name: "Delete this conversation" });
+});

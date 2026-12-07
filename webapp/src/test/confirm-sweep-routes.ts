@@ -19,6 +19,7 @@ export const ACCOUNT_ROUTES = {
 	"/_authenticated/settings": { url: "/settings", heading: "User settings" },
 	"/_authenticated/product-feedback": { url: "/product-feedback", heading: "Your reports" },
 	"/_authenticated/our-work": { url: "/our-work", heading: "Our work" },
+	"/_authenticated/ask": { url: "/ask", heading: "Ask Hephaestus" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",

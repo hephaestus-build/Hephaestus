@@ -484,6 +484,21 @@ export function useConversationActions(
 }
 
 /**
+ * What the server lets the person do in this place now, from the switch-on gate on the conversation it
+ * answers. Nothing while that is unread: the server is the only source.
+ */
+export function useConversationGate(place: ConversationPlace) {
+	const { data } = useQuery({
+		...conversationOptions(place),
+		select: ({ canAsk, canDeleteConversation }) => ({ canAsk, canDeleteConversation }),
+	});
+	return {
+		canAsk: data?.canAsk === true,
+		canDeleteConversation: data?.canDeleteConversation === true,
+	};
+}
+
+/**
  * Deletes the person's whole conversation in this place (OPS-APLUS privacy memo § 4). Its messages the
  * server never stored go too, and every read of it starts again from the empty conversation.
  */
