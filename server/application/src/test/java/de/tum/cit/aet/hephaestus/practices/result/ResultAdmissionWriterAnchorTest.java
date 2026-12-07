@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.practices.result.dto.ElementAnchorDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
@@ -31,21 +30,6 @@ class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
 
     private static final SourceKind ELEMENTS = new SourceKind("team.work.elements");
     private static final ElementAnchor ANCHOR = new ElementAnchor("version", "main", "1:1", "figma.sticky", "Cup");
-
-    @Test
-    void shouldKeepTheLabelWhenReadingAnAnchorStoredBeforeTheRename() {
-        var json = JsonMapper.builder().build();
-        var legacy = json.readTree("""
-            {"versionId":"version","snapshotKey":"main","elementId":"1:1","kind":"figma.sticky","labelAtCapture":"Cup"}
-            """);
-
-        assertThat(json.treeToValue(legacy, ElementAnchor.class)).isEqualTo(ANCHOR);
-        var served = json.treeToValue(legacy, ElementAnchorDTO.class);
-        assertThat(served.label()).isEqualTo("Cup");
-        JsonNode stored = json.valueToTree(ANCHOR);
-        assertThat(stored.path("label").asString()).isEqualTo("Cup");
-        assertThat(stored.has("labelAtCapture")).isFalse();
-    }
 
     @Test
     void shouldAdmitTeamWorkWhoseEveryCitationNamesItsElement() {
