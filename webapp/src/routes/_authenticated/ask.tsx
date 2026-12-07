@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { getPersonalConversationTurnOptions } from "@/api/@tanstack/react-query.gen";
 import { RequestUnavailable } from "@/components/conversation/RequestUnavailable";
 import { buttonVariants } from "@/components/ui/button";
+import { personalTurnOptions } from "@/hooks/conversation-cache";
 import { useConversationLive } from "@/hooks/use-conversation-live";
 import { PERSONAL_PLACE } from "@/lib/conversation-place";
 import { mentorSearchSchema } from "@/lib/conversation-search";
@@ -39,7 +39,7 @@ function MentorPage() {
 	const livePaused = useConversationLive(PERSONAL_PLACE);
 	const named = request === undefined ? undefined : turnId.safeParse(request);
 	const turn = useQuery({
-		...getPersonalConversationTurnOptions({ path: { turnId: named?.data ?? "" } }),
+		...personalTurnOptions(named?.data ?? ""),
 		enabled: named?.success === true,
 		// A missing request stays missing; only a failure to reach the server is worth reading again.
 		retry: (failures: number, error: unknown) => problemStatusOf(error) !== 404 && failures < 3,

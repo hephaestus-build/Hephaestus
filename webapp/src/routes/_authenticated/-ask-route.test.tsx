@@ -279,6 +279,16 @@ it("deletes the whole conversation after the confirm step, and the person can as
 	expect(fake.submissions.map(({ text }) => text)).toStrictEqual(["A new question"]);
 });
 
+it("offers no vote on an answer in the person's own place", async () => {
+	seedAnsweredQuestion();
+	serve(fake);
+	renderRouteAt("/ask");
+
+	await screen.findByText("Name what works before what to change.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: /^Helpful/u })).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Not helpful/u })).toBeNull();
+});
+
 it("deletes nothing when the person cancels", async () => {
 	seedAnsweredQuestion();
 	serve(fake);

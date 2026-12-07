@@ -126,7 +126,7 @@ export class ConversationFake {
 			createdAt: new Date(BASE_TIME).toISOString(),
 			attempt: fields.status === "QUEUED" ? 0 : 1,
 			maxAttempts: 2,
-			scopeEpoch: 0,
+			scopeEpoch: this.scopeEpoch,
 			...fields,
 		};
 		this.turns.push(turn);
@@ -181,7 +181,7 @@ export class ConversationFake {
 			),
 			http.get<{ turnId: string }>(`${base}/turns/:turnId`, ({ params }) => {
 				const turn = this.turns.find(({ id }) => id === params.turnId);
-				return turn ? HttpResponse.json(turn) : HttpResponse.json({ status: 404 }, { status: 404 });
+				return turn ? this.read(turn) : HttpResponse.json({ status: 404 }, { status: 404 });
 			}),
 		];
 		if (this.workspaceSlug === undefined) {
@@ -262,8 +262,7 @@ export class ConversationFake {
 			http.delete<{ entryId: string }>(`${base}/entries/:entryId/vote`, ({ params }) =>
 				this.vote(params.entryId, null),
 			),
-			// The empty state follows. The person's own place goes with its scope, which starts again at
-			// 0; a workspace conversation keeps its row, so its scope advances as for any removal.
+			// The empty state follows, and the scope advances as for any removal.
 			http.delete(base, () => {
 				if (!this.canDeleteConversation) {
 					return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
@@ -271,7 +270,7 @@ export class ConversationFake {
 				this.conversationDeletes += 1;
 				this.entries.length = 0;
 				this.turns.length = 0;
-				this.scopeEpoch = this.workspaceSlug === undefined ? 0 : this.scopeEpoch + 1;
+				this.scopeEpoch += 1;
 				this.started = false;
 				return new HttpResponse(null, { status: 204 });
 			}),

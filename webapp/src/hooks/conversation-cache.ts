@@ -13,6 +13,7 @@ import {
 	getConversationThreadInfiniteOptions,
 	getConversationThreadInfiniteQueryKey,
 	getPersonalConversationQueryKey,
+	getPersonalConversationTurnQueryKey,
 	listConversationEntriesInfiniteQueryKey,
 	listPersonalConversationEntriesInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -20,6 +21,7 @@ import {
 	getConversation,
 	getConversationThread,
 	getPersonalConversation,
+	getPersonalConversationTurn,
 	listConversationEntries,
 	listPersonalConversationEntries,
 } from "@/api/sdk.gen";
@@ -36,6 +38,7 @@ import { isRemovedEntry } from "@/lib/conversation-entry";
 import {
 	type ConversationPlace,
 	isPlaceRead,
+	PERSONAL_PLACE,
 	placeId,
 	workspacePlace,
 } from "@/lib/conversation-place";
@@ -148,6 +151,17 @@ export function conversationOptions(place: ConversationPlace) {
 					: getPersonalConversation({ signal, throwOnError: true }),
 			),
 		),
+	});
+}
+
+/** One request of the person's own conversation, as `?request=` names it. */
+export function personalTurnOptions(turnId: string) {
+	return queryOptions<ConversationTurn, ProblemDetail>({
+		queryKey: getPersonalConversationTurnQueryKey({ path: { turnId } }),
+		queryFn: async ({ client, queryKey, signal }) =>
+			scopedRead(client, PERSONAL_PLACE, hashKey(queryKey), async () =>
+				getPersonalConversationTurn({ path: { turnId }, signal, throwOnError: true }),
+			),
 	});
 }
 
@@ -816,16 +830,6 @@ export function observeScopeEpoch(
 			},
 	);
 	return true;
-}
-
-/**
- * The person deleted the whole conversation. The next one starts again from the empty conversation's
- * scope, so the newer scope this client saw goes too; keeping it would refuse every read of the new
- * one as older.
- */
-export async function clearConversation(queryClient: QueryClient, place: ConversationPlace) {
-	seenEpochs.get(queryClient)?.delete(placeId(place));
-	await forgetConversation(queryClient, place);
 }
 
 /**

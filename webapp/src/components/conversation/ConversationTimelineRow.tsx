@@ -112,14 +112,15 @@ function messageActions(
 		return undefined;
 	}
 	const topLevel = entry.parentEntryId === undefined;
+	const onVote = actions?.onVote;
 	return (
 		<MessageActions
 			subject={subject}
 			text={copyText(entry)}
 			onCopy={onCopy}
 			vote={
-				actions && entry.kind === "ANSWER"
-					? { value: entry.vote, onChange: (vote) => actions.onVote(entry, vote) }
+				onVote && entry.kind === "ANSWER"
+					? { value: entry.vote, onChange: (vote) => onVote(entry, vote) }
 					: undefined
 			}
 			onReply={

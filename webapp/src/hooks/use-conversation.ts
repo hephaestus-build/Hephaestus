@@ -12,13 +12,11 @@ import { useEffect } from "react";
 import { markConversationReadMutation } from "@/api/@tanstack/react-query.gen";
 import {
 	clearConversationVote,
-	clearPersonalConversationVote,
 	deleteConversation,
 	deleteConversationEntry,
 	deletePersonalConversation,
 	deletePersonalConversationEntry,
 	setConversationVote,
-	setPersonalConversationVote,
 	submitConversationTurn,
 	submitPersonalConversationTurn,
 	updateConversationTurnStatus,
@@ -42,8 +40,8 @@ import {
 	applyTurn,
 	applyVote,
 	cancelScope,
-	clearConversation,
 	entriesOf,
+	forgetConversation,
 	hasUnreadAnswer,
 	inOrder,
 	conversationOptions,
@@ -289,6 +287,7 @@ function reportFailure(fallback: string) {
 	};
 }
 
+/** Answers in a workspace take a vote; the person's own place has no vote routes. */
 function useVote(place: ConversationPlace) {
 	const queryClient = useQueryClient();
 	const callbacks = {
@@ -298,49 +297,45 @@ function useVote(place: ConversationPlace) {
 		onError: reportFailure("We could not save your vote. Try again."),
 	};
 	const set = useMutation({
-		mutationFn: async ({ entryId, vote }: { entryId: string; vote: MessageVote }) => {
-			const body = { vote };
-			const { data } =
-				place.kind === "workspace"
-					? await setConversationVote({
-							path: { workspaceSlug: place.workspaceSlug, entryId },
-							body,
-							throwOnError: true,
-						})
-					: await setPersonalConversationVote({ path: { entryId }, body, throwOnError: true });
+		mutationFn: async ({ path, vote }: { path: VotePath; vote: MessageVote }) => {
+			const { data } = await setConversationVote({ path, body: { vote }, throwOnError: true });
 			return data;
 		},
 		...callbacks,
 	});
 	const clear = useMutation({
-		mutationFn: async (entryId: string) => {
-			const { data } =
-				place.kind === "workspace"
-					? await clearConversationVote({
-							path: { workspaceSlug: place.workspaceSlug, entryId },
-							throwOnError: true,
-						})
-					: await clearPersonalConversationVote({ path: { entryId }, throwOnError: true });
+		mutationFn: async (path: VotePath) => {
+			const { data } = await clearConversationVote({ path, throwOnError: true });
 			return data;
 		},
 		...callbacks,
 	});
 	const show = (entry: ConversationEntry, vote: MessageVote | undefined) =>
 		patchShownEntry(queryClient, place, entry, (shown) => ({ ...shown, vote }));
+	if (place.kind !== "workspace") {
+		return;
+	}
+	const { workspaceSlug } = place;
 	const submit = async (entry: ConversationEntry, vote: MessageVote | null) => {
 		const previous = entry.vote;
 		await cancelScope(queryClient, place, entry.parentEntryId);
 		show(entry, vote ?? undefined);
 		const restore = { onError: () => show(entry, previous) };
+		const path = { workspaceSlug, entryId: entry.id };
 		if (vote === null) {
-			clear.mutate(entry.id, restore);
+			clear.mutate(path, restore);
 		} else {
-			set.mutate({ entryId: entry.id, vote }, restore);
+			set.mutate({ path, vote }, restore);
 		}
 	};
 	return (entry: ConversationEntry, vote: MessageVote | null) => {
 		void submit(entry, vote);
 	};
+}
+
+interface VotePath {
+	workspaceSlug: string;
+	entryId: string;
 }
 
 /** Every write the developer can make to their conversation. A user view renders none of them. */
@@ -517,7 +512,7 @@ export function useDeleteConversation(place: ConversationPlace, onDeleted: () =>
 				sends.remove(send);
 			}
 			onDeleted();
-			await clearConversation(queryClient, place);
+			await forgetConversation(queryClient, place);
 		},
 	});
 }

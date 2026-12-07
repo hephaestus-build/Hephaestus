@@ -76,7 +76,8 @@ export type ConversationThreadState =
 export type ThreadFocus = "composer" | "heading";
 
 export interface TimelineActions {
-	onVote: (entry: ConversationEntry, vote: MessageVote | null) => void;
+	/** Absent where answers take no vote: the person's own place. */
+	onVote?: (entry: ConversationEntry, vote: MessageVote | null) => void;
 	onDelete: (entry: ConversationEntry) => void;
 	/** Opens the share of one question with support (ADR 0164). Absent where nothing can be shared. */
 	onShareWithSupport?: (turnId: string) => void;
