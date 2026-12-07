@@ -443,6 +443,30 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .mapToInt(row -> row.get("count").asInt())
                         .sum())
                 .isEqualTo(firstFeedback.get("totalElements").asInt());
+
+        for (var scope :
+                List.of(filter, filter + "&practiceSlug=" + scm.practice().getSlug())) {
+            var counts = body("/practices/reviews/tab-counts" + scope);
+            assertThat(counts.get("reviews").asLong())
+                    .isEqualTo(body("/practices/reviews" + scope + "&size=1")
+                            .get("totalElements")
+                            .asLong());
+            assertThat(counts.get("results").asLong())
+                    .isEqualTo(body(resultList.replace(filter, scope) + "&size=1")
+                            .get("totalElements")
+                            .asLong());
+            assertThat(counts.get("problems").asLong())
+                    .isEqualTo(body("/practices/reviews/problems" + scope + "&openOnly=false&size=1")
+                            .get("totalElements")
+                            .asLong());
+            assertThat(counts.get("feedback").asLong())
+                    .isEqualTo(body(feedbackList + scope + "&size=1")
+                            .get("totalElements")
+                            .asLong());
+        }
+        var counts = body("/practices/reviews/tab-counts" + filter);
+        assertThat(counts.get("results").asLong()).isEqualTo(3);
+        assertThat(counts.get("feedback").asLong()).isEqualTo(2);
     }
 
     @Test

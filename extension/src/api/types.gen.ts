@@ -7162,6 +7162,16 @@ export type ReviewSummary = {
 	versionKind: ReviewVersionKind;
 };
 
+/**
+ * The totals of the four staff Practice reviews lists in the selected scope
+ */
+export type ReviewTabCounts = {
+	feedback: number;
+	problems: number;
+	results: number;
+	reviews: number;
+};
+
 export type ReviewTimeShares = {
 	asked: number;
 	model: number;
@@ -23419,6 +23429,50 @@ export type RemoveResultMarkResponses = {
 };
 
 export type RemoveResultMarkResponse = RemoveResultMarkResponses[keyof RemoveResultMarkResponses];
+
+export type GetReviewTabCountsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		reviewId?: string;
+		resultId?: string;
+		itemId?: string;
+		itemKind?: string;
+		practiceSlug?: string;
+		groupSlug?: string;
+		from?: string;
+		to?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/tab-counts";
+};
+
+export type GetReviewTabCountsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewTabCountsError = GetReviewTabCountsErrors[keyof GetReviewTabCountsErrors];
+
+export type GetReviewTabCountsResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewTabCounts;
+};
+
+export type GetReviewTabCountsResponse =
+	GetReviewTabCountsResponses[keyof GetReviewTabCountsResponses];
 
 export type GetReviewTimingData = {
 	body?: never;

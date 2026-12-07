@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { PracticeTabsLink, PracticeTabsRail } from "@/components/common/practice-tabs";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { formatNumber } from "@/lib/numbers";
+import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 
 import { GlobalScopeSlot } from "./GlobalScopeRow";
 import { carriedScope, type ScopeSource } from "./review-scope";
@@ -72,13 +72,17 @@ export function PracticeReviewsLayout({
 						>
 							{SECTIONS.map(({ to, label, tab }) => {
 								const count = tab === "overview" ? undefined : counts[tab];
-								const shown = count === undefined ? undefined : formatNumber(count);
+								const total = count === undefined ? undefined : formatNumber(count);
+								// Five digits and their separator fit in the reserved slot.
+								const shown = count === undefined ? undefined : formatCompactNumber(count);
+								const fullCount = shown === total ? undefined : total;
 								return (
 									<PracticeTabsLink
 										key={to}
 										// "Reviews, 1,688": the comma keeps a screen reader from reading one number. The space
 										// after the label keeps the visible words apart in the page's text (WCAG 2.5.3).
 										aria-label={shown === undefined ? undefined : `${label}, ${shown}`}
+										aria-description={fullCount}
 										render={
 											<Link
 												to={to}
@@ -91,16 +95,16 @@ export function PracticeReviewsLayout({
 										}
 									>
 										{label}
-										{shown !== undefined && (
-											<>
-												{" "}
-												<span
-													aria-hidden
-													className="font-normal text-muted-foreground tabular-nums"
-												>
-													{shown}
-												</span>
-											</>
+										{shown !== undefined && " "}
+										{tab !== "overview" && (
+											<span
+												aria-hidden
+												title={fullCount}
+												// Keep the tab width and wrap points when the counts arrive or change.
+												className="w-[6ch] truncate font-normal text-muted-foreground tabular-nums"
+											>
+												{shown}
+											</span>
 										)}
 									</PracticeTabsLink>
 								);

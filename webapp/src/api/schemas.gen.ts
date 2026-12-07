@@ -16061,6 +16061,30 @@ export const ReviewSummarySchema = {
 	],
 } as const;
 
+export const ReviewTabCountsSchema = {
+	type: "object",
+	description: "The totals of the four staff Practice reviews lists in the selected scope",
+	properties: {
+		feedback: {
+			type: "integer",
+			format: "int64",
+		},
+		problems: {
+			type: "integer",
+			format: "int64",
+		},
+		results: {
+			type: "integer",
+			format: "int64",
+		},
+		reviews: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["feedback", "problems", "results", "reviews"],
+} as const;
+
 export const ReviewTimeSharesSchema = {
 	type: "object",
 	properties: {

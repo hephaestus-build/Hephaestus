@@ -42,6 +42,7 @@ export const ACTIVE_REVIEW_POLL_MS = 5000;
 
 export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewOverview",
+	"getReviewTabCounts",
 	"listReviews",
 	"getReview",
 	"listReviewResults",
@@ -207,6 +208,15 @@ function scopeQuery(search: Partial<ScopeSource>) {
 		reviewId: search.reviewId,
 		practiceSlug: onePracticeQuery(search),
 		groupSlug: oneValue(search.groupSlug),
+	};
+}
+
+export function reviewTabCountsQuery(search: ReviewScope) {
+	return {
+		...scopeQuery(search),
+		itemId: search.itemId,
+		itemKind: search.itemKind,
+		resultId: search.resultId,
 	};
 }
 

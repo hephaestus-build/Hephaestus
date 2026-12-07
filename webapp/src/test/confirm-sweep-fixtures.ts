@@ -771,6 +771,14 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", () =>
 			HttpResponse.json(page(reviewProblems)),
 		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
+			HttpResponse.json({
+				reviews: reviews.length,
+				results: reviewResults.length,
+				problems: reviewProblems.length,
+				feedback: reviewFeedback.length,
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			HttpResponse.json(page(reviews)),
 		),

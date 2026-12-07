@@ -597,6 +597,10 @@ export {
 	getReviewResultQueryKey,
 } from "./react-query/getReviewResult.gen.js";
 export {
+	getReviewTabCountsOptions,
+	getReviewTabCountsQueryKey,
+} from "./react-query/getReviewTabCounts.gen.js";
+export {
 	getReviewTimingOptions,
 	getReviewTimingQueryKey,
 } from "./react-query/getReviewTiming.gen.js";

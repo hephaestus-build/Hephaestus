@@ -26,6 +26,42 @@ public class ReviewQueriesImpl implements ReviewQueries {
     @Override
     public Page<Review> search(
             long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page) {
+        var selection = selection(ws, filter, setupId, content);
+        long total = count(selection);
+        var rows = session()
+                .createNativeQuery(
+                        "SELECT q.* FROM review q" + selection.where()
+                                + " ORDER BY "
+                                + (filter.sort() == ReviewListSort.OLDEST
+                                        ? "q.created_at ASC,q.id::text ASC"
+                                        : "q.created_at DESC,q.id::text DESC")
+                                + " LIMIT :limit OFFSET :offset",
+                        Review.class)
+                .setProperties(selection.params())
+                .setParameter("limit", page.getPageSize())
+                .setParameter("offset", page.getOffset())
+                .getResultList();
+        return new PageImpl<>(rows, page, total);
+    }
+
+    @Override
+    public long countMatching(long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
+        return count(selection(ws, filter, setupId, content));
+    }
+
+    private long count(Selection selection) {
+        return session()
+                .createNativeQuery("SELECT count(*) FROM review q" + selection.where(), Long.class)
+                .setProperties(selection.params())
+                .getSingleResult();
+    }
+
+    private Session session() {
+        return Objects.requireNonNull(entityManager).unwrap(Session.class);
+    }
+
+    private static Selection selection(
+            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
@@ -67,24 +103,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
             add(basis, params, "g.slug=:group", "group", filter.groupSlug());
             where.append(" AND " + basis + ")");
         }
-        var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
-        long total = session.createNativeQuery("SELECT count(*) FROM review q" + where, Long.class)
-                .setProperties(params)
-                .getSingleResult();
-        var rows = session.createNativeQuery(
-                        "SELECT q.* FROM review q" + where
-                                + " ORDER BY "
-                                + (filter.sort() == ReviewListSort.OLDEST
-                                        ? "q.created_at ASC,q.id::text ASC"
-                                        : "q.created_at DESC,q.id::text DESC")
-                                + " LIMIT :limit OFFSET :offset",
-                        Review.class)
-                .setProperties(params)
-                .setParameter("limit", page.getPageSize())
-                .setParameter("offset", page.getOffset())
-                .getResultList();
-        return new PageImpl<>(rows, page, total);
+        return new Selection(where.toString(), params);
     }
+
+    private record Selection(String where, Map<String, Object> params) {}
 
     /**
      * The queue's own split of a job, as {@code ReviewRuntimeRepository#queueCountsAt} counts it, so a

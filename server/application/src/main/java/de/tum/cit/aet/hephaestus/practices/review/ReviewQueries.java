@@ -14,4 +14,6 @@ public interface ReviewQueries {
      */
     Page<Review> search(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page);
+
+    long countMatching(long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content);
 }

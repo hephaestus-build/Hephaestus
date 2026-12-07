@@ -5,6 +5,7 @@ import {
 	cancelReviewMutation,
 	getReviewFileCoverageOptions,
 	getReviewOptions,
+	getReviewTabCountsQueryKey,
 	listReviewFeedbackChecksOptions,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -57,6 +58,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
 		coverageOptions.queryKey,
+		getReviewTabCountsQueryKey({ path: { workspaceSlug } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { reviewId } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { itemId: reviewQuery.data?.item.id } }),
 	]);

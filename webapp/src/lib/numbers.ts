@@ -1,6 +1,15 @@
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
+const COMPACT_FORMAT = new Intl.NumberFormat("en-US", {
+	notation: "compact",
+	maximumSignificantDigits: 3,
+});
 
 /** Product counts use the same English number grammar on every browser. */
 export function formatNumber(value: number): string {
 	return NUMBER_FORMAT.format(value);
+}
+
+/** A count for a slot that holds at most five digits: {@link formatNumber} up to 99,999, then "1.23M". */
+export function formatCompactNumber(value: number): string {
+	return value > 99_999 ? COMPACT_FORMAT.format(value) : formatNumber(value);
 }

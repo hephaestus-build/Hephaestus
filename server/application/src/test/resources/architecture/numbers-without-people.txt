@@ -341,6 +341,10 @@ ReviewStatusCountsDTO.queued
 ReviewStatusCountsDTO.running
 ReviewSummaryDTO.activeJobCount
 ReviewSummaryDTO.jobCount
+ReviewTabCountsDTO.feedback
+ReviewTabCountsDTO.problems
+ReviewTabCountsDTO.results
+ReviewTabCountsDTO.reviews
 ReviewTimeSharesDTO.asked
 ReviewTimeSharesDTO.model
 ReviewTimeSharesDTO.posted

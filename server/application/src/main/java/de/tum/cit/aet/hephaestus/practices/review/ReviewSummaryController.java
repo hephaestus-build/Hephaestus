@@ -4,10 +4,13 @@ import de.tum.cit.aet.hephaestus.core.AuditExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTabCountsDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -51,6 +54,8 @@ public class ReviewSummaryController {
     private final ReviewSummaryQueryService queryService;
     private final ReviewService reviews;
     private final ReviewFileCoverageService coverage;
+    private final ReviewResultQueryService results;
+    private final FeedbackReadService feedback;
 
     @PostMapping("/{reviewId}/cancel")
     @Operation(operationId = "cancelReview", summary = "Cancel a practice review")
@@ -92,6 +97,18 @@ public class ReviewSummaryController {
         PageRequest pageable = PageRequest.of(page, size, Sort.by(direction, "createdAt", "id"));
         return ResponseEntity.ok(
                 OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), pageable)));
+    }
+
+    @GetMapping("/tab-counts")
+    @Operation(operationId = "getReviewTabCounts", summary = "Count the rows in each Practice reviews tab")
+    public ReviewTabCountsDTO tabCounts(
+            WorkspaceContext ws, @Valid @ParameterObject ReviewTabCountFilterParams filter) {
+        var problems = filter.problems();
+        return new ReviewTabCountsDTO(
+                queryService.count(ws.id(), filter.reviews()),
+                results.countResults(ws.id(), filter.results()),
+                results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
+                feedback.count(ws.id(), filter.feedback()));
     }
 
     @GetMapping("/{reviewId}")

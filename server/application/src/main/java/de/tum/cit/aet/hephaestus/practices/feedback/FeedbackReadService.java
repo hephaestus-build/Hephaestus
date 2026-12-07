@@ -53,6 +53,10 @@ public class FeedbackReadService {
         return listRead.list(workspaceId, filter, pageable, teamContent.read(workspaceId));
     }
 
+    public long count(long workspaceId, FeedbackQueryFilter filter) {
+        return listRead.count(workspaceId, filter, teamContent.read(workspaceId));
+    }
+
     public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {
         return counts(workspaceId, filter, true);
     }
