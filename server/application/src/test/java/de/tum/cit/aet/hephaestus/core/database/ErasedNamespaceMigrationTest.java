@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("database")
 class ErasedNamespaceMigrationTest {
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("erased_namespace_at_purge");
-    private static final String CHANGELOG = "db/changelog/next/20261204134626-fix-erased-namespace-at-purge.xml";
+    private static final String CHANGELOG = "db/changelog/next/20261207190757-fix-erased-namespace-at-purge.xml";
     private static final String SELECTION = """
             {"installation_account":{"rows":[{"columns":{"id":"1"}},{"columns":{"id":"9"}}],
              "unerased":[{"columns":{"id":"1"}}],"erasedBefore":3},
