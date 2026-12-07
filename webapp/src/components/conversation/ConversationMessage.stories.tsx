@@ -143,8 +143,8 @@ export const FeedbackLinks = meta.story({
 });
 
 /**
- * A link whose source the developer can no longer read arrives with its kind and id only. It renders nothing: no
- * words and no link to its work. The other links stay.
+ * A link whose source the developer can no longer read arrives with its kind and id only. It shows one line that
+ * names none of it: no former words and no link to its work. The other links stay.
  */
 export const UnavailableLink = meta.story({
 	args: {
@@ -158,6 +158,7 @@ export const UnavailableLink = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/but not why it beat invalidating on write/u)).toBeNull();
+		await expect(canvas.getByText("This source is no longer available.")).toBeVisible();
 		await expect(
 			canvas.getByText(/add one line on why the cache beats/u, { selector: "p" }),
 		).toBeVisible();
@@ -171,7 +172,7 @@ export const UnavailableLink = meta.story({
 
 /**
  * An answer whose only content was a source the developer can no longer read keeps its row, so its thread, receipt and
- * status stay reachable, and shows no words and no link (#4919 gives it its line).
+ * status stay reachable. It shows only the line that the source is gone, with no former words and no link.
  */
 export const AnswerWithOnlyAnUnavailableLink = meta.story({
 	args: {
@@ -184,6 +185,7 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus", { exact: true })).toBeVisible();
+		await expect(canvas.getByText("This source is no longer available.")).toBeVisible();
 		await expect(canvas.queryByText(/add one line on why the cache beats/u)).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
