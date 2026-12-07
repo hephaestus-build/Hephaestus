@@ -1,46 +1,90 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationEntriesDeleted;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.time.Clock;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ConversationHistoryDeletion {
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
-    private final ConversationTurnRepository turns;
-    private final ConversationEntryService entryService;
+    private final PersonDataWriteFence writeFence;
+    private final ConversationScopeFence scope;
+    private final WorkspaceLocks workspaces;
+    private final ConversationHistoryRemoval removal;
     private final ConversationRedaction redaction;
+    private final ConversationClaims claims;
     private final PrivacyJournal journal;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     /**
-     * Deletes the developer's whole conversation in the workspace: every entry of its main conversation and its threads
-     * that still holds words, with every copy of them and every entry derived from them. Its turns that have not ended
-     * stop. Each batch is recorded for erasure recovery in the transaction that deletes it. Deleting it again changes
-     * nothing.
+     * Deletes the developer's whole conversation, including its threads and turns. Copies and derived entries are
+     * redacted before their sources go. The deletion and its recovery facts commit together.
      */
     @Transactional
     public void deleteConversation(long workspaceId, long accountId) {
-        Optional<Conversation> main = conversations.findMain(workspaceId, accountId);
+        if (!writeFence.holdForAccountRecordWrite(accountId)) return;
+        scope.exclude(workspaceId, accountId);
+        workspaces.holdForErasure(List.of(workspaceId));
+        Optional<Conversation> main = conversations.findVisibleMain(workspaceId, accountId);
         if (main.isEmpty()) return;
-        UUID mainId = main.get().getId();
-        for (ConversationTurn turn : turns.findActiveInTree(workspaceId, mainId)) {
-            turns.lockById(turn.getId()).ifPresent(entryService::stop);
+        Conversation root = main.get();
+        List<UUID> treeIds = conversations.findTreeIds(workspaceId, accountId, root.getId());
+        events.publishEvent(new ConversationLedgerEvents.TreeDeleting(workspaceId, treeIds));
+        removal.fenceTree(workspaceId, accountId);
+        claims.closeDeletedConversationClaims(workspaceId, treeIds);
+        List<UUID> ids = entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new));
+        var deletedIds = new LinkedHashSet<>(ids);
+        deletedIds.addAll(redaction.redactDeletedTree(ids));
+        deleteTree(root, treeIds);
+        ConversationEntriesDeleted.legacy(workspaceId, List.copyOf(deletedIds), List.of(), List.of(root.getId()))
+                .facts(ConversationEntriesDeleted.Reason.PERSON_DELETE)
+                .forEach(refs -> journal.record(PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED, refs));
+    }
+
+    /**
+     * In recovery, empty only trees whose restored entries the journal lists. A restored conversation with an
+     * unlisted entry keeps its place and any listed entries have already been redacted.
+     */
+    @Transactional
+    public void deleteRestoredTrees(long workspaceId, List<UUID> conversationIds, Set<UUID> deletedEntryIds) {
+        for (UUID id : conversationIds) {
+            var found = conversations.findByIdAndWorkspaceId(id, workspaceId);
+            if (found.isEmpty()) continue;
+            Conversation root = found.get();
+            List<UUID> treeIds = conversations.findTreeIds(workspaceId, root.getAccountId(), id);
+            if (!deletedEntryIds.containsAll(entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new)))) continue;
+            events.publishEvent(new ConversationLedgerEvents.TreeDeleting(workspaceId, treeIds));
+            claims.closeDeletedConversationClaims(workspaceId, treeIds);
+            deleteTree(root, treeIds);
         }
-        List<UUID> ids = entries.findUnredactedIdsInTree(workspaceId, mainId);
-        for (int from = 0; from < ids.size(); from += ConversationRedaction.REDACTION_BATCH) {
-            List<UUID> batch = ids.subList(from, Math.min(ids.size(), from + ConversationRedaction.REDACTION_BATCH));
-            if (!redaction.deleteHistory(workspaceId, accountId, batch)) return;
-            ConversationEntriesDeleted.legacy(workspaceId, batch, List.of(), List.of())
-                    .facts(ConversationEntriesDeleted.Reason.PERSON_DELETE)
-                    .forEach(refs -> journal.record(PrivacyJournalKind.CONVERSATION_ENTRIES_DELETED, refs));
+    }
+
+    private void deleteTree(Conversation root, List<UUID> treeIds) {
+        long workspaceId = root.getWorkspaceId();
+        var _ = entries.deleteTreeEntries(workspaceId, treeIds.toArray(UUID[]::new));
+        if (conversations.deleteEmptyConversations(workspaceId, List.of(root.getId())) != 1) {
+            throw new IllegalStateException("The deleted conversation must be empty");
         }
+        // The next conversation keeps the removal generation so neither old reads nor queued frames can
+        // reappear.
+        if (!root.isThread()) conversations.save(Conversation.afterDeletion(root, clock.instant()));
     }
 }

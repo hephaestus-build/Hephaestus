@@ -348,6 +348,19 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("readback") String readback,
             @Param("detail") @Nullable String detail);
 
+    @Modifying
+    @Query(value = """
+        UPDATE feedback_copy c
+           SET stop_reason = 'DELIVERY_UNCONFIRMED', readback = 'UNKNOWN',
+               last_error = 'Hephaestus could not check whether its answer showed the feedback.'
+          FROM conversation_turn t
+         WHERE c.workspace_id = :workspaceId AND t.workspace_id = :workspaceId
+           AND c.conversation_turn_id = t.id AND t.conversation_id = ANY(CAST(:conversationIds AS uuid[]))
+           AND c.kind = 'CHAT_TURN' AND c.state = 'WRITE_STARTED' AND c.posted_at IS NULL AND c.last_error IS NULL
+        """, nativeQuery = true)
+    int closeDeletedConversationClaims(
+            @Param("workspaceId") long workspaceId, @Param("conversationIds") UUID[] conversationIds);
+
     /**
      * The conversation copies a Hephaestus turn claimed from {@code since} to {@code until} that have no receipt yet,
      * each with the person its feedback is for. A receipt sets {@code posted_at}, the state FAILED, or for an

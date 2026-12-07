@@ -22,7 +22,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     Optional<Conversation> findByIdAndWorkspaceId(UUID id, Long workspaceId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query(value = """
             DELETE FROM conversation c
             WHERE c.workspace_id = :workspaceId AND c.id IN (:ids)
@@ -36,6 +36,22 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             WHERE c.workspaceId = :workspaceId AND c.accountId = :accountId AND c.parentConversationId IS NULL
             """)
     Optional<Conversation> findMain(@Param("workspaceId") Long workspaceId, @Param("accountId") Long accountId);
+
+    /** A root kept only to carry the scope epoch after deletion becomes visible on its first entry. */
+    @Query("""
+        SELECT c FROM Conversation c
+        WHERE c.workspaceId = :workspaceId AND c.accountId = :accountId AND c.parentConversationId IS NULL
+          AND (c.scopeEpoch = 0 OR EXISTS (SELECT 1 FROM ConversationEntry e
+                                           WHERE e.workspaceId = :workspaceId AND e.conversationId = c.id))
+        """)
+    Optional<Conversation> findVisibleMain(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    @Query("""
+        SELECT c.id FROM Conversation c WHERE c.workspaceId = :workspaceId AND c.accountId = :accountId
+          AND (c.id = :rootId OR c.parentConversationId = :rootId) ORDER BY c.id
+        """)
+    List<UUID> findTreeIds(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("rootId") UUID rootId);
 
     Optional<Conversation> findByWorkspaceIdAndParentEntryId(Long workspaceId, UUID parentEntryId);
 

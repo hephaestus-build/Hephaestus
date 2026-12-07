@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.conversation.ConversationHistoryDeletion;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
@@ -83,6 +84,9 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConversationTurnCompletion completion;
+
+    @Autowired
+    private ConversationHistoryDeletion historyDeletion;
 
     @Autowired
     private ConversationTimeline timeline;
@@ -560,6 +564,22 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(ledger(first))
                 .extracting(Billed::attempt, Billed::inputTokens)
                 .containsExactly(tuple(1, 30_000L), tuple(2, 70_000L));
+    }
+
+    @Test
+    void shouldSettleAClaimAndKeepTheCallLedgerWhenTheTurnsConversationIsDeleted() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        UUID called = claimed(turn);
+        proxyCall(turn, 50_000);
+
+        historyDeletion.deleteConversation(workspace.getId(), account);
+
+        assertThat(settled(called)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
+        assertThat(turnRepository.findById(turn.getId())).isEmpty();
+        assertThat(ledger(turn)).singleElement().satisfies(row -> {
+            assertThat(row.inputTokens()).isEqualTo(50_000);
+            assertThat(row.costUsd()).isEqualByComparingTo("0.50");
+        });
     }
 
     @Test

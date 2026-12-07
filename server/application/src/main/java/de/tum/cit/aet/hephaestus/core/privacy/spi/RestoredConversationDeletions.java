@@ -10,9 +10,9 @@ import java.util.UUID;
 public interface RestoredConversationDeletions {
 
     /**
-     * Deletes the listed entries of the workspace that the restore brought back, with every copy of them but no reader,
-     * clears the listed residues to rows without words, and deletes each listed conversation that is empty. An absent
-     * id is skipped, so a second call changes nothing.
+     * Redacts the listed entries and their copies, clears the listed residues, and empties a listed conversation
+     * when every entry in its restored tree is listed. It deletes the conversation only when empty. An absent id
+     * is skipped, so a second call changes nothing.
      */
     void deleteAgain(long workspaceId, List<UUID> entryIds, List<UUID> residueIds, List<UUID> conversationIds);
 }

@@ -67,7 +67,7 @@ public class ConversationTimeline {
         long scopeEpoch = scopeEpoch(workspaceId, accountId);
         Optional<Conversation> found = main(workspaceId, accountId);
         if (found.isEmpty()) {
-            return ConversationDTO.NONE;
+            return ConversationDTO.emptyAt(scopeEpoch);
         }
         Conversation main = found.get();
         List<ConversationTurn> activeTurns = turns.findActiveInTree(workspaceId, main.getId());
@@ -228,7 +228,7 @@ public class ConversationTimeline {
     }
 
     private Optional<Conversation> main(long workspaceId, long accountId) {
-        return conversations.findMain(workspaceId, accountId);
+        return conversations.findVisibleMain(workspaceId, accountId);
     }
 
     private Optional<ConversationEntry> ownedEntry(long workspaceId, long accountId, UUID entryId) {

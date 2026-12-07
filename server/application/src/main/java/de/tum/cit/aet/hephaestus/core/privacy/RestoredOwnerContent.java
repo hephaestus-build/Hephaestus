@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +54,7 @@ final class RestoredOwnerContent {
      * rows name no person, so every account is asked under its own row policy, as for the person's records.
      */
     void deleteConversationsAgain(List<ConversationEntriesDeleted> deletions) {
+        var legacyByWorkspace = new LinkedHashMap<Long, List<ConversationEntriesDeleted>>();
         List<UUID> messageIds = new ArrayList<>();
         List<UUID> placeIds = new ArrayList<>();
         List<UUID> sourceIds = new ArrayList<>();
@@ -60,14 +62,31 @@ final class RestoredOwnerContent {
         for (var deletion : deletions) {
             @Nullable Long workspaceId = deletion.workspaceId();
             if (workspaceId != null) {
-                conversations.deleteAgain(
-                        workspaceId, deletion.entryIds(), deletion.residueIds(), deletion.conversationIds());
+                legacyByWorkspace
+                        .computeIfAbsent(workspaceId, key -> new ArrayList<>())
+                        .add(deletion);
             }
             messageIds.addAll(deletion.mentorMessageIds());
             placeIds.addAll(deletion.mentorPlaceIds());
             sourceIds.addAll(deletion.mentorSourceIds());
             requestIds.addAll(deletion.mentorRequestIds());
         }
+        // A whole deletion can span several journal facts. Decide whether a tree is empty after
+        // considering all of them.
+        legacyByWorkspace.forEach((workspaceId, facts) -> conversations.deleteAgain(
+                workspaceId,
+                facts.stream()
+                        .flatMap(fact -> fact.entryIds().stream())
+                        .distinct()
+                        .toList(),
+                facts.stream()
+                        .flatMap(fact -> fact.residueIds().stream())
+                        .distinct()
+                        .toList(),
+                facts.stream()
+                        .flatMap(fact -> fact.conversationIds().stream())
+                        .distinct()
+                        .toList()));
         var mentor = ConversationEntriesDeleted.mentor(null, messageIds, placeIds, sourceIds, requestIds);
         if (mentor.isEmpty()) return;
         long afterId = 0L;

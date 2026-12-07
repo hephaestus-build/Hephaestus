@@ -27,6 +27,7 @@ public class ConversationService {
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
     private final PersonDataWriteFence writeFence;
+    private final ConversationScopeFence history;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -40,6 +41,7 @@ public class ConversationService {
     @Transactional
     public Conversation findOrCreateMain(long workspaceId, long accountId) {
         holdWrite(writeFence, accountId);
+        history.share(workspaceId, accountId);
         // Serializes the first write of an account: two first writes would both find no main.
         conversations.lockScope("conversation-main:" + workspaceId + ":" + accountId);
         return conversations
@@ -50,7 +52,7 @@ public class ConversationService {
     /** The account's main conversation, without creating it. */
     @Transactional(readOnly = true)
     public Optional<Conversation> findMain(long workspaceId, long accountId) {
-        return conversations.findMain(workspaceId, accountId);
+        return conversations.findVisibleMain(workspaceId, accountId);
     }
 
     /**
@@ -61,11 +63,11 @@ public class ConversationService {
     public Conversation openThread(long workspaceId, UUID parentEntryId) {
         UUID mainId = entries.findConversationIdByIdAndWorkspaceId(parentEntryId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", parentEntryId.toString()));
-        holdWrite(
-                writeFence,
-                conversations
-                        .findAccountIdByIdAndWorkspaceId(mainId, workspaceId)
-                        .orElseThrow(() -> new EntityNotFoundException("Conversation", mainId.toString())));
+        long accountId = conversations
+                .findAccountIdByIdAndWorkspaceId(mainId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Conversation", mainId.toString()));
+        holdWrite(writeFence, accountId);
+        history.share(workspaceId, accountId);
         // The main first, before anything is read: one thread per parent, concurrent openers wait here and the second
         // finds the first's thread; a redaction commits before the reads below.
         Conversation main = conversations
@@ -105,7 +107,8 @@ public class ConversationService {
     public @Nullable Instant markRead(long workspaceId, long accountId, Instant at) {
         Instant read = at.isAfter(clock.instant()) ? clock.instant() : at;
         holdWrite(writeFence, accountId);
-        Optional<Conversation> found = conversations.findMain(workspaceId, accountId);
+        history.share(workspaceId, accountId);
+        Optional<Conversation> found = conversations.findVisibleMain(workspaceId, accountId);
         if (found.isEmpty()) {
             return null;
         }

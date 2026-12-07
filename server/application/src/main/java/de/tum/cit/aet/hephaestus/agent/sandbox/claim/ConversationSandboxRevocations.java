@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.event.TransactionPhase;
@@ -84,10 +85,17 @@ public class ConversationSandboxRevocations {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void historyRemoved(ConversationLedgerEvents.ScopeChanged change) {
-        String[] subjects = conversations.treeIds(change.workspaceId(), change.accountId()).stream()
-                .map(TurnRunsAdapter::subject)
-                .toArray(String[]::new);
-        if (subjects.length != 0) sandboxes.revokeConversationTree(change.workspaceId(), subjects);
+        revokeTree(change.workspaceId(), conversations.treeIds(change.workspaceId(), change.accountId()));
+    }
+
+    @EventListener
+    public void treeDeleting(ConversationLedgerEvents.TreeDeleting deletion) {
+        revokeTree(deletion.workspaceId(), deletion.conversationIds());
+    }
+
+    private void revokeTree(long workspaceId, List<UUID> treeIds) {
+        String[] subjects = treeIds.stream().map(TurnRunsAdapter::subject).toArray(String[]::new);
+        if (subjects.length != 0) sandboxes.revokeConversationTree(workspaceId, subjects);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)

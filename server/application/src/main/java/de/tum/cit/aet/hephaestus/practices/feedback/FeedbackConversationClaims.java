@@ -190,6 +190,12 @@ class FeedbackConversationClaims implements ConversationClaims {
                 .toList();
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closeDeletedConversationClaims(long workspaceId, List<UUID> conversationIds) {
+        var _ = copies.closeDeletedConversationClaims(workspaceId, conversationIds.toArray(UUID[]::new));
+    }
+
     private static boolean sqlState(DataAccessException failure, String state) {
         return failure.getMostSpecificCause() instanceof SQLException sql && state.equals(sql.getSQLState());
     }

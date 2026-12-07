@@ -42,6 +42,7 @@ public class ConversationTurnService {
     private final ConversationTurnRepository turns;
     private final ConversationEntryService entryService;
     private final ConversationRedaction redaction;
+    private final ConversationScopeFence history;
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence writeFence;
     private final ConversationTurnProgress progress;
@@ -56,6 +57,7 @@ public class ConversationTurnService {
             ConversationTurnRepository turns,
             ConversationEntryService entryService,
             ConversationRedaction redaction,
+            ConversationScopeFence history,
             PersonDataCopyFence copies,
             PersonDataWriteFence writeFence,
             ConversationTurnProgress progress,
@@ -68,6 +70,7 @@ public class ConversationTurnService {
         this.turns = turns;
         this.entryService = entryService;
         this.redaction = redaction;
+        this.history = history;
         this.copies = copies;
         this.writeFence = writeFence;
         this.progress = progress;
@@ -156,6 +159,7 @@ public class ConversationTurnService {
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
         ConversationService.holdWrite(writeFence, owner);
+        history.share(workspaceId, owner);
         Conversation conversation = entryService.lock(workspaceId, conversationId);
         Optional<ConversationTurn> earlier = turns.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
@@ -195,11 +199,11 @@ public class ConversationTurnService {
     /** A digest is a system stimulus on the same conversation ledger, with no invented user question. */
     @Transactional
     public boolean submitDigest(long workspaceId, UUID conversationId, DigestRequest request) {
-        ConversationService.holdWrite(
-                writeFence,
-                conversations
-                        .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
-                        .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString())));
+        long owner = conversations
+                .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
+        ConversationService.holdWrite(writeFence, owner);
+        history.share(workspaceId, owner);
         Conversation conversation = entryService.lock(workspaceId, conversationId);
         if (turns.findByWorkspaceIdAndRequestId(workspaceId, request.requestId())
                         .isPresent()
@@ -534,8 +538,12 @@ public class ConversationTurnService {
     }
 
     public ConversationTurn require(long workspaceId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId)
+        return find(workspaceId, turnId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
+    }
+
+    public Optional<ConversationTurn> find(long workspaceId, UUID turnId) {
+        return turns.findByIdAndWorkspaceId(turnId, workspaceId);
     }
 
     /**

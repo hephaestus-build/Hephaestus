@@ -35,8 +35,19 @@ public class ConversationHistoryRemoval {
 
         // The sandbox listener revokes before commit. The ledger delivers this change only on commit.
         events.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspaceId, accountId));
+        takeBackTurns(workspaceId, turns.lockForHistoryRemoval(workspaceId, accountId, entryIds));
+        conversations.advanceScopeEpoch(workspaceId, accountId);
+        return true;
+    }
+
+    /** The caller holds the history scope. The next root carries the advanced epoch. */
+    void fenceTree(long workspaceId, long accountId) {
+        events.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspaceId, accountId));
+        takeBackTurns(workspaceId, turns.lockOpenForHistoryRemoval(workspaceId, accountId));
+    }
+
+    private void takeBackTurns(long workspaceId, List<ConversationTurn> affected) {
         Instant now = clock.instant();
-        List<ConversationTurn> affected = turns.lockForHistoryRemoval(workspaceId, accountId, entryIds);
         affected.forEach(turn -> turn.stopIfActive(now));
         turns.flush();
         // The receipt of a taken-back attempt settles the claims written up to this time, by the database's clock,
@@ -51,8 +62,6 @@ public class ConversationHistoryRemoval {
                         workspaceId, turn.getId(), turn.getAttempt(), turn.getAdmission(), startedAt, lostAt));
             }
         }
-        conversations.advanceScopeEpoch(workspaceId, accountId);
         events.publishEvent(new ConversationTurnWaits.SlotsChanged(workspaceId));
-        return true;
     }
 }

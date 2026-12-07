@@ -33,4 +33,7 @@ public interface ConversationClaims {
             long workspaceId, long accountId, UUID feedbackId, UUID conversationTurnId, int attempt);
 
     void recordConversationReceipt(long workspaceId, CopyWriteFence fence, ConversationCopyReceipt receipt);
+
+    /** Records unconfirmed receipts before the conversation foreign keys release their turn bindings. */
+    void closeDeletedConversationClaims(long workspaceId, List<UUID> conversationIds);
 }

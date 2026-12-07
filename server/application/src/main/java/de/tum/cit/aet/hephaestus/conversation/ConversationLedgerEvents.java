@@ -75,6 +75,9 @@ public final class ConversationLedgerEvents {
     /** Removal changes the scope of the owner's entire conversation tree. */
     public record ScopeChanged(long workspaceId, long accountId) implements LedgerChanged {}
 
+    /** Revokes the sandboxes while the conversation ids still exist. Delivered in the deletion transaction. */
+    public record TreeDeleting(long workspaceId, List<UUID> conversationIds) {}
+
     /** Entries of one conversation were appended, or their text, vote or redaction changed. */
     public record EntryChanged(long workspaceId, UUID conversationId, long accountId, List<UUID> entryIds)
             implements LedgerChanged {

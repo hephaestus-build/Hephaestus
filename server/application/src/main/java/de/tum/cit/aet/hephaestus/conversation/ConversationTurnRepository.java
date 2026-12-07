@@ -353,6 +353,19 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
             @Param("accountId") long accountId,
             @Param("entryIds") List<UUID> entryIds);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT t FROM ConversationTurn t WHERE t.workspaceId = :workspaceId AND t.accountId = :accountId
+          AND (t.status IN (de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.QUEUED,
+                            de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.RUNNING)
+               OR (t.status = de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.STOPPED AND
+        """ + HELD_RUN + """
+               ))
+        ORDER BY t.id
+        """)
+    List<ConversationTurn> lockOpenForHistoryRemoval(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     /** Tests the frame against the current scope and attempt, including a normal stop's last partial. */
     @Query(value = """
             SELECT EXISTS (

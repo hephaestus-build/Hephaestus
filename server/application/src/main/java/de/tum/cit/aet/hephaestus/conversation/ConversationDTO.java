@@ -52,4 +52,8 @@ public record ConversationDTO(
         Instant lastReadAt) {
 
     public static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
+
+    static ConversationDTO emptyAt(long scopeEpoch) {
+        return scopeEpoch == 0 ? NONE : new ConversationDTO(null, 0, scopeEpoch, List.of(), List.of(), null, null);
+    }
 }

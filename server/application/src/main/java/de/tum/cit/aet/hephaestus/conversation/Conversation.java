@@ -125,6 +125,12 @@ public class Conversation implements Persistable<UUID> {
         return new Conversation(workspaceId, accountId, null, null, now);
     }
 
+    static Conversation afterDeletion(Conversation deleted, Instant now) {
+        Conversation empty = main(deleted.getWorkspaceId(), deleted.getAccountId(), now);
+        empty.scopeEpoch = deleted.getScopeEpoch() + 1;
+        return empty;
+    }
+
     static Conversation thread(Conversation main, UUID parentEntryId, Instant now) {
         return new Conversation(main.getWorkspaceId(), main.getAccountId(), main.getId(), parentEntryId, now);
     }

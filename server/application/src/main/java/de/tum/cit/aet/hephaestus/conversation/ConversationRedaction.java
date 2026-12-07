@@ -109,6 +109,13 @@ public class ConversationRedaction {
         redactWithCopies(entryIds, true, true);
     }
 
+    /** Redacts a tree's entries and returns any copies or derived messages that were also redacted. */
+    List<UUID> redactDeletedTree(List<UUID> entryIds) {
+        return redactWithCopies(entryIds, true, true).stream()
+                .map(ConversationEntryRepository.EntryRef::getId)
+                .toList();
+    }
+
     /**
      * Redacts the entries and every copy of them, in any workspace, with every entry whose basis read one of them and what
      * derives from those. A tool result among them takes no later answer with it: the caller knows exactly which entries

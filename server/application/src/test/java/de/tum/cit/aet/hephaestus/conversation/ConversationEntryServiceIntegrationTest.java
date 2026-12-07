@@ -298,10 +298,13 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationTurnService.Submission inThread = ask(thread, "Thread secret");
         entries.deleteMessage(workspace.getId(), asked.question().getId());
 
-        var recordedEntries = new TransactionTemplate(transactionManager).execute(status -> {
+        long deletedEpoch = timeline.scopeEpoch(workspace.getId(), developerAccountId) + 1;
+        var recordedEntries = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
             assertThat(timeline.conversation(workspace.getId(), developerAccountId).id())
                     .isNull();
+            assertThat(timeline.scopeEpoch(workspace.getId(), developerAccountId))
+                    .isEqualTo(deletedEpoch);
             var ids = jdbcTemplate.queryForList("""
                     SELECT jsonb_array_elements_text(refs -> 'entryIds')::uuid
                     FROM privacy_journal WHERE kind = 'CONVERSATION_ENTRIES_DELETED'
@@ -311,11 +314,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
             // Return to the database state before this delete, as a restored backup would.
             status.setRollbackOnly();
             return ids;
-        });
+        }));
 
-        restoredDeletes.deleteAgain(
-                workspace.getId(), Objects.requireNonNull(recordedEntries), List.of(), List.of(main.getId()));
+        restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         assertWholeTreeGone(thread, inThread);
+        assertThat(timeline.scopeEpoch(workspace.getId(), developerAccountId)).isEqualTo(deletedEpoch);
 
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         historyDeletion.deleteConversation(workspace.getId(), developerAccountId);

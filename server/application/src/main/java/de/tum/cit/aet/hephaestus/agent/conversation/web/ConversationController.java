@@ -72,8 +72,8 @@ public class ConversationController {
     public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
         long workspaceId = workspace.id();
         return scope.write(account -> {
-            historyDeletion.deleteConversation(workspaceId, account);
             var _ = questions.deleteConversation(account, workspaceId);
+            historyDeletion.deleteConversation(workspaceId, account);
             return ResponseEntity.noContent().build();
         });
     }
@@ -91,7 +91,9 @@ public class ConversationController {
     public ResponseEntity<ConversationDTO> getConversation(WorkspaceContext workspace) {
         return scope.read(account -> {
             ConversationDTO conversation = timeline.conversation(workspace.id(), account);
-            return inScope(conversation.scopeEpoch(), conversation);
+            // The empty body is shared with the personal mount. The header still invalidates earlier
+            // workspace reads.
+            return inScope(conversation.scopeEpoch(), conversation.id() == null ? ConversationDTO.NONE : conversation);
         });
     }
 
