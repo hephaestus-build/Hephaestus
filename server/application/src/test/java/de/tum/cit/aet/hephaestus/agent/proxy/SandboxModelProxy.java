@@ -69,7 +69,7 @@ public final class SandboxModelProxy {
                 context.getBean(LlmModelPriceRepository.class),
                 context.getBean(PlatformTransactionManager.class));
         var proxy = proxy(context, granting(Duration.ofMillis(1)), provider, check);
-        return new PersonalModelGateway(
+        return new PersonalModelCallsAdapter(
                 proxy.service(),
                 context.getBean(LlmModelResolver.class),
                 check,

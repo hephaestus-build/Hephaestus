@@ -25,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnAgentRuntime
-class PersonalModelGateway implements PersonalModelCalls {
+class PersonalModelCallsAdapter implements PersonalModelCalls {
 
     private final LlmProxyService proxy;
     private final LlmModelResolver models;
@@ -33,7 +33,7 @@ class PersonalModelGateway implements PersonalModelCalls {
     private final ProxyAccounting accounting;
     private final ObjectMapper mapper;
 
-    PersonalModelGateway(
+    PersonalModelCallsAdapter(
             LlmProxyService proxy,
             LlmModelResolver models,
             PersonalCallCheck check,

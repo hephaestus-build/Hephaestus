@@ -94,6 +94,7 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("llm_pool_first_token_baseline_resets_total", "worker role"),
             Map.entry("llm_pool_upstream_absorbed_total", "worker role"),
             Map.entry("llm_pool_upstream_throttled_total", "worker role"),
+            Map.entry("llm_proxy_refused_total", "worker role: the model proxy registers each refusal at start"),
             Map.entry("llm_budget_blocked_total", "the first blocked call creates it, with its surface and cap"),
             Map.entry("llm_budget_exhausted_total", "the first exhausted budget creates it, with its cap"),
             Map.entry("conversation_turn_completed_total", "the first ended turn creates it, with its outcome"),

@@ -32,7 +32,7 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String PROXY_SERVICE = "de.tum.cit.aet.hephaestus.agent.proxy.LlmProxyService";
 
     /** Package-private, so named here. */
-    private static final String PERSONAL_GATEWAY = "de.tum.cit.aet.hephaestus.agent.proxy.PersonalModelGateway";
+    private static final String PERSONAL_ADAPTER = "de.tum.cit.aet.hephaestus.agent.proxy.PersonalModelCallsAdapter";
 
     /** A call and a method reference both count: either hands the key to the caller. */
     static final ArchRule ONLY_THE_PROXY_READS_A_MODEL_KEY = noClasses()
@@ -54,7 +54,7 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
             .that()
             .doNotHaveFullyQualifiedName(LlmModelProbeGateway.class.getName())
             .and()
-            .doNotHaveFullyQualifiedName(PERSONAL_GATEWAY)
+            .doNotHaveFullyQualifiedName(PERSONAL_ADAPTER)
             .and()
             .doNotHaveFullyQualifiedName(PROXY_SERVICE)
             .should()
