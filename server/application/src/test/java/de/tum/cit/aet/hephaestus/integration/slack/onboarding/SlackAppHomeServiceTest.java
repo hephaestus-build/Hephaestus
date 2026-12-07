@@ -18,7 +18,6 @@ import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -106,7 +105,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void linkedMember_rendersMessageControlsAndAuthoritativeResearchSettingsLink() throws Exception {
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.of(developer()));
+        linked();
 
         View view = service.buildHomeView(7L, "T1", "U1");
 
@@ -139,7 +138,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(ConversationRefusal.class)
     void shouldRenderMemberRefusalWithoutInvitation(ConversationRefusal refusal) {
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.of(developer()));
+        linked();
         when(conversationAdmission.refusal(7L, 314L)).thenReturn(Optional.of(refusal));
 
         String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
@@ -164,7 +163,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRestoreInvitationWhenMemberBecomesEligible() {
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.of(developer()));
+        linked();
         when(conversationAdmission.refusal(7L, 314L))
                 .thenReturn(Optional.of(ConversationRefusal.NO_AI))
                 .thenReturn(Optional.empty());
@@ -183,7 +182,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @Test
     void shouldNotPublishInvitationWhenMemberReadinessFails() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.of(developer()));
+        linked();
         when(conversationAdmission.refusal(7L, 314L)).thenThrow(new IllegalStateException("Admission unavailable"));
 
         assertThatThrownBy(() -> service.onHomeOpened("T1", "U1")).isInstanceOf(IllegalStateException.class);
@@ -192,7 +191,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void unlinkedMember_showsMessageControlAndLinkCta_noResearchToggle() {
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.empty());
+        when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.empty());
         List<LayoutBlock> cta = List.of(section(s -> s.text(markdownText("LINK_ME_MARKER"))));
         when(onboardingService.linkCtaBlocks()).thenReturn(cta);
 
@@ -209,9 +208,9 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheErasureRefusalWhenTheAccountNameIsAlreadyHidden() {
-        // The erasure commits after the resolver found the active account, so only the summary is hidden.
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.empty());
+        // The erasure commits after the account read, so only the name read comes back empty.
         when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.of(314L));
+        when(identityResolver.displayName(314L)).thenReturn(Optional.empty());
         when(conversationAdmission.refusal(7L, 314L)).thenReturn(Optional.of(ConversationRefusal.PERSON_ERASED));
 
         String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
@@ -226,7 +225,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     void optedOutMember_rendersChannelMessageOptIn() {
         when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(7L, "U1"))
                 .thenReturn(true);
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.empty());
+        when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.empty());
         when(onboardingService.linkCtaBlocks()).thenReturn(List.of(section(s -> s.text(markdownText("LINK")))));
 
         View view = service.buildHomeView(7L, "T1", "U1");
@@ -240,7 +239,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @Test
     void conversationNotReady_rendersUnavailableStatus() {
         when(conversationReadinessQuery.isReady(7L)).thenReturn(false);
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.of(developer()));
+        linked();
 
         View view = service.buildHomeView(7L, "T1", "U1");
 
@@ -259,7 +258,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @Test
     void onHomeOpened_linkedMember_publishesHomeView() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.of(developer()));
+        linked();
 
         service.onHomeOpened("T1", "U1");
 
@@ -274,7 +273,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         verifyNoInteractions(workspaceResolver, messageService);
     }
 
-    private static AccountSummaryQuery.AccountSummary developer() {
-        return new AccountSummaryQuery.AccountSummary(314L, "octocat", null);
+    private void linked() {
+        when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.of(314L));
+        when(identityResolver.displayName(314L)).thenReturn(Optional.of("octocat"));
     }
 }

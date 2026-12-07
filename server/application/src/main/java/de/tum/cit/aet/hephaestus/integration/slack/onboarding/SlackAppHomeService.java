@@ -14,7 +14,6 @@ import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
@@ -120,13 +119,10 @@ public class SlackAppHomeService {
                         .orElse(null))
                 .getFirst());
         boolean conversationReady = conversationReadinessQuery.isReady(workspaceId);
-        Optional<AccountSummaryQuery.AccountSummary> developer =
-                identityResolver.resolveDeveloper(workspaceId, teamId, slackUserId);
-        Optional<String> login = developer.map(AccountSummaryQuery.AccountSummary::displayName);
-        // An erasure that commits after the resolver read hides the summary, yet the account stays linked and refused.
-        Optional<Long> accountId = developer
-                .map(AccountSummaryQuery.AccountSummary::id)
-                .or(() -> identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId));
+        // One account read first: an erasure that commits before the name read hides only the name, so the
+        // account stays linked and admission still answers with its refusal.
+        Optional<Long> accountId = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
+        Optional<String> login = accountId.flatMap(identityResolver::displayName);
         Optional<ConversationRefusal> refusal = conversationReady
                 ? accountId.flatMap(id -> conversationAdmission.refusal(workspaceId, id))
                 : Optional.empty();
