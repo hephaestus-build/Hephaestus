@@ -67,7 +67,7 @@ export default definePracticeScript({
 	meta: {},
 	async run(ctx) {
 		const work = scm(ctx, "scm.pull_request");
-		const change = work.changedFiles();
+		const change = work.change?.files;
 		const author = work.item.author ?? "";
 		const inline = await work.inlineComments();
 		const general = await work.conversationComments();
@@ -122,8 +122,12 @@ export default definePracticeScript({
 					authorNotes,
 				),
 				afterHandOff,
-				fileInChange: change.has(comment.path),
-				changeNearLine: changeNear(change.get(comment.path), comment.line),
+				...(change === undefined
+					? {}
+					: {
+							fileInChange: change.has(comment.path),
+							changeNearLine: changeNear(change.get(comment.path), comment.line),
+						}),
 				commitsAfter:
 					capturedCommits === null ? "unknown" : commitsAfter(commits, comment.createdAt),
 				commitsAfterTouchingFile,
@@ -211,6 +215,11 @@ export default definePracticeScript({
 				`${String(byPeople.length)} reviewer note(s) (${String(inlineByPeople)} inline, ${String(conversationByPeople)} conversation)${bots > 0 ? `, ${String(bots)} more by bots` : ""}${uncertainOrigin > 0 ? `, ${String(uncertainOrigin)} more with uncertain authorship (retained Hephaestus markers)` : ""}; ${String(replied)} have a later author note.`,
 				`${committedAfter === null ? "How many have a later authored commit touching the commented file is unknown" : `${String(committedAfter)} have a later authored commit touching the commented file`}; ${String(afterHandOff)} were posted after the work merged or closed.`,
 				`Commit capture: ${capturedCommits === null ? "unavailable" : `${String(commits.length)} captured commit(s)`} in commits.json.`,
+			);
+		}
+		if (change === undefined) {
+			directions.push(
+				"The pinned diff was not captured. Use the captured discussion and any commit records. Whether the diff changes a commented line is unknown.",
 			);
 		}
 		return ctx.review({
