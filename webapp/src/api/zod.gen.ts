@@ -5867,6 +5867,85 @@ export const zSyncResourceState = z.object({
 	upstreamCount: z.int().optional(),
 });
 
+/**
+ * The element of a reviewed version that a citation opens.
+ */
+export const zTeamAnchor = z.object({
+	elementId: z.string(),
+	label: z.string(),
+	snapshotId: z.uuid(),
+	versionId: z.uuid(),
+	versionSequence: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * What Hephaestus used for a message, as counts from rows.
+ */
+export const zTeamAnswerUse = z.object({
+	decisions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	messages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	observations: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.
+ */
+export const zTeamAuthor = z.object({
+	accountId: z.int().optional(),
+	displayName: z.string().optional(),
+	former: z.boolean(),
+	you: z.boolean(),
+});
+
+/**
+ * One place in the work that a message cites. Every citation of a composed message is available.
+ */
+export const zTeamCitation = z.object({
+	anchor: zTeamAnchor.optional(),
+	available: z.boolean(),
+	observationId: z.uuid(),
+});
+
+/**
+ * A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
+ * shows it as anyone's.
+ */
+export const zTeamMemberPart = z.object({
+	author: zTeamAuthor.optional(),
+	deleted: z.boolean(),
+	text: z.string().optional(),
+});
+
+export const zTeamMentorMessageStatus = z.enum(["COMPOSED", "NOT_COMPOSED", "STALE"]);
+
+export const zTeamMessageKind = z.enum(["MEMBER", "REVIEW_FEEDBACK", "ANSWER"]);
+
+export const zTeamOption = z.object({
+	id: z.string(),
+	text: z.string(),
+});
+
+/**
+ * The one strategy choice that a review leaves the team on one problem. Two or three options.
+ */
+export const zTeamChoicePoint = z.object({
+	citations: z.array(zTeamCitation),
+	options: z.array(zTeamOption),
+	problemId: z.uuid(),
+});
+
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 
 /**
@@ -6006,6 +6085,68 @@ export const zTeamReviewRequested = z.object({
 export const zTeamReviewSetup = z.object({
 	id: z.uuid(),
 	practiceId: z.int(),
+});
+
+export const zTeamRevisitConclusion = z.enum([
+	"CHANGE_SHOWN",
+	"STILL_UNCERTAIN",
+	"TRADE_OFF",
+	"FULLY_EVIDENCED",
+]);
+
+/**
+ * What a later review says about a decision that the team recorded. The decision itself is read where it lives.
+ */
+export const zTeamRevisit = z.object({
+	citations: z.array(zTeamCitation),
+	conclusion: zTeamRevisitConclusion,
+	decisionId: z.uuid(),
+	decisionRecordId: z.uuid(),
+	statement: z.string(),
+});
+
+/**
+ * Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
+ * it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
+ */
+export const zTeamMentorPart = z.object({
+	answerUse: zTeamAnswerUse,
+	body: z.string().optional(),
+	choicePoint: zTeamChoicePoint.optional(),
+	citations: z.array(zTeamCitation),
+	revisits: z.array(zTeamRevisit),
+	status: zTeamMentorMessageStatus,
+});
+
+/**
+ * One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
+ * and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
+ * <code>createdAt</code> to a date only outside a union.
+ */
+export const zTeamEntry = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	kind: zTeamMessageKind,
+	member: zTeamMemberPart.optional(),
+	mentor: zTeamMentorPart.optional(),
+	seq: z.int(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoTeamEntry = z.object({
+	content: z.array(zTeamEntry),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+ * only through the content audience guard (ADR 0167 decision 3).
+ */
+export const zTeamDiscussion = z.object({
+	entries: zCursorPageDtoTeamEntry,
+	threadId: z.uuid().optional(),
 });
 
 /**

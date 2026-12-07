@@ -2073,6 +2073,17 @@ export type CursorPageDtoScanReportProblem = {
 	nextCursor?: string;
 };
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoTeamEntry = {
+	content: Array<TeamEntry>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
 
 export type DeliveredFeedbackPractice = {
@@ -8167,6 +8178,86 @@ export type SyncResourceState = {
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
 /**
+ * The element of a reviewed version that a citation opens.
+ */
+export type TeamAnchor = {
+	elementId: string;
+	label: string;
+	snapshotId: string;
+	versionId: string;
+	versionSequence: number;
+};
+
+/**
+ * What Hephaestus used for a message, as counts from rows.
+ */
+export type TeamAnswerUse = {
+	decisions: number;
+	messages: number;
+	observations: number;
+};
+
+/**
+ * A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.
+ */
+export type TeamAuthor = {
+	accountId?: number;
+	displayName?: string;
+	former: boolean;
+	you: boolean;
+};
+
+/**
+ * The one strategy choice that a review leaves the team on one problem. Two or three options.
+ */
+export type TeamChoicePoint = {
+	citations: Array<TeamCitation>;
+	options: Array<TeamOption>;
+	problemId: string;
+};
+
+/**
+ * One place in the work that a message cites. Every citation of a composed message is available.
+ */
+export type TeamCitation = {
+	anchor?: TeamAnchor;
+	available: boolean;
+	observationId: string;
+};
+
+/**
+ * The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+ * only through the content audience guard (ADR 0167 decision 3).
+ */
+export type TeamDiscussion = {
+	entries: CursorPageDtoTeamEntry;
+	/**
+	 * The review's thread; absent while the review has no discussion
+	 */
+	threadId?: string;
+};
+
+/**
+ * One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
+ * and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
+ * <code>createdAt</code> to a date only outside a union.
+ */
+export type TeamEntry = {
+	createdAt: Date;
+	id: string;
+	kind: TeamMessageKind;
+	/**
+	 * Only for the kind MEMBER
+	 */
+	member?: TeamMemberPart;
+	/**
+	 * Only for the kinds REVIEW_FEEDBACK and ANSWER
+	 */
+	mentor?: TeamMentorPart;
+	seq: number;
+};
+
+/**
  * Detailed information about a team including members, repositories, and labels
  */
 export type TeamInfo = {
@@ -8226,6 +8317,41 @@ export type TeamInfo = {
 	 * Stable team key for URL filters
 	 */
 	slug: string;
+};
+
+/**
+ * A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
+ * shows it as anyone's.
+ */
+export type TeamMemberPart = {
+	author?: TeamAuthor;
+	deleted: boolean;
+	text?: string;
+};
+
+export type TeamMentorMessageStatus = "COMPOSED" | "NOT_COMPOSED" | "STALE";
+
+/**
+ * Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
+ * it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
+ */
+export type TeamMentorPart = {
+	answerUse: TeamAnswerUse;
+	/**
+	 * Only when COMPOSED
+	 */
+	body?: string;
+	choicePoint?: TeamChoicePoint;
+	citations: Array<TeamCitation>;
+	revisits: Array<TeamRevisit>;
+	status: TeamMentorMessageStatus;
+};
+
+export type TeamMessageKind = "MEMBER" | "REVIEW_FEEDBACK" | "ANSWER";
+
+export type TeamOption = {
+	id: string;
+	text: string;
 };
 
 export type TeamPrivacy = "SECRET" | "VISIBLE";
@@ -8371,6 +8497,23 @@ export type TeamReviewSetup = {
 	 */
 	practiceId: number;
 };
+
+/**
+ * What a later review says about a decision that the team recorded. The decision itself is read where it lives.
+ */
+export type TeamRevisit = {
+	citations: Array<TeamCitation>;
+	conclusion: TeamRevisitConclusion;
+	decisionId: string;
+	decisionRecordId: string;
+	statement: string;
+};
+
+export type TeamRevisitConclusion =
+	| "CHANGE_SHOWN"
+	| "STILL_UNCERTAIN"
+	| "TRADE_OFF"
+	| "FULLY_EVIDENCED";
 
 /**
  * Lightweight summary of a team without member/repository details
@@ -25026,6 +25169,49 @@ export type CompareTeamReviewResponses = {
 
 export type CompareTeamReviewResponse =
 	CompareTeamReviewResponses[keyof CompareTeamReviewResponses];
+
+export type GetTeamDiscussionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion";
+};
+
+export type GetTeamDiscussionErrors = {
+	/**
+	 * No review that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamDiscussionError = GetTeamDiscussionErrors[keyof GetTeamDiscussionErrors];
+
+export type GetTeamDiscussionResponses = {
+	/**
+	 * A page of the discussion
+	 */
+	200: TeamDiscussion;
+};
+
+export type GetTeamDiscussionResponse =
+	GetTeamDiscussionResponses[keyof GetTeamDiscussionResponses];
 
 export type ListTeamReviewResultsData = {
 	body?: never;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.advice;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonResultSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -23,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ol>
  *   <li>a reader whom {@link ContentAudienceGuard#mayReadTeam} refuses finds nothing;
- *   <li>a revision whose text is gone, whose sources are not all there, or that rests on a version that ended or is past
- *       its expiry date is stale;
+ *   <li>a revision whose text is gone, whose sources went or are frozen for erasure, or that rests on a version
+ *       that ended or is past its expiry date is stale;
  *   <li>a revision that rests on a review with neither a seal nor a close is unavailable to every reader, before the
  *       guard is asked;
  *   <li>a revision that rests on a review the reader may not read is unavailable to that reader;
@@ -38,7 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+// One snapshot: a revision's sources are read before the freeze on their results.
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class TeamGuidanceReader implements TeamGuidanceReads {
     private final ContentAudienceGuard audience;
     private final SubmittedVersions versions;
@@ -47,6 +50,7 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
     private final TeamAdviceRepository entries;
     private final TeamAdviceRevisionRepository revisions;
     private final TeamAdviceSourceRepository sources;
+    private final PersonResultSuppression freezes;
 
     @Override
     public Optional<TeamGuidance> current(long workspaceId, UUID teamId, long practiceId, long readerAccountId) {
@@ -133,6 +137,9 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
         if (revision.getText() == null || revision.getStaleAt() != null) return true;
         // Several sources may cite problems of one result, so a lost result shows in the loop, not in a count.
         if (sourcesOf.size() < revision.getSourceCount()) return true;
+        if (!freezes.suppressedResultsInSnapshot(
+                        sourcesOf.stream().map(TeamAdviceSource::getResultId).toList())
+                .isEmpty()) return true;
         var itemRows = items.findAll(
                 revision.getWorkspaceId(),
                 observed.stream().map(Result::getItemId).distinct().toList());

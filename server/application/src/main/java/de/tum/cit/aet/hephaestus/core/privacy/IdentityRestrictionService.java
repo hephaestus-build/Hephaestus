@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProviderInstanceRegistered;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonResultSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
@@ -35,7 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @WorkspaceAgnostic("An instance-wide exact provider identity processing fence")
-public class IdentityRestrictionService implements PersonProcessingSuppression, PersonFeedbackSuppression {
+public class IdentityRestrictionService
+        implements PersonProcessingSuppression, PersonFeedbackSuppression, PersonResultSuppression {
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
     private final List<PersonSourceIdentityContributor> sourceOwners;
@@ -191,6 +193,12 @@ public class IdentityRestrictionService implements PersonProcessingSuppression, 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Set<UUID> suppressedResults(Collection<UUID> resultIds) {
+        return frozenRows("result", resultIds);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Set<UUID> suppressedResultsInSnapshot(Collection<UUID> resultIds) {
         return frozenRows("result", resultIds);
     }
 

@@ -615,6 +615,12 @@ export {
 	getStoppedGitLabProjectsOptions,
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
+export {
+	getTeamDiscussionInfiniteOptions,
+	getTeamDiscussionInfiniteQueryKey,
+	getTeamDiscussionOptions,
+	getTeamDiscussionQueryKey,
+} from "./react-query/getTeamDiscussion.gen.js";
 export { getTeamProjectOptions, getTeamProjectQueryKey } from "./react-query/getTeamProject.gen.js";
 export {
 	getTeamProjectJoinLinkOptions,
