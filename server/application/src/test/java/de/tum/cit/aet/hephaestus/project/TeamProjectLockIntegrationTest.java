@@ -41,6 +41,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -57,6 +58,9 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private WebTestClient client;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -89,6 +93,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private Workspace course;
     private long workspace;
     private long practice;
+    private long owner;
     private long student;
     private UUID team;
     private long board;
@@ -101,6 +106,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         course = scenario.workspace();
         workspace = Objects.requireNonNull(course.getId());
         practice = Objects.requireNonNull(scenario.practice().getId());
+        owner = Objects.requireNonNull(scenario.account().getId());
         rows.teamMentoring(workspace, true);
         student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
@@ -207,11 +213,28 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAJoinThatWaitedForThePersonsLeave() throws Exception {
+    void shouldRefuseAnAddThatWaitedAtTheWorkspaceForThePersonsLeave() throws Exception {
         long classmate = classmate();
         var held = hold(() -> memberships.leave(workspace, classmate));
 
-        assertRefusedAfter(held, () -> teamProjects.addMember(workspace, team, classmate));
+        var joining = CompletableFuture.runAsync(() -> client.put()
+                .uri(
+                        "/workspaces/{slug}/admin/team-projects/{team}/members/{account}",
+                        course.getWorkspaceSlug(),
+                        team,
+                        classmate)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + owner))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class));
+        held.commitAfter(
+                joining,
+                () -> assertThat(held.blockedStatements())
+                        .anySatisfy(statement -> assertThat(statement)
+                                .containsIgnoringCase("from workspace")
+                                .containsIgnoringCase("for share")));
+        joining.get(20, TimeUnit.SECONDS);
 
         assertThat(rows.members(team)).containsExactly(student);
     }
