@@ -1,7 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The restore alert now fires when a check has waited more than six hours, including after the barrier lifts.
-When a check cannot prove whether an action already reached its provider, Hephaestus records why it stopped the action.
-A copy that expires while waiting for a restore check now shows that the restore held it.
+The outbox declares the restore scope of each action kind, and stores the restore reads and reasons that a restore check needs. Nothing raises the restore barrier in this release, so no check runs and no alert fires: nothing changes for an operator or a user yet.
