@@ -1,8 +1,14 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ReviewDetail, ReviewResult, ReviewSummary, Workspace } from "@/api/types.gen";
+import type {
+	ReviewDetail,
+	ReviewFileCoverage,
+	ReviewResult,
+	ReviewSummary,
+	Workspace,
+} from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -15,8 +21,12 @@ const FIRST = "9e000000-0000-4000-8000-000000000001";
 const SECOND = "9e000000-0000-4000-8000-000000000002";
 const OPEN = "9e000000-0000-4000-8000-000000000003";
 const PAGE = `/w/acme/team-projects/${TEAM}/reviews`;
+const COVERAGE_PAGE = `${PAGE}/${SECOND}/coverage`;
 
-beforeAll(async () => loadRouteCode(PAGE, `${PAGE}/${SECOND}`), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode(PAGE, `${PAGE}/${SECOND}`, COVERAGE_PAGE),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const NO_COUNTS = {
 	awaitingApproval: 0,
@@ -117,6 +127,42 @@ const observation = {
 	unverifiableReason: null,
 } satisfies Wire<ReviewResult>;
 
+const laterObservation = {
+	...observation,
+	id: "0b000000-0000-4000-8000-000000000002",
+	practiceName: "Back each pain point with evidence",
+	practiceSlug: "cite-evidence",
+	problemCount: 0,
+	problems: [],
+	summary: "Every pain point cites an interview note.",
+} satisfies Wire<ReviewResult>;
+
+const fileCoverage = {
+	reviewId: SECOND,
+	status: "COMPLETED",
+	contentState: "SHOWN",
+	practices: [
+		{
+			counts: { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			level: "ITEM",
+			practiceName: laterObservation.practiceName,
+			practiceSlug: laterObservation.practiceSlug,
+			item: {
+				practiceSlug: laterObservation.practiceSlug,
+				status: "JUDGED",
+				reason: null,
+				resultId: laterObservation.id,
+			},
+		},
+	],
+	files: [],
+	fileCount: 0,
+	truncated: false,
+	excluded: [],
+	excludedCount: 0,
+	excludedTruncated: false,
+} satisfies ReviewFileCoverage;
+
 const workspace = (teamMentorEnabled: boolean) =>
 	({
 		id: 1,
@@ -146,6 +192,8 @@ const notFound = () =>
 
 const REVIEWS = "*/workspaces/:workspaceSlug/team-projects/:teamProjectId/reviews";
 const REVIEW = "*/workspaces/:workspaceSlug/reviews/:reviewId";
+const COVERAGE = `${REVIEWS}/:reviewId/coverage`;
+const COVERAGE_READ = `/api/workspaces/acme/team-projects/${TEAM}/reviews/${SECOND}/coverage`;
 
 let reads: string[] = [];
 
@@ -170,6 +218,10 @@ beforeEach(() => {
 			reads.push(`results ${String(params.reviewId)}`);
 			return HttpResponse.json({ content: [observation] });
 		}),
+		http.get(COVERAGE, ({ request }) => {
+			reads.push(new URL(request.url).pathname);
+			return HttpResponse.json(fileCoverage);
+		}),
 	);
 });
 
@@ -184,6 +236,20 @@ function mockHistoryPages(
 				return HttpResponse.json({ content: await nextPage });
 			}
 			return HttpResponse.json({ content: firstPage, nextCursor: "next" });
+		}),
+	);
+}
+
+function mockObservationPages() {
+	server.use(
+		http.get(`${REVIEW}/results`, ({ params, request }) => {
+			const cursor = new URL(request.url).searchParams.get("cursor");
+			if (cursor === "next") {
+				reads.push(`results ${String(params.reviewId)} cursor next`);
+				return HttpResponse.json({ content: [laterObservation] });
+			}
+			reads.push(`results ${String(params.reviewId)}`);
+			return HttpResponse.json({ content: [observation], nextCursor: "next" });
 		}),
 	);
 }
@@ -240,8 +306,50 @@ describe("the project review page", () => {
 		await within(main).findByText("The caregiver has no lane.", {}, ROUTE_RENDER_WAIT);
 		within(main).getByText("The map names one persona of two.");
 		expect(
+			within(main).getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
+		).toBe(COVERAGE_PAGE);
+		expect(
 			within(main).queryByRole("heading", { name: "What changed since the last review" }),
 		).toBeNull();
+	});
+
+	it("opens the linked observation on the next results page", async ({ onTestFinished }) => {
+		const scrolledTo: string[] = [];
+		const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+			this: Element,
+		) {
+			scrolledTo.push(this.id);
+		});
+		onTestFinished(() => scroll.mockRestore());
+		mockObservationPages();
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}#observation-${laterObservation.id}`);
+
+		const heading = await screen.findByRole(
+			"heading",
+			{ name: "Back each pain point with evidence" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(heading.closest("li")?.id).toBe(`observation-${laterObservation.id}`);
+		expect(screen.getByRole("heading", { name: observation.practiceName }).closest("li")?.id).toBe(
+			`observation-${observation.id}`,
+		);
+		expect(reads).toContain(`results ${SECOND} cursor next`);
+		await waitFor(
+			() => expect(scrolledTo).toContain(`observation-${laterObservation.id}`),
+			ROUTE_RENDER_WAIT,
+		);
+	});
+
+	it("uses Submitted work when the review has no title", async () => {
+		const untitled = detail({ ...second, item: { ...second.item, title: undefined } });
+		server.use(http.get(REVIEW, () => HttpResponse.json(untitled)));
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByRole(
+			"heading",
+			{ level: 1, name: "Submitted work, version 2" },
+			ROUTE_RENDER_WAIT,
+		);
 	});
 
 	it("reads every state other than SHOWN as unavailable, with no observations read", async () => {
@@ -281,6 +389,39 @@ describe("the project review page", () => {
 	});
 });
 
+describe("what the project review covered", () => {
+	it("opens the coverage of a sealed review, scoped to its team project", async () => {
+		renderRouteAtWithRouter(COVERAGE_PAGE);
+
+		await screen.findByRole(
+			"heading",
+			{ level: 1, name: "What this review covered" },
+			ROUTE_RENDER_WAIT,
+		);
+		await screen.findByRole("heading", { name: "The reviewed version" }, ROUTE_RENDER_WAIT);
+		expect(screen.getByRole("link", { name: "Back to the review" }).getAttribute("href")).toBe(
+			`${PAGE}/${SECOND}`,
+		);
+		expect(
+			screen.getByRole("link", { name: laterObservation.practiceName }).getAttribute("href"),
+		).toBe(`${PAGE}/${SECOND}#observation-${laterObservation.id}`);
+		expect(reads).toStrictEqual([`review ${SECOND}`, COVERAGE_READ]);
+	});
+
+	it("shows that evidence is no longer available when coverage is hidden", async () => {
+		server.use(
+			http.get(COVERAGE, ({ request }) => {
+				reads.push(new URL(request.url).pathname);
+				return HttpResponse.json({ ...fileCoverage, contentState: "HIDDEN" });
+			}),
+		);
+		renderRouteAtWithRouter(COVERAGE_PAGE);
+
+		await screen.findByText("Evidence no longer available", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: laterObservation.practiceName })).toBeNull();
+	});
+});
+
 const elsewhere = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
 	audience: { kind: "TEAM", teamProjectId: OTHER_TEAM },
 });
@@ -298,7 +439,18 @@ interface NotFoundCase {
 const BEFORE_ANY_READ: NotFoundCase[] = [
 	{ cause: "team mentoring is off, on a review", path: `${PAGE}/${SECOND}`, setup: mentoringOff },
 	{ cause: "team mentoring is off, on the list", path: PAGE, setup: mentoringOff },
+	{ cause: "team mentoring is off, on coverage", path: COVERAGE_PAGE, setup: mentoringOff },
 	{ cause: "the id is not a review id", path: `${PAGE}/not-a-review`, setup: () => undefined },
+	{
+		cause: "the coverage address has an invalid review id",
+		path: `${PAGE}/not-a-review/coverage`,
+		setup: () => undefined,
+	},
+	{
+		cause: "the coverage address has an invalid team project id",
+		path: `/w/acme/team-projects/not-a-team/reviews/${SECOND}/coverage`,
+		setup: () => undefined,
+	},
 	{
 		cause: "the team project id is not an id",
 		path: "/w/acme/team-projects/not-a-team/reviews",
@@ -345,5 +497,55 @@ describe("the one not-found view", () => {
 		const { text } = await openNotFound(notFoundCase);
 
 		expect(text).not.toMatch(/Journey map|caregiver/u);
+	});
+
+	it.each([
+		{
+			cause: "coverage answers 404",
+			path: COVERAGE_PAGE,
+			setup: () =>
+				server.use(
+					http.get(COVERAGE, ({ request }) => {
+						reads.push(new URL(request.url).pathname);
+						return notFound();
+					}),
+				),
+			expectedReads: [`review ${SECOND}`, COVERAGE_READ],
+		},
+		{
+			cause: "the coverage review answers 404",
+			path: COVERAGE_PAGE,
+			setup: () =>
+				server.use(
+					http.get(REVIEW, ({ params }) => {
+						reads.push(`review ${String(params.reviewId)}`);
+						return notFound();
+					}),
+				),
+			expectedReads: [`review ${SECOND}`],
+		},
+		{
+			cause: "the coverage review is open",
+			path: `${PAGE}/${OPEN}/coverage`,
+			setup: () => undefined,
+			expectedReads: [`review ${OPEN}`],
+		},
+		{
+			cause: "the coverage review is of another team project",
+			path: COVERAGE_PAGE,
+			setup: () =>
+				server.use(
+					http.get(REVIEW, ({ params }) => {
+						reads.push(`review ${String(params.reviewId)}`);
+						return HttpResponse.json(detail(elsewhere));
+					}),
+				),
+			expectedReads: [`review ${SECOND}`],
+		},
+	])("answers when $cause", async ({ expectedReads, ...notFoundCase }) => {
+		const { text } = await openNotFound(notFoundCase);
+
+		expect(text).not.toContain(laterObservation.practiceName);
+		expect(reads).toStrictEqual(expectedReads);
 	});
 });

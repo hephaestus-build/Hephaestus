@@ -169,7 +169,7 @@ export const AllWithheld = meta.story({
 	},
 });
 
-/** A subject with no files, such as a submitted model version: only its whole-repository practices. */
+/** A review with whole-repository practices and no file practices. */
 export const WholeRepositoryOnly = meta.story({
 	args: {
 		state: {
@@ -190,6 +190,34 @@ export const WholeRepositoryOnly = meta.story({
 			canvas.getByRole("link", { name: "The repository states its license" }),
 		).toHaveAttribute("href", "#observation-r-license");
 		await expect(canvas.queryByRole("tree")).toBeNull();
+	},
+});
+
+export const ReviewedVersion = meta.story({
+	args: {
+		itemHeading: "The reviewed version",
+		state: {
+			status: "ready",
+			coverage: {
+				...COVERAGE,
+				practices: [
+					{
+						practiceSlug: "name-people",
+						practiceName: "Name the people the journey serves",
+						level: "ITEM",
+						item: pair("name-people", "JUDGED", "r-journey"),
+						counts: COUNTS,
+					},
+				],
+				files: [],
+				fileCount: 0,
+				excluded: [],
+				excludedCount: 0,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "The reviewed version" })).toBeVisible();
 	},
 });
 

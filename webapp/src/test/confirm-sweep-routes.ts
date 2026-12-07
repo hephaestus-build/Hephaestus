@@ -216,6 +216,10 @@ export const MEMBER_ROUTES = {
 		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
 		heading: "Journey map, version 1",
 	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
+		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,
+		heading: "What this review covered",
+	},
 	"/_authenticated/w/$workspaceSlug/teams/": { url: "/w/acme/teams", heading: "Teams" },
 	"/_authenticated/w/$workspaceSlug/workspace-activity": {
 		url: "/w/acme/workspace-activity",

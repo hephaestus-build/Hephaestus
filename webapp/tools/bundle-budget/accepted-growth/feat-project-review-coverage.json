@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage.tsx?tsr-split=component",
+			"gzipBytes": 24041,
+			"acceptedBy": "branch feat/project-review-coverage",
+			"reason": "The coverage view loads the coverage tree only when a team member opens the route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"gzipBytes": 10827,
+			"acceptedBy": "branch feat/project-review-coverage",
+			"reason": "The project review page reads every page of its observations and links each file to the coverage view. It loads only on its own address."
+		}
+	]
+}
