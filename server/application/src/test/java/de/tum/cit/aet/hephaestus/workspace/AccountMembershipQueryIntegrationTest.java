@@ -244,35 +244,51 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPageCurrentNonDeletedAccountsForRedactionWithErasingAccountsLast() {
+    void shouldPageOnlyCurrentViewableAccountsInDisplayNameOrder() {
         var first = accounts.saveAndFlush(new Account("Alpha developer"));
         var firstMember = membership(first, "bounded-account-page");
         var workspace = firstMember.getWorkspace();
         var second = accounts.saveAndFlush(new Account("Bravo developer"));
         var third = accounts.saveAndFlush(new Account("Charlie developer"));
-        var deleting = accounts.saveAndFlush(new Account("Alpine developer"));
+        var deleting = accounts.saveAndFlush(new Account("Deleted developer"));
         deleting.startDeletion(Instant.now());
         accounts.saveAndFlush(deleting);
-        var deleted = accounts.saveAndFlush(new Account("Deleted developer"));
-        deleted.startDeletion(Instant.now());
-        deleted.markDeleted();
-        accounts.saveAndFlush(deleted);
         var former = accounts.saveAndFlush(new Account("Former developer"));
         addMember(workspace, second, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, third, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, deleting, Membership.WorkspaceRole.MEMBER, null);
-        addMember(workspace, deleted, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
         membership(accounts.saveAndFlush(new Account("Foreign developer")), "foreign-bounded-page");
-        // "Alpine" sorts before "Bravo" by name, but a full page still holds every other current member first.
-        var page = memberships.findAccountIdsForNameRedaction(workspace.getId(), PageRequest.of(0, 3));
-        assertThat(page.getTotalElements()).isEqualTo(4);
-        assertThat(page.getTotalPages()).isEqualTo(2);
-        assertThat(page.getContent()).containsExactly(first.getId(), second.getId(), third.getId());
-        assertThat(memberships
-                        .findAccountIdsForNameRedaction(workspace.getId(), PageRequest.of(1, 3))
-                        .getContent())
-                .containsExactly(deleting.getId());
+        var page = memberships.findViewableAccountIds(workspace.getId(), PageRequest.of(1, 1));
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getTotalPages()).isEqualTo(3);
+        assertThat(page.getContent()).containsExactly(second.getId());
+    }
+
+    @Test
+    void shouldListEveryCurrentMemberWhoseErasureRunsOrFailedWithoutAPage() {
+        var active = accounts.saveAndFlush(new Account("Active developer"));
+        var workspace = membership(active, "erasing-members").getWorkspace();
+        var running = erasing("Running developer");
+        var failed = erasing("Failed developer");
+        var deleted = erasing("Deleted developer");
+        deleted.markDeleted();
+        accounts.saveAndFlush(deleted);
+        var former = erasing("Former developer");
+        addMember(workspace, running, Membership.WorkspaceRole.MEMBER, null);
+        addMember(workspace, failed, Membership.WorkspaceRole.MEMBER, null);
+        addMember(workspace, deleted, Membership.WorkspaceRole.MEMBER, null);
+        addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
+        membership(erasing("Foreign developer"), "foreign-erasing-members");
+
+        assertThat(memberships.findErasingAccountIds(workspace.getId()))
+                .containsExactly(running.getId(), failed.getId());
+    }
+
+    private Account erasing(String name) {
+        var account = accounts.saveAndFlush(new Account(name));
+        account.startDeletion(Instant.now());
+        return accounts.saveAndFlush(account);
     }
 
     @Test

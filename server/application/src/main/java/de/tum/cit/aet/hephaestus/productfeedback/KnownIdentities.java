@@ -33,9 +33,9 @@ class KnownIdentities {
         for (var membership : memberships.membershipsForAccount(accountId)) {
             workspaces.add(membership.workspaceName());
             workspaces.add(membership.workspaceSlug());
-            people.addAll(members.accountIdsForNameRedaction(
-                            membership.workspaceId(), PageRequest.of(0, MEMBERS_PER_WORKSPACE))
+            people.addAll(members.viewableAccountIds(membership.workspaceId(), PageRequest.of(0, MEMBERS_PER_WORKSPACE))
                     .getContent());
+            people.addAll(members.erasingAccountIds(membership.workspaceId()));
         }
         Set<String> names = new LinkedHashSet<>();
         for (var summary : accounts.findAllToRedact(people).values()) {

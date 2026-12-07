@@ -41,17 +41,23 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Membership> findReviewSelectionMembers(
             @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
 
-    /**
-     * Accounts whose erasure runs or failed come last, so they never take a colleague's place in a bounded page.
-     */
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status <> de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED
-        ORDER BY CASE WHEN a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING
-          THEN 1 ELSE 0 END, a.displayName, a.id
+          AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
+                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED,
+                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.BLOCKED)
+        ORDER BY a.displayName, a.id
         """)
-    Page<Long> findAccountIdsForNameRedaction(@Param("workspaceId") long workspaceId, Pageable pageable);
+    Page<Long> findViewableAccountIds(@Param("workspaceId") long workspaceId, Pageable pageable);
+
+    @Query("""
+        SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
+        WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
+          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING
+        ORDER BY m.id.accountId
+        """)
+    List<Long> findErasingAccountIds(@Param("workspaceId") long workspaceId);
 
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId

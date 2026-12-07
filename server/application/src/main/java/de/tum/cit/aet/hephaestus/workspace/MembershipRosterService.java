@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,8 +23,14 @@ public class MembershipRosterService implements MembershipRoster, MembershipPage
 
     @Override
     @Transactional(readOnly = true)
-    public Page<Long> accountIdsForNameRedaction(long workspaceId, Pageable pageable) {
-        return memberships.findAccountIdsForNameRedaction(workspaceId, pageable);
+    public Page<Long> viewableAccountIds(long workspaceId, Pageable pageable) {
+        return memberships.findViewableAccountIds(workspaceId, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> erasingAccountIds(long workspaceId) {
+        return memberships.findErasingAccountIds(workspaceId);
     }
 
     @Override
