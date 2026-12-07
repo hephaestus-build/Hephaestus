@@ -343,6 +343,14 @@ export const zCancelScanRequest = z.object({
 	status: z.enum(["CANCELLED"]),
 });
 
+/**
+ * A problem that the copy states. <code>label</code> is the problem's own summary.
+ */
+export const zCardProblem = z.object({
+	label: z.string(),
+	problemId: z.uuid(),
+});
+
 export const zCatalogAdoptionAction = z.enum(["ADD", "MOVE_TO_GROUP", "KEEP", "BLOCKED"]);
 
 export const zCatalogAdoptionAvailability = z.enum(["AVAILABLE", "ADOPTED", "SLUG_CONFLICT"]);
@@ -1316,6 +1324,12 @@ export const zFeedbackWorkspaceRef = z.object({
 	slug: z.string(),
 });
 
+export const zFileNote = z.object({
+	body: z.string(),
+	kind: z.enum(["FILE_NOTE"]),
+	path: z.string(),
+});
+
 export const zFilingReportRoute = z.enum(["PUBLIC", "PRIVATE", "ADMINS"]);
 
 export const zFilingReportState = z.enum([
@@ -1825,6 +1839,15 @@ export const zItemRef = z.object({
 	url: z.string().optional(),
 });
 
+/**
+ * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
+ * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
+ */
+export const zApprovalRequiredCard = z.object({
+	copyState: z.enum(["APPROVAL_REQUIRED"]),
+	item: zItemRef,
+});
+
 export const zDeliveredWorkFeedback = z.object({
 	feedback: z.array(zDeliveredWorkFeedbackItem),
 	item: zItemRef.optional(),
@@ -1921,6 +1944,47 @@ export const zLatestRelease = z.object({
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	schemaMigrations: z.boolean().optional(),
 	version: z.string(),
+});
+
+/**
+ * <code>side</code> names the side of a diff; a note on the file as it stands has none.
+ */
+export const zLineNote = z.object({
+	body: z.string(),
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	kind: z.enum(["LINE_NOTE"]),
+	path: z.string(),
+	side: zCitationSide.optional(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zCopyNote = z.discriminatedUnion("kind", [
+	zLineNote.extend({ kind: z.literal("LINE_NOTE") }),
+	zFileNote.extend({ kind: z.literal("FILE_NOTE") }),
+]);
+
+/**
+ * The exact words of one copy on the work: its summary and the notes anchored in the work. A copy whose notes say
+ * everything has no summary.
+ */
+export const zCopyWords = z.object({
+	notes: z.array(zCopyNote),
+	summary: z.string().optional(),
+});
+
+/**
+ * A composed copy whose first write did not start by its deadline; its words are kept.
+ */
+export const zDeadlinePassedCard = z.object({
+	copyState: z.enum(["DEADLINE_PASSED"]),
+	item: zItemRef,
+	words: zCopyWords,
 });
 
 export const zLineageKind = z.enum(["ITEM", "REVIEW", "RESULT", "PROBLEM", "FEEDBACK"]);
@@ -2336,6 +2400,14 @@ export const zMovePracticeRequest = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * The review put no copy on the work.
+ */
+export const zNoCopyCard = z.object({
+	copyState: z.enum(["NONE"]),
+	item: zItemRef,
+});
+
 export const zNotificationPreferences = z.object({
 	deliveryConfigured: z.boolean(),
 	emailAvailable: z.boolean(),
@@ -2638,6 +2710,17 @@ export const zPersonDataRequest = z.object({
 export const zPersonalGoal = z.object({
 	revision: z.int(),
 	words: z.string().optional(),
+});
+
+/**
+ * The copy is on the work.
+ */
+export const zPostedCard = z.object({
+	copies: z.array(zOwnFeedbackCopyRef),
+	copyState: z.enum(["POSTED"]),
+	item: zItemRef,
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	problems: z.array(zCardProblem),
 });
 
 export const zPracticeDefinitionField = z.enum([
@@ -5545,6 +5628,17 @@ export const zSlackUserPreferences = z.object({
 	workspaces: z.array(zSlackUserWorkspacePreferences),
 });
 
+/**
+ * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
+ */
+export const zStagedCard = z.object({
+	copyState: z.enum(["STAGED"]),
+	deadlineAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	item: zItemRef,
+	problems: z.array(zCardProblem),
+	words: zCopyWords,
+});
+
 export const zStanding = z.enum([
 	"DEVELOPING",
 	"STRENGTH",
@@ -7411,6 +7505,26 @@ export const zWithdrawPublicUsage = z.object({
 	wholePeriod: z.boolean().optional(),
 });
 
+/**
+ * The person took the copy off the work, or withdrew it before it posted.
+ */
+export const zWithdrawnCard = z.object({
+	copyState: z.enum(["WITHDRAWN"]),
+	item: zItemRef,
+	withdrawnAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	withdrawnBy: z.enum(["PERSON"]),
+	words: zCopyWords,
+});
+
+/**
+ * The copy was not posted on the work.
+ */
+export const zWithheldCard = z.object({
+	copyState: z.enum(["WITHHELD"]),
+	item: zItemRef,
+	reason: z.string(),
+});
+
 export const zWithheldScanReportItem = z.object({
 	item: zItemRef,
 	itemVersion: z.string(),
@@ -8087,6 +8201,27 @@ export const zCursorPageDtoScanReportProblem = z.object({
 	content: z.array(zScanReportProblem),
 	nextCursor: z.string().optional(),
 });
+
+/**
+ * A write started: it is still posting, or its send ended without proof that the copy is on the work.
+ */
+export const zWriteStartedCard = z.object({
+	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
+	item: zItemRef,
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zFeedbackCard = z.discriminatedUnion("copyState", [
+	zNoCopyCard.extend({ copyState: z.literal("NONE") }),
+	zStagedCard.extend({ copyState: z.literal("STAGED") }),
+	zApprovalRequiredCard.extend({ copyState: z.literal("APPROVAL_REQUIRED") }),
+	zWriteStartedCard.extend({ copyState: z.literal("POSTING") }),
+	zWriteStartedCard.extend({ copyState: z.literal("READBACK_FAILED") }),
+	zPostedCard.extend({ copyState: z.literal("POSTED") }),
+	zWithdrawnCard.extend({ copyState: z.literal("WITHDRAWN") }),
+	zDeadlinePassedCard.extend({ copyState: z.literal("DEADLINE_PASSED") }),
+	zWithheldCard.extend({ copyState: z.literal("WITHHELD") }),
+]);
 
 /**
  * The activity on one pull request or issue in a time range

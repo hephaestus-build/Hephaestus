@@ -1598,6 +1598,39 @@ The [Conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) 
 The [feedback model](./practice-feedback-schema.mdx#feedback-and-delivery) owns durable receipts.
 The [user guide](/user/practice-reviews) owns approval, retry and diagnosis procedures.
 
+### The person's card of the copy
+
+`getFeedbackCard` tells a person what happened to the copy on the work of their practice feedback.
+It takes the ID of the person's own practice-page feedback in `READY` or `DELIVERED`.
+A practice-page feedback names no work, so the card takes the work from its review.
+Another ID gets one 404 body, and so does work that takes no copy, such as a Slack thread or an Outline document.
+The card records nothing, so a read of the card does not mark the feedback as read.
+
+The card reads the on-work feedback of the same review and person.
+If composition withheld it, the card reads that row, which has its own ID.
+A `REPLACED` row is not the card's row when it has no posted copy:
+
+- A repair that edited a posted copy replaces it, so the card reads the newest edit.
+- A newer send of the same work and person replaces a copy before its first write.
+  The card then reads the newer on-work feedback, or it has no copy.
+
+`FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
+
+1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person withdrew it.
+   A copy that is still on the work while its retraction waits or failed is `POSTED`.
+2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
+3. Delivered feedback, or any posted copy, is `POSTED`. This includes a partial post.
+4. Then the feedback state decides: `STAGED`, `DEADLINE_PASSED` or `WITHHELD`.
+
+The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
+A copy that is withheld for a reason in `FeedbackStopReason.PERSON_ACTIONABLE` is shown, because the person's own command repairs it.
+A proposal, an admin's withdrawal and every other decision of an admin or a policy stay hidden.
+The card then says `APPROVAL_REQUIRED` when a workspace admin approves this practice's feedback first, and `NONE` otherwise.
+
+A `STAGED` card shows the deadline that its send stored, and only until the first write.
+An approved copy and the send of a repair have no deadline.
+A copy whose notes say everything has no summary in its words.
+
 ## Correct results and feedback
 
 An incorrect mark prevents its result from supporting new feedback.

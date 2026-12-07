@@ -264,6 +264,7 @@ class FeedbackDecisionServiceTest {
                         true,
                         now,
                         null,
+                        null,
                         now,
                         now)));
         when(copies.lockByFeedbackId(1, id))

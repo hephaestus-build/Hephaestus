@@ -163,6 +163,7 @@ export { getConversationThread } from "./sdk/getConversationThread.gen.js";
 export { getCurrentUser } from "./sdk/getCurrentUser.gen.js";
 export { getDataExportStatus } from "./sdk/getDataExportStatus.gen.js";
 export { getEmailStatus } from "./sdk/getEmailStatus.gen.js";
+export { getFeedbackCard } from "./sdk/getFeedbackCard.gen.js";
 export { getFeedbackModeRollup } from "./sdk/getFeedbackModeRollup.gen.js";
 export { getFirstAgreement } from "./sdk/getFirstAgreement.gen.js";
 export { getGitLabRepositorySelection } from "./sdk/getGitLabRepositorySelection.gen.js";

@@ -360,6 +360,15 @@ export type AppliesWhenClause = {
 	merged?: boolean;
 };
 
+/**
+ * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
+ * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
+ */
+export type ApprovalRequiredCard = {
+	copyState: "APPROVAL_REQUIRED";
+	item: ItemRef;
+};
+
 export type AssignRoleRequest = {
 	accountId: string;
 	role: MembershipWorkspaceRole;
@@ -590,6 +599,14 @@ export type BrowserFaultsReport = {
 
 export type CancelScanRequest = {
 	status: "CANCELLED";
+};
+
+/**
+ * A problem that the copy states. <code>label</code> is the problem's own summary.
+ */
+export type CardProblem = {
+	label: string;
+	problemId: string;
 };
 
 export type Catalog = {
@@ -1608,6 +1625,23 @@ export type ConversationVoteRequest = {
 	vote: ConversationEntryVote;
 };
 
+export type CopyNote =
+	| ({
+			kind: "LINE_NOTE";
+	  } & LineNote)
+	| ({
+			kind: "FILE_NOTE";
+	  } & FileNote);
+
+/**
+ * The exact words of one copy on the work: its summary and the notes anchored in the work. A copy whose notes say
+ * everything has no summary.
+ */
+export type CopyWords = {
+	notes: Array<CopyNote>;
+	summary?: string;
+};
+
 export type CoverageOmission = {
 	count?: number;
 	items?: Array<string>;
@@ -2101,6 +2135,15 @@ export type CursorPageDtoTeamEntry = {
 
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
 
+/**
+ * A composed copy whose first write did not start by its deadline; its words are kept.
+ */
+export type DeadlinePassedCard = {
+	copyState: "DEADLINE_PASSED";
+	item: ItemRef;
+	words: CopyWords;
+};
+
 export type DeliveredFeedbackPractice = {
 	name: string;
 	slug: string;
@@ -2283,6 +2326,32 @@ export type FeedbackBasis = {
 	result: ReviewBoundResult;
 	resultId: string;
 };
+
+export type FeedbackCard =
+	| ({
+			copyState: "NONE";
+	  } & NoCopyCard)
+	| ({
+			copyState: "STAGED";
+	  } & StagedCard)
+	| ({
+			copyState: "APPROVAL_REQUIRED";
+	  } & ApprovalRequiredCard)
+	| ({
+			copyState: "POSTING" | "READBACK_FAILED";
+	  } & WriteStartedCard)
+	| ({
+			copyState: "POSTED";
+	  } & PostedCard)
+	| ({
+			copyState: "WITHDRAWN";
+	  } & WithdrawnCard)
+	| ({
+			copyState: "DEADLINE_PASSED";
+	  } & DeadlinePassedCard)
+	| ({
+			copyState: "WITHHELD";
+	  } & WithheldCard);
 
 export type FeedbackCheck = {
 	allowed: boolean;
@@ -2591,6 +2660,12 @@ export type FeedbackWorkspaceRef = {
 	displayName: string;
 	id: number;
 	slug: string;
+};
+
+export type FileNote = {
+	body: string;
+	kind: "FILE_NOTE";
+	path: string;
 };
 
 export type FilingReportRoute = "PUBLIC" | "PRIVATE" | "ADMINS";
@@ -3256,6 +3331,18 @@ export type LatestRelease = {
 	publishedAt: string;
 	schemaMigrations?: boolean;
 	version: string;
+};
+
+/**
+ * <code>side</code> names the side of a diff; a note on the file as it stands has none.
+ */
+export type LineNote = {
+	body: string;
+	endLine: number;
+	kind: "LINE_NOTE";
+	path: string;
+	side?: CitationSide;
+	startLine: number;
 };
 
 export type LineageKind = "ITEM" | "REVIEW" | "RESULT" | "PROBLEM" | "FEEDBACK";
@@ -3995,6 +4082,14 @@ export type MyProductFeedback = {
 	waitingForModel: boolean;
 };
 
+/**
+ * The review put no copy on the work.
+ */
+export type NoCopyCard = {
+	copyState: "NONE";
+	item: ItemRef;
+};
+
 export type NotReviewedScanReportItem = {
 	item: ItemRef;
 	itemVersion: string;
@@ -4700,6 +4795,17 @@ export type PersonDataWaitingFor = "SLACK_REPLY_DELETION";
 export type PersonalGoal = {
 	revision: number;
 	words?: string;
+};
+
+/**
+ * The copy is on the work.
+ */
+export type PostedCard = {
+	copies: Array<OwnFeedbackCopyRef>;
+	copyState: "POSTED";
+	item: ItemRef;
+	postedAt: string;
+	problems: Array<CardProblem>;
 };
 
 export type Practice = {
@@ -7872,6 +7978,17 @@ export type SlackUserWorkspacePreferences = {
 	workspaceSlug: string;
 };
 
+/**
+ * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
+ */
+export type StagedCard = {
+	copyState: "STAGED";
+	deadlineAt?: string;
+	item: ItemRef;
+	problems: Array<CardProblem>;
+	words: CopyWords;
+};
+
 export type Standing = "DEVELOPING" | "STRENGTH" | "MIXED" | "NOT_OBSERVED" | "NO_OPPORTUNITY";
 
 export type StandingBasis =
@@ -9504,6 +9621,32 @@ export type WithdrawPublicUsage = {
 	wholePeriod?: boolean;
 };
 
+/**
+ * The person took the copy off the work, or withdrew it before it posted.
+ */
+export type WithdrawnCard = {
+	copyState: "WITHDRAWN";
+	item: ItemRef;
+	withdrawnAt: string;
+	/**
+	 * An open code
+	 */
+	withdrawnBy: "PERSON";
+	words: CopyWords;
+};
+
+/**
+ * The copy was not posted on the work.
+ */
+export type WithheldCard = {
+	copyState: "WITHHELD";
+	item: ItemRef;
+	/**
+	 * An open code: a stop reason that the person can act on, or DELIVERY_FAILED
+	 */
+	reason: string;
+};
+
 export type WithheldScanReportItem = {
 	item: ItemRef;
 	itemVersion: string;
@@ -10265,6 +10408,15 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
 	head?: number;
 	type: "worsened";
+};
+
+/**
+ * A write started: it is still posting, or its send ended without proof that the copy is on the work.
+ */
+export type WriteStartedCard = {
+	copyState: "POSTING" | "READBACK_FAILED";
+	item: ItemRef;
+	startedAt: string;
 };
 
 export type GetProvenanceKeysData = {
@@ -21912,6 +22064,45 @@ export type GetOwnPracticePageFeedbackResponses = {
 
 export type GetOwnPracticePageFeedbackResponse =
 	GetOwnPracticePageFeedbackResponses[keyof GetOwnPracticePageFeedbackResponses];
+
+export type GetFeedbackCardData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card";
+};
+
+export type GetFeedbackCardErrors = {
+	/**
+	 * No practice feedback of yours with a copy on the work has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFeedbackCardError = GetFeedbackCardErrors[keyof GetFeedbackCardErrors];
+
+export type GetFeedbackCardResponses = {
+	/**
+	 * The card
+	 */
+	200: FeedbackCard;
+};
+
+export type GetFeedbackCardResponse = GetFeedbackCardResponses[keyof GetFeedbackCardResponses];
 
 export type ClearOwnFeedbackResponseData = {
 	body?: never;

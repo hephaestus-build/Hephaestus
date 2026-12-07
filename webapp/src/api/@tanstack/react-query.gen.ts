@@ -369,6 +369,10 @@ export {
 } from "./react-query/getDataExportStatus.gen.js";
 export { getEmailStatusOptions, getEmailStatusQueryKey } from "./react-query/getEmailStatus.gen.js";
 export {
+	getFeedbackCardOptions,
+	getFeedbackCardQueryKey,
+} from "./react-query/getFeedbackCard.gen.js";
+export {
 	getFeedbackModeRollupOptions,
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
