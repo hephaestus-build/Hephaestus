@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorRuntimeProperties;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -55,6 +56,7 @@ public class PersonalConversationController {
     private final ConversationRequestScope scope;
     private final PersonalConversationAccess access;
     private final ConversationLiveHub hub;
+    private final MentorRuntimeProperties mentorRuntime;
 
     @PostMapping("/turns")
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -80,6 +82,7 @@ public class PersonalConversationController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     public ConversationSubmissionDTO submitPersonalConversationTurn(
             @Valid @RequestBody ConversationTurnRequestDTO request) {
+        if (!mentorRuntime.appQuestionsEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return scope.write(account -> access.submit(account, request));
     }
 

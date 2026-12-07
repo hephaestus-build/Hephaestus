@@ -540,6 +540,10 @@ hephaestus:
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
 
+    mentor:
+        runtime:
+            app-questions-enabled: ${HEPHAESTUS_MENTOR_RUNTIME_APP_QUESTIONS_ENABLED:false}
+
     # ═══════════════════════════════════════════════════════════════════════════
     # EMAIL — sender identity for the notification module (notification.email.EmailProperties).
     # The SMTP transport is spring.mail.* above; email is on exactly when spring.mail.host is set,

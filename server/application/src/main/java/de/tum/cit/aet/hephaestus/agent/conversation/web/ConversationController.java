@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorRuntimeProperties;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -23,6 +24,7 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The developer's Hephaestus conversation in a workspace. Hephaestus is for the workspace's own members: instance-admin elevation
@@ -60,6 +63,7 @@ public class ConversationController {
     private final ConversationRequestScope scope;
     private final ConversationHistoryDeletion historyDeletion;
     private final AppQuestions questions;
+    private final MentorRuntimeProperties mentorRuntime;
 
     @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
     @DeleteMapping
@@ -70,6 +74,7 @@ public class ConversationController {
                     + "nothing in it changes nothing.")
     @ApiResponse(responseCode = "204", description = "The conversation is deleted")
     public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
+        if (!mentorRuntime.appQuestionsEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         long workspaceId = workspace.id();
         return scope.write(account -> {
             var _ = questions.deleteConversation(account, workspaceId);

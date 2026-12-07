@@ -1232,6 +1232,7 @@
 				"browserFaultReports",
 				"pageTools",
 				"mcpEnabled",
+				"appQuestionsEnabled",
 				"sync",
 				"credentialKey",
 				"systemKey",
@@ -1344,6 +1345,10 @@
 				},
 				"mcpEnabled": {
 					"type": "boolean"
+				},
+				"appQuestionsEnabled": {
+					"type": "boolean",
+					"description": "Lets people ask questions in their own conversation and delete their whole workspace conversation."
 				},
 				"sync": {
 					"type": "object",
