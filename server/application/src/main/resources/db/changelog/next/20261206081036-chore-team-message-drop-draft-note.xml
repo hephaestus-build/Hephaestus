@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796544636002-1" author="hephaestus">
+        <comment>The redaction and the guard of a team message no longer name draft_note. Only functions change: no table is locked.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.redact_team_mentor_messages(in_workspace bigint, hits uuid[]) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    reached uuid[] := hits;
+    collected uuid[];
+BEGIN
+    IF current_setting('transaction_isolation') &lt;&gt; 'read committed' THEN
+        RAISE EXCEPTION 'team messages are redacted only in a read committed transaction' USING ERRCODE = '25001';
+    END IF;
+    IF cardinality(reached) = 0 THEN
+        RETURN;
+    END IF;
+    -- The lock comes before the first message lock, and only when the redaction has words to take. It follows the
+    -- whole chain as the loop below does: a message that is redacted already still leads to the ones that rest on it.
+    IF EXISTS (
+            WITH RECURSIVE citers(id) AS (
+                SELECT unnest(hits)
+                UNION
+                SELECT s.message_id FROM citers c
+                    JOIN public.team_message_source s
+                        ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+            )
+            SELECT 1 FROM citers c JOIN public.team_message m ON m.id = c.id
+                WHERE m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL) THEN
+        PERFORM public.lock_team_redaction();
+    END IF;
+    LOOP
+        PERFORM 1 FROM public.team_message m WHERE m.id = ANY (reached) ORDER BY m.id FOR NO KEY UPDATE;
+        WITH RECURSIVE citers(id) AS (
+            SELECT unnest(reached)
+            UNION
+            SELECT s.message_id FROM citers c
+                JOIN public.team_message_source s
+                    ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+        )
+        SELECT array_agg(c.id) INTO collected FROM citers c;
+        EXIT WHEN cardinality(collected) = cardinality(reached);
+        reached := collected;
+    END LOOP;
+    PERFORM set_config('hephaestus.team_redaction', 'on', true);
+    UPDATE public.team_message m
+        SET body = NULL, body_digest = NULL, choice = NULL, revisits = NULL,
+            redacted_at = clock_timestamp()
+        WHERE m.id = ANY (reached) AND m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL;
+    PERFORM set_config('hephaestus.team_redaction', '', true);
+    UPDATE public.team_message_source s SET anchor_snapshot_id = NULL, anchor_element_id = NULL
+        WHERE s.message_id = ANY (reached) AND s.anchor_snapshot_id IS NOT NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.guard_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    redactable text[];
+BEGIN
+    IF OLD.redacted_at IS NOT NULL OR NEW.redacted_at IS NULL THEN
+        RAISE EXCEPTION 'a team message changes only once, when it is redacted' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.kind = 'MEMBER' THEN
+        redactable := ARRAY['author_account_id', 'body', 'redacted_at'];
+    ELSIF current_setting('hephaestus.team_redaction', true) = 'on' THEN
+        redactable := ARRAY['body', 'body_digest', 'choice', 'revisits', 'redacted_at'];
+    ELSE
+        RAISE EXCEPTION 'only the redaction function redacts a mentor message' USING ERRCODE = '23514';
+    END IF;
+    IF to_jsonb(NEW) - redactable IS DISTINCT FROM to_jsonb(OLD) - redactable THEN
+        RAISE EXCEPTION 'a redaction changes only the content of a team message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.redact_team_mentor_messages(in_workspace bigint, hits uuid[]) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    reached uuid[] := hits;
+    collected uuid[];
+BEGIN
+    IF current_setting('transaction_isolation') &lt;&gt; 'read committed' THEN
+        RAISE EXCEPTION 'team messages are redacted only in a read committed transaction' USING ERRCODE = '25001';
+    END IF;
+    IF cardinality(reached) = 0 THEN
+        RETURN;
+    END IF;
+    -- The lock comes before the first message lock, and only when the redaction has words to take. It follows the
+    -- whole chain as the loop below does: a message that is redacted already still leads to the ones that rest on it.
+    IF EXISTS (
+            WITH RECURSIVE citers(id) AS (
+                SELECT unnest(hits)
+                UNION
+                SELECT s.message_id FROM citers c
+                    JOIN public.team_message_source s
+                        ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+            )
+            SELECT 1 FROM citers c JOIN public.team_message m ON m.id = c.id
+                WHERE m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL) THEN
+        PERFORM public.lock_team_redaction();
+    END IF;
+    LOOP
+        PERFORM 1 FROM public.team_message m WHERE m.id = ANY (reached) ORDER BY m.id FOR NO KEY UPDATE;
+        WITH RECURSIVE citers(id) AS (
+            SELECT unnest(reached)
+            UNION
+            SELECT s.message_id FROM citers c
+                JOIN public.team_message_source s
+                    ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+        )
+        SELECT array_agg(c.id) INTO collected FROM citers c;
+        EXIT WHEN cardinality(collected) = cardinality(reached);
+        reached := collected;
+    END LOOP;
+    PERFORM set_config('hephaestus.team_redaction', 'on', true);
+    UPDATE public.team_message m
+        SET body = NULL, body_digest = NULL, choice = NULL, draft_note = NULL, revisits = NULL,
+            redacted_at = clock_timestamp()
+        WHERE m.id = ANY (reached) AND m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL;
+    PERFORM set_config('hephaestus.team_redaction', '', true);
+    UPDATE public.team_message_source s SET anchor_snapshot_id = NULL, anchor_element_id = NULL
+        WHERE s.message_id = ANY (reached) AND s.anchor_snapshot_id IS NOT NULL;
+END $$
+            </createProcedure>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.guard_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    redactable text[];
+BEGIN
+    IF OLD.redacted_at IS NOT NULL OR NEW.redacted_at IS NULL THEN
+        RAISE EXCEPTION 'a team message changes only once, when it is redacted' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.kind = 'MEMBER' THEN
+        redactable := ARRAY['author_account_id', 'body', 'redacted_at'];
+    ELSIF current_setting('hephaestus.team_redaction', true) = 'on' THEN
+        redactable := ARRAY['body', 'body_digest', 'choice', 'draft_note', 'revisits', 'redacted_at'];
+    ELSE
+        RAISE EXCEPTION 'only the redaction function redacts a mentor message' USING ERRCODE = '23514';
+    END IF;
+    IF to_jsonb(NEW) - redactable IS DISTINCT FROM to_jsonb(OLD) - redactable THEN
+        RAISE EXCEPTION 'a redaction changes only the content of a team message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796544636002-2" author="hephaestus">
+        <comment>Hephaestus drafts no decision note. The drop removes every check that names the column, so the four checks that name it are written again without it, and the check that only protected it is gone. A released server writes team messages, but no release stores a value in draft_note.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+ALTER TABLE public.team_message
+    DROP CONSTRAINT ck_team_message_member,
+    DROP CONSTRAINT ck_team_message_not_composed,
+    DROP CONSTRAINT ck_team_message_redacted,
+    DROP CONSTRAINT ck_team_message_choice_kind,
+    DROP CONSTRAINT ck_team_message_draft_note;
+        </sql>
+        <dropColumn tableName="team_message" columnName="draft_note"/>
+        <sql>
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_member
+    CHECK (kind &lt;&gt; 'MEMBER' OR (
+    num_nonnulls(request_id, status, body_digest, choice_problem_id, choice_practice_id, choice_problem_identity,
+        choice, revisits) = 0
+    AND (author_account_id IS NOT NULL) = (redacted_at IS NULL)
+    AND (body IS NOT NULL) = (redacted_at IS NULL)));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_not_composed
+    CHECK (
+    status IS DISTINCT FROM 'NOT_COMPOSED' OR (kind = 'REVIEW_FEEDBACK'
+        AND num_nonnulls(body, body_digest, choice, choice_problem_id, revisits) = 0));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_redacted
+    CHECK (
+    redacted_at IS NULL OR num_nonnulls(body, body_digest, choice, revisits) = 0);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_kind
+    CHECK (
+    kind = 'REVIEW_FEEDBACK' OR num_nonnulls(choice, choice_problem_id, revisits) = 0);
+        </sql>
+        <rollback>
+            <sql>
+ALTER TABLE public.team_message
+    DROP CONSTRAINT ck_team_message_member,
+    DROP CONSTRAINT ck_team_message_not_composed,
+    DROP CONSTRAINT ck_team_message_redacted,
+    DROP CONSTRAINT ck_team_message_choice_kind;
+ALTER TABLE public.team_message ADD COLUMN draft_note TEXT;
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_member
+    CHECK (kind &lt;&gt; 'MEMBER' OR (
+    num_nonnulls(request_id, status, body_digest, choice_problem_id, choice_practice_id, choice_problem_identity,
+        choice, draft_note, revisits) = 0
+    AND (author_account_id IS NOT NULL) = (redacted_at IS NULL)
+    AND (body IS NOT NULL) = (redacted_at IS NULL)));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_not_composed
+    CHECK (
+    status IS DISTINCT FROM 'NOT_COMPOSED' OR (kind = 'REVIEW_FEEDBACK'
+        AND num_nonnulls(body, body_digest, choice, choice_problem_id, draft_note, revisits) = 0));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_redacted
+    CHECK (
+    redacted_at IS NULL OR num_nonnulls(body, body_digest, choice, draft_note, revisits) = 0);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_kind
+    CHECK (
+    kind = 'REVIEW_FEEDBACK' OR num_nonnulls(choice, choice_problem_id, draft_note, revisits) = 0);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_draft_note
+    CHECK (draft_note IS NULL OR choice_problem_id IS NOT NULL);
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

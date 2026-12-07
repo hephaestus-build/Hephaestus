@@ -83,8 +83,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 // SHA-256 of the body.
                 .containsEntry("body_digest", "dcedc49870255efa92e914adae54411d891139732036e5e17a141bbb7da2e54e")
                 .containsEntry("choice_problem_id", seen.problem())
-                .containsEntry("choice_problem_identity", IDENTITY)
-                .containsEntry("draft_note", null);
+                .containsEntry("choice_problem_identity", IDENTITY);
         assertThat(jdbc.queryForObject(
                         "SELECT choice = ?::jsonb AND revisits -> 0 ->> 'conclusion' = 'STILL_UNCERTAIN'"
                                 + " FROM team_message WHERE id = ?",
