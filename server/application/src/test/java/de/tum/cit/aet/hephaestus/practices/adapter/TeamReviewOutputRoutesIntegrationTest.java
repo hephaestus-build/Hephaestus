@@ -200,7 +200,8 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         var expected = new ElementAnchorDTO(version.toString(), "main", "10:1", "sticky", "Returns");
         var evidence = Objects.requireNonNull(presentation.evidence(stored, true));
         assertThat(evidence.citations().getFirst().anchor()).isEqualTo(expected);
-        assertThat(Objects.requireNonNull(evidence.openQuestions().getFirst().citation()).anchor())
+        assertThat(Objects.requireNonNull(evidence.openQuestions().getFirst().citation())
+                        .anchor())
                 .isEqualTo(expected);
         var example = Objects.requireNonNull(presentation.example(stored, true));
         assertThat(example.citation().anchor()).isEqualTo(expected);
