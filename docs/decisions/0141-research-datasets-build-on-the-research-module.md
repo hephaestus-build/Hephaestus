@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) (accepted, Felix 12-05 call: no default second approval, rerun, provenance and receipt).
+
 **Builds on:**
 
 - [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md): module ownership.
@@ -146,6 +148,28 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - A withdrawal that races the handoff, in either order, neither stops the handoff nor records a removal owed.
 - A dataset holds a field outside its schema, or text that quotes a private message or names a bystander.
 - A dataset holds a delivery decision of a person who is not enrolled, or experiment columns outside a study dataset.
+
+## Amendment of 2026-12-06: an authorized export runs without a default second approval
+
+**Status of this amendment:** Accepted (Felix, 12-05 call). It changes decisions 1, 8 and 10. The other decisions stay.
+
+- **Decision 8: no steward approval by default.** An authorized admin builds, previews and releases a dataset over its eligible scope. A dataset never adds team content that the admin cannot read ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), amendment of 2026-12-07). The same person can be admin and researcher.
+  - The admin can run an export again. Each run builds a new dataset under the checks of decisions 2, 3, 5 and 11.
+  - Filters and a preview narrow the scope before the build. The admin chooses the de-identification that the study needs, such as pseudonyms.
+  - The receipt records the provenance: the scope, the filters, the content hash, the recipient and the time (decision 7). Withdrawal handling stays (decision 5).
+  - Independent approval applies only where the study or the institution requires it. One person who clicks twice is not independent approval.
+  - A study dataset of a delivery experiment keeps the steward of [ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md). That experiment's protocol requires the steward, and this amendment does not change experiment consent.
+- **Decision 1.** The admin can download the dataset or hand it to the recipient. A grant for one recipient alone is not required.
+- **Decision 8, last bullet.** The authorized admin who runs an export receives its dataset, under the safe fields of decision 11. No other staff role calls the function or reads the bytes.
+- **ADR 0125 decision 13** changes the same way: that admin receives the released dataset. No other staff role and no product surface sees the sequences.
+- **The ADR 0096 line** in § What this changes no longer applies: the admin downloads a released dataset.
+- **Decision 10.** The steward and the dual approval are not 1.0 scope for ordinary exports.
+- **Research stays apart from support and quality work.** A researcher has no account role and no read path in Hephaestus beyond a released dataset. These never permit research use: a support share, a flag, a product feedback report and a quality case.
+- **Evaluation cases.** A support share permits support reading only. An evaluation case from a real conversation needs its own permission for that one case. The candidate rule: the case is a synthetic rewrite and keeps no production text.
+- **The checks stay.** Every release keeps the floor of decision 2, the consent and removal checks, and the safe fields of decision 11.
+- **No basis is declared here.** Hephaestus records the basis that the institution names. It never declares a legal basis, authorizes real data use or changes the consent of an experiment.
+
+**Open (institution):** the basis for research and for evaluation reuse. The institution's data-protection function decides it. Consent stays a safeguard in the product.
 
 ## Revisit trigger
 

@@ -6,6 +6,8 @@
 
 **Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) (record kinds, the first save path, and how a record reaches a turn)
 
+**Amended by:** the [amendment of 2026-12-05](#amendment-of-2026-12-05-a-persons-own-records-and-mentoring-history-belong-to-the-account) (accepted, Felix 12-05 call: the account owns a person's records and mentoring history, decisions 2 to 6 and 10).
+
 **Builds on:** ADR 0131 (proposed in #4862, the conversation and its ledger)
 
 **Relates to:** [ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md) (a check-in is saved like a record)
@@ -140,3 +142,46 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - **New rule: a record reaches a model turn only through a typed server read.** The read binds the record ID and its revision to the attempt's basis before the bytes leave the server. A record never goes into the context folder or its archive. The read stays off until the durable basis records it and a removal fences it.
 
 The reason: each copy path that the reviews of #5222 found came from a private fact that a model read before its basis existed.
+
+## Amendment of 2026-12-05: a person's own records and mentoring history belong to the account
+
+**Status of this amendment:** Accepted (Felix, 12-05 call). It states V1 and N-1 of that call.
+
+[ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md), amendment of 2026-12-06, says that a person's own records outlast access to a workspace.
+This amendment says where they live and which kinds exist. It changes decisions 2 to 6 and 10. The other decisions do not change.
+
+- **Decision 2: the account owns a person's goals, chosen next steps and personal mentoring history.**
+  - A person-authored record has no home workspace. Its row carries the owner account. The PostgreSQL owner policy is its access boundary, as for the personal goal ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-28-one-goal-for-each-account-and-a-project-only-scopes-its-practice-links), update of 2026-11-28).
+  - A project and the account are two views of this one history. No project keeps a second profile, a copy of a goal or a private chat record of its own.
+  - A record can link to a workspace record. The link row binds its workspace ([ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md)). It checks the reader's access each time it renders.
+  - Team history stays with the team ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)). No personal record copies it.
+  - A useful ongoing goal carries forward when a project ends or a new one starts.
+- **The kinds.** `GOAL`, `NEXT_STEP`, `REFLECTION`, `CORRECTION` and `PREFERENCE` are person-authored kinds. `LESSON` and `CONTEXT` enter only with a first caller.
+- **N-1: a chosen next step is its own kind, `NEXT_STEP`.**
+  - Only the person's act saves one. A suggestion from Hephaestus never becomes a next step by itself.
+  - A next step is not a goal. Saving one never changes the goal.
+  - A next step has its words, an optional link and the state open or done. Hephaestus adds no task manager: no assignee, no queue and no reminder beyond an agreed check-in.
+  - After a meaningful pattern or a pause, Hephaestus may offer one optional private reflection. This is exploratory. It is not an engagement target, and it never asks for a goal during a corrective comment.
+- **Decisions 3 to 6: Hephaestus keeps no second memory.**
+  - Hephaestus writes no durable record from passing remarks. Noted records (decision 3) and kept-in-mind items (decision 4) are retired. Neither kind is built.
+  - Ordinary conversations stay available. A turn can reuse an earlier conversation when it is clearly relevant.
+  - **What Hephaestus used** then cites it ([ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md), amendment of 2026-12-06).
+  - The one list of decision 5 shows the help settings and the person's own records. **Forget** and **Edit** stay. **Keep** and **Not right** for noted lines go away with those lines.
+  - The origin check of decision 3 stays where it protects a record.
+  - A quote block, a forwarded message, an attachment, a link preview or tool output is not the person's own words.
+- **Decision 10.** A person's own records stay until the person deletes them or the account is erased.
+  - Leaving a workspace, the end of a workspace and a removal do not delete them. A Closed policy does not delete them either.
+  - Slack-provided content is the exception. It leaves when Slack access ends, with Hephaestus's replies there.
+  - A goal or a next step that the person saved in the app stays ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
+  - A passage can come from a source that the person can no longer read.
+    [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md), amendment of 2026-12-05 (C3), decides what happens to it.
+  - Whether an operator maximum of at least three years still applies to them stays open (ADR 0157, amendment of 2026-12-06).
+
+**Confirmation of this amendment** (added by its implementing issues):
+
+- A test fails when a person-authored record row carries an owning workspace, or when another account reads it.
+- A test fails when leaving a workspace, its end or a removal deletes a person's own record.
+- A test fails when a suggestion becomes a `NEXT_STEP` without the person's act.
+- A test fails when saving a next step changes the goal.
+- A test fails when a turn writes a durable record that the person did not save.
+- A test fails when a link to a workspace record renders for a reader who has lost access to it.

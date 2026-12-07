@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) for decisions 4–5 and the DM fallback.
+**Amended by:** [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) for decisions 4–5 and the DM fallback. The [ADR 0132 amendment of 2026-12-05](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md#amendment-of-2026-12-05-a-persons-own-records-and-mentoring-history-belong-to-the-account) (accepted, Felix 12-05 call) retires noted records, so decision 5 no longer lists them. The [amendment of 2026-12-06](#amendment-of-2026-12-06-slack-provided-content-leaves-when-slack-access-ends) (proposed: it records Slack's developer policy) deletes Slack-provided content when Slack access ends.
 
 **Builds on:** [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (one route for each turn), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the audience rule and shared threads), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery keys and readback)
 
@@ -144,3 +144,28 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - Slack, [Export your workspace data](https://slack.com/help/articles/201658943-Export-your-workspace-data). On some plans, owners can export "public channels, private channels, and direct messages". This is why Notice is the default and Full needs a notice first.
 - Slack, [chat.update](https://docs.slack.dev/reference/methods/chat.update/). "Any message with a bot_id never shows the (edited) label." A card update by revision therefore reads as the current state and notifies nobody.
 - OpenClaw, [Channels and routing](https://docs.openclaw.ai/channels/channel-routing). "The model does not choose a channel", and fixed rules route each reply. Decision 3 fixes the route in code at the claim.
+
+## Amendment of 2026-12-06: Slack-provided content leaves when Slack access ends
+
+**Status of this amendment:** Proposed. It records a constraint of the [Slack App Developer Policy](https://docs.slack.dev/developer-policy/) § Use of Data (effective 2024-12-10). It is not a reversal of V1. V1 still holds for everything that is not Slack-provided content ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05).
+
+When a user removes the app, the policy requires deletion of the data that users provided through Slack. Messages are included, and the limit is 14 business days.
+
+- **When Slack access ends,** Hephaestus deletes the Slack tokens at once, also from backups ([Slack security guidance](https://docs.slack.dev/concepts/security)).
+  Slack access ends at an uninstall, at a token revocation, or when a person disconnects their Slack account.
+  A person's disconnect is treated like an uninstall for that person. This is the safe reading of the policy.
+- **Within 14 business days,** it deletes all Slack-provided content of the scope that ended, and Hephaestus's replies there.
+  - An uninstall: every direct message, channel thread and file of that Slack workspace.
+  - A person's disconnect: that person's direct messages and the messages that they posted through Slack.
+  - The deletion is a privacy fact in the journal of [ADR 0140](0140-privacy-facts-go-to-a-journal-and-a-restore-reapplies-them.md), so a restore applies it again.
+- **What stays.** An account-owned item that the person saved or confirmed in the app stays. Examples are a goal or a next step.
+  [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md), amendment of 2026-12-05 (C3), owns this. An item that exists only as Slack text is Slack-provided content and leaves.
+- **No special download.** The normal account export applies. Nothing asks the person to save their Slack history first.
+- **The app conversation does not change.** Only content that came through Slack leaves.
+- This replaces the consequence "A person who leaves Slack loses nothing". The app keeps everything that is not Slack-provided content.
+
+**Confirmation of this amendment** (added by its implementing issue):
+
+- A test fails when a Slack token survives an uninstall, a token revocation or a person's disconnect.
+- A test fails when Slack-provided content of the ended scope, or Hephaestus's replies there, remain after the deletion window.
+- A test fails when that deletion removes a goal or a next step that the person saved in the app.
