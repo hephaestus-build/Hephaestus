@@ -42,7 +42,6 @@ import {
 	placeId,
 	workspacePlace,
 } from "@/lib/conversation-place";
-import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 
 /**
@@ -777,10 +776,6 @@ function cachedTurn(
 	return isEnded(question?.turnStatus) ? { order: Infinity } : {};
 }
 
-function readEpoch(value: unknown): number {
-	return isRecord(value) && typeof value.scopeEpoch === "number" ? value.scopeEpoch : 0;
-}
-
 /**
  * The newest scope each place's conversation was seen in. A page or an event can show it before
  * the conversation's state is read, or while that read failed; inventing a state to hold it would hide
@@ -790,7 +785,7 @@ const seenEpochs = new WeakMap<QueryClient, Map<string, number>>();
 
 function currentEpoch(queryClient: QueryClient, place: ConversationPlace): number {
 	return Math.max(
-		readEpoch(queryClient.getQueryData(conversationKey(place))),
+		queryClient.getQueryData<Conversation>(conversationKey(place))?.scopeEpoch ?? 0,
 		seenEpochs.get(queryClient)?.get(placeId(place)) ?? 0,
 	);
 }
@@ -841,7 +836,7 @@ function isStale(
 	place: ConversationPlace,
 	turn: ConversationTurn,
 ): boolean {
-	if (readEpoch(turn) < currentEpoch(queryClient, place)) {
+	if (turn.scopeEpoch < currentEpoch(queryClient, place)) {
 		return true;
 	}
 	const { order } = cachedTurn(queryClient, place, turn);
@@ -856,7 +851,7 @@ export function applyTurn(
 	if (isStale(queryClient, place, turn)) {
 		return;
 	}
-	observeScopeEpoch(queryClient, place, readEpoch(turn));
+	observeScopeEpoch(queryClient, place, turn.scopeEpoch);
 	if (turn.parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
 			entriesKey(place),
@@ -889,7 +884,7 @@ export function applySubmission(
 	place: ConversationPlace,
 	{ question, turn }: { question: ConversationEntry; turn: ConversationTurn },
 ) {
-	if (readEpoch(turn) < currentEpoch(queryClient, place)) {
+	if (turn.scopeEpoch < currentEpoch(queryClient, place)) {
 		return;
 	}
 	if (isStale(queryClient, place, turn)) {
@@ -911,7 +906,7 @@ export async function applySnapshot(
 	place: ConversationPlace,
 	snapshot: Conversation,
 ): Promise<void> {
-	if (readEpoch(snapshot) < currentEpoch(queryClient, place)) {
+	if (snapshot.scopeEpoch < currentEpoch(queryClient, place)) {
 		return;
 	}
 	queryClient.setQueryData<Conversation>(conversationKey(place), snapshot);
