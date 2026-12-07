@@ -30,7 +30,7 @@ export const PROBLEM_BASELINE_STATES = [
 
 export type ProblemAbsentReason = "REPAIRED";
 
-export type ScanComparison = ScanReport["comparison"];
+export type ScanComparison = Exclude<ScanReport["comparison"], "FIRST_REVIEW">;
 export type RemovalGuardState = RemovalGuard["state"];
 
 export const SCAN_BASELINE_DEFS: StatusDefs<ProblemBaselineState> = {

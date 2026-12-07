@@ -756,8 +756,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             String uuid = UUID.randomUUID().toString();
             var sample = new LinkedHashMap<String, String>();
             for (String name : List.of("workspaceSlug", "slug", "practiceSlug", "groupSlug")) sample.put(name, "s");
-            for (String name : List.of(
-                    "reviewId", "baseline", "scanId", "resultId", "problemId", "feedbackId", "teamProjectId", "teamId"))
+            for (String name :
+                    List.of("reviewId", "scanId", "resultId", "problemId", "feedbackId", "teamProjectId", "teamId"))
                 sample.put(name, uuid);
             sample.put("itemId", "1");
             sample.put("id", "1");
@@ -821,7 +821,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID baseResult = teams.resultWithProblem(
                 scenario, "TEAM", team, "SUBMITTED_VERSION", item, baseVersion.toString(), null, at.minusSeconds(600));
         teams.link(course, baseResult, team);
-        UUID baseReview = closed(baseResult, at.minusSeconds(600));
+        closed(baseResult, at.minusSeconds(600));
         UUID version = teams.version(course, board, member);
         UUID teamResult = teams.resultWithProblem(
                 scenario, "TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null, at);
@@ -907,7 +907,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", teamReview.toString());
-        shared.put("baseline", baseReview.toString());
         shared.put("scanId", teamReview.toString());
         shared.put("resultId", teamResult.toString());
         shared.put("problemId", teams.problemOf(teamResult).toString());

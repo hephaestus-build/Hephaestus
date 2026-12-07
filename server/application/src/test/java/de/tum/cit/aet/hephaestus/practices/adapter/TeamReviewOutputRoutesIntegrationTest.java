@@ -163,9 +163,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             assertThat(ids(results(staff, secondReview).expectStatus().isOk()))
                     .as(role.name())
                     .containsExactly(second.toString());
-            assertThat(compare(staff, secondReview, firstReview)
-                            .path("comparison")
-                            .asString())
+            assertThat(compare(staff, secondReview).path("comparison").asString())
                     .as(role.name())
                     .isEqualTo("COMPARABLE");
         }
@@ -223,8 +221,10 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCompareAReviewWithItsBaselineProblemByProblem() {
         pair(secondReview, second, "JUDGED");
-        var comparison = compare(a, secondReview, firstReview);
+        var comparison = compare(a, secondReview);
 
+        assertThat(comparison.path("reviewId").asString()).isEqualTo(secondReview.toString());
+        assertThat(comparison.path("baselineReviewId").asString()).isEqualTo(firstReview.toString());
         assertThat(comparison.path("comparison").asString()).isEqualTo("COMPARABLE");
         assertThat(comparison.path("problems").size()).isEqualTo(1);
         var change = comparison.path("problems").get(0);
@@ -234,27 +234,39 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadNotComparableWhenTheBaselineIsNotTheReviewsOwnAndAnswerAnOutsiderAsUnknown() {
-        pair(secondReview, second, "JUDGED");
-        assertNotComparable(compare(a, secondReview, UUID.randomUUID()));
-        assertNotComparable(compare(a, secondReview, secondReview));
-        assertThat(notFound(compareRequest(c, secondReview, firstReview)))
-                .as("C is no member of the team")
-                .isEqualTo(notFound(compareRequest(c, UUID.randomUUID(), firstReview)));
+    void shouldReadFirstReviewWhenThereIsNoEarlierClosedReview() {
+        var comparison = compare(a, firstReview);
+
+        assertThat(comparison.path("reviewId").asString()).isEqualTo(firstReview.toString());
+        assertThat(comparison.path("comparison").asString()).isEqualTo("FIRST_REVIEW");
+        assertThat(comparison.path("baselineReviewId").isNull()).isTrue();
+        assertThat(comparison.path("problems").isArray()).isTrue();
+        assertThat(comparison.path("problems").size()).isZero();
     }
 
     @Test
-    void shouldReadNotComparableWhileTheReviewIsOpen() {
-        // A later request of version 2 that is still queued: a terminal review keeps its status.
+    void shouldAnswerAnOutsiderAsUnknown() {
+        pair(secondReview, second, "JUDGED");
+        assertThat(notFound(compareRequest(c, secondReview)))
+                .as("C is no member of the team")
+                .isEqualTo(notFound(compareRequest(c, UUID.randomUUID())));
+    }
+
+    @Test
+    void shouldReadNotComparableWhenAnOpenReviewHasNoEarlierClosedReview() {
+        // A request before the first closed review, still queued.
         UUID open = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', CAST(? AS text), 'status', 'QUEUED', 'completed_at', NULL, 'stop_reason', NULL,
-                  'sealed_at', NULL, 'ordered_at', CAST(? AS text)))).*
-                FROM review v WHERE v.id = ?
-                """, open.toString(), SECOND.plus(Duration.ofDays(1)).toString(), secondReview);
+            INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+              'id', CAST(? AS text), 'status', 'QUEUED', 'completed_at', NULL, 'stop_reason', NULL,
+              'sealed_at', NULL, 'ordered_at', CAST(? AS text)))).*
+            FROM review v WHERE v.id = ?
+            """, open.toString(), FIRST.minus(Duration.ofDays(1)).toString(), firstReview);
 
-        assertNotComparable(compare(a, open, secondReview));
+        var comparison = compare(a, open);
+        assertThat(comparison.path("reviewId").asString()).isEqualTo(open.toString());
+        assertThat(comparison.path("baselineReviewId").isNull()).isTrue();
+        assertNotComparable(comparison);
     }
 
     @Test
@@ -262,7 +274,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         pair(secondReview, second, "JUDGED");
         jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v2);
 
-        assertNotComparable(compare(a, secondReview, firstReview));
+        assertNotComparable(compare(a, secondReview));
     }
 
     /** A member of both workspaces asks in the other one, with this workspace's ids. */
@@ -273,8 +285,8 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(other, a, WorkspaceRole.MEMBER);
 
         assertThat(notFound(results(other, a, secondReview))).isEqualTo(notFound(results(other, a, UUID.randomUUID())));
-        assertThat(notFound(compareRequest(other, a, secondReview, firstReview)))
-                .isEqualTo(notFound(compareRequest(other, a, UUID.randomUUID(), firstReview)));
+        assertThat(notFound(compareRequest(other, a, secondReview)))
+                .isEqualTo(notFound(compareRequest(other, a, UUID.randomUUID())));
     }
 
     @Test
@@ -301,16 +313,19 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadNotComparableOnceTheBaselineVersionEndedAlsoAfterTheJobDeletedItsResults() {
         pair(secondReview, second, "JUDGED");
-        assertThat(compare(a, secondReview, firstReview).path("comparison").asString())
-                .isEqualTo("COMPARABLE");
+        assertThat(compare(a, secondReview).path("comparison").asString()).isEqualTo("COMPARABLE");
         jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v1);
-        assertNotComparable(compare(a, secondReview, firstReview));
+        assertNotComparable(compare(a, firstReview));
+        assertNotComparable(compare(a, secondReview));
 
         sweeper.sweepNow();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id = ?", Long.class, first))
                 .as("the job deleted version 1's observation")
                 .isZero();
-        assertNotComparable(compare(a, secondReview, firstReview));
+        assertNotComparable(compare(a, firstReview));
+        var comparison = compare(a, secondReview);
+        assertThat(comparison.path("baselineReviewId").asString()).isEqualTo(firstReview.toString());
+        assertNotComparable(comparison);
         assertThat(ids(results(a, secondReview).expectStatus().isOk()))
                 .as("version 2's observations are unchanged")
                 .containsExactly(second.toString());
@@ -332,23 +347,19 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec compareRequest(long reader, UUID review, UUID baseline) {
-        return compareRequest(course, reader, review, baseline);
+    private WebTestClient.ResponseSpec compareRequest(long reader, UUID review) {
+        return compareRequest(course, reader, review);
     }
 
-    private WebTestClient.ResponseSpec compareRequest(Workspace workspace, long reader, UUID review, UUID baseline) {
+    private WebTestClient.ResponseSpec compareRequest(Workspace workspace, long reader, UUID review) {
         return client.get()
-                .uri(
-                        "/workspaces/{slug}/reviews/{review}/compare?baseline={baseline}",
-                        workspace.getWorkspaceSlug(),
-                        review,
-                        baseline)
+                .uri("/workspaces/{slug}/reviews/{review}/compare", workspace.getWorkspaceSlug(), review)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
                 .exchange();
     }
 
-    private JsonNode compare(long reader, UUID review, UUID baseline) {
-        return Objects.requireNonNull(compareRequest(reader, review, baseline)
+    private JsonNode compare(long reader, UUID review) {
+        return Objects.requireNonNull(compareRequest(reader, review)
                 .expectStatus()
                 .isOk()
                 .expectBody(JsonNode.class)

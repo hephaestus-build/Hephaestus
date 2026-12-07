@@ -10511,7 +10511,7 @@ export const getTeamReview = <ThrowOnError extends boolean = false>(
 /**
  * Compare a review of your team project with its baseline
  *
- * NOT_COMPARABLE names no problem: the work that either review read ended, the reader may not read one of them, or the baseline is not the review's own.
+ * The server selects the baseline. FIRST_REVIEW means a closed review of an available submitted version has no earlier closed review of the same item, setup and team. NOT_COMPARABLE means the comparison is unavailable.
  */
 export const compareTeamReview = <ThrowOnError extends boolean = false>(
 	options: Options<CompareTeamReviewData, ThrowOnError>,
