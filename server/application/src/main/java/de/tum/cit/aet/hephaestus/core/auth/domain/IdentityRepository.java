@@ -21,20 +21,32 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
+    // Both identifier reads check the caller's login provider row in the same statement. Deleting a provider clears
+    // its identifiers in the transaction that deletes the row, and (type, base_url) is unique, so a replacement for
+    // the same issuer exists only after that commit. One statement snapshot therefore sees the row with no
+    // replacement's value, or no row, whatever isolation the caller's transaction runs at.
     @Query(value = """
         SELECT identifier FROM identity
          WHERE provider_id = :providerId AND account_id = :accountId
            AND team_key = '' AND disabled_at IS NULL AND identifier IS NOT NULL
+           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
         """, nativeQuery = true)
-    Optional<String> findIdentifier(@Param("accountId") long accountId, @Param("providerId") long providerId);
+    Optional<String> findIdentifier(
+            @Param("accountId") long accountId,
+            @Param("providerId") long providerId,
+            @Param("loginProviderId") long loginProviderId);
 
     @Query(value = """
         SELECT account_id FROM identity
          WHERE provider_id = :providerId AND identifier = :identifier AND team_key = '' AND disabled_at IS NULL
+           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
          LIMIT :limit
         """, nativeQuery = true)
     List<Long> findIdentifierHolders(
-            @Param("providerId") long providerId, @Param("identifier") String identifier, @Param("limit") int limit);
+            @Param("providerId") long providerId,
+            @Param("loginProviderId") long loginProviderId,
+            @Param("identifier") String identifier,
+            @Param("limit") int limit);
 
     @Modifying
     @Query("""

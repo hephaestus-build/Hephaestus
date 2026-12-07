@@ -17,7 +17,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -38,33 +37,34 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     }
 
     @Override
-    // One snapshot for the registration read and the identity read, so a provider replacement between them cannot
-    // answer for the deleted registration.
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true)
     public Optional<String> identifierOf(long accountId, String providerRegistrationId) {
-        return oidcProviderId(providerRegistrationId)
-                .flatMap(providerId -> identityRepository.findIdentifier(accountId, providerId));
+        return oidcRegistration(providerRegistrationId)
+                .flatMap(registration -> identityRepository.findIdentifier(
+                        accountId, registration.providerId(), registration.loginProviderId()));
     }
 
     @Override
-    // One snapshot for the registration read and the identity read, so a provider replacement between them cannot
-    // answer for the deleted registration.
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true)
     public List<Long> holdersOf(String providerRegistrationId, String normalizedValue, int limit) {
         if (limit <= 0) {
             return List.of();
         }
-        return oidcProviderId(providerRegistrationId)
-                .map(providerId -> identityRepository.findIdentifierHolders(providerId, normalizedValue, limit))
+        return oidcRegistration(providerRegistrationId)
+                .map(registration -> identityRepository.findIdentifierHolders(
+                        registration.providerId(), registration.loginProviderId(), normalizedValue, limit))
                 .orElseGet(List::of);
     }
 
-    private Optional<Long> oidcProviderId(String registrationId) {
+    private record OidcRegistration(long loginProviderId, long providerId) {}
+
+    private Optional<OidcRegistration> oidcRegistration(String registrationId) {
         return loginProviders
                 .findByRegistrationId(registrationId)
                 .filter(provider -> provider.getType() == LoginProvider.ProviderType.OIDC)
-                .flatMap(provider ->
-                        providerRegistry.findProviderId(provider.getType().name(), provider.getBaseUrl()));
+                .flatMap(provider -> providerRegistry
+                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                        .map(providerId -> new OidcRegistration(Objects.requireNonNull(provider.getId()), providerId)));
     }
 
     @Override

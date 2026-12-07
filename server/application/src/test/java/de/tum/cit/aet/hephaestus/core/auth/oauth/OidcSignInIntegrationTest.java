@@ -18,9 +18,11 @@ import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
@@ -44,8 +46,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import mockwebserver3.Dispatcher;
@@ -71,6 +75,9 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -129,6 +136,15 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private LoginProviderRepository loginProviderRows;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** The test issuer's realm of each registration: each provider row needs its own issuer. */
     private final Map<String, String> realms = new HashMap<>();
@@ -515,6 +531,48 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(identityAttributes.identifierOf(accountId, replacement)).isEmpty();
         assertThat(identityAttributes.holdersOf(replacement, "zz00aaa", 2)).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerNothingForARegistrationReplacedAfterTheCallerReadIt() {
+        String oldRegistration = providerWithClaim("raced-registration", "uid");
+        provider("retained-provider");
+        SignIn first = signIn(oldRegistration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(oldRegistration, first.subject());
+        String realm = Objects.requireNonNull(realms.get(oldRegistration));
+        String replacement = "raced-replacement-" + UUID.randomUUID().toString().substring(0, 8);
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        transaction.setReadOnly(true);
+
+        // The caller's READ COMMITTED transaction reads the registration, and the replacement commits before the
+        // identity read, as in a lookup that joins an assignment writer's transaction.
+        record Raced(Optional<String> identifier, List<Long> holders) {}
+        Raced raced = Objects.requireNonNull(transaction.execute(status -> {
+            long oldRow = Objects.requireNonNull(loginProviderRows
+                    .findByRegistrationId(oldRegistration)
+                    .orElseThrow()
+                    .getId());
+            CompletableFuture.runAsync(() -> {
+                        loginProviders.delete(oldRegistration);
+                        loginProviders.create(draft(replacement, realm));
+                        realms.put(replacement, realm);
+                        patchProvider(administrator(), replacement, Map.of("identifierClaim", "uid"))
+                                .expectStatus()
+                                .isOk()
+                                .expectBody(Void.class);
+                        signIn(replacement, null, claims -> claims.claim("uid", "zz99new"), first.subject());
+                    })
+                    .join();
+            return new Raced(
+                    identities.findIdentifier(identity.accountId(), identity.providerId(), oldRow),
+                    identities.findIdentifierHolders(identity.providerId(), oldRow, "zz99new", 2));
+        }));
+
+        assertThat(identityAttributes.identifierOf(identity.accountId(), replacement))
+                .contains("zz99new");
+        assertThat(raced.identifier()).isEmpty();
+        assertThat(raced.holders()).isEmpty();
     }
 
     @Test
