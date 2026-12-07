@@ -16,11 +16,16 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewModelBindingsAdapter;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -63,6 +68,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.integration.core.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
@@ -107,10 +113,12 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
@@ -132,6 +140,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewCancellationRequested;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -204,9 +214,11 @@ import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.core.retry.Retryable;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -3795,6 +3807,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void deliver(Prepared prepared, String action, GitHubPullRequestDTO payload, @Nullable String before) {
+        deliver(prepared, action, payload, before, null);
+    }
+
+    private void deliver(
+            Prepared prepared,
+            String action,
+            GitHubPullRequestDTO payload,
+            @Nullable String before,
+            @Nullable Instant observedAt) {
         contentionRetries.invoke(() -> transactions.executeWithoutResult(ignored -> {
             var repository = repositories
                     .findById(Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
@@ -3804,6 +3825,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             .getId())
                     .orElseThrow();
             var context = ProcessingContext.forWebhook(prepared.item().workspaceId(), repository, action);
+            if (observedAt != null) context = context.withObservedAt(observedAt);
             if (action.equals("ready_for_review")) pullRequestProcessor.processReadyForReview(payload, context);
             else if (action.equals("closed")) pullRequestProcessor.processClosed(payload, context);
             else pullRequestProcessor.processSynchronize(payload, before, context);
@@ -5277,8 +5299,339 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Nested
-    @TestPropertySource(properties = "hephaestus.item-event-ledger.quiet-window=2m")
+    @TestPropertySource(properties = "hephaestus.item-event-ledger.pull-request-quiet-window=30m")
     class QuietWindow {
+        @Autowired
+        ReviewFreshness freshness;
+
+        @Autowired
+        ReviewJobService reviewJobs;
+
+        @Autowired
+        AgentRuns runs;
+
+        @TestBean(name = "clock", methodName = "windowClock", enforceOverride = true)
+        private @Nullable Clock windowClock;
+
+        static MutableClock windowClock() {
+            return new MutableClock(Instant.now(), Clock.systemUTC().getZone());
+        }
+
+        @BeforeEach
+        void resetWindowClock() {
+            var now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+            advance(Duration.between(clock.instant(), now));
+        }
+
+        @Test
+        void shouldQueueTheCommentRequestWhenAnOccasionStillWaitsInItsQuietWindow() {
+            var prepared = prepare(IdentityProviderType.GITLAB, false);
+            var item = prepared.item();
+            publish(prepared);
+            var opened = event(prepared);
+            var closesAt = clock.instant().plus(Duration.ofMinutes(30));
+            assertWaitingUntil(opened, closesAt);
+            var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+            var author = users.findById(Objects.requireNonNull(pull.getAuthor()).getId())
+                    .orElseThrow();
+
+            command(prepared, author, nativeId());
+
+            assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
+                assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.REQUEST);
+                assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                assertThat(review.getItemVersion()).isEqualTo(opened.getItemVersion());
+                assertThat(review.getCreatedAt()).isEqualTo(clock.instant());
+            });
+            assertWaitingUntil(events.findById(opened.getId()).orElseThrow(), closesAt);
+        }
+
+        @Test
+        void shouldQueueAnotherReviewWhenAnAdminRequestsItDuringTheQuietWindow() {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            long workspace = prepared.item().workspaceId();
+            long requester = memberAccount(workspace);
+            var previous = service.request(request(prepared)
+                    .origin(ReviewOrigin.REQUEST)
+                    .requestedById(requester)
+                    .build());
+            assertThat(service.cancel(workspace, previous)).isTrue();
+            var pushed = push(prepared, "c", "b");
+            var closesAt = clock.instant().plus(Duration.ofMinutes(30));
+            assertWaitingUntil(pushed, closesAt);
+
+            var requested = requestFromWeb(prepared, requester);
+
+            assertThat(itemReviews(prepared))
+                    .filteredOn(review -> !review.getId().equals(previous))
+                    .singleElement()
+                    .satisfies(review -> {
+                        assertThat(review.getId()).isEqualTo(requested);
+                        assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.REQUEST);
+                        assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                        assertThat(review.getItemVersion()).isEqualTo(pushed.getItemVersion());
+                        assertThat(review.getCreatedAt()).isEqualTo(clock.instant());
+                    });
+            assertWaitingUntil(events.findById(pushed.getId()).orElseThrow(), closesAt);
+        }
+
+        @ParameterizedTest(name = "Later push: {0}, window closes at minute {1}")
+        @CsvSource({"false, 30", "true, 40"})
+        void shouldKeepTheRequestedReviewQueuedWhenItsItemsQuietWindowCloses(boolean laterPush, int dueMinute) {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            var item = prepared.item();
+            long workspace = item.workspaceId();
+            var firstPushAt = clock.instant();
+            var first = push(prepared, "c", "b");
+            assertWaitingUntil(first, firstPushAt.plus(Duration.ofMinutes(30)));
+
+            advance(Duration.ofMinutes(5));
+            var requested = requestFromWeb(prepared, memberAccount(workspace));
+            var manual = reviews.findByIdAndWorkspaceId(requested, workspace).orElseThrow();
+            assertThat(manual.getItemVersion()).isEqualTo(first.getItemVersion());
+            assertThat(manual.getOrderedAt()).isEqualTo(clock.instant());
+            var listed = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, requested);
+            assertThat(listed).extracting(ReviewItem::getState).containsExactly(ReviewItemState.LISTED);
+            var practice = listed.getFirst();
+            var jobId = Objects.requireNonNull(practice.getJobId());
+            var run = reviewJobs.getJob(workspace, jobId).run();
+
+            if (laterPush) {
+                advance(Duration.ofMinutes(5));
+                var second = push(prepared, "d", "c");
+                assertThat(second.getItemVersion()).isNotEqualTo(first.getItemVersion());
+                assertThat(second.getOccurredAt()).isAfter(manual.getOrderedAt());
+            }
+            assertThat(freshness.capturedCurrentness(workspace, requested))
+                    .isEqualTo(laterPush ? Currentness.STALE : Currentness.CURRENT);
+            var newest = itemEvents.open(workspace, item.itemId()).getLast();
+            var dueAt = firstPushAt.plus(Duration.ofMinutes(dueMinute));
+            assertWaitingUntil(events.findById(newest.id()).orElseThrow(), dueAt);
+
+            advance(Duration.between(clock.instant(), dueAt));
+            closeDueWindows();
+
+            var offers = applicationEvents.of(ItemEventOffered.class, ItemEventOffered::itemId, item.itemId());
+            assertThat(offers).hasSize(1);
+            var held = events.findById(offers.getFirst().eventId()).orElseThrow();
+            assertThat(held.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.REVIEW_IN_PROGRESS);
+            var nextDue = dueAt.plus(ledger.pullRequestQuietWindow());
+            assertThat(held.getRetryAt()).isEqualTo(nextDue);
+            assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
+                assertThat(review.getId()).isEqualTo(requested);
+                assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.REQUEST);
+                assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                assertThat(review.getItemVersion()).isEqualTo(first.getItemVersion());
+                assertThat(review.isCancelRequested()).isFalse();
+                assertThat(review.getStopReason()).isNull();
+            });
+            assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, requested))
+                    .singleElement()
+                    .satisfies(member -> {
+                        assertThat(member.getPracticeId()).isEqualTo(practice.getPracticeId());
+                        assertThat(member.getJobId()).isEqualTo(jobId);
+                        assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED);
+                        assertThat(member.getReason()).isNull();
+                    });
+            var queuedJob = reviewJobs.getJob(workspace, jobId);
+            assertThat(jobs(prepared)).isEqualTo(1);
+            assertThat(queuedJob.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(queuedJob.getCancellationReason()).isNull();
+            assertThat(queuedJob.run()).isEqualTo(run);
+            var queuedRun = runs.find(run).orElseThrow();
+            assertThat(queuedRun.getBand()).isEqualTo(AgentRunBand.INTERACTIVE);
+            assertThat(queuedRun.getState()).isEqualTo(AgentRunState.QUEUED);
+            assertThat(queuedRun.getLeaseEpoch()).isZero();
+            assertThat(jdbc.queryForList(
+                            "SELECT id FROM agent_run WHERE workspace_id=? AND concurrency_key=? AND state <> 'ENDED'",
+                            UUID.class,
+                            workspace,
+                            queuedRun.getConcurrencyKey()))
+                    .containsExactly(run.id());
+            assertThat(runs.dueOf(
+                            Set.of(AgentRunKind.REVIEW), List.of(workspace), List.of(queuedRun.getConcurrencyKey())))
+                    .extracting(AgentRuns.DueRun::run)
+                    .containsExactly(run);
+            assertThat(applicationEvents.of(
+                            ReviewCancellationRequested.class, ReviewCancellationRequested::reviewId, requested))
+                    .isEmpty();
+
+            if (laterPush) {
+                assertThat(service.cancel(workspace, requested)).isTrue();
+                var cancelled =
+                        reviews.findByIdAndWorkspaceId(requested, workspace).orElseThrow();
+                assertThat(cancelled.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
+                assertThat(cancelled.getStopReason()).isEqualTo(ReviewStopReason.CANCELLED);
+                if (reviews.findByWorkspaceIdAndEventId(workspace, newest.id()).isEmpty()) {
+                    advance(Duration.between(clock.instant(), nextDue));
+                    closeDueWindows();
+                }
+
+                var version = source.pin(item, null).version();
+                assertThat(version.value()).isEqualTo(newest.itemVersion());
+                assertThat(itemReviews(prepared))
+                        .filteredOn(review -> review.getOrigin() == ReviewOrigin.EVENT)
+                        .singleElement()
+                        .satisfies(review -> {
+                            assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                            assertThat(review.getEventId()).isEqualTo(newest.id());
+                            assertThat(review.getItemVersion()).isEqualTo(version.value());
+                        });
+                assertThat(events.findById(newest.id()).orElseThrow().getState())
+                        .isEqualTo(ItemEventState.STARTED);
+            }
+        }
+
+        private UUID requestFromWeb(Prepared prepared, long requester) {
+            var item = prepared.item();
+            var outcome = http.post()
+                    .uri(
+                            "/workspaces/{slug}/practices/review-requests",
+                            workspaces
+                                    .findById(item.workspaceId())
+                                    .orElseThrow()
+                                    .getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + requester))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of("itemId", Long.toString(item.itemId())))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(ReviewRequestOutcomeDTO.class)
+                    .returnResult()
+                    .getResponseBody();
+            var accepted = Objects.requireNonNull(outcome);
+            assertThat(accepted.status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+            return Objects.requireNonNull(accepted.reviewId());
+        }
+
+        @Test
+        void shouldQueueTheNewestVersionAtTheCapWhenPushesKeepExtendingTheWindow() {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            var firstPushAt = clock.instant();
+            var first = push(prepared, "c", "b");
+            assertWaitingUntil(first, firstPushAt.plus(Duration.ofMinutes(30)));
+            advance(Duration.ofMinutes(25));
+            var second = push(prepared, "d", "c");
+            assertWaitingUntil(second, firstPushAt.plus(Duration.ofMinutes(55)));
+            advance(Duration.ofMinutes(25));
+            var third = push(prepared, "e", "d");
+            var cap = firstPushAt.plus(Duration.ofMinutes(60));
+            assertWaitingUntil(third, cap);
+
+            advance(Duration.ofMinutes(10).minusSeconds(1));
+            closeDueWindows();
+            assertThat(itemReviews(prepared)).isEmpty();
+            advance(Duration.ofSeconds(1));
+            closeDueWindows();
+
+            assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
+                assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                assertThat(review.getItemVersion()).isEqualTo(third.getItemVersion());
+                assertThat(review.getCreatedAt()).isEqualTo(cap);
+            });
+        }
+
+        @Test
+        void shouldQueueOnlyTheNewestVersionAndLetOtherItemsProceedWhenPushesChurn() {
+            var changing = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            var stable = anotherPullRequest(changing, 4);
+            var manual = anotherPullRequest(changing, 5);
+            var stablePush = push(stable, "c", "b");
+            advance(Duration.ofMinutes(5));
+            var first = push(changing, "c", "b");
+            advance(Duration.ofMinutes(5));
+            var second = push(changing, "d", "c");
+            advance(Duration.ofMinutes(5));
+            var third = push(changing, "e", "d");
+            long workspace = manual.item().workspaceId();
+
+            var requested = requests.request(workspace, manual.item().itemId(), memberAccount(workspace));
+            assertThat(requested.status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+            assertThat(itemReviews(manual)).singleElement().satisfies(review -> {
+                assertThat(review.getId()).isEqualTo(requested.reviewId());
+                assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.REQUEST);
+                assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+            });
+
+            advance(Duration.ofMinutes(15));
+            closeDueWindows();
+            assertThat(itemReviews(stable)).singleElement().satisfies(review -> {
+                assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT);
+                assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                assertThat(review.getItemVersion()).isEqualTo(stablePush.getItemVersion());
+            });
+            assertThat(itemReviews(changing)).isEmpty();
+            assertWaitingUntil(
+                    events.findById(third.getId()).orElseThrow(),
+                    clock.instant().plus(Duration.ofMinutes(15)));
+
+            advance(Duration.ofMinutes(15));
+            closeDueWindows();
+            var current = source.pin(changing.item(), null).version();
+            assertThat(current.value()).isEqualTo(third.getItemVersion());
+            assertThat(itemReviews(changing)).singleElement().satisfies(review -> {
+                assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT);
+                assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                assertThat(review.getItemVersion()).isEqualTo(current.value());
+            });
+            for (var older : List.of(first, second)) {
+                var coalesced = events.findById(older.getId()).orElseThrow();
+                assertThat(coalesced.getState()).isEqualTo(ItemEventState.WITHHELD);
+                assertThat(coalesced.getReason()).isEqualTo(ReviewRequestReason.COALESCED);
+            }
+        }
+
+        private void advance(Duration duration) {
+            ((MutableClock) Objects.requireNonNull(windowClock)).advance(duration);
+        }
+
+        private ItemEvent push(Prepared prepared, String head, String before) {
+            var item = prepared.item();
+            var headOid = head.repeat(40);
+            deliver(
+                    prepared,
+                    "synchronize",
+                    pullRequestPayload(prepared, headOid, clock.instant().plusSeconds(60)),
+                    before.repeat(40),
+                    clock.instant());
+            var version = source.pin(item, null).version();
+            assertThat(ScmVersion.reviewedHead(version)).isEqualTo(headOid);
+            return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+                            item.workspaceId(),
+                            item.itemId(),
+                            ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
+                            version.value())
+                    .orElseThrow();
+        }
+
+        private void assertWaitingUntil(ItemEvent occasion, Instant closesAt) {
+            assertThat(occasion.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(occasion.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
+            assertThat(occasion.getRetryAt()).isEqualTo(closesAt);
+        }
+
         @Test
         void shouldWithholdOnlyTheNewestOccasionWhenItsItemLeavesTheIndexDuringSelection() throws Exception {
             var prepared = prepare(
@@ -5302,7 +5655,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     null,
                     source.retain(item, prepared.version(), FoundBy.WEBHOOK)))));
             jdbc.update(
-                    "UPDATE item_event SET decided_at = now() - interval '3 minutes' WHERE workspace_id=? AND id IN"
+                    "UPDATE item_event SET decided_at = now() - interval '31 minutes' WHERE workspace_id=? AND id IN"
                             + " (?,?)",
                     item.workspaceId(),
                     older.getId(),
@@ -5359,8 +5712,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             String retained = Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT evidence::text FROM item_event WHERE id=?", String.class, occasion.getId()));
             jdbc.update(
-                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{sourceId}', '0'),"
-                            + " decided_at=now()-interval '3 minutes' WHERE id=?",
+                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{sourceId}', '0'), decided_at=? WHERE id=?",
+                    Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
                     occasion.getId());
 
             for (int offer = 0; offer < 2; offer++) {
@@ -5413,8 +5766,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(events.findById(newer).orElseThrow().getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
             // Restore the unsettled occasion and close its window with a distinct event for the same version.
             jdbc.update(
-                    "UPDATE item_event SET state='WAITING', reason='QUIET_WINDOW',"
-                            + " decided_at=now()-interval '3 minutes' WHERE workspace_id=? AND id IN (?,?)",
+                    "UPDATE item_event SET state='WAITING', reason='QUIET_WINDOW', decided_at=?"
+                            + " WHERE workspace_id=? AND id IN (?,?)",
+                    Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
                     item.workspaceId(),
                     older.getId(),
                     newer);
@@ -5445,12 +5799,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     Map.of(),
                     false,
                     List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
-            long workspace = prepared.item().workspaceId();
             publish(prepared);
             var opened = event(prepared);
-            assertThat(opened.getState()).isEqualTo(ItemEventState.WAITING);
-            assertThat(opened.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
-            assertThat(opened.getRetryAt()).isAfter(Instant.now().plusSeconds(60));
+            var closesAt = clock.instant().plus(Duration.ofMinutes(30));
+            assertWaitingUntil(opened, closesAt);
 
             deliver(
                     prepared,
@@ -5463,14 +5815,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(itemReviews(prepared)).isEmpty();
 
             // A window that has not closed is not offered.
-            closeWindows(prepared, false);
+            closeDueWindows();
             assertThat(itemReviews(prepared)).isEmpty();
 
-            jdbc.update(
-                    "UPDATE item_event SET decided_at = decided_at - interval '3 minutes' WHERE workspace_id=? AND item_id=?",
-                    workspace,
-                    prepared.item().itemId());
-            closeWindows(prepared);
+            advance(Duration.ofMinutes(30));
+            closeDueWindows();
             // The push also recorded the edit of its head: one review runs at the newest occasion, at the pushed head.
             assertThat(itemReviews(prepared))
                     .singleElement()
@@ -5561,17 +5910,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         checkRuns.observe(repositoryId, settled(head, List.of(checkRun("build", "success", readAt)), readAt), context);
     }
 
+    /** Makes every window of this item due, then runs the closer once. */
     private void closeWindows(Prepared prepared) {
-        closeWindows(prepared, true);
+        jdbc.update(
+                "UPDATE item_event SET retry_at=? WHERE workspace_id=? AND item_id=? AND state='WAITING'",
+                Timestamp.from(clock.instant().minusSeconds(1)),
+                prepared.item().workspaceId(),
+                prepared.item().itemId());
+        closeDueWindows();
     }
 
-    /** Runs the quiet window closer once, with every window of the item due when {@code due}. */
-    private void closeWindows(Prepared prepared, boolean due) {
-        if (due)
-            jdbc.update(
-                    "UPDATE item_event SET retry_at = now() - interval '1 second' WHERE workspace_id=? AND item_id=? AND state='WAITING'",
-                    prepared.item().workspaceId(),
-                    prepared.item().itemId());
+    private void closeDueWindows() {
         var closer = new QuietWindowCloser(events, ledger, publisher, clock);
         transactions.executeWithoutResult(ignored -> closer.close());
     }

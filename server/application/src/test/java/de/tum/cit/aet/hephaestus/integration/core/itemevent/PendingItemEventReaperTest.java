@@ -30,7 +30,9 @@ class PendingItemEventReaperTest {
                 1,
                 Duration.ofDays(30),
                 Duration.ofMinutes(2),
-                Duration.ofMinutes(10));
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(30),
+                Duration.ofMinutes(60));
         var reaper = new PendingItemEventReaper(
                 repository,
                 properties,

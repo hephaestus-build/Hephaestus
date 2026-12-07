@@ -273,15 +273,24 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("until") Instant until);
 
     /** One waiting occasion of each item whose quiet window has closed, oldest window first. */
-    @Query(
-            value =
-                    "SELECT id, workspaceId, itemId FROM (SELECT DISTINCT ON (workspace_id, item_id) id, workspace_id AS workspaceId, "
-                            + "item_id AS itemId, retry_at FROM item_event WHERE state = 'WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS') "
-                            + "AND retry_at <= :now ORDER BY workspace_id, item_id, retry_at, id) due ORDER BY retry_at, id LIMIT :limit",
-            nativeQuery = true)
+    @Query(value = """
+        SELECT due.id, due.workspace_id AS "workspaceId", due.item_id AS "itemId", i.kind AS "itemKind"
+        FROM (
+            SELECT DISTINCT ON (workspace_id, item_id) id, workspace_id, item_id, retry_at
+            FROM item_event
+            WHERE state = 'WAITING' AND reason IN ('QUIET_WINDOW', 'REVIEW_IN_PROGRESS') AND retry_at <= :now
+            ORDER BY workspace_id, item_id, retry_at, id
+        ) due
+        JOIN item i ON i.id = due.item_id AND i.workspace_id = due.workspace_id
+        ORDER BY due.retry_at, due.id LIMIT :limit
+        """, nativeQuery = true)
     @WorkspaceAgnostic(
             "The quiet window closer finds closed windows across workspaces and preserves each event workspace")
-    List<DueEvent> findClosedWindows(@Param("now") Instant now, @Param("limit") int limit);
+    List<ClosedWindow> findClosedWindows(@Param("now") Instant now, @Param("limit") int limit);
+
+    interface ClosedWindow extends DueEvent {
+        String getItemKind();
+    }
 
     /** Moves the end of the item's window, so an edge that fails is offered again later and not at once. */
     @Modifying

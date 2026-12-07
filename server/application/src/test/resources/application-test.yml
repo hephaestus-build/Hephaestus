@@ -98,6 +98,7 @@ hephaestus:
     # Each item event reaches its readiness edge at once; the quiet window's own tests open one.
     item-event-ledger:
         quiet-window: 0s
+        pull-request-quiet-window: 0s
     # Loud enforcement under test: any unguarded scoped-table query throws.
     # Production runs in 'log' mode for the staging canary period; this override
     # ensures tenancy bugs surface in CI rather than being masked.
