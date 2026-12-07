@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.curated.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
@@ -42,7 +43,8 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(JsonMapper.class, () -> mapper)
             .withBean(AccountDirectory.class, () -> accounts)
             .withBean(AccountIdentityQuery.class, () -> identities)
-            .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class));
+            .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
+            .withBean(PersonProcessingSuppression.class, () -> mock(PersonProcessingSuppression.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"server", "none"})

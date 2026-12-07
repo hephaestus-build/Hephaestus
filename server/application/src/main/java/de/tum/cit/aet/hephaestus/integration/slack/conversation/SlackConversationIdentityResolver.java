@@ -45,12 +45,11 @@ public class SlackConversationIdentityResolver {
                 gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
     }
 
-    /** Resolves the account summary for a live interaction; requires an active account and workspace membership. */
+    /** The account's display name, unless an erasure suppresses the account. */
     @Transactional(readOnly = true)
-    public Optional<AccountSummaryQuery.AccountSummary> resolveDeveloper(
-            long workspaceId, @Nullable String teamId, String slackUserId) {
-        return resolveAccountIdInternal(workspaceId, teamId, slackUserId, true)
-                .map(accountId -> accounts.findAllByIds(List.of(accountId)).get(accountId));
+    public Optional<String> displayName(long accountId) {
+        return Optional.ofNullable(accounts.findAllByIds(List.of(accountId)).get(accountId))
+                .map(AccountSummaryQuery.AccountSummary::displayName);
     }
 
     /** Resolves a historical author without requiring a currently active account. */

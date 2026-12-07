@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspace.dto.AssignRoleRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceMembershipDTO;
 import jakarta.persistence.EntityManagerFactory;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -273,6 +274,82 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo("UNCLAIMED")
                 .jsonPath("$.content[0].account.identities[0].login")
                 .isEqualTo("alpha-fallback");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldHideAccountProfileWhenAMemberIsDeleting() {
+        var owner = persistUser("member-erasure-owner");
+        var workspace = createWorkspace("member-erasure", "Members", "member-erasure", AccountType.ORG, owner);
+        ensureAdminMembership(workspace);
+        connectActivitySource(workspace, owner.getProvider());
+        var active = persistUser("member-erasure-active");
+        var deleting = persistUser("member-erasure-deleting");
+        ensureMembership(workspace, active, WorkspaceRole.MEMBER);
+        ensureMembership(workspace, deleting, WorkspaceRole.MEMBER);
+        long activeId = accountId(active);
+        long deletingId = accountId(deleting);
+        var activeAccount = accounts.findById(activeId).orElseThrow();
+        if (activeAccount.getStatus() == Account.Status.UNCLAIMED) activeAccount.claim();
+        activeAccount.setDisplayName("Active member");
+        accounts.saveAndFlush(activeAccount);
+        var deletingAccount = accounts.findById(deletingId).orElseThrow();
+        deletingAccount.startDeletion(Instant.now());
+        accounts.saveAndFlush(deletingAccount);
+
+        var page = Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+        assertThat(page.content())
+                .map(WorkspaceMembershipDTO::account)
+                .filteredOn(account -> account.id().equals(Long.toString(activeId)))
+                .singleElement()
+                .satisfies(account -> {
+                    assertThat(account.status()).isEqualTo(Account.Status.ACTIVE);
+                    assertThat(account.displayName()).isEqualTo("Active member");
+                    assertThat(account.avatarUrl()).isEqualTo(active.getAvatarUrl());
+                    assertThat(account.identities()).singleElement().satisfies(identity -> {
+                        assertThat(identity.login()).isEqualTo("member-erasure-active");
+                        assertThat(identity.displayName()).isEqualTo(active.getName());
+                        assertThat(identity.avatarUrl()).isEqualTo(active.getAvatarUrl());
+                    });
+                });
+        assertThat(page.content())
+                .map(WorkspaceMembershipDTO::account)
+                .filteredOn(account -> account.id().equals(Long.toString(deletingId)))
+                .singleElement()
+                .satisfies(account -> {
+                    assertThat(account.status()).isEqualTo(Account.Status.DELETING);
+                    assertThat(account.displayName()).isNull();
+                    assertThat(account.avatarUrl()).isNull();
+                    assertThat(account.identities()).isEmpty();
+                });
+        // A search must not tie the hidden name or login back to the nameless row.
+        assertThat(memberIds(workspace, "member-erasure-deleting")).isEmpty();
+        assertThat(memberIds(workspace, "member-erasure-active")).containsExactly(Long.toString(activeId));
+    }
+
+    private List<String> memberIds(Workspace workspace, String query) {
+        var page = Objects.requireNonNull(webTestClient
+                .get()
+                .uri(builder -> builder.path("/workspaces/{slug}/members")
+                        .queryParam("q", query)
+                        .build(workspace.getWorkspaceSlug()))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+        return page.content().stream().map(member -> member.account().id()).toList();
     }
 
     private Team memberTeam(String slug, String organization, IdentityProvider provider, long nativeId) {

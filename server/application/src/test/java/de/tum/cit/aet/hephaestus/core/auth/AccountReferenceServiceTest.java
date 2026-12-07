@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +24,9 @@ class AccountReferenceServiceTest extends BaseUnitTest {
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
     private final AccountDirectory accounts = mock(AccountDirectory.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
-    private final AccountReferenceService references = new AccountReferenceService(identities, accounts, providers);
+    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final AccountReferenceService references =
+            new AccountReferenceService(identities, accounts, providers, suppression);
 
     @Test
     void shouldExposeOnlyIdentityProfilesVisibleInTheRequestedWorkspace() {
@@ -88,6 +92,23 @@ class AccountReferenceServiceTest extends BaseUnitTest {
         assertThat(page.keySet()).containsExactlyInAnyOrder(41L, 42L);
         assertThat(Objects.requireNonNull(page.get(41L)).displayName()).isEqualTo("First");
         assertThat(Objects.requireNonNull(page.get(42L)).status()).isEqualTo(Account.Status.UNCLAIMED);
+    }
+
+    @Test
+    void shouldHideTheProfileWhenAnActiveAccountIsSuppressed() {
+        when(accounts.find(42L))
+                .thenReturn(Optional.of(
+                        new AccountDirectory.AccountView(42L, Account.Status.ACTIVE, "Developer", null, null, true)));
+        when(suppression.suppressedAccountIds(List.of(42L))).thenReturn(Set.of(42L));
+
+        var reference = references.reference(7L, 42L);
+
+        assertThat(reference.id()).isEqualTo("42");
+        assertThat(reference.status()).isEqualTo(Account.Status.ACTIVE);
+        assertThat(reference.displayName()).isNull();
+        assertThat(reference.avatarUrl()).isNull();
+        assertThat(reference.identities()).isEmpty();
+        verifyNoInteractions(identities, providers);
     }
 
     @Test

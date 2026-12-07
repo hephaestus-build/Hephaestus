@@ -37,7 +37,7 @@ class KnownIdentities {
                     .getContent());
         }
         Set<String> names = new LinkedHashSet<>();
-        for (var summary : accounts.findAllByIds(people).values()) {
+        for (var summary : accounts.findAllToRedact(people).values()) {
             names.add(summary.displayName());
             String email = summary.email();
             if (email != null && email.indexOf('@') > 0) names.add(email.substring(0, email.indexOf('@')));
