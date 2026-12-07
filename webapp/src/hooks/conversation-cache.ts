@@ -3,6 +3,7 @@ import {
 	type InfiniteData,
 	infiniteQueryOptions,
 	type QueryClient,
+	type QueryFunctionContext,
 	type QueryKey,
 	queryOptions,
 } from "@tanstack/react-query";
@@ -139,18 +140,23 @@ function pageOf<Page extends object>(
 export function conversationOptions(place: ConversationPlace) {
 	return queryOptions<Conversation, ProblemDetail>({
 		queryKey: conversationKey(place),
-		queryFn: orderedRead(place, async ({ client, queryKey, signal }) =>
-			scopedRead(client, place, hashKey(queryKey), async () =>
-				place.kind === "workspace"
-					? getConversation({
-							path: { workspaceSlug: place.workspaceSlug },
-							signal,
-							throwOnError: true,
-						})
-					: getPersonalConversation({ signal, throwOnError: true }),
-			),
-		),
+		queryFn: readConversation(place),
 	});
+}
+
+/** The read of `conversationOptions`, for a caller that loads this module on demand. */
+export function readConversation(place: ConversationPlace) {
+	return orderedRead(place, async ({ client, queryKey, signal }: QueryFunctionContext) =>
+		scopedRead(client, place, hashKey(queryKey), async () =>
+			place.kind === "workspace"
+				? getConversation({
+						path: { workspaceSlug: place.workspaceSlug },
+						signal,
+						throwOnError: true,
+					})
+				: getPersonalConversation({ signal, throwOnError: true }),
+		),
+	);
 }
 
 /** One request of the person's own conversation, as `?request=` names it. */

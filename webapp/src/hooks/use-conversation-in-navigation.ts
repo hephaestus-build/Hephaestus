@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { conversationOptions } from "@/hooks/conversation-cache";
+import {
+	getMemberOnboardingOptions,
+	getPersonalConversationQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice, isConversationOutOfReach } from "@/lib/conversation-availability";
 import { PERSONAL_PLACE } from "@/lib/conversation-place";
@@ -52,7 +54,13 @@ export function useConversationAnswers(): boolean {
 export function usePersonalConversationInNavigation() {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { data } = useQuery({
-		...conversationOptions(PERSONAL_PLACE),
+		queryKey: getPersonalConversationQueryKey(),
+		// The header renders on every page, and the conversation cache stays out of the chunk that every page
+		// loads. The read is the one `/ask` makes, under the same key.
+		queryFn: async (context) => {
+			const { readConversation } = await import("@/hooks/conversation-cache");
+			return readConversation(PERSONAL_PLACE)(context);
+		},
 		enabled: isAuthenticated && !isLoading,
 		select: ({ canAsk, id }) => ({ canAsk, offered: canAsk || id !== undefined }),
 	});
