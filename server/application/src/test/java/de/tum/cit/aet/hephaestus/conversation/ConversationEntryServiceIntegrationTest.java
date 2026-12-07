@@ -346,10 +346,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isZero();
     }
 
+    /** The fence settles the in-flight call; the turn's delete then removes its run (forget_conversation_turn_run). */
     private void assertRunAndCallClosed(UUID runId, UUID callId) {
-        assertThat(jdbcTemplate.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id = ?", runId))
-                .containsEntry("state", "ENDED")
-                .containsEntry("stop_reason", "CANCELLED");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM agent_run WHERE id = ?", Integer.class, runId))
+                .isZero();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, callId))
                 .isEqualTo("SETTLED");
