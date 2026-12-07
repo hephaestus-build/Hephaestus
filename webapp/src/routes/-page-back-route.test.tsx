@@ -188,6 +188,18 @@ it.each([...backCases, conversationPage])(
 	},
 );
 
+it("gives the settings of a suspended workspace no Back, because every workspace page leads there", async () => {
+	signInAs("ADMIN");
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { status: "SUSPENDED" })]),
+		),
+	);
+	openPage(SETTINGS);
+	await screen.findByRole("button", { name: "Resume workspace" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: /^Back/u })).toBeNull();
+});
+
 it.each([
 	[
 		"/w/acme/practice-profile?feedback=all#feedback",

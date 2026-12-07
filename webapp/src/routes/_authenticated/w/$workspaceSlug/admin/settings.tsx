@@ -38,17 +38,26 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 	component: AdminSettings,
 });
 
-/** An instance operator who administers the workspace without membership returns to the instance list. */
-function SettingsHeader() {
+/**
+ * An instance operator who administers the workspace without membership returns to the instance list.
+ * Every page of a suspended workspace leads its member admins back here, so they get no parent.
+ */
+function SettingsHeader({ suspended = false }: { suspended?: boolean }) {
 	const { workspaceSlug } = Route.useParams();
 	const { administrationWorkspaceSlug } = useWorkspaceAccess();
-	const parent =
-		administrationWorkspaceSlug === undefined
-			? { path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }
-			: { path: "/admin/workspaces", name: "Workspaces" };
+	let back: ReactNode;
+	if (administrationWorkspaceSlug !== undefined) {
+		back = <PageBack parent={{ path: "/admin/workspaces", name: "Workspaces" }} />;
+	} else if (!suspended) {
+		back = (
+			<PageBack
+				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }}
+			/>
+		);
+	}
 	return (
 		<PageHeader
-			back={<PageBack parent={parent} />}
+			back={back}
 			icon={<Settings2 />}
 			title="Workspace settings"
 			description="What this workspace offers its members, and its lifecycle."
@@ -99,7 +108,7 @@ function SuspendedSettings({
 	});
 	return (
 		<PageLayout>
-			<SettingsHeader />
+			<SettingsHeader suspended />
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
