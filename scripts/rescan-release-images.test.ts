@@ -473,13 +473,22 @@ void test(
 	},
 );
 
-for (const failure of ["changed asset", "uncovered inventory", "unsigned checksums"] as const) {
+for (const failure of [
+	"changed asset",
+	"uncovered inventory",
+	"uncovered manifest",
+	"unsigned checksums",
+] as const) {
 	void test(
 		`platform evidence with ${failure} fails authentication and starts no scan`,
 		{ skip: process.platform === "win32" },
 		async () => {
 			const f = await platformFixture(
-				failure === "uncovered inventory" ? ["manifest.json"] : undefined,
+				failure === "uncovered inventory"
+					? ["manifest.json"]
+					: failure === "uncovered manifest"
+						? ["platform-images.json"]
+						: undefined,
 			);
 			if (failure === "unsigned checksums") {
 				await rm(path.join(f.evidence, "SHA256SUMS.sigstore.json"));
@@ -513,5 +522,34 @@ void test(
 			await readFile(path.join(f.directory, "authentication"), "utf8"),
 			/sha256sum/u,
 		);
+	},
+);
+
+void test(
+	"a release from v1.0.0-rc.29 on whose evidence drops its platform images fails authentication",
+	{ skip: process.platform === "win32" },
+	async () => {
+		const f = await fixture("v1.0.0-rc.29");
+		const child = execute(f, { PASS_SCAN: "true" });
+		assert.notEqual(child.status, 0);
+		const value = await result(f);
+		assert.ok(isRecord(value.authentication));
+		assert.equal(value.authentication.status, "fail");
+		assert.match(String(value.authentication.error), /does not declare its platform images/u);
+		assert.deepEqual(value.outcomes, []);
+		await assert.rejects(readFile(path.join(f.directory, "scans")), /ENOENT/u);
+	},
+);
+
+void test(
+	"a release before v1.0.0-rc.29 without platform evidence scans as before",
+	{ skip: process.platform === "win32" },
+	async () => {
+		const f = await fixture("v1.0.0-rc.28");
+		execute(f, { PASS_SCAN: "true" });
+		const value = await result(f);
+		assert.deepEqual(value.authentication, { status: "pass" });
+		assert.ok(Array.isArray(value.outcomes));
+		assert.equal(value.outcomes.length, 4);
 	},
 );

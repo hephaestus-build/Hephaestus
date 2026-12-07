@@ -17,6 +17,7 @@ import {
 import {
 	PLATFORM_INVENTORY,
 	requireChecksumCoverage,
+	requiresPlatformEvidence,
 	requiresSignedEvidence,
 	validateManifest,
 	verifyEvidenceChecksums,
@@ -46,6 +47,9 @@ async function authenticateSubjects(directory: string, release: string) {
 	verifyLockAgainstEvidence(lock, manifestValue);
 	const platformEvidence =
 		isRecord(manifestValue) && sbomInventoryVersion(manifestValue, "platformEvidence", false) >= 1;
+	if (!platformEvidence && requiresPlatformEvidence(release)) {
+		throw new Error(`the evidence of ${release} does not declare its platform images`);
+	}
 	if (platformEvidence) {
 		// The joint lock binds only the chart images. The signed checksums bind the platform images, so a changed
 		// manifest or platform inventory fails here instead of narrowing the scan.

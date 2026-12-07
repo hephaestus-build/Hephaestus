@@ -31,6 +31,7 @@ import {
 	releaseRepository,
 } from "./lib/release-identities.ts";
 import { sbomInventoryVersion } from "./lib/release-sbom-contract.ts";
+import { compareVersions, parseVersion, type Version } from "./lib/release-version.ts";
 import { webAppArtifact, WEB_APP_IMAGE, WEB_APP_STEM } from "./lib/web-app-scan.ts";
 import { assertOwnedCoverage } from "./owned-code-sbom.ts";
 import { scanOwnedSource } from "./owned-source-sbom.ts";
@@ -65,6 +66,15 @@ export const PLATFORM_INVENTORY = "platform-images.json";
 /** This release must include the checksum signature before its version is published. */
 export function requiresSignedEvidence(release: string): boolean {
 	return releaseAtLeast(release, "v0.86.2");
+}
+
+/** The first release whose evidence carries the installer's platform images. */
+const FIRST_PLATFORM_EVIDENCE = { major: 1, minor: 0, patch: 0, rc: 29 } satisfies Version;
+
+/** This release must declare its platform images: evidence that does not is changed, not historical. */
+export function requiresPlatformEvidence(release: string): boolean {
+	const version = parseVersion(release.replace(/^v/u, ""));
+	return version !== undefined && compareVersions(version, FIRST_PLATFORM_EVIDENCE) >= 0;
 }
 
 /** Enforce the inventory and scan that the signed manifest requires. */
