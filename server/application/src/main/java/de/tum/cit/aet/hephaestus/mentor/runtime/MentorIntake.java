@@ -81,6 +81,7 @@ public class MentorIntake implements MentorIngress, AppQuestions {
     private final MentorAuthorization authorization;
     private final MentorAppQuestionRepository questions;
     private final MentorPlaceRepository places;
+    private final MentorAccountAppPlaces accountPlaces;
     private final PersonalModelAdmission personalModel;
     private final MentorEffects effects;
     private final ApplicationEventPublisher events;
@@ -435,7 +436,9 @@ public class MentorIntake implements MentorIngress, AppQuestions {
                 || !found.kind().equals(MentorMessage.Kind.QUESTION.name())
                 || !found.placeKind().equals(MentorPlace.Kind.APP.name())) return false;
         // A purge keeps the place under its original workspace id. Its owner can still delete from the account.
-        if (!Objects.equals(found.placeWorkspace(), mount) && !(mount == null && found.workspacePurged())) return false;
+        if (mount == null
+                ? !accountPlaces.includes(found.placeWorkspace())
+                : !Objects.equals(found.placeWorkspace(), mount)) return false;
         List<MentorAppQuestionRepository.Withdrawn> withdrawn = questions.withdrawn(account, questionId);
         for (var question : withdrawn) {
             // The tombstone keeps a retry of the same client event id from asking again.
@@ -466,7 +469,7 @@ public class MentorIntake implements MentorIngress, AppQuestions {
         // The owner row serializes the person's asks and deletes, so no question enters the place while it goes.
         if (rows.lockOwner(account).isEmpty()) return false;
         List<UUID> visible = mount == null
-                ? places.findAccountAppPlaces(account)
+                ? List.of(accountPlaces.visible(account))
                 : places.findInWorkspace(account, mount).stream().toList();
         boolean deleted = false;
         for (UUID place : visible) {

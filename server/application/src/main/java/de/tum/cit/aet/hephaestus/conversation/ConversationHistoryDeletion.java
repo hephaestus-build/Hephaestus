@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationHistoryDeletion {
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
+    private final ConversationTurnRepository turns;
     private final PersonDataWriteFence writeFence;
     private final ConversationScopeFence scope;
     private final WorkspaceLocks workspaces;
@@ -49,7 +50,7 @@ public class ConversationHistoryDeletion {
         List<UUID> treeIds = conversations.findTreeIds(workspaceId, accountId, root.getId());
         events.publishEvent(new ConversationLedgerEvents.TreeDeleting(workspaceId, treeIds));
         removal.fenceTree(workspaceId, accountId);
-        claims.closeDeletedConversationClaims(workspaceId, treeIds);
+        closeClaims(workspaceId, treeIds);
         List<UUID> ids = entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new));
         var deletedIds = new LinkedHashSet<>(ids);
         deletedIds.addAll(redaction.redactDeletedTree(ids));
@@ -73,9 +74,14 @@ public class ConversationHistoryDeletion {
             if (!deletedEntryIds.containsAll(entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new))))
                 continue;
             events.publishEvent(new ConversationLedgerEvents.TreeDeleting(workspaceId, treeIds));
-            claims.closeDeletedConversationClaims(workspaceId, treeIds);
+            closeClaims(workspaceId, treeIds);
             deleteTree(root, treeIds);
         }
+    }
+
+    private void closeClaims(long workspaceId, List<UUID> treeIds) {
+        List<UUID> turnIds = turns.findIdsInConversations(workspaceId, treeIds);
+        if (!turnIds.isEmpty()) claims.closeDeletedConversationClaims(workspaceId, turnIds);
     }
 
     private void deleteTree(Conversation root, List<UUID> treeIds) {

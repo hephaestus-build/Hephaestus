@@ -42,6 +42,7 @@ class MentorIntakeAppQuestionsTest {
             authorization,
             questions,
             places,
+            mock(MentorAccountAppPlaces.class),
             personalModel,
             mock(MentorEffects.class),
             event -> {},

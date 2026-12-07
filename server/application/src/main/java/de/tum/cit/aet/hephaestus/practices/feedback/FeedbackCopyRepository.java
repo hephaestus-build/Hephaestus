@@ -196,18 +196,20 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT'
-        WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='PLANNED'
-          AND (c.write_started_at IS NULL OR c.readback='ABSENT') AND""" + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
+          UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT'
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='PLANNED'
+            AND (c.write_started_at IS NULL OR c.readback='ABSENT') AND\
+          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
     int withholdIncorrect(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /** Restores the unsent copies that a mark withheld. A copy that still rests on another mark stays withheld. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
-        WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
-          AND c.stop_reason='RESULT_MARKED_INCORRECT' AND (c.write_started_at IS NULL OR c.readback='ABSENT')
-          AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL AND NOT""" + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
+          UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
+            AND c.stop_reason='RESULT_MARKED_INCORRECT' AND (c.write_started_at IS NULL OR c.readback='ABSENT')
+            AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL AND NOT\
+          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
     int restoreUnsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -353,13 +355,10 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         UPDATE feedback_copy c
            SET stop_reason = 'DELIVERY_UNCONFIRMED', readback = 'UNKNOWN',
                last_error = 'Hephaestus could not check whether its answer showed the feedback.'
-          FROM conversation_turn t
-         WHERE c.workspace_id = :workspaceId AND t.workspace_id = :workspaceId
-           AND c.conversation_turn_id = t.id AND t.conversation_id = ANY(CAST(:conversationIds AS uuid[]))
+         WHERE c.workspace_id = :workspaceId AND c.conversation_turn_id = ANY(CAST(:turnIds AS uuid[]))
            AND c.kind = 'CHAT_TURN' AND c.state = 'WRITE_STARTED' AND c.posted_at IS NULL AND c.last_error IS NULL
         """, nativeQuery = true)
-    int closeDeletedConversationClaims(
-            @Param("workspaceId") long workspaceId, @Param("conversationIds") UUID[] conversationIds);
+    int closeDeletedConversationClaims(@Param("workspaceId") long workspaceId, @Param("turnIds") UUID[] turnIds);
 
     /**
      * The conversation copies a Hephaestus turn claimed from {@code since} to {@code until} that have no receipt yet,

@@ -15,34 +15,37 @@ import org.springframework.stereotype.Component;
 class MentorPersonalConversationQuery implements PersonalConversationQuery {
 
     private final MentorPersonalConversationRepository rows;
+    private final MentorAccountAppPlaces accountPlaces;
 
     @Override
     public Optional<Place> place(long account) {
-        return rows.place(account).map(row -> new Place(row.getId(), row.getLatestSeq(), row.getLastAnswerAt()));
+        return rows.place(account, accountPlaces.visible(account))
+                .map(row -> new Place(row.getId(), row.getLatestSeq(), row.getLastAnswerAt()));
     }
 
     @Override
     public List<Turn> activeTurns(long account, UUID place) {
-        return rows.activeTurns(account, place).stream()
+        return rows.activeTurns(account, accountPlaces.visible(account), place).stream()
                 .map(MentorPersonalConversationQuery::readTurn)
                 .toList();
     }
 
     @Override
     public Optional<Turn> turn(long account, UUID request) {
-        return rows.turn(account, request).map(MentorPersonalConversationQuery::readTurn);
+        return rows.turn(account, accountPlaces.visible(account), request)
+                .map(MentorPersonalConversationQuery::readTurn);
     }
 
     @Override
     public List<Message> messages(long account, long before, int limit) {
-        return rows.messages(account, before, limit).stream()
+        return rows.messages(account, accountPlaces.visible(account), before, limit).stream()
                 .map(MentorPersonalConversationQuery::readMessage)
                 .toList();
     }
 
     @Override
     public List<Message> messagesForTurn(long account, UUID request) {
-        return rows.messagesForTurn(account, request).stream()
+        return rows.messagesForTurn(account, accountPlaces.visible(account), request).stream()
                 .map(MentorPersonalConversationQuery::readMessage)
                 .toList();
     }

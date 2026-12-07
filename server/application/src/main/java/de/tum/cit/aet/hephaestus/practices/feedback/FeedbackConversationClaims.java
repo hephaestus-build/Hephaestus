@@ -192,8 +192,8 @@ class FeedbackConversationClaims implements ConversationClaims {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void closeDeletedConversationClaims(long workspaceId, List<UUID> conversationIds) {
-        var _ = copies.closeDeletedConversationClaims(workspaceId, conversationIds.toArray(UUID[]::new));
+    public void closeDeletedConversationClaims(long workspaceId, List<UUID> turnIds) {
+        var _ = copies.closeDeletedConversationClaims(workspaceId, turnIds.toArray(UUID[]::new));
     }
 
     private static boolean sqlState(DataAccessException failure, String state) {

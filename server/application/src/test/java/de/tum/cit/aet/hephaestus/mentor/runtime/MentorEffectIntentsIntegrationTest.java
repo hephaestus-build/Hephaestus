@@ -184,6 +184,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 mock(MentorAppQuestionRepository.class),
                 mock(MentorPlaceRepository.class),
+                mock(MentorAccountAppPlaces.class),
                 mock(PersonalModelAdmission.class),
                 effects,
                 event -> {},
@@ -275,10 +276,10 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         String key = "notice:" + account + ":" + binding;
         Object erased = effect(key).get("id");
         owner.update("""
-                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
-                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
-                 WHERE workspace_id = ? AND idempotency_key = ?
-                """, workspace, key);
+            UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+                   ended_at = clock_timestamp(), updated_at = clock_timestamp()
+             WHERE workspace_id = ? AND idempotency_key = ?
+            """, workspace, key);
         owner.update("DELETE FROM mentor_effect WHERE account_id = ? AND effect_key = ?", account, key);
 
         ask(message());
@@ -767,13 +768,13 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(leases).hasSize(1);
         AttemptLease lease = leases.getFirst();
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
-                    route_connection_id = 9 WHERE id = ?
-                """, workspace, lease.attemptId());
+            UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
+                route_connection_id = 9 WHERE id = ?
+            """, workspace, lease.attemptId());
         owner.update("""
-                UPDATE mentor_attempt SET observed_epoch = ?, observed_at = clock_timestamp(), observed_reader_epoch = 5,
-                    observed_readers = ARRAY['U' || account_id] WHERE id = ?
-                """, lease.leaseEpoch(), lease.attemptId());
+            UPDATE mentor_attempt SET observed_epoch = ?, observed_at = clock_timestamp(), observed_reader_epoch = 5,
+                observed_readers = ARRAY['U' || account_id] WHERE id = ?
+            """, lease.leaseEpoch(), lease.attemptId());
         return lease;
     }
 
@@ -821,24 +822,24 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> action(String key) {
         return owner.queryForMap("""
-                SELECT id, kind, state, lane_key, next_attempt_at, payload ->> 'effectId' AS effect_id
-                  FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?
-                """, workspace, key);
+            SELECT id, kind, state, lane_key, next_attempt_at, payload ->> 'effectId' AS effect_id
+              FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?
+            """, workspace, key);
     }
 
     /** Ends the notice's action and records the outcome that the outbox's settlement would. */
     private void endNotice(String key, String outcome) {
         owner.update("""
-                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
-                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
-                 WHERE workspace_id = ? AND idempotency_key = ?
-                """, workspace, key);
+            UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+                   ended_at = clock_timestamp(), updated_at = clock_timestamp()
+             WHERE workspace_id = ? AND idempotency_key = ?
+            """, workspace, key);
         owner.update("""
-                UPDATE mentor_effect SET outcome = ?, settled_at = clock_timestamp(),
-                       outcome_reason = CASE WHEN ? = 'REFUSED' THEN 'NOTICE_FAILED' END,
-                       outcome_provider_ref = CASE WHEN ? = 'DELIVERED' THEN '1700000000.000200' END
-                 WHERE account_id = ? AND effect_key = ?
-                """, outcome, outcome, outcome, account, key);
+            UPDATE mentor_effect SET outcome = ?, settled_at = clock_timestamp(),
+                   outcome_reason = CASE WHEN ? = 'REFUSED' THEN 'NOTICE_FAILED' END,
+                   outcome_provider_ref = CASE WHEN ? = 'DELIVERED' THEN '1700000000.000200' END
+             WHERE account_id = ? AND effect_key = ?
+            """, outcome, outcome, outcome, account, key);
     }
 
     private int control() {

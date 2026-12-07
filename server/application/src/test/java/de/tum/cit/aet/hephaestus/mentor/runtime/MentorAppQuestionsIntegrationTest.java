@@ -408,10 +408,10 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         long binding = 7;
         assertThatThrownBy(() ->
                         tableOwner.update("""
-                        INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id,
-                            native_message_id, producer, revision, state, transport)
-                        VALUES (gen_random_uuid(), ?, ?, NULL, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
-                        """, owner, binding, UUID.randomUUID().toString()))
+                            INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id,
+                                native_message_id, producer, revision, state, transport)
+                            VALUES (gen_random_uuid(), ?, ?, NULL, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
+                            """, owner, binding, UUID.randomUUID().toString()))
                 .as("a Slack question keeps its workspace")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_mentor_source_workspace");
@@ -421,10 +421,10 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                 team,
                 workspaceId);
         assertThatThrownBy(() -> tableOwner.update("""
-                        INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id,
-                            producer, revision, state, transport, owner_kind, team_id)
-                        VALUES (gen_random_uuid(), ?, NULL, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
-                        """, owner, UUID.randomUUID().toString(), team))
+            INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id,
+                producer, revision, state, transport, owner_kind, team_id)
+            VALUES (gen_random_uuid(), ?, NULL, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
+            """, owner, UUID.randomUUID().toString(), team))
                 .as("a team question keeps its workspace")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_mentor_source_workspace");
@@ -606,6 +606,24 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldDeletePersonalAndPurgedAppPlacesFromTheAccount() {
+        Ask.Asked personal = asked(questions.ask(question(null, "Personal")));
+        Ask.Asked purged = asked(questions.ask(question(workspaceId, "Kept after the purge")));
+        Ask.Asked live = asked(questions.ask(question(memberOfNewWorkspace(owner), "Still in a workspace")));
+        purgeWorkspace();
+
+        assertThat(intake.delete(owner, null, live.questionId())).isFalse();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status ->
+                        assertThat(intake.deleteConversation(owner, null)).isTrue());
+
+        assertThat(count("SELECT count(*) FROM mentor_place WHERE id IN (?, ?)", personal.placeId(), purged.placeId()))
+                .isZero();
+        assertThat(row("SELECT place_id FROM mentor_message WHERE id = ?", live.questionId()))
+                .containsEntry("place_id", live.placeId());
+    }
+
     /** Leaving a workspace keeps the person's history too, and the workspace conversation no longer reads it. */
     @Test
     void shouldKeepThePersonsHistoryWhenTheyLeaveTheWorkspace() {
@@ -660,7 +678,8 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM mentor_message WHERE id = ?", deleted.questionId()))
                 .isZero();
         assertThat(row(
-                        "SELECT s.state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id = ?",
+                        "SELECT s.state FROM mentor_source s JOIN mentor_request r ON r.source_id = s.id WHERE r.id ="
+                                + " ?",
                         deleted.requestId()))
                 .containsEntry("state", "DELETED");
         assertThat(row("SELECT state, end_reason FROM mentor_request WHERE id = ?", deleted.requestId()))
@@ -723,21 +742,21 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
     /** Brings the rows back as they were before the delete, as a database restore does. */
     private void restore(Map<String, String> before) {
         tableOwner.update("""
-                INSERT INTO mentor_place SELECT * FROM jsonb_populate_record(NULL::mentor_place, ?::jsonb)
-                ON CONFLICT (id) DO NOTHING
-                """, before.get("mentor_place"));
+            INSERT INTO mentor_place SELECT * FROM jsonb_populate_record(NULL::mentor_place, ?::jsonb)
+            ON CONFLICT (id) DO NOTHING
+            """, before.get("mentor_place"));
         tableOwner.update("""
-                UPDATE mentor_source t SET state = b.state
-                FROM jsonb_populate_record(NULL::mentor_source, ?::jsonb) b WHERE t.id = b.id
-                """, before.get("mentor_source"));
+            UPDATE mentor_source t SET state = b.state
+            FROM jsonb_populate_record(NULL::mentor_source, ?::jsonb) b WHERE t.id = b.id
+            """, before.get("mentor_source"));
         tableOwner.update("""
-                UPDATE mentor_request t SET state = b.state, end_reason = b.end_reason, settled_at = b.settled_at,
-                    delivery_fence = b.delivery_fence, delivery_generation = b.delivery_generation
-                FROM jsonb_populate_record(NULL::mentor_request, ?::jsonb) b WHERE t.id = b.id
-                """, before.get("mentor_request"));
+            UPDATE mentor_request t SET state = b.state, end_reason = b.end_reason, settled_at = b.settled_at,
+                delivery_fence = b.delivery_fence, delivery_generation = b.delivery_generation
+            FROM jsonb_populate_record(NULL::mentor_request, ?::jsonb) b WHERE t.id = b.id
+            """, before.get("mentor_request"));
         tableOwner.update("""
-                INSERT INTO mentor_message SELECT * FROM jsonb_populate_record(NULL::mentor_message, ?::jsonb)
-                """, before.get("mentor_message"));
+            INSERT INTO mentor_message SELECT * FROM jsonb_populate_record(NULL::mentor_message, ?::jsonb)
+            """, before.get("mentor_message"));
     }
 
     /** The id lists of the recorded fact that names this id. */

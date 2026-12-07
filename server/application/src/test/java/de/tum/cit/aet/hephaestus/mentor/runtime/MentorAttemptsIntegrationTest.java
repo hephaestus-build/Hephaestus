@@ -179,6 +179,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 mock(MentorAppQuestionRepository.class),
                 mock(MentorPlaceRepository.class),
+                mock(MentorAccountAppPlaces.class),
                 mock(PersonalModelAdmission.class),
                 mock(MentorEffects.class),
                 event -> {},
@@ -497,10 +498,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         prepare(lease);
         AttemptCredential held = credential(lease);
         assertThat(owner.queryForObject("""
-                        SELECT r.audience_container_id = 'D' || r.audience_connection_id AND r.audience_thread_root IS NULL
-                            AND s.state = 'LIVE'
-                        FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id WHERE r.id = ?
-                        """, Boolean.class, lease.requestId()))
+            SELECT r.audience_container_id = 'D' || r.audience_connection_id AND r.audience_thread_root IS NULL
+                AND s.state = 'LIVE'
+            FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id WHERE r.id = ?
+            """, Boolean.class, lease.requestId()))
                 .as("a live DM question at the top level")
                 .isTrue();
         assertThat(owner.queryForObject("SELECT count(*) FROM slack_message WHERE slack_ts = ?", Long.class, message))
@@ -683,10 +684,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))
                     .until(() -> Boolean.TRUE.equals(owner.queryForObject("""
-                    SELECT count(*) > 0 FROM pg_locks w
-                    JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
-                    WHERE NOT w.granted
-                    """, Boolean.class)));
+                        SELECT count(*) > 0 FROM pg_locks w
+                        JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
+                        WHERE NOT w.granted
+                        """, Boolean.class)));
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))
                     .until(() -> Boolean.TRUE.equals(owner.queryForObject(
@@ -1317,10 +1318,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             seed.execute("SET LOCAL session_replication_role = replica");
             seed.execute("SET LOCAL search_path TO " + schema());
             assertThat(seed.update("""
-                            INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
-                                ingested_at)
-                            VALUES (?, ?, ?, ?, 'question', clock_timestamp())
-                            """, workspace, "T" + binding, container, message))
+                INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
+                    ingested_at)
+                VALUES (?, ?, ?, ?, 'question', clock_timestamp())
+                """, workspace, "T" + binding, container, message))
                     .isEqualTo(1);
             session.commit();
         }
@@ -1396,17 +1397,17 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** What prepare (R2a4) freezes: the payer, model and connection of the route. */
     private void prepare(AttemptLease lease) {
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = ?,
-                    route_connection_id = ? WHERE id = ?
-                """, workspace, MODEL, CONNECTION, lease.attemptId());
+            UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = ?,
+                route_connection_id = ? WHERE id = ?
+            """, workspace, MODEL, CONNECTION, lease.attemptId());
     }
 
     /** What bind (R2a4) stores: an observation taken for this lease epoch, now. */
     private void observe(AttemptLease lease) {
         owner.update("""
-                UPDATE mentor_attempt SET observed_epoch = ?, observed_at = clock_timestamp(), observed_reader_epoch = 5,
-                    observed_readers = ARRAY['U' || account_id] WHERE id = ?
-                """, lease.leaseEpoch(), lease.attemptId());
+            UPDATE mentor_attempt SET observed_epoch = ?, observed_at = clock_timestamp(), observed_reader_epoch = 5,
+                observed_readers = ARRAY['U' || account_id] WHERE id = ?
+            """, lease.leaseEpoch(), lease.attemptId());
     }
 
     /**
@@ -1422,10 +1423,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             seed.execute("SET LOCAL session_replication_role = replica");
             seed.execute("SET LOCAL search_path TO " + owner.queryForObject("SELECT current_schema()", String.class));
             assertThat(seed.update("""
-                            INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
-                                deleted_at, ingested_at)
-                            VALUES (?, ?, ?, ?, NULL, clock_timestamp(), clock_timestamp())
-                            """, workspace, "T" + binding, container, message))
+                INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
+                    deleted_at, ingested_at)
+                VALUES (?, ?, ?, ?, NULL, clock_timestamp(), clock_timestamp())
+                """, workspace, "T" + binding, container, message))
                     .isEqualTo(1);
             session.commit();
         }
@@ -1482,11 +1483,11 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** What personal admission freezes on a held attempt: the purse pays, on {@link #route}'s terms. */
     private void freezePersonal(AttemptLease lease) {
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
-                    route_connection_id = ?, route_tier = 'CLOUD', route_price_id = 1,
-                    route_context_window_tokens = 128000, route_max_output_tokens = 4096
-                WHERE id = ?
-                """, MODEL, CONNECTION, lease.attemptId());
+            UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                route_connection_id = ?, route_tier = 'CLOUD', route_price_id = 1,
+                route_context_window_tokens = 128000, route_max_output_tokens = 4096
+            WHERE id = ?
+            """, MODEL, CONNECTION, lease.attemptId());
     }
 
     /** The lease check in its own transaction, as the proxy's grant runs it. */
