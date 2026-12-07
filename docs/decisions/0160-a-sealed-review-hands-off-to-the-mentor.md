@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call).
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -10,7 +11,7 @@
 
 **Relates to:** [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) (contact)
 
-**Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed: a `TEAM` producer for reviews of team items, and team guidance in the `TEAM` audience), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: the seal chooses the producer by audience)
+**Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed) adds a `TEAM` producer for team items and guidance for the `TEAM` audience. [ADR 0167](0167-a-project-has-one-reviews-workflow.md) proposes that the seal chooses the producer by audience.
 
 ## Context
 
@@ -204,3 +205,37 @@ The other three conditions stay.
 
 Staging uses the same rule.
 Its synthetic accounts set their AI choice, so the staging proof checks the production rule.
+
+## Amendment of 2026-12-06: the mentor considers eligible Results and Problems
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W4.2 and the cutover.
+
+This proposal updates decisions 1 to 5. The seal still pins one producer for the review.
+
+1. When a Result or Problem is eligible, send its reference to the inbox of the producer that the seal pinned.
+   - The work-place producer receives only references for shared output. A reference reaches personal intake only when the pinned producer is the personal producer.
+   - A `TEAM` producer and an observations-only review keep their own destinations ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+   - A later validation decision goes to the same pinned producer.
+   - The interaction policy of the [ADR 0137 amendment of 2026-12-06](0137-on-request-is-a-feedback-mode.md#amendment-of-2026-12-06-review-triggers-and-feedback-destinations-have-separate-controls) (accepted) is the one owner of eligibility. The same check runs at consideration and again before delivery.
+   If the practice requires validation, the decision in [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) must apply to the exact admitted reference.
+   The reference starts consideration. Delivery requires a separate decision.
+2. The mentor can respond, combine compatible references, defer until a bounded time, or stay silent.
+   Record the decision and its reason. At use, check the source version, evidence, validation and authority again.
+   Close a reference when its source is superseded or withdrawn.
+3. Write any intent to send in the transaction that records the decision.
+   The intent names the purpose, audience, destination and supporting findings.
+   Use a stable key for each effect and keep the provider write keys.
+4. Before delivery, check the audience, destination, host capability and current evidence.
+   Apply the send and readback rules in [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
+   Record the result of delivery as withheld, confirmed, partial, failed or unconfirmed. A produced output is not a delivered one.
+   A retry never creates a duplicate. A failure shows, and delivery never falls back to another audience.
+5. Reuse the work-place scope for work copies. Retire each legacy route in the cutover, after the migration checks prove the same authorized behavior. No legacy route stays beside the new one.
+   The same producer keeps the review during a retry or a change to the default producer.
+6. **The study draw stays at the seal.** The delivery decision of [ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md) stays in the seal transaction over the sealed Results.
+   - A practice that requires validation is not in a delivery experiment. ADR 0149 decision 1 keeps Approve first out for the same reason: a human decision would change the treatment.
+   - A decision that includes such a practice is therefore not drawn (ADR 0149 decision 3), and the policy alone decides.
+   - A drawn decision keeps its Result set, draw and hold (ADR 0149 decision 6).
+   - A composer uses only the references that are eligible when it starts. A validated Problem can proceed while its Result waits (ADR 0121, amendment of 2026-12-06, item 2).
+
+**Planned check.** Replay eligible references to the same decision. Only one effect reaches the send queue.
+If the work changes after consideration, keep the intended route and record why delivery stopped.
