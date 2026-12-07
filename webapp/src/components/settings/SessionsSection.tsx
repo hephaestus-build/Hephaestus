@@ -91,11 +91,13 @@ export type SessionsState =
 	| {
 			status: "ready";
 			sessions: SessionView[];
-			/** The session being revoked, which shows a spinner and blocks a repeat click. */
-			revokingSessionId: string | null;
+			/** The sessions being revoked: each shows a spinner and blocks a repeat click. */
+			revokingSessionIds: ReadonlySet<string>;
 			revokingOthers: boolean;
 			onRevoke: (sessionId: string) => void;
 			onRevokeOthers: () => void;
+			/** A later read failed: the list above is the last one that loaded. */
+			refreshError?: { error: unknown; onRetry: () => void };
 	  };
 
 const HEADING_ID = "sessions-heading";
@@ -163,7 +165,8 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 					const expiresAt = asDate(session.expiresAt);
 					const deviceLabel = describeSession(session);
 					const SessionIcon = SESSION_ICONS[session.client];
-					const isRevokingThis = state.revokingSessionId === session.sessionId;
+					const isRevokingThis =
+						hasText(session.sessionId) && state.revokingSessionIds.has(session.sessionId);
 					return (
 						<div
 							key={session.sessionId}
@@ -223,6 +226,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 		);
 	}
 
+	const refreshError = state.status === "ready" ? state.refreshError : undefined;
 	return (
 		<section className="space-y-4" aria-labelledby={HEADING_ID}>
 			<div className="flex items-start justify-between gap-4">
@@ -281,6 +285,13 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 				)}
 			</div>
 
+			{refreshError && (
+				<QueryErrorAlert
+					error={refreshError.error}
+					title="We could not refresh your sessions"
+					onRetry={refreshError.onRetry}
+				/>
+			)}
 			{body}
 		</section>
 	);

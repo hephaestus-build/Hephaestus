@@ -54,6 +54,7 @@ import {
 import type {
 	HostGrant,
 	NotificationPreferences,
+	SessionView,
 	SlackUserPreferences,
 	UpdateNotificationPreferences,
 	UpdateUserSettings,
@@ -93,6 +94,7 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
 const HOST_GRANT_REVOKE_KEY = ["revokeHostGrant"];
+const SESSION_REVOKE_KEY = ["revokeSession"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 	return pathString(variables, "workspaceSlug");
@@ -498,13 +500,17 @@ function RouteComponent() {
 	};
 
 	const sessionsQuery = useQuery(listSessionsOptions({}));
-	const invalidateSessions = async () =>
+	// Read the list again after every answer: a session can end even when its sign-out fails.
+	const rereadSessionsAfterSignOut = async () =>
 		queryClient.invalidateQueries({ queryKey: listSessionsQueryKey() });
 	const [signOutChallenge, setSignOutChallenge] = useState<StepUpChallenge | undefined>(undefined);
+	// An ended session leaves the list at once, so a failed reread cannot show it again.
+	const keepSessions = (kept: (session: SessionView) => boolean) =>
+		queryClient.setQueryData<SessionView[]>(listSessionsQueryKey(), (shown) => shown?.filter(kept));
 	const revokeSession = useMutation({
-		...revokeSessionMutation(),
-		onSuccess: () => {
-			void invalidateSessions();
+		...filedUnder(SESSION_REVOKE_KEY, revokeSessionMutation()),
+		onSuccess: (_answer, { path: { sessionId } }) => {
+			keepSessions((session) => session.sessionId !== sessionId);
 			toast.success("Signed out of that session");
 		},
 		onError: (error) => {
@@ -515,11 +521,16 @@ function RouteComponent() {
 			}
 			toast.error("We could not sign out that session. Try again.");
 		},
+		onSettled: rereadSessionsAfterSignOut,
 	});
+	// Every revoke in flight, not only the latest: each row stays held until its own answer.
+	const revokingSessionIds = usePendingMutationIds(SESSION_REVOKE_KEY, (variables) =>
+		pathString(variables, "sessionId"),
+	);
 	const revokeOtherSessions = useMutation({
 		...revokeOtherSessionsMutation(),
 		onSuccess: () => {
-			void invalidateSessions();
+			keepSessions((session) => session.current);
 			toast.success("Signed out of all other sessions");
 		},
 		onError: (error) => {
@@ -530,25 +541,27 @@ function RouteComponent() {
 			}
 			toast.error("We could not sign out your other sessions. Try again.");
 		},
+		onSettled: rereadSessionsAfterSignOut,
 	});
+	const rereadSessions = () => {
+		void sessionsQuery.refetch();
+	};
+	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
 	let sessionsState: SessionsSectionProps["state"] = { status: "loading" };
-	if (sessionsQuery.isError) {
-		sessionsState = {
-			status: "error",
-			error: sessionsQuery.error,
-			onRetry: () => {
-				void sessionsQuery.refetch();
-			},
-		};
-	} else if (sessionsQuery.data !== undefined) {
+	if (sessionsQuery.data !== undefined) {
 		sessionsState = {
 			status: "ready",
 			sessions: sessionsQuery.data,
-			revokingSessionId: revokeSession.isPending ? revokeSession.variables.path.sessionId : null,
+			revokingSessionIds,
 			revokingOthers: revokeOtherSessions.isPending,
 			onRevoke: (sessionId) => revokeSession.mutate({ path: { sessionId } }),
 			onRevokeOthers: () => revokeOtherSessions.mutate({}),
+			refreshError: sessionsQuery.isError
+				? { error: sessionsQuery.error, onRetry: rereadSessions }
+				: undefined,
 		};
+	} else if (sessionsQuery.isError) {
+		sessionsState = { status: "error", error: sessionsQuery.error, onRetry: rereadSessions };
 	}
 
 	const hostGrantsState = useHostGrantsState();
