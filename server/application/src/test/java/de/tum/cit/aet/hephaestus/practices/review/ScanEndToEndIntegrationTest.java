@@ -159,6 +159,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
 
     // Keep the repository review in this class's runtime context. The fixture closes it after the class.
     @Nested
+    @Tag("integration")
     class RepositoryReviewParityIntegrationTest {
 
         private static final String MAIN = "src/Main.java";
