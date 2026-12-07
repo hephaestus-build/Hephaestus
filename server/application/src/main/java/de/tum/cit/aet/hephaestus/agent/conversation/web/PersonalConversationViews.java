@@ -26,21 +26,26 @@ class PersonalConversationViews {
     static final long SCOPE_EPOCH = 0;
 
     private final PersonalConversationQuery rows;
+    private final ConversationCapabilities capabilities;
 
     /** The hub uses the stream's owner binding and rechecks its stamp at handoff. */
     ConversationDTO snapshot(long account) {
+        boolean canAsk = capabilities.canAsk(null);
+        boolean canDeleteConversation = capabilities.canDeleteConversation(null);
         return rows.place(account)
                 .map(place -> new ConversationDTO(
                         place.id(),
                         place.latestSeq(),
                         SCOPE_EPOCH,
+                        canAsk,
+                        canDeleteConversation,
                         rows.activeTurns(account, place.id()).stream()
                                 .map(PersonalConversationViews::turn)
                                 .toList(),
                         List.of(),
                         place.lastAnswerAt(),
                         null))
-                .orElse(ConversationDTO.NONE);
+                .orElseGet(() -> ConversationDTO.emptyAt(SCOPE_EPOCH, canAsk, canDeleteConversation));
     }
 
     CursorPageDTO<ConversationEntryDTO> entries(long account, @Nullable String cursor, int requested) {

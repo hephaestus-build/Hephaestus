@@ -110,6 +110,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     private final ConversationLedgerNotifications notifications;
     private final ConversationTimeline timeline;
     private final PersonalConversationViews personal;
+    private final ConversationCapabilities capabilities;
     private final ConversationScopeFence scopeFence;
     private final MentorAuthorization authorization;
     private final OwnerScope owners;
@@ -147,6 +148,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
             PersonalConversationViews personal,
+            ConversationCapabilities capabilities,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -159,6 +161,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 notifications,
                 timeline,
                 personal,
+                capabilities,
                 scopeFence,
                 authorization,
                 owners,
@@ -173,6 +176,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
             PersonalConversationViews personal,
+            ConversationCapabilities capabilities,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -184,6 +188,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.notifications = notifications;
         this.timeline = timeline;
         this.personal = personal;
+        this.capabilities = capabilities;
         this.scopeFence = scopeFence;
         this.authorization = authorization;
         this.owners = owners;
@@ -458,7 +463,11 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                     stream.accountId,
                     () -> workspace == null
                             ? personal.snapshot(stream.accountId)
-                            : timeline.conversation(workspace, stream.accountId));
+                            : timeline.conversation(
+                                    workspace,
+                                    stream.accountId,
+                                    capabilities.canAsk(workspace),
+                                    capabilities.canDeleteConversation(workspace)));
             return Optional.of(event(SNAPSHOT, conversation, workspace == null ? null : conversation.scopeEpoch()));
         });
     }

@@ -63,11 +63,12 @@ public class ConversationTimeline {
     }
 
     @Transactional(readOnly = true)
-    public ConversationDTO conversation(long workspaceId, long accountId) {
+    public ConversationDTO conversation(
+            long workspaceId, long accountId, boolean canAsk, boolean canDeleteConversation) {
         long scopeEpoch = scopeEpoch(workspaceId, accountId);
         Optional<Conversation> found = main(workspaceId, accountId);
         if (found.isEmpty()) {
-            return ConversationDTO.emptyAt(scopeEpoch);
+            return ConversationDTO.emptyAt(scopeEpoch, canAsk, canDeleteConversation);
         }
         Conversation main = found.get();
         List<ConversationTurn> activeTurns = turns.findActiveInTree(workspaceId, main.getId());
@@ -91,6 +92,8 @@ public class ConversationTimeline {
                 main.getId(),
                 entries.findLatestShownSeq(workspaceId, main.getId()),
                 scopeEpoch,
+                canAsk,
+                canDeleteConversation,
                 active,
                 threads,
                 entries.findLatestAnswerAt(workspaceId, main.getId()),

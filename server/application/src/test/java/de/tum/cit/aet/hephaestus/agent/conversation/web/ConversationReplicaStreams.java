@@ -106,6 +106,7 @@ public final class ConversationReplicaStreams {
                 mock(ConversationLedgerNotifications.class),
                 timeline,
                 beans.getBean(PersonalConversationViews.class),
+                beans.getBean(ConversationCapabilities.class),
                 beans.getBean(ConversationScopeFence.class),
                 beans.getBean(MentorAuthorization.class),
                 beans.getBean(OwnerScope.class),

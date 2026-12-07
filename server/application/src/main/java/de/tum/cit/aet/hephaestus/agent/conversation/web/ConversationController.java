@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorRuntimeProperties;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -63,7 +62,7 @@ public class ConversationController {
     private final ConversationRequestScope scope;
     private final ConversationHistoryDeletion historyDeletion;
     private final AppQuestions questions;
-    private final MentorRuntimeProperties mentorRuntime;
+    private final ConversationCapabilities capabilities;
 
     @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
     @DeleteMapping
@@ -74,8 +73,8 @@ public class ConversationController {
                     + "nothing in it changes nothing.")
     @ApiResponse(responseCode = "204", description = "The conversation is deleted")
     public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
-        if (!mentorRuntime.appQuestionsEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         long workspaceId = workspace.id();
+        if (!capabilities.canDeleteConversation(workspaceId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return scope.write(account -> {
             var _ = questions.deleteConversation(account, workspaceId);
             historyDeletion.deleteConversation(workspaceId, account);
@@ -94,11 +93,14 @@ public class ConversationController {
                             description = SCOPE_EPOCH_READ,
                             schema = @Schema(type = "integer", format = "int64")))
     public ResponseEntity<ConversationDTO> getConversation(WorkspaceContext workspace) {
+        long workspaceId = workspace.id();
         return scope.read(account -> {
-            ConversationDTO conversation = timeline.conversation(workspace.id(), account);
-            // The empty body is shared with the personal mount. The header still invalidates earlier
-            // workspace reads.
-            return inScope(conversation.scopeEpoch(), conversation.id() == null ? ConversationDTO.NONE : conversation);
+            ConversationDTO conversation = timeline.conversation(
+                    workspaceId,
+                    account,
+                    capabilities.canAsk(workspaceId),
+                    capabilities.canDeleteConversation(workspaceId));
+            return inScope(conversation.scopeEpoch(), conversation);
         });
     }
 

@@ -358,7 +358,8 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 conversationRepository.findMain(workspaceId, developerAccountId).orElseThrow();
         assertThat(successor.getId()).isNotEqualTo(main.getId());
         assertThat(successor.getScopeEpoch()).isEqualTo(epoch);
-        assertThat(timeline.conversation(workspaceId, developerAccountId)).isEqualTo(ConversationDTO.emptyAt(epoch));
+        assertThat(timeline.conversation(workspaceId, developerAccountId, true, false))
+                .isEqualTo(ConversationDTO.emptyAt(epoch, true, false));
         assertThat(timeline.entries(workspaceId, developerAccountId, null, 2).content())
                 .isEmpty();
         return successor.getId();

@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorRuntimeProperties;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WebServerDrainProbe;
@@ -100,6 +101,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             mock(ConversationLedgerNotifications.class),
             timeline,
             mock(PersonalConversationViews.class),
+            new ConversationCapabilities(new MentorRuntimeProperties(false)),
             scopeFence,
             authorization,
             owners,
@@ -130,8 +132,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 .thenAnswer(call -> held(call.getArgument(2))
                         ? MentorAuthorization.Recheck.BUSY
                         : current.get() ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
-        when(timeline.conversation(anyLong(), anyLong()))
-                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
+        when(timeline.conversation(anyLong(), anyLong(), eq(true), eq(false)))
+                .thenReturn(ConversationDTO.emptyAt(0, true, false));
         when(timeline.liveEntry(anyLong(), anyLong(), any()))
                 .thenAnswer(call -> Optional.of(entry(call.getArgument(2))));
     }
@@ -185,7 +187,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         UUID overflowing = UUID.randomUUID();
         hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
                 WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(queued, overflowing)));
-        verify(timeline, timeout(WAIT.toMillis()).times(2)).conversation(anyLong(), anyLong());
+        verify(timeline, timeout(WAIT.toMillis()).times(2)).conversation(WORKSPACE, ACCOUNT, true, false);
         emitter.release();
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "snapshot"));
@@ -196,8 +198,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
     @Test
     void shouldDropAQueuedEventWhenRemovalCommitsBeforeTheWriterDrains() throws InterruptedException {
         when(timeline.scopeEpoch(WORKSPACE, ACCOUNT)).thenAnswer(call -> epoch.get());
-        when(timeline.conversation(WORKSPACE, ACCOUNT))
-                .thenAnswer(call -> new ConversationDTO(null, 0, epoch.get(), List.of(), List.of(), null, null));
+        when(timeline.conversation(WORKSPACE, ACCOUNT, true, false))
+                .thenAnswer(call -> ConversationDTO.emptyAt(epoch.get(), true, false));
         emitter.holdSends();
         hub.subscribe(MOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue();
@@ -286,10 +288,10 @@ class ConversationLiveHubTest extends BaseUnitTest {
     @Test
     void shouldSendAnEntryCommittedWhileTheSnapshotIsReadAfterTheSnapshotWhenAStreamOpens() {
         UUID committed = UUID.randomUUID();
-        when(timeline.conversation(anyLong(), anyLong())).thenAnswer(call -> {
+        when(timeline.conversation(WORKSPACE, ACCOUNT, true, false)).thenAnswer(call -> {
             hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
                     WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(committed)));
-            return new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
+            return ConversationDTO.emptyAt(0, true, false);
         });
 
         hub.subscribe(MOUNT, emitter);
@@ -511,12 +513,12 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 null,
                 Instant.parse("2026-11-30T07:00:00Z"),
                 null);
-        var authoritative = new AtomicReference<>(
-                new ConversationDTO(conversationId, 1, 0, List.of(runningTurn), List.of(), previousAnswerAt, null));
+        var authoritative = new AtomicReference<>(new ConversationDTO(
+                conversationId, 1, 0, true, false, List.of(runningTurn), List.of(), previousAnswerAt, null));
         var failNextRead = new AtomicBoolean();
         String privateFailureText = "private-conversation-canary@example.test";
         var readFailure = new DataAccessResourceFailureException(privateFailureText);
-        when(timeline.conversation(WORKSPACE, ACCOUNT)).thenAnswer(call -> {
+        when(timeline.conversation(WORKSPACE, ACCOUNT, true, false)).thenAnswer(call -> {
             if (failNextRead.getAndSet(false)) {
                 throw readFailure;
             }
@@ -534,7 +536,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
         logger.addAppender(appender);
         try {
             logger.setLevel(Level.WARN);
-            authoritative.set(new ConversationDTO(conversationId, 2, 0, List.of(), List.of(), lastAnswerAt, null));
+            authoritative.set(
+                    new ConversationDTO(conversationId, 2, 0, true, false, List.of(), List.of(), lastAnswerAt, null));
             failNextRead.set(true);
             hub.resync();
 
@@ -560,17 +563,19 @@ class ConversationLiveHubTest extends BaseUnitTest {
         var snapshot = mapper.readValue(reconnected.frames().get(1).substring("data:".length()), ConversationDTO.class);
         assertThat(snapshot.lastAnswerAt()).isEqualTo(lastAnswerAt);
         assertThat(snapshot.activeTurns()).isEmpty();
-        verify(timeline, times(3)).conversation(WORKSPACE, ACCOUNT);
+        assertThat(snapshot.canAsk()).isTrue();
+        assertThat(snapshot.canDeleteConversation()).isFalse();
+        verify(timeline, times(3)).conversation(WORKSPACE, ACCOUNT, true, false);
         verifyNoMoreInteractions(timeline);
     }
 
     @Test
     void shouldIncreaseTheRetryTimeUntilASnapshotSucceeds() {
         var failure = new DataAccessResourceFailureException("The read is unavailable.");
-        when(timeline.conversation(WORKSPACE, ACCOUNT))
+        when(timeline.conversation(WORKSPACE, ACCOUNT, true, false))
                 .thenThrow(failure)
                 .thenThrow(failure)
-                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null))
+                .thenReturn(ConversationDTO.emptyAt(0, true, false))
                 .thenThrow(failure);
 
         hub.subscribe(MOUNT, emitter);

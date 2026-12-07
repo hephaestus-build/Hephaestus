@@ -30,6 +30,14 @@ public record ConversationDTO(
                         "The conversation tree generation. A removal advances it and invalidates older partial answers.")
         long scopeEpoch,
 
+        @Schema(description = "Whether this mount accepts a question POST", requiredMode = RequiredMode.REQUIRED)
+        boolean canAsk,
+
+        @Schema(
+                description = "Whether this mount accepts a DELETE of the whole conversation",
+                requiredMode = RequiredMode.REQUIRED)
+        boolean canDeleteConversation,
+
         @Schema(description = "Queued and running turns in the conversation and its threads, oldest first") @NonNull
         List<ConversationTurnDTO> activeTurns,
 
@@ -51,9 +59,8 @@ public record ConversationDTO(
         @Nullable
         Instant lastReadAt) {
 
-    public static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
-
-    static ConversationDTO emptyAt(long scopeEpoch) {
-        return scopeEpoch == 0 ? NONE : new ConversationDTO(null, 0, scopeEpoch, List.of(), List.of(), null, null);
+    public static ConversationDTO emptyAt(long scopeEpoch, boolean canAsk, boolean canDeleteConversation) {
+        return new ConversationDTO(
+                null, 0, scopeEpoch, canAsk, canDeleteConversation, List.of(), List.of(), null, null);
     }
 }
