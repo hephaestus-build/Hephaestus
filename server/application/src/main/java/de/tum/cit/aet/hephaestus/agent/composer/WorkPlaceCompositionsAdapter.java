@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
@@ -92,7 +93,9 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     @Override
-    public Check check(SealedReviewRef review, Prompt prompt, String arguments) {
+    public Check call(PlaceKind place, SealedReviewRef review, Prompt prompt, String tool, String arguments) {
+        var unbound = PlaceTools.refusal(place, List.of(prompt.toolName()), tool);
+        if (unbound != null) return new Check.Refused(List.of(unbound));
         var handoff = handoff(review);
         var job = job(review);
         if (handoff == null || job == null || !handoff.getPayloadDigest().equals(prompt.handoffDigest()))
@@ -127,7 +130,16 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                     })),
                     built -> new AttemptCopyReceipts.LateCopies(built.copies()));
             var refused = refusals(job, drafts.drafts(), prompt.publicationContext());
-            return refused.isEmpty() ? new Check.Checked(drafts.drafts()) : new Check.Refused(refused);
+            return refused.isEmpty()
+                    ? new Check.Checked(
+                            PlaceTools.draftId(
+                                    prompt.handoffDigest(),
+                                    prompt.publicHistory(),
+                                    prompt.publicationContext(),
+                                    tool,
+                                    arguments),
+                            drafts.drafts())
+                    : new Check.Refused(refused);
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {

@@ -23,7 +23,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     /** The classes the work-place composer runs on, with their nested types: the scope reads what the seal hands it. */
     private static final Set<String> COMPOSER_SIDE =
-            Set.of("WorkPlaceComposer", "WorkPlaceHandoff", "WorkPlaceScope", "OnWorkTurn");
+            Set.of("WorkPlaceComposer", "WorkPlaceHandoff", "WorkPlaceScope", "OnWorkTurn", "PlaceTools");
 
     private static final DescribedPredicate<JavaClass> WORK_PLACE_COMPOSER = DescribedPredicate.describe(
             "the work-place composer, its scope, its handoff and the on-work turn",
