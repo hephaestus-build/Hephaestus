@@ -1838,7 +1838,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(personalCalls(lease)).isZero();
     }
 
-    private Map<String, Object> personalCall(AttemptLease lease) {
+    private Map<String, @Nullable Object> personalCall(AttemptLease lease) {
         return owner.queryForMap(
                 "SELECT call_state, payer_account_id, input_tokens, output_tokens FROM llm_usage_event"
                         + " WHERE source_id = ?",
