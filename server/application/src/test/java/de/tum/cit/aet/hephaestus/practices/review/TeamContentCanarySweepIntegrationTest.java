@@ -903,6 +903,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         Workspace course = scenario.workspace();
         long ws = Objects.requireNonNull(course.getId());
+        // Team content exists only in a workspace with team mentoring on; off, every team route answers 404 to all.
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", ws);
         long adminMember = account(course, WorkspaceRole.ADMIN);
         long adminOutside = account(course, WorkspaceRole.ADMIN);
         long plain = account(course);
