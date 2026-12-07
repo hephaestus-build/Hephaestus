@@ -775,10 +775,11 @@ function ReviewJobEntry({ job, position }: { job: ReviewJob; position: string })
 				{job.exitCode !== null && ` · Exit code ${job.exitCode}`}
 			</p>
 			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
-			    Each attempt's spans and log lines carry the job id with job.attempt. */}
+			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}
 			<p className="text-muted-foreground">
 				Job ID <code className="text-xs break-all">{job.id}</code>, as{" "}
-				<code className="text-xs">job.id</code> in traces and logs
+				<code className="text-xs">hephaestus.job.id</code> in traces and{" "}
+				<code className="text-xs">job.id</code> in logs
 			</p>
 			{hasText(job.errorMessage) && (
 				<pre className="max-h-48 overflow-auto rounded-md bg-muted/50 p-2 text-xs break-words whitespace-pre-wrap">
