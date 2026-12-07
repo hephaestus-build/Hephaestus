@@ -4,10 +4,17 @@ import {
 	getWorkspaceOptions,
 	listTeamReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewComparison, ReviewDetail, ReviewResult, ReviewSummary } from "@/api/types.gen";
+import type {
+	ReviewAnchor,
+	ReviewComparison,
+	ReviewDetail,
+	ReviewResult,
+	ReviewSummary,
+} from "@/api/types.gen";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import type { ProjectComparisonState } from "@/components/team-place/ProjectReviewComparison";
 import type { ProjectObservation } from "@/components/team-place/ProjectReviewPage";
+import type { TeamCitation } from "@/components/team-place/team-place-entries";
 import type { TeamThreadData } from "@/components/team-place/team-threads";
 import type { TeamThreadListState } from "@/components/team-place/TeamThreadList";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -116,12 +123,29 @@ export function teamReviewListState(history: TeamReviewHistory): TeamThreadListS
 	}
 }
 
+/**
+ * One cited place. The server sends a null label for an element that is not available, and a null snapshot only with
+ * it. A null on either field reads as unavailable, so a place never shows a former label.
+ */
+function citation(observationId: string, anchor: ReviewAnchor): TeamCitation {
+	const { versionId, snapshotId, elementId, label, versionNumber } = anchor;
+	if (label === null || snapshotId === null) {
+		return { observationId, available: false };
+	}
+	return {
+		observationId,
+		available: true,
+		anchor: { versionId, snapshotId, elementId, label, versionSequence: versionNumber },
+	};
+}
+
 export function projectObservation(result: ReviewResult): ProjectObservation {
 	return {
 		id: result.id,
 		practiceName: result.practiceName,
 		summary: result.summary,
 		problems: result.problems.map(({ id, summary }) => ({ id, summary })),
+		citations: result.anchors.map((anchor) => citation(result.id, anchor)),
 	};
 }
 

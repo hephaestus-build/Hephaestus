@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
@@ -19,12 +19,57 @@ const OBSERVATIONS: ProjectObservation[] = [
 				summary: "The caregiver from the brief has no lane.",
 			},
 		],
+		// One place in one version, and one in another: the places of one observation need not share a version.
+		citations: [
+			{
+				observationId: "o1000000-0000-4000-8000-000000000001",
+				available: true,
+				anchor: {
+					versionId: "v1000000-0000-4000-8000-000000000002",
+					versionSequence: 2,
+					snapshotId: "s1000000-0000-4000-8000-000000000001",
+					elementId: "e1000000-0000-4000-8000-000000000001",
+					label: "Journey lanes",
+				},
+			},
+			{
+				observationId: "o1000000-0000-4000-8000-000000000001",
+				available: true,
+				anchor: {
+					versionId: "v1000000-0000-4000-8000-000000000001",
+					versionSequence: 1,
+					snapshotId: "s1000000-0000-4000-8000-000000000002",
+					elementId: "e1000000-0000-4000-8000-000000000001",
+					label: "Journey lanes",
+				},
+			},
+		],
 	},
 	{
 		id: "o1000000-0000-4000-8000-000000000002",
 		practiceName: "Back each pain point with evidence",
 		summary: "Every pain point cites an interview note.",
 		problems: [],
+		citations: [
+			{
+				observationId: "o1000000-0000-4000-8000-000000000002",
+				available: true,
+				anchor: {
+					versionId: "v1000000-0000-4000-8000-000000000002",
+					versionSequence: 2,
+					snapshotId: "s1000000-0000-4000-8000-000000000003",
+					elementId: "e1000000-0000-4000-8000-000000000002",
+					label: "Pain points",
+				},
+			},
+		],
+	},
+	{
+		id: "o1000000-0000-4000-8000-000000000003",
+		practiceName: "Keep the journey map readable",
+		summary: "The map has no places to cite.",
+		problems: [],
+		citations: [],
 	},
 ];
 
@@ -79,6 +124,52 @@ export const Default = meta.story({
 			canvas.getByRole("link", { name: "See what this review covered" }),
 		).toHaveAttribute("href", "#coverage");
 		await expect(canvas.queryByText(/\b(?:Met|Not met|Critical|Major)\b|agreed/u)).toBeNull();
+	},
+});
+
+/** An observation names the places it cites, one for each version, and one with no places shows none. */
+export const CitedPlaces = meta.story({
+	play: async ({ canvas }) => {
+		const groups = canvas.getAllByRole("group", { name: "Cited in the work" });
+		// Each label sits in its own <bdi>, so each place is read from its item, not matched as one text node.
+		await expect(
+			groups.map((group) =>
+				within(group)
+					.getAllByRole("listitem")
+					.map((item) => item.textContent),
+			),
+		).toStrictEqual([
+			["Journey lanes in version 2", "Journey lanes in version 1"],
+			["Pain points in version 2"],
+		]);
+	},
+});
+
+/** A cited place that is no longer available says so, shows nothing of what it was, and opens nothing. */
+export const CitedPlaceUnavailable = meta.story({
+	args: {
+		state: {
+			...READY,
+			observations: {
+				status: "ready",
+				observations: [
+					{
+						id: "o1000000-0000-4000-8000-000000000004",
+						practiceName: "Back each pain point with evidence",
+						summary: "Every pain point cites an interview note.",
+						problems: [],
+						citations: [
+							{ observationId: "o1000000-0000-4000-8000-000000000004", available: false },
+						],
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const places = canvas.getByRole("group", { name: "Cited in the work" });
+		await expect(places).toHaveTextContent("No longer available");
+		await expect(within(places).queryByRole("link")).toBeNull();
 	},
 });
 

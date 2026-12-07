@@ -21,8 +21,9 @@ export function TeamCitations({ citations, anchorLink }: TeamCitationsProps) {
 	if (citations.length === 0) {
 		return null;
 	}
+	// A group, not a region: a page shows one per message or observation, and landmarks must have unique names.
 	return (
-		<section aria-label="Cited in the work" className="flex flex-col gap-1 text-sm">
+		<div role="group" aria-label="Cited in the work" className="flex flex-col gap-1 text-sm">
 			<p className="font-medium text-foreground">Cited in the work</p>
 			<ul className="flex flex-col gap-1">
 				{citations.map(({ observationId, anchor, available }, index) => (
@@ -38,6 +39,6 @@ export function TeamCitations({ citations, anchorLink }: TeamCitationsProps) {
 					</li>
 				))}
 			</ul>
-		</section>
+		</div>
 	);
 }

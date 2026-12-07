@@ -31,7 +31,7 @@ export const NotLinked = meta.story({
 export const Empty = meta.story({
 	args: { citations: [] },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("region", { name: "Cited in the work" })).toBeNull();
+		await expect(canvas.queryByRole("group", { name: "Cited in the work" })).toBeNull();
 	},
 });
 
