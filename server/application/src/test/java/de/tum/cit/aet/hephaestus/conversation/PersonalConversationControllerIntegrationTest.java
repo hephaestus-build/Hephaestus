@@ -656,6 +656,27 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
+    void shouldNameTheScopeEpochOnEveryReadAndTheRaisedOneAfterADelete() {
+        setUpPersonalModel();
+        Asked deleted = ask(account, null, "Take this back", null);
+        Asked kept = ask(account, null, "Keep this one", null);
+        UUID keptTurn = kept.receipt().requestId();
+
+        assertScopeEpoch(get(PATH), "0");
+        assertScopeEpoch(get(PATH + "/entries"), "0");
+        assertScopeEpoch(get(TURN, keptTurn), "0");
+
+        delete(PATH + "/entries/{id}", deleted.receipt().questionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertScopeEpoch(get(PATH), "1");
+        assertScopeEpoch(get(PATH + "/entries"), "1");
+        assertScopeEpoch(get(TURN, keptTurn), "1");
+    }
+
+    @Test
     void shouldStartAnotherDevicesOpenStreamOverAtTheRaisedEpochWhenADeleteRemovesFromTheConversation()
             throws InterruptedException {
         setUpPersonalModel();
@@ -872,6 +893,14 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
                 .isOk()
                 .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {})
                 .getResponseBody();
+    }
+
+    private static void assertScopeEpoch(WebTestClient.ResponseSpec response, String scopeEpoch) {
+        response.expectStatus()
+                .isOk()
+                .expectHeader()
+                .valueEquals(ConversationController.SCOPE_EPOCH_HEADER, scopeEpoch)
+                .expectBody(Void.class);
     }
 
     private void assertBusy(WebTestClient.ResponseSpec response) {

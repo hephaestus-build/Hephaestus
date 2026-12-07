@@ -121,7 +121,14 @@ public class PersonalConversationController {
             summary = "Your own conversation: what runs now, its threads and how far it reached",
             description = "An account that never asked gets the empty conversation, with no id. This conversation has "
                     + "no read marker in 1.0, so lastReadAt is absent.")
-    @ApiResponse(responseCode = "200", description = "The personal conversation")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The personal conversation",
+            headers =
+                    @Header(
+                            name = ConversationController.SCOPE_EPOCH_HEADER,
+                            description = ConversationController.SCOPE_EPOCH_READ,
+                            schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
             responseCode = "503",
             description = "Hephaestus is busy with this conversation (conversation-busy)",
@@ -131,9 +138,12 @@ public class PersonalConversationController {
                             description = "Seconds to wait before trying again",
                             required = true,
                             schema = @Schema(type = "integer")))
-    public ConversationDTO getPersonalConversation() {
+    public ResponseEntity<ConversationDTO> getPersonalConversation() {
         // The authority check holds a shared lock on the account through the read.
-        return scope.write(access::conversation);
+        return scope.write(account -> {
+            ConversationDTO conversation = access.conversation(account);
+            return ConversationController.inScope(conversation.scopeEpoch(), conversation);
+        });
     }
 
     @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -148,7 +158,14 @@ public class PersonalConversationController {
 
     @GetMapping("/entries")
     @Operation(summary = "A page of top-level messages, oldest first; pass nextCursor as cursor for older ones")
-    @ApiResponse(responseCode = "200", description = "One page of messages")
+    @ApiResponse(
+            responseCode = "200",
+            description = "One page of messages",
+            headers =
+                    @Header(
+                            name = ConversationController.SCOPE_EPOCH_HEADER,
+                            description = ConversationController.SCOPE_EPOCH_READ,
+                            schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
             responseCode = "503",
             description = "Hephaestus is busy with this conversation (conversation-busy)",
@@ -158,15 +175,25 @@ public class PersonalConversationController {
                             description = "Seconds to wait before trying again",
                             required = true,
                             schema = @Schema(type = "integer")))
-    public CursorPageDTO<ConversationEntryDTO> listPersonalConversationEntries(
+    public ResponseEntity<CursorPageDTO<ConversationEntryDTO>> listPersonalConversationEntries(
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "" + ConversationTimeline.DEFAULT_PAGE) int size) {
-        return scope.write(account -> access.entries(account, cursor, size));
+        return scope.write(account -> {
+            long scopeEpoch = access.scopeEpoch(account);
+            return ConversationController.inScope(scopeEpoch, access.entries(account, cursor, size));
+        });
     }
 
     @GetMapping("/turns/{turnId}")
     @Operation(summary = "One request of your own conversation, with its status")
-    @ApiResponse(responseCode = "200", description = "The request and its status")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The request and its status",
+            headers =
+                    @Header(
+                            name = ConversationController.SCOPE_EPOCH_HEADER,
+                            description = ConversationController.SCOPE_EPOCH_READ,
+                            schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
             responseCode = "404",
             description = "No request of the person has this id",
@@ -183,8 +210,11 @@ public class PersonalConversationController {
                             description = "Seconds to wait before trying again",
                             required = true,
                             schema = @Schema(type = "integer")))
-    public ConversationTurnDTO getPersonalConversationTurn(@PathVariable UUID turnId) {
-        return scope.write(account -> access.turn(account, turnId));
+    public ResponseEntity<ConversationTurnDTO> getPersonalConversationTurn(@PathVariable UUID turnId) {
+        return scope.write(account -> {
+            ConversationTurnDTO turn = access.turn(account, turnId);
+            return ConversationController.inScope(turn.scopeEpoch(), turn);
+        });
     }
 
     @PatchMapping("/turns/{turnId}/status")

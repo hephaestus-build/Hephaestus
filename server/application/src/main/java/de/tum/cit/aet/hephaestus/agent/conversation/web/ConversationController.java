@@ -54,7 +54,7 @@ public class ConversationController {
 
     public static final String SCOPE_EPOCH_HEADER = "X-Conversation-Scope-Epoch";
 
-    private static final String SCOPE_EPOCH_READ = "The conversation tree epoch that this read read in";
+    static final String SCOPE_EPOCH_READ = "The conversation tree epoch that this read read in";
 
     private final ConversationTimeline timeline;
     private final ConversationService conversations;
@@ -177,7 +177,7 @@ public class ConversationController {
         });
     }
 
-    private static <T> ResponseEntity<T> inScope(long scopeEpoch, T body) {
+    static <T> ResponseEntity<T> inScope(long scopeEpoch, T body) {
         return ResponseEntity.ok()
                 .header(SCOPE_EPOCH_HEADER, Long.toString(scopeEpoch))
                 .body(body);
