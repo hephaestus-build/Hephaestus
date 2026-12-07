@@ -91,6 +91,8 @@ The policy check reports the drift reason `sandbox_icmp` in these cases:
 - The unit is not enabled, or it failed. The unit is active after a boot that loaded the table.
   It is inactive until the first boot after you install it. The check accepts both states, because the live table check covers the time until that boot.
 - The unit runs another command than `/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft`, or has a drop-in.
+- The unit file differs from `deploy/host-firewall/hephaestus-sandbox-icmp.service` of the release, or systemd has not loaded it since it changed.
+  Install the release's unit and reload systemd, as [Apply a declared policy with recovery](#apply-a-declared-policy-with-recovery) shows.
   `--apply` refuses to start in this case.
 
 After a failed load at boot, run `sudo systemctl restart hephaestus-sandbox-icmp.service` and read its journal.

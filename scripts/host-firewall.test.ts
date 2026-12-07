@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
+	sandboxIcmpUnitText,
 	apply,
 	applyAction,
 	armRecovery,
@@ -1190,13 +1191,61 @@ void test("a policy of the previous release has no sandbox ICMP table, and --che
 
 const loadedCommand =
 	"{ path=/usr/sbin/nft ; argv[]=/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft ; ignore_errors=no ; start_time=[Thu 2026-12-03 10:00:00 UTC] ; stop_time=[Thu 2026-12-03 10:00:00 UTC] ; pid=812 ; code=exited ; status=0 }";
+const releaseUnit = path.join(
+	import.meta.dirname,
+	"../deploy/host-firewall/hephaestus-sandbox-icmp.service",
+);
 const loadedUnit: Record<string, string> = {
 	UnitFileState: "enabled",
 	ActiveState: "active",
 	Result: "success",
 	ExecStart: loadedCommand,
 	DropInPaths: "",
+	FragmentPath: releaseUnit,
+	NeedDaemonReload: "no",
 };
+
+void test("the script carries the release's boot unit byte for byte", () => {
+	assert.equal(sandboxIcmpUnitText, readFileSync(releaseUnit, "utf8"));
+});
+
+void test("a boot unit whose file differs from the release's is drift, though its command matches", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "sandbox-icmp-unit-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const edited = path.join(directory, "hephaestus-sandbox-icmp.service");
+	writeFileSync(
+		edited,
+		sandboxIcmpUnitText.replace(
+			"ConditionPathExists=/etc/hephaestus/host-firewall-sandbox-icmp.nft",
+			"ConditionPathExists=/nonexistent",
+		),
+	);
+	const table = sandboxIcmpTable(k3sPolicy) ?? "";
+	const host = { live: () => table, saved: () => sandboxIcmpScript(table), unit: unitOf() };
+	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
+	// The file on disk is the release's, but systemd still runs a unit that it loaded before.
+	const stale: Record<string, string>[] = [
+		{ NeedDaemonReload: "yes" },
+		{ ExecStop: "{ path=/usr/sbin/nft ; argv[]=/usr/sbin/nft flush ruleset ; }" },
+		{ ExecStartPre: "{ path=/bin/true ; argv[]=/bin/true ; }" },
+	];
+	for (const loaded of stale) {
+		assert.deepEqual(
+			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf(loaded) }).map(({ reason }) => reason),
+			["sandbox_icmp"],
+			JSON.stringify(loaded),
+		);
+	}
+	for (const fragment of [edited, path.join(directory, "missing.service"), ""]) {
+		assert.deepEqual(
+			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ FragmentPath: fragment }) }).map(
+				({ reason }) => reason,
+			),
+			["sandbox_icmp"],
+			fragment,
+		);
+	}
+});
 
 function unitOf(changes: Record<string, string> = {}) {
 	return (property: string) => ({ ...loadedUnit, ...changes })[property] ?? "";
