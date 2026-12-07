@@ -388,6 +388,8 @@ const conversation: Conversation = {
 	lastAnswerAt: minutesAgo(3),
 	lastReadAt: minutesAgo(3),
 	latestSeq: 2,
+	canAsk: true,
+	canDeleteConversation: true,
 	threads: [],
 };
 

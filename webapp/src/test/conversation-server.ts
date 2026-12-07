@@ -134,6 +134,8 @@ export class ConversationFake {
 			id: MAIN_CONVERSATION_ID,
 			latestSeq: this.scope(undefined).at(-1)?.seq ?? 0,
 			scopeEpoch: this.scopeEpoch,
+			canAsk: true,
+			canDeleteConversation: true,
 			activeTurns: this.turns.filter(({ status }) => status === "QUEUED" || status === "RUNNING"),
 			threads: this.scope(undefined).flatMap(({ thread }) => (thread ? [thread] : [])),
 			...this.lastAnswerAt(),

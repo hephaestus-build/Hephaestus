@@ -116,6 +116,8 @@ function conversation(fields: Partial<Conversation> = {}) {
 	queryClient.setQueryData<Conversation>(conversationKey, {
 		id: MAIN,
 		latestSeq: 3,
+		canAsk: true,
+		canDeleteConversation: true,
 		activeTurns: [],
 		threads: [],
 		...fields,
@@ -284,6 +286,8 @@ describe("applySnapshot", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 2,
+			canAsk: true,
+			canDeleteConversation: true,
 			activeTurns: [],
 			threads: [],
 		});
@@ -312,6 +316,8 @@ describe("applySnapshot", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 1,
+			canAsk: true,
+			canDeleteConversation: true,
 			activeTurns: [],
 			threads: [summary],
 		});
@@ -424,6 +430,8 @@ describe("applyTurn", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 1,
+			canAsk: true,
+			canDeleteConversation: true,
 			activeTurns: [turn("RUNNING", { attempt: 1 })],
 			threads: [],
 		});
@@ -634,6 +642,8 @@ describe("conversation removal", () => {
 		const snapshot: Conversation = {
 			id: MAIN,
 			latestSeq: 3,
+			canAsk: true,
+			canDeleteConversation: true,
 			scopeEpoch: 0,
 			activeTurns: [stale],
 			threads: [],

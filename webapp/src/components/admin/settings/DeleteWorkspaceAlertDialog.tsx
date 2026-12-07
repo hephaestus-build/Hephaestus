@@ -70,9 +70,7 @@ export function DeleteWorkspaceAlertDialog({
 							<li>practice feedback and Hephaestus conversations</li>
 							<li>locally stored integration and AI-provider credentials</li>
 						</ul>
-						<p>
-							Your own questions to Hephaestus stay in your account, where you can delete them.
-						</p>
+						<p>Your own questions to Hephaestus stay in your account, where you can delete them.</p>
 						<p>These survive:</p>
 						<ul className="list-disc space-y-1 pl-5">
 							<li>
