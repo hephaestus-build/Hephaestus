@@ -7,11 +7,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	NOT_MET_ROW,
 	OWN_PAGE,
+	OWN_TRACE,
 	READY_ON_GITHUB,
 	WORK_FEEDBACK,
 } from "~/components/report/fixtures";
-import { VISIBLE_REFRESH_MS } from "~/shared/review-context";
+import { refreshInterval, SETTLING_REFRESH_MS, VISIBLE_REFRESH_MS } from "~/shared/review-context";
 import type { RpcRequest, RpcResult } from "~/shared/rpc";
+import { required } from "~/testing/required";
 import { createQueryClient } from "~/ui/worker-state";
 import { InlineView } from "~/views/InlineView";
 import { EXTENSION_QUERY_KEYS } from "~/views/query-keys";
@@ -85,6 +87,57 @@ afterEach(async () => {
 	container.remove();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+});
+
+it.each([
+	{
+		status: "COMPLETE_WITH_NOTES",
+		completedAt: OWN_TRACE.review.completedAt,
+		line: /3 comments for you · review status unavailable/u,
+		footer: /Review status unavailable\./u,
+		interval: VISIBLE_REFRESH_MS,
+	},
+	{
+		status: "QUEUED",
+		completedAt: undefined,
+		line: /Review waiting · 3 comments for you/u,
+		footer: /No completed practice review recorded\./u,
+		interval: SETTLING_REFRESH_MS,
+	},
+	{
+		status: "COMPLETE",
+		completedAt: OWN_TRACE.review.completedAt,
+		line: /3 comments for you · reviewed .+ ago/u,
+		footer: /Reviewed .+ at 4f2a9c1\./u,
+		interval: VISIBLE_REFRESH_MS,
+	},
+])("shows the review status and keeps comments readable for $status", async (testCase) => {
+	const trace = required(READY_ON_GITHUB.trace);
+	const context = {
+		...READY_ON_GITHUB,
+		trace: {
+			...trace,
+			review: {
+				...trace.review,
+				status: testCase.status,
+				completedAt: testCase.completedAt,
+				reviewLabel: "Practice review",
+			},
+		},
+	};
+	answers.set("get-context", ok(context));
+	answers.set("list-results", ok(OWN_PAGE));
+	await act(async () => {
+		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
+	});
+	await vi.waitFor(() =>
+		expect(container.querySelector("a[href$='#issuecomment-2211']")?.textContent).toBe(
+			"Summary comment",
+		),
+	);
+	expect(container.querySelector("button[aria-expanded=true]")?.textContent).toMatch(testCase.line);
+	expect(container.textContent).toMatch(testCase.footer);
+	expect(refreshInterval(context)).toBe(testCase.interval);
 });
 
 it("says a failed feedback refresh failed, rather than keep old comments under a fresh context", async () => {

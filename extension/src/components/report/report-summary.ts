@@ -1,4 +1,4 @@
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor, isKnownValue } from "@/components/common/status-def";
 import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 
 import { formatRelative } from "~/components/common/format";
@@ -38,6 +38,11 @@ export interface SummaryFacts {
 	activity: ReviewActivity | undefined;
 	/** A list row's preview only reads; it offers no request. */
 	readOnly?: boolean;
+}
+
+export function hasUnknownReviewStatus(context: Pick<ReadyContext, "trace">): boolean {
+	const status = context.trace?.review.status;
+	return status !== undefined && !isKnownValue(OWN_REVIEW_STATUS_DEFS, status);
 }
 
 /** Only completed own reviews with results supply a review date. */
@@ -148,7 +153,7 @@ export function summarizeReport({
 	const relative = reviewed === undefined ? undefined : formatRelative(reviewed, state.fetchedAt);
 	if (relative !== undefined) {
 		parts.push(`reviewed ${relative}`);
-	} else if (state.trace === null && activity === undefined) {
+	} else if (activity === undefined && (state.trace == null || hasUnknownReviewStatus(state))) {
 		parts.push("review status unavailable");
 	}
 	const unfinished = unfinishedReview(state);

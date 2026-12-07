@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthenticatedApi, publicApi } from "~/background/api";
 import {
@@ -14,6 +14,7 @@ import {
 } from "~/background/context";
 import { type SessionRecord, SessionStore } from "~/background/session";
 import { PageReport } from "~/components/report/PageReport";
+import type { ResultPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
 import oldestServer from "~/testing/oldest-server-api.json";
 import { required } from "~/testing/required";
 
@@ -34,15 +35,18 @@ const ISSUER = {
 const PAGE = "https://github.com/octo/app/pull/1";
 const NOW = Date.parse("2026-11-03T00:00:00Z");
 const MAX_DEPTH = 12;
+const COMMENT_URL = `${PAGE}#issuecomment-1`;
+const OBSERVATION = "The description explains the purpose of the change.";
 
-// Enough identity for the extension's own checks to accept the record as this page's work.
-const IDENTITY: Readonly<Record<string, string>> = {
+const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	id: "item-1",
 	url: PAGE,
 	workspaceSlug: "acme",
 	providerType: "GITHUB",
 	provider: "GITHUB",
 	serverUrl: "https://github.com",
+	externalUrl: COMMENT_URL,
+	summary: OBSERVATION,
 };
 
 const schemas = oldestServer.components.schemas as Record<string, Schema>;
@@ -85,8 +89,8 @@ function sample(schema: Schema, fill: Fill, name = "", depth = 0): unknown {
 		return null;
 	}
 	const type = types.find((candidate) => candidate !== "null");
-	if (name in IDENTITY) {
-		return IDENTITY[name];
+	if (name in FIXTURE_VALUES) {
+		return FIXTURE_VALUES[name];
 	}
 	if (Array.isArray(schema.enum)) {
 		return schema.enum.find((value) => value !== null);
@@ -122,7 +126,7 @@ function sampleObject(schema: Schema, fill: Fill, depth: number): Schema {
 	const mandatory: unknown[] = Array.isArray(schema.required) ? schema.required : [];
 	const names = new Set([
 		...mandatory,
-		...Object.keys(properties).filter((name) => name in IDENTITY),
+		...Object.keys(properties).filter((name) => name in FIXTURE_VALUES),
 	]);
 	return Object.fromEntries(
 		[...names].flatMap((name) => {
@@ -222,6 +226,39 @@ const OFFERED = new Map<unknown, string>(
 
 const noop = () => undefined;
 
+function openedReport(state: ReviewContext, feedback: WorkFeedback, results: ResultPage): string {
+	return renderToStaticMarkup(
+		createElement(PageReport, {
+			state,
+			feedback: { status: "ready", data: feedback },
+			results: { status: "ready", data: results },
+			activity: undefined,
+			webAppOrigin: ISSUER.webAppOrigin,
+			expanded: true,
+			onToggle: noop,
+			onRetry: noop,
+			onRetryResults: noop,
+			onOpenSettings: noop,
+			onChooseWorkspace: noop,
+			onAction: noop,
+		}),
+	);
+}
+
+async function answerWithFailedTrace(
+	input: RequestInfo | URL,
+	init?: RequestInit,
+): Promise<Response> {
+	const request = new Request(input, init);
+	return new URL(request.url).pathname.endsWith("/own-trace")
+		? new Response(null, { status: 500 })
+		: answer(request, { nulls: false });
+}
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
 describe("the extension on an older server", () => {
 	it("calls only what that release offers, at the same address", () => {
 		const calls = callsOfTheClient();
@@ -247,27 +284,43 @@ describe("the extension on an older server", () => {
 			resultPage(env, 1, "acme"),
 		]);
 
-		const page = renderToStaticMarkup(
-			createElement(PageReport, {
-				state,
-				feedback: { status: "ready", data: feedback },
-				results: { status: "ready", data: results },
-				activity: undefined,
-				webAppOrigin: ISSUER.webAppOrigin,
-				expanded: true,
-				onToggle: noop,
-				onRetry: noop,
-				onRetryResults: noop,
-				onOpenSettings: noop,
-				onChooseWorkspace: noop,
-				onAction: noop,
-			}),
-		);
+		const page = openedReport(state, feedback, results);
 		expect(page).not.toContain("We could not load");
 		// That release sends no reason and no capture time, so a row claims neither.
 		expect(results.rows.map((row) => [row.unverifiableReason, row.capturedAt])).toStrictEqual(
 			results.rows.map(() => [undefined, undefined]),
 		);
-		vi.unstubAllGlobals();
+	});
+
+	it("shows comments and observations when the report's one trace request fails", async () => {
+		const fetch = vi.fn(answerWithFailedTrace);
+		vi.stubGlobal("fetch", fetch);
+		const env = environment();
+
+		const state = await resolveContext(env, 1);
+		expect(state.status).toBe("ready");
+		const [feedback, results] = await Promise.all([
+			workFeedback(env, 1, "acme"),
+			resultPage(env, 1, "acme"),
+		]);
+
+		const page = openedReport(state, feedback, results);
+		expect(page).toContain("review status unavailable");
+		expect(page).toContain("We could not load your review status.");
+		expect(page).toContain(`href="${COMMENT_URL}"`);
+		expect(page).toContain(OBSERVATION);
+		const paths = fetch.mock.calls.map(
+			([input, init]) => new URL(new Request(input, init).url).pathname,
+		);
+		const practices = "/api/workspaces/acme/practices";
+		expect(paths.filter((path) => path.startsWith(practices)).toSorted()).toStrictEqual([
+			`${practices}/feedback/on-work`,
+			`${practices}/items/item-1/own-trace`,
+			`${practices}/items/item-1/reviews`,
+			`${practices}/results`,
+			`${practices}/review-context`,
+			`${practices}/review-context`,
+			`${practices}/review-context`,
+		]);
 	});
 });
