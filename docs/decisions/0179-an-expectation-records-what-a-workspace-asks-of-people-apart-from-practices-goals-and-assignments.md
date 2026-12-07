@@ -41,7 +41,7 @@ A practice is a way of working, and a goal belongs to the person. Neither can ho
 2. **Reuse the authoritative source.** A requirement can already exist elsewhere, such as in a syllabus, a brief or a contributing guide.
    The Expectation then links it and quotes only the passage that it needs. Nobody enters it a second time.
 3. **A habit is not an expectation.** Hephaestus never derives an Expectation from observed behaviour.
-   - Hephaestus can suggest one, as a draft. It never establishes team policy by itself.
+   - Hephaestus can propose wording for a draft that a person started. It never establishes team policy by itself.
    - People with team access set, find and revise Expectations. Each Expectation names who set it.
 4. **People find and revise it in the existing views.** Expectations appear in the project view and on the practice pages that they relate to. No separate area exists.
    - A meaningful change makes a new version: a change to what is asked, of whom, or its source. The people it applies to see the change.
@@ -68,9 +68,9 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-the-smallest-expectation)
   - The migration converts no existing practice selection into an Expectation.
   - A selected practice stays a selected practice until a person sets an Expectation and links it.
 - **No grouping.** Expectations are not grouped into sets until a real need appears.
-- **This replaces these clauses:** the open items on grouping and on the migration of existing practice selections, and the earlier text of § What this changes in other ADRs on ADR 0162 decision 2.
+- **What this settles:** grouping and the migration of existing practice selections, which were open before this amendment. Decision 3 and § What this changes in other ADRs already state these rules.
 
-**Confirmation of this amendment:** a migration test shows that no existing practice selection creates an Expectation. A test fails when an Expectation goes in force without a person's act.
+**Confirmation of this amendment:** a migration test shows that no existing practice selection creates an Expectation. § Confirmation holds the other checks.
 
 ## Consequences
 
