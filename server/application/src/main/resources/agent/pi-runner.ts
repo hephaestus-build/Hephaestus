@@ -215,6 +215,10 @@ interface TaskEnvelope {
 const UNREADABLE = Symbol("unreadable");
 const TOO_LARGE = Symbol("too large");
 
+// Admission anchors a team citation on exactly one element (ADR 0090). The staged snapshot does not show where an
+// element ends, but each of its lines belongs to one element, so a single line always anchors.
+const TEAM_ELEMENTS_SOURCE = "team.work.elements";
+
 function requiredEnv(name: string): string {
 	const value = process.env[name];
 	if (!hasText(value)) {
@@ -1433,6 +1437,22 @@ async function runReview(): Promise<void> {
 		citation.quote = resolved.quote;
 		if (citation.sourceKind === DIFF_SOURCE) {
 			requireCitationCapabilities(citation);
+		}
+		if (citation.sourceKind === TEAM_ELEMENTS_SOURCE && citation.endLine > citation.startLine) {
+			const lines = typeof content === "string" ? content.split("\n") : [];
+			const examples = [];
+			for (let line = citation.startLine; line <= citation.endLine && examples.length < 3; line++) {
+				examples.push({
+					...citation,
+					startLine: line,
+					endLine: line,
+					quote: lines[line - 1] ?? "",
+				});
+			}
+			throw new Error(
+				`${citation.path}:${citation.startLine}-${citation.endLine} spans several lines of the team's work, and a range can cross its elements. ` +
+					`Cite one line per citation, only the lines that decide the claim, each as its own citation. Corrected citation examples: ${examples.map((example) => JSON.stringify(example)).join(" ")}.`,
+			);
 		}
 	}
 

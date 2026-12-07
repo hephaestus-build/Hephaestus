@@ -488,3 +488,141 @@ void test("an explicit commit still selects an older captured version of the fil
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(Array.isArray(result.results) && result.results.length === 1, result.stderr);
 });
+
+// The snapshots of the live 12-07 preflight pair (synthetic boards): every line is one element, and the Button
+// frame and its text "Borrow" are two elements on lines 8 and 9.
+const TEAM = "team.work.elements";
+const DESIGN_SNAPSHOT = [
+	"Borrow journey",
+	"Borrow screen",
+	"Borrow a lunch box",
+	"Return by Friday",
+	"Lunch box photo",
+	"Artwork",
+	"Lunch box outline",
+	"Button",
+	"Borrow",
+	"Return badge",
+].join("\n");
+const BOARD_SNAPSHOT = [
+	"Section: Refill journey",
+	"Table, 3 rows × 3 columns",
+	"Row 1, column 1: Phase",
+	"Sticky note: Kiosk staff refill cups",
+	"Shape: Deposit machine",
+	"Text: (empty)",
+].join("\n");
+
+async function runTeam(snapshot: string, candidate: Record<string, unknown>, read = false) {
+	const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-team-citation-")));
+	stagePractices(cwd, [{ slug: "test-practice", readsSources: [TEAM], itemKind: "team.board" }]);
+	mkdirSync(nodePath.join(cwd, "evidence/snapshot"), { recursive: true });
+	writeFileSync(nodePath.join(cwd, "evidence/snapshot/main.txt"), `${snapshot}\n`);
+	writeFileSync(
+		nodePath.join(cwd, "evidence/manifest.json"),
+		JSON.stringify({
+			files: [{ kind: TEAM, file: { path: "evidence/snapshot/main.txt" } }],
+			sources: [
+				{
+					kind: TEAM,
+					state: { availability: "AVAILABLE", completeness: "COMPLETE" },
+					citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+				},
+			],
+			citableTexts: [
+				{
+					source: TEAM,
+					path: "context/snapshot/main.txt",
+					side: "NEW",
+					commit: null,
+					stagedPath: "evidence/snapshot/main.txt",
+					sha256: createHash("sha256").update(`${snapshot}\n`).digest("hex"),
+				},
+			],
+		}),
+	);
+	try {
+		const exit = await runRunner(
+			cwd,
+			{},
+			{
+				PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
+				// A MET result needs the session to have read the snapshot to its last line.
+				...(read ? { PI_HOST_BASH_COMMAND: "cat evidence/snapshot/main.txt" } : {}),
+			},
+		);
+		const results = existsSync(nodePath.join(cwd, "out/result.json"))
+			? field(readJsonFile(cwd, "out/result.json"), "results")
+			: [];
+		return { ...exit, results, said: toldTheModel(cwd) };
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+}
+
+function teamCitation(startLine: number, endLine: number, quote: string) {
+	return {
+		sourceKind: TEAM,
+		sourcePath: "evidence/snapshot/main.txt",
+		path: "context/snapshot/main.txt",
+		startLine,
+		endLine,
+		quote,
+	};
+}
+
+function labelled(citations: Record<string, unknown>[]) {
+	return {
+		outcome: "MET",
+		summary: "The Borrow button carries the visible text label Borrow",
+		explanation: "The one interactive element, the Button, is labelled Borrow.",
+		citations,
+		evidence: {},
+	};
+}
+
+void test("a team citation across two elements is refused with one citation per line", async () => {
+	const refused = await runTeam(DESIGN_SNAPSHOT, labelled([teamCitation(8, 9, "Button\nBorrow")]));
+	assert.deepEqual(refused.results, [], refused.stderr);
+	assert.match(
+		refused.said,
+		/context\/snapshot\/main\.txt:8-9 spans several lines of the team's work/u,
+	);
+	const examples = /Corrected citation examples: (?<examples>.*?)\.(?:$|\n)/u.exec(refused.said)
+		?.groups?.examples;
+	assert.ok(examples !== undefined, refused.said);
+	const corrected: unknown = JSON.parse(`[${examples.replaceAll("} {", "},{")}]`);
+	assert.partialDeepStrictEqual(corrected, [
+		{ startLine: 8, endLine: 8, quote: "Button" },
+		{ startLine: 9, endLine: 9, quote: "Borrow" },
+	]);
+
+	// The finding that needs both elements cites each one on its own line.
+	const accepted = await runTeam(
+		DESIGN_SNAPSHOT,
+		labelled([teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")]),
+		true,
+	);
+	assert.equal(accepted.status, 0, accepted.said);
+	assert.ok(Array.isArray(accepted.results) && accepted.results.length === 1, accepted.said);
+});
+
+void test("a citation of the whole team snapshot is refused", async () => {
+	const lines = BOARD_SNAPSHOT.split("\n");
+	const refused = await runTeam(BOARD_SNAPSHOT, {
+		outcome: "COULD_NOT_DETERMINE",
+		summary: "The captured board does not settle whether its decisions name a leading step",
+		explanation: "No element in the capture is a decision.",
+		citations: [teamCitation(1, lines.length, BOARD_SNAPSHOT)],
+		evidence: {
+			openQuestions: [
+				{
+					openQuestion: "Does the board hold a decision?",
+					wouldSettleIt: "A decision element in the submitted board",
+				},
+			],
+		},
+	});
+	assert.deepEqual(refused.results, [], refused.stderr);
+	assert.match(refused.said, new RegExp(`main\\.txt:1-${lines.length} spans several lines`, "u"));
+});
