@@ -28,6 +28,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useScmIntegration } from "@/hooks/use-scm-integration";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { scmProviderOf } from "@/lib/scm-provider";
+import { useSearchState } from "@/lib/search-params";
 
 const SCM_ICONS = { GITHUB: GitHubIcon, GITLAB: GitLabIcon };
 const SYNC_HISTORY_ID = "scm-sync-history";
@@ -80,6 +81,7 @@ function followSyncJob(
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
 		repairConnection: z.number().int().positive().optional().catch(undefined),
+		repository: z.string().min(1).optional().catch(undefined),
 	}),
 	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
 	// knows it; when its list read failed, the scoped details the page reads anyway supply it.
@@ -100,6 +102,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
+	const { repository, repairConnection } = Route.useSearch();
+	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, (job, path) => {
 		setReceipt((current) =>
@@ -131,7 +135,7 @@ function ScmIntegrationPage() {
 			runDetails = "This run is outside this page.";
 		}
 	}
-	const repairId = Route.useSearch().repairConnection ?? scm.repairConnectionId;
+	const repairId = repairConnection ?? scm.repairConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
@@ -194,7 +198,17 @@ function ScmIntegrationPage() {
 						<WorkspaceIntegrationCardHeading>Repository sync state</WorkspaceIntegrationCardHeading>
 					</CardHeader>
 					<CardContent>
-						<WorkspaceSyncResourcesTable {...scm.syncResourcesProps} />
+						<WorkspaceSyncResourcesTable
+							{...scm.syncResourcesProps}
+							search={{
+								query: repository ?? "",
+								onChange: (query) => {
+									void setSearch((previous) => ({ ...previous, repository: query || undefined }), {
+										replace: true,
+									});
+								},
+							}}
+						/>
 					</CardContent>
 				</Card>
 			)}

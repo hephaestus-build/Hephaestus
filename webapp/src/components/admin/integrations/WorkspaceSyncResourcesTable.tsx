@@ -657,6 +657,8 @@ export interface WorkspaceSyncResourcesTableProps {
 	onRetry?: () => void;
 	/** Reading the sync state again failed; the rows last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
+	/** Controls the search when the caller owns it. Other callers search locally. */
+	search?: { query: string; onChange: (query: string) => void };
 	resourceNoun: string;
 	resourceNounPlural: string;
 	/**
@@ -690,13 +692,17 @@ export function WorkspaceSyncResourcesTable({
 	error,
 	onRetry,
 	refreshFailure,
+	search,
 	resourceNoun,
 	resourceNounPlural,
 	syncIntervalSeconds,
 	expectedClassKeys,
 }: WorkspaceSyncResourcesTableProps) {
 	const now = useNow();
-	const [query, setQuery] = useState("");
+	const [localQuery, setLocalQuery] = useState("");
+	const query = search?.query ?? localQuery;
+	const setQuery = search?.onChange ?? setLocalQuery;
+	const normalizedQuery = query.trim().toLowerCase();
 	const [facet, setFacet] = useState<"all" | "attention" | "fresh">("all");
 	const [sortState, setSortState] = useState<SortState | null>(null);
 
@@ -730,22 +736,22 @@ export function WorkspaceSyncResourcesTable({
 		/>
 	);
 
-	if (resources.length === 0) {
+	if (resources.length === 0 && !normalizedQuery) {
+		if (refreshFailure !== undefined) {
+			return refreshAlert;
+		}
 		return (
-			<div className="space-y-3">
-				{refreshAlert}
-				<Empty variant="outlined">
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<DatabaseIcon />
-						</EmptyMedia>
-						<EmptyTitle>No {resourceNounPlural} synced yet</EmptyTitle>
-						<EmptyDescription>
-							Synced {resourceNounPlural} and their record counts appear here once a sync runs.
-						</EmptyDescription>
-					</EmptyHeader>
-				</Empty>
-			</div>
+			<Empty variant="outlined">
+				<EmptyHeader>
+					<EmptyMedia variant="icon">
+						<DatabaseIcon />
+					</EmptyMedia>
+					<EmptyTitle>No {resourceNounPlural} synced yet</EmptyTitle>
+					<EmptyDescription>
+						Synced {resourceNounPlural} and their record counts appear here once a sync runs.
+					</EmptyDescription>
+				</EmptyHeader>
+			</Empty>
 		);
 	}
 
@@ -764,7 +770,6 @@ export function WorkspaceSyncResourcesTable({
 	// toggle is not shown.
 	const effectiveFacet = attentionCount > 0 ? facet : "all";
 
-	const normalizedQuery = query.trim().toLowerCase();
 	const searched = normalizedQuery
 		? resources.filter(
 				(r) =>
@@ -781,6 +786,14 @@ export function WorkspaceSyncResourcesTable({
 	const visible = [...faceted].sort((a, b) =>
 		compareResources(a, b, sortState, columns, syncIntervalSeconds, now),
 	);
+
+	// After a failed refresh, the rows are the last ones read, so a miss says so.
+	let missMessage = `No ${resourceNounPlural} match the current filter.`;
+	if (refreshFailure !== undefined) {
+		missMessage = `None of the ${resourceNounPlural} last read match.`;
+	} else if (normalizedQuery && searched.length === 0) {
+		missMessage = `No ${resourceNounPlural} match “${query.trim()}”.`;
+	}
 
 	const clearFilters = () => {
 		setQuery("");
@@ -871,13 +884,7 @@ export function WorkspaceSyncResourcesTable({
 					{visible.length === 0 ? (
 						<TableRow variant="static">
 							<TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
-								{normalizedQuery ? (
-									<>
-										No {resourceNounPlural} match “{query.trim()}”.
-									</>
-								) : (
-									<>No {resourceNounPlural} match the current filter.</>
-								)}{" "}
+								{missMessage}{" "}
 								<Button variant="ghost" size="sm" onClick={clearFilters}>
 									Clear filters
 								</Button>
