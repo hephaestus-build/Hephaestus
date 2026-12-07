@@ -5,7 +5,12 @@ import preview from "#.storybook/preview";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import { utcDayOf } from "@/components/admin/practice-reviews/fixtures";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
+import { formatCalendarDate } from "@/lib/dates";
 import {
 	expectPendingKeepsFocus,
 	openConfirmByKeyboard,
@@ -640,6 +645,10 @@ export const TeamScan = meta.story({
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText(/practice and file pairs finished/u)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
+		// Its time is its UTC day (ADR 0125 decision 14).
+		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(
+			formatCalendarDate(utcDayOf(COMPLETE_SCAN.startedAt ?? COMPLETE_SCAN.createdAt)),
+		);
 		await expect(canvas.queryByText(/Ada Lovelace/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByText("main")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/4f2a9c1/u)).not.toBeInTheDocument();

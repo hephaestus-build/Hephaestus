@@ -380,9 +380,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Filters on the stored status of a scan, as its row shows it. */
+    /**
+     * Filters on the stored status of a scan, as its row shows it. Newest first by {@link TeamAudience#REVIEW_LISTED_AT}
+     * for a reader of {@code readableTeams}, then by id, which is random: a team scan that the reader may not read
+     * sorts by its UTC day.
+     */
     @Query(
-            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY q.created_at DESC,q.id DESC",
+            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY " + TeamAudience.REVIEW_LISTED_AT
+                    + " DESC,q.id DESC",
             countQuery = "SELECT count(*) FROM review q WHERE " + SCANS_WHERE,
             nativeQuery = true)
     Page<Review> findScans(
@@ -390,7 +395,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId,
             @Param("repositoryItemId") @Nullable Long repositoryItemId,
             @Param("status") @Nullable String status,
+            @Param("readableTeams") String readableTeams,
             Pageable pageable);
+
+    /** The reviews with jobs to run that a reader of {@code readableTeams} may read: the queue's line holds these. */
+    @Query(value = """
+        SELECT q.id FROM review q
+        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING') AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+    Set<UUID> findReadableActiveIds(
+            @Param("workspaceId") long workspaceId, @Param("readableTeams") String readableTeams);
 
     String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
             + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"

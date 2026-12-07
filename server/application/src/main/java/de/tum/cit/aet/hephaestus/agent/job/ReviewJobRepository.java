@@ -36,8 +36,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """)
     List<RetainedAttempt> findRecentAttempts(long workspaceId, Instant since, Pageable page);
 
-    List<ReviewJob> findByWorkspaceIdAndStatusInOrderByAvailableAtAscIdAsc(
-            long workspaceId, Collection<ReviewJobStatus> statuses, Limit limit);
+    List<ReviewJob> findByWorkspaceIdAndStatusInAndReviewIdInOrderByAvailableAtAscIdAsc(
+            long workspaceId, Collection<ReviewJobStatus> statuses, Collection<UUID> reviewIds, Limit limit);
 
     List<ReviewJob> findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(UUID reviewId, long workspaceId);
 

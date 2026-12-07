@@ -26,7 +26,10 @@ import { FeedbackChecks } from "@/components/practice-trace/FeedbackChecks";
 import { PracticeScriptTraceLine } from "@/components/practice-trace/PracticeScriptTraceLine";
 import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/components/practice-trace/trace-format";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	showsTimes,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -267,13 +270,19 @@ export function ReviewLevel({
  */
 function ReviewStatusLine({ review }: { review: ReviewDetail }) {
 	const started = firstStartedAt(review.runtime?.jobs ?? []);
-	let at: { label: string; date: Date } = { label: "asked for", date: review.createdAt };
+	const utcDay = !showsTimes(review.contentState);
+	let at: { label: string; date: Date; utcDay: boolean } = {
+		label: "asked for",
+		date: review.createdAt,
+		utcDay,
+	};
 	if (review.completedAt !== null) {
-		at = { label: "finished", date: review.completedAt };
+		at = { label: "finished", date: review.completedAt, utcDay };
 	} else if (started !== undefined) {
-		at = { label: "started", date: started };
+		at = { label: "started", date: started, utcDay };
 	}
-	const elapsed = between(review.createdAt, review.completedAt);
+	// Days hold no duration.
+	const elapsed = utcDay ? undefined : between(review.createdAt, review.completedAt);
 	return (
 		<SheetStatusLine
 			status={
@@ -512,31 +521,38 @@ function ReviewHistory({ review }: { review: ReviewDetail }) {
 }
 
 export function reviewHistory(review: ReviewDetail): SheetEvent[] {
+	// A HIDDEN review's times are its UTC days: each event names its day, and no wait or run time.
+	const utcDay = !showsTimes(review.contentState);
+	const span = (from: Date | null | undefined, to: Date | null | undefined) =>
+		utcDay ? undefined : between(from, to);
 	const events: SheetEvent[] = [
 		{
 			key: "asked",
 			at: review.createdAt,
 			title: "Asked for",
+			utcDay,
 		},
 	];
 	const jobs = review.runtime?.jobs ?? [];
 	const started = firstStartedAt(jobs);
 	if (started !== undefined) {
-		const queued = between(review.createdAt, started);
+		const queued = span(review.createdAt, started);
 		events.push({
 			key: "started",
 			at: started,
 			title: "Started",
 			detail: queued === undefined ? undefined : `after ${queued} in the queue`,
+			utcDay,
 		});
 	}
 	// A later attempt's queue runs from when that attempt became available, not from the request.
 	for (const job of jobs.filter((entry) => entry.attempt > 0)) {
 		if (job.startedAt !== null) {
-			const queued = between(job.availableAt, job.startedAt);
+			const queued = span(job.availableAt, job.startedAt);
 			const wait = queued === undefined ? "" : `, after ${queued} in the queue`;
 			events.push({
 				key: `attempt-${job.id}`,
+				utcDay,
 				at: job.startedAt,
 				title: "Latest attempt started",
 				detail: `${attemptLabel(job.attempt)}${wait}. When the review first started is no longer recorded.`,
@@ -544,6 +560,7 @@ export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 		} else if (job.status === "QUEUED") {
 			events.push({
 				key: `retry-${job.id}`,
+				utcDay,
 				at: job.availableAt,
 				title: "Retry due",
 				detail: `${attemptLabel(job.attempt)} waits until then after an earlier attempt ended.`,
@@ -551,9 +568,10 @@ export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 		}
 	}
 	if (review.completedAt !== null) {
-		const elapsed = between(review.createdAt, review.completedAt);
+		const elapsed = span(review.createdAt, review.completedAt);
 		events.push({
 			key: "ended",
+			utcDay,
 			at: review.completedAt,
 			title: definitionFor(REVIEW_STATUS_DEFS, review.status).label,
 			detail: (

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -148,6 +149,17 @@ public final class RuntimeJobTestData {
      * @param attempt the job's attempt number
      */
     public static UUID insertRun(JdbcClient jdbc, long workspaceId, UUID reviewId, String jobStatus, int attempt) {
+        return insertRun(jdbc, workspaceId, reviewId, jobStatus, attempt, null);
+    }
+
+    /** A run that became available at {@code availableAt}, or now. An ended run is final, so it is set here. */
+    public static UUID insertRun(
+            JdbcClient jdbc,
+            long workspaceId,
+            UUID reviewId,
+            String jobStatus,
+            int attempt,
+            @Nullable Instant availableAt) {
         UUID runId = UUID.randomUUID();
         String state = switch (jobStatus) {
             case "QUEUED" -> "QUEUED";
@@ -158,8 +170,8 @@ public final class RuntimeJobTestData {
                 INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
                     leased_until, available_at, stop_reason, created_at, started_at, ended_at)
                 VALUES (:id, :ws, 'REVIEW', 'BATCH', :subject, :state, 0, :epoch,
-                    CASE WHEN :state = 'LEASED' THEN clock_timestamp() + interval '10 minutes' END, clock_timestamp(),
-                    :reason, clock_timestamp(),
+                    CASE WHEN :state = 'LEASED' THEN clock_timestamp() + interval '10 minutes' END,
+                    COALESCE(CAST(:available AS timestamptz), clock_timestamp()), :reason, clock_timestamp(),
                     CASE WHEN :state <> 'QUEUED' THEN clock_timestamp() END,
                     CASE WHEN :state = 'ENDED' THEN clock_timestamp() END)
                 """)
@@ -174,6 +186,7 @@ public final class RuntimeJobTestData {
                                         .name()
                                 : null)
                 .param("epoch", state.equals("QUEUED") ? attempt : ReviewRunKind.epoch(attempt))
+                .param("available", availableAt == null ? null : Timestamp.from(availableAt), Types.TIMESTAMP)
                 .update();
         return runId;
     }

@@ -41,11 +41,6 @@ class ReviewReferences {
         return teamContent.read(ws);
     }
 
-    /** Only practice and group filters can match the content of a team review. */
-    TeamContent teamContentForFilter(long ws, ReviewFilterParams filter) {
-        return filter.practiceSlug() == null && filter.groupSlug() == null ? TeamContent.NONE : teamContent(ws);
-    }
-
     /** Each kind in one query for the whole page. */
     PageRefs read(long ws, List<Review> page, @Nullable TeamContent content) {
         var items = references.items(

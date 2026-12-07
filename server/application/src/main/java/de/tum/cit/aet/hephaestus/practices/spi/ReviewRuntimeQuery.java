@@ -25,7 +25,11 @@ public interface ReviewRuntimeQuery {
      */
     Map<UUID, ReviewUsageSnapshot> usageByReview(long workspaceId, Set<UUID> reviewIds);
 
-    ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit);
+    /**
+     * The counts cover every job. The head and the oldest wait cover only the jobs of {@code readableReviewIds},
+     * because a job's place in line bounds when it became available (ADR 0125 decision 14).
+     */
+    ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds);
 
     ReviewTimingSnapshot timing(long workspaceId, Instant from, Instant to, Instant longWaitThreshold);
 }

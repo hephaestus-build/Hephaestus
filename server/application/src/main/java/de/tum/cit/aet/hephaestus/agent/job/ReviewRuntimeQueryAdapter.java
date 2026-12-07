@@ -103,13 +103,16 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     }
 
     @Override
-    public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit) {
+    public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds) {
         if (headLimit < 0 || headLimit > 100) throw new IllegalArgumentException("Invalid queue head limit");
         var totals = runtime.queueCounts(workspaceId, asOf);
-        var queued = headLimit == 0
+        var queued = headLimit == 0 || readableReviewIds.isEmpty()
                 ? List.<ReviewJob>of()
-                : jobs.findByWorkspaceIdAndStatusInOrderByAvailableAtAscIdAsc(
-                        workspaceId, Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING), Limit.of(headLimit));
+                : jobs.findByWorkspaceIdAndStatusInAndReviewIdInOrderByAvailableAtAscIdAsc(
+                        workspaceId,
+                        Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING),
+                        readableReviewIds,
+                        Limit.of(headLimit));
         var head = queued.stream()
                 .map(job -> new ReviewQueueJob(
                         job.getId(),
@@ -123,7 +126,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 asOf,
                 totals.running(),
                 totals.waiting(),
-                totals.oldest(),
+                readableReviewIds.isEmpty() ? null : runtime.oldestWait(workspaceId, readableReviewIds),
                 totals.held(),
                 head,
                 totals.hour(),

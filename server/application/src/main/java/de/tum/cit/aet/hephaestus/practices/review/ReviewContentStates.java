@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -151,8 +153,11 @@ public class ReviewContentStates {
     public record SubmittedReview(
             UUID id, long itemId, @Nullable String itemVersion) {}
 
-    /** The reviewed work as a read that does not show the review's content names it: its id and kind only. */
-    public static ItemRefDTO withheld(ItemRefDTO item) {
+    /**
+     * The reviewed work as a read that does not show the review's content names it: its id and kind, and when it was
+     * removed. A {@code HIDDEN} read gets the UTC day of the removal.
+     */
+    public static ItemRefDTO withheld(ItemRefDTO item, boolean hidden) {
         return new ItemRefDTO(
                 item.id(),
                 item.kind(),
@@ -163,6 +168,19 @@ public class ReviewContentStates {
                 null,
                 null,
                 null,
-                item.removedAt());
+                hidden ? dayOrNull(item.removedAt()) : item.removedAt());
+    }
+
+    /**
+     * The UTC day of a time that a {@code HIDDEN} read carries (ADR 0125 decision 14: exact timings are coarsened).
+     * {@link TeamAudience#REVIEW_LISTED_AT} sorts and filters a hidden review by the same value.
+     */
+    public static Instant day(Instant at) {
+        return at.truncatedTo(ChronoUnit.DAYS);
+    }
+
+    /** As {@link #day}, for a time that may be absent. */
+    public static @Nullable Instant dayOrNull(@Nullable Instant at) {
+        return at == null ? null : day(at);
     }
 }

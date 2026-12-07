@@ -240,13 +240,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         cancel(twin.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
     }
 
+    /** A hidden review's job takes no place in the queue's head (ADR 0125 decision 14); a member sees its work. */
     @Test
-    void shouldShowTheQueueStatusOutsideTheTeamAndNameTheWorkForMembers() {
+    void shouldKeepAHiddenJobOutOfTheQueueHeadAndNameTheWorkForMembers() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.readBy(queued.getId(), team);
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        var outside = byReview(body("/practices/reviews/queue").get("head"), queued.getId());
-        assertThat(outside.path("item").path("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
+                .doesNotContain(queued.getId().toString());
 
         joinTeam();
         assertThat(byReview(body("/practices/reviews/queue").get("head"), queued.getId())
@@ -258,9 +259,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         removeTeam();
         var head = body("/practices/reviews/queue").get("head");
 
-        var teamJob = byReview(head, queued.getId());
-        assertThat(teamJob.get("item").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
-        assertThat(teamJob.get("item").path("title").isMissingNode()).isTrue();
+        assertThat(reviewsOf(head)).doesNotContain(queued.getId().toString());
         assertThat(byReview(head, twin.getId()).get("item").get("label").asString())
                 .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
     }
@@ -960,6 +959,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .filter(review -> review.get("id").asString().equals(id.toString()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no review " + id));
+    }
+
+    private static List<String> reviewsOf(JsonNode head) {
+        return StreamSupport.stream(head.spliterator(), false)
+                .map(job -> job.get("reviewId").asString())
+                .toList();
     }
 
     private static JsonNode byReview(JsonNode head, UUID reviewId) {

@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Collection;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.data.jpa.repository.Query;
@@ -27,5 +29,18 @@ class ReviewQueueStateFilterTest extends BaseUnitTest {
 
         // How queueCountsAt adds up the jobs of one figure.
         assertThat(counts).contains("SUM(CASE WHEN " + condition + " THEN 1L ELSE 0L END)");
+    }
+
+    @Test
+    @DisplayName("the oldest wait reads waiting jobs on the condition that the list filters them by")
+    void shouldReadTheOldestWaitOnTheWaitingCondition() throws NoSuchMethodException {
+        String oldest = ReviewRuntimeRepository.class
+                .getMethod("oldestWait", long.class, Collection.class)
+                .getAnnotation(Query.class)
+                .value();
+        String condition = ReviewQueriesImpl.queueStatePredicate(ReviewQueueState.WAITING)
+                .replace("r.hold_reason", "j.holdReason");
+
+        assertThat(oldest).contains(condition);
     }
 }
