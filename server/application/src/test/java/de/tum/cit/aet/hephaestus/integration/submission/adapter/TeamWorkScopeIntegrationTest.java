@@ -180,7 +180,7 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(ReadRoute.class)
-    void shouldKeepTeamReadsWithinTheirProjectExceptForTodaysWorkspaceAdminAccess(ReadRoute route) throws IOException {
+    void shouldKeepTeamReadsWithinTheirProjectAndFromWorkspaceAdminsOutsideIt(ReadRoute route) throws IOException {
         var reviewA = reviewed(a);
         var reviewB = reviewed(b);
         String pathA = route.path(a.team(), reviewA.review());
@@ -189,10 +189,12 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertRead(route, get(workspace, a.member(), pathA), reviewA);
         assertRead(route, get(workspace, b.member(), pathB), reviewB);
-        assertRead(route, get(workspace, admin, pathA), reviewA);
-        assertRead(route, get(workspace, admin, pathB), reviewB);
         assertThat(notFound(get(workspace, a.member(), pathB)))
                 .isEqualTo(notFound(get(workspace, a.member(), missing)));
+        // ADR 0167 (amended 12-07): membership is the only gate, so an admin outside both teams reads neither.
+        var unknownToAdmin = notFound(get(workspace, admin, missing));
+        assertThat(notFound(get(workspace, admin, pathA))).isEqualTo(unknownToAdmin);
+        assertThat(notFound(get(workspace, admin, pathB))).isEqualTo(unknownToAdmin);
 
         var unknownWorkspace = unknownWorkspace(HttpMethod.GET, pathA);
         var unknownInOther = notFound(get(other, outsider, missing));

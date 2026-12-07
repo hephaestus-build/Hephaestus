@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
- * on the team's reviews: a current member of the team, or the workspace's owner or admin. Instance-admin elevation
- * gives no access. Every route answers 404 while team mentoring is off in the workspace.
+ * on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
+ * Every route answers 404 while team mentoring is off in the workspace.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController

@@ -220,6 +220,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/product-feedback/mine",
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
+            Map.entry(W + "/team-projects/mine", "TeamProjectRefDTO: the reader's own team projects, by id and name."),
+            Map.entry(
+                    W + "/team-projects/{teamId}",
+                    "TeamProjectViewDTO: a team project's name and its current members' names; no review content."),
             Map.entry("/public/usage", "PublicUsageDTO: rounded instance-wide counts (ADR 0125)."),
             Map.entry(
                     "/public/workspaces/{slug}/activity",
