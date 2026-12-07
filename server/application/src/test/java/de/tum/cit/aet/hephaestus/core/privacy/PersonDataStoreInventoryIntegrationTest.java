@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -95,6 +96,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private IdentityRepository links;
 
     private List<PersonDataContributor> contributors = List.of();
+    private PersonDataContributor link;
     private PersonDataService older;
     private PersonDataService newer;
     private TransactionTemplate tx;
@@ -127,6 +129,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 "avatar_url=NULL",
                 1);
         contributors = List.of(profile, avatar);
+        link = new JdbcPersonDataStore(
+                namedJdbc, mapper, "link_step", "user", "t.id = ANY(:users)", "id,html_url", "id", "html_url=NULL", 2);
         older = service(new OlderCatalog(List.of(profile)), new SimpleMeterRegistry());
         newer = service(new NewerCatalog(contributors), new SimpleMeterRegistry());
         tx = new TransactionTemplate(transactions);
@@ -166,6 +170,36 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         assertFailed(id);
         assertThat(profileName()).isNull();
         assertThat(avatar()).isNull();
+    }
+
+    /**
+     * A request frozen before an upgrade that registers a store whose selection must stay unchanged has no keys for it.
+     * The pass stops with SELECTION_INCOMPLETE and names the store, and Resume selects its rows (#5258).
+     */
+    @Test
+    void shouldStopForAStoreRegisteredAfterTheAdmissionAndFinishOnResume() throws Exception {
+        jdbc.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
+        UUID id = admit(newer);
+        var latest = service(
+                new LatestCatalog(List.of(contributors.get(0), contributors.get(1), link)), new SimpleMeterRegistry());
+
+        var failures = LoggedEvents.during(PersonDataService.class, "person_data.erasure.failed", () -> latest.run(id));
+
+        var stopped = requests.findById(id).orElseThrow();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo("SELECTION_INCOMPLETE");
+        assertThat(failures)
+                .singleElement()
+                .satisfies(event -> assertThat(event).containsEntry("person_data.store", "link_step"));
+        assertThat(profileName()).as("no store is erased").isEqualTo("Target profile");
+
+        tx.executeWithoutResult(status -> latest.requestErasure(id, adminId, true, false));
+        latest.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(profileName()).isNull();
+        assertThat(jdbc.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId()))
+                .isNull();
     }
 
     @Test
@@ -316,4 +350,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     /** The inventory of the release that adds the live store {@code avatar_step}. */
     @PersonDataStores({"profile_step", "avatar_step"})
     private record NewerCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
+
+    /** The inventory of the release that adds {@code link_step}, whose selection must stay unchanged. */
+    @PersonDataStores({"profile_step", "avatar_step", "link_step"})
+    private record LatestCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 }

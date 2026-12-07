@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.DefersSelectedRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -19,9 +20,11 @@ import tools.jackson.databind.ObjectMapper;
  * The connections of workspaces installed on the person's own provider account. Their login is the namespace of the
  * workspace's repositories, like a repository's {@code owner/name}, so it stays while the workspace exists. Erasure
  * removes it from a purged workspace: its login, slug, display name and connection names give way to
- * {@code erased-<id>}, and {@link WorkspaceNamespaceReservation} tokens keep its slugs reserved.
+ * {@code erased-<id>}, and {@link WorkspaceNamespaceReservation} tokens keep its slugs reserved. A selected
+ * connection of a workspace that still exists waits for the workspace's purge, so the store defers it: after a Resume
+ * the step runs over its whole frozen selection again.
  */
-final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
+final class InstallationAccountPersonDataStore extends JdbcPersonDataStore implements DefersSelectedRows {
     static final String ERASED_DISPLAY_NAME = "Erased workspace";
 
     private final NamedParameterJdbcTemplate jdbc;

@@ -24,6 +24,12 @@ public interface PersonDataContributor extends Ordered {
     /** Export the subject's data; affected proof about others contributes only cleanup ids and counts. */
     List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope);
 
+    /**
+     * Erase the selection and return the count for the store's receipt. After a Resume, a store whose step already ran
+     * gets only the rows that the Resume added ({@link PersonDataSelection#unerased()}), and its count adds to the
+     * earlier one, so it counts only what it erases for those rows. A store that leaves selected rows for later implements
+     * {@link DefersSelectedRows}.
+     */
     long erase(PersonDataSelection selection, PersonScope frozenScope);
 
     /** A volatile store erases current matches of the frozen scope and does not invalidate a preview as rows arrive. */

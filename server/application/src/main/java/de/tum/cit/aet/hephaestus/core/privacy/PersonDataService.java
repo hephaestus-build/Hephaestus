@@ -378,8 +378,18 @@ public class PersonDataService {
                 Set<String> inventory = registry.stores().stream()
                         .map(PersonDataContributor::store)
                         .collect(Collectors.toUnmodifiableSet());
-                if (frozen.isEmpty() || !frozen.keySet().equals(inventory))
+                // A store that this release does not register can be erased only by a release that does.
+                if (frozen.isEmpty() || !inventory.containsAll(frozen.keySet()))
                     throw new IllegalStateException("Erasure contributor inventory changed");
+                var unselected = inventory.stream()
+                        .filter(store -> !frozen.containsKey(store))
+                        .sorted()
+                        .toList();
+                if (!unselected.isEmpty()) {
+                    // A store registered after the admission. The failure event names it, and Resume selects its rows.
+                    activeStore.set(String.join(",", unselected));
+                    throw new PersonDataSelectionIncomplete("A store registered after the admission has no selection");
+                }
                 for (var store : registry.stores()) {
                     activeStore.set(store.store());
                     store.prepareErasure(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
@@ -392,7 +402,10 @@ public class PersonDataService {
                         var completed = completed(r);
                         if (!inventory.containsAll(completed.keySet()))
                             throw new IllegalStateException("Erasure contributor inventory changed");
-                        if (PersonDataStoreReceipt.stillRuns(store, completed)) {
+                        var selection = Objects.requireNonNull(frozen.get(store.store()));
+                        var previous = completed.get(store.store());
+                        var erasing = PersonDataStoreReceipt.stillErases(store, completed, selection);
+                        if (erasing != null) {
                             activeStore.set(store.store());
                             if (store.store().equals(SlackReplyDeletion.STORE)) {
                                 var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
@@ -425,19 +438,28 @@ public class PersonDataService {
                                             .run(() -> replies.settled(id, scope(r)));
                             }
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                    .call(() ->
-                                            store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(r)));
+                                    .call(() -> store.erase(erasing, scope(r)));
                             activeStore.set(null);
                             // The database clock, which every runtime shares.
                             Instant erasedAt = Objects.requireNonNull(
                                             jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant();
-                            var previous = completed.get(store.store());
-                            long total = count + (previous == null ? 0 : previous.count());
+                            // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
+                            // earlier count, which the Resume kept with the selection.
+                            long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
                             completed.put(
                                     store.store(),
                                     new PersonDataStoreReceipt(total, erasedAt, r.getAdministratorAccountId()));
                             r.setCompletedJson(mapper.writeValueAsString(completed));
+                            if (!selection.unerased().isEmpty()) {
+                                // With the receipt, so no later pass erases or counts these rows again.
+                                var stored = selections(r);
+                                stored.put(
+                                        store.store(),
+                                        new PersonDataSelection(
+                                                selection.rows(), selection.externalDeliveryRevision()));
+                                r.setSelectionsJson(mapper.writeValueAsString(stored));
+                            }
                             requests.saveAndFlush(r);
                         }
                         return true;
