@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.conversation.ConversationHistoryDeletion;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.mentor.spi.AppQuestions;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -60,8 +58,7 @@ public class ConversationController {
     private final ConversationTimeline timeline;
     private final ConversationService conversations;
     private final ConversationRequestScope scope;
-    private final ConversationHistoryDeletion historyDeletion;
-    private final AppQuestions questions;
+    private final WorkspaceConversationDeletion deletion;
     private final ConversationCapabilities capabilities;
 
     @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
@@ -76,8 +73,7 @@ public class ConversationController {
         long workspaceId = workspace.id();
         if (!capabilities.canDeleteConversation(workspaceId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return scope.write(account -> {
-            var _ = questions.deleteConversation(account, workspaceId);
-            historyDeletion.deleteConversation(workspaceId, account);
+            deletion.delete(workspaceId, account);
             return ResponseEntity.noContent().build();
         });
     }

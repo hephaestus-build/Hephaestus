@@ -172,16 +172,10 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         @Test
         void shouldReadStopAndDeleteAnEntryWhenAppQuestionsAreTurnedOff() {
             setUpPersonalModel();
-            ready(account);
-            var submission = submit(Map.of("requestId", UUID.randomUUID(), "text", "Take this back"))
-                    .expectStatus()
-                    .isAccepted()
-                    .expectBody(ConversationSubmissionDTO.class)
-                    .returnResult()
-                    .getResponseBody();
-            assertNotNull(submission);
-            UUID turnId = submission.turn().id();
-            UUID entryId = submission.question().id();
+            // A question stored before the operator turned app questions off: the intake stores it below the gate.
+            Asked asked = ask(account, null, "Take this back", null);
+            UUID turnId = asked.receipt().requestId();
+            UUID entryId = asked.receipt().questionId();
 
             get(disabledClient, PATH)
                     .expectStatus()
@@ -227,13 +221,8 @@ class PersonalConversationControllerIntegrationTest extends AbstractWorkspaceInt
         @Test
         void shouldDeleteStoredQuestionsWhenAppQuestionsAreTurnedOff() {
             setUpPersonalModel();
-            ready(account);
-            submit(Map.of("requestId", UUID.randomUUID(), "text", "Delete my question"))
-                    .expectStatus()
-                    .isAccepted()
-                    .expectBody()
-                    .jsonPath("$.question.id")
-                    .isNotEmpty();
+            // A question stored before the operator turned app questions off: the intake stores it below the gate.
+            ask(account, null, "Delete my question", null);
 
             get(disabledClient, PATH)
                     .expectStatus()
