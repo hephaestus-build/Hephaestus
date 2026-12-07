@@ -231,7 +231,10 @@ public class ReviewSummaryQueryService {
                                     .orElse(null),
                             review.getVersionKind(),
                             audience(review),
-                            view == null ? null : view.versions().get(review.getId()),
+                            // A later check that denies the reader withholds the version too.
+                            view == null || state == ReviewContentState.HIDDEN
+                                    ? null
+                                    : view.versions().get(review.getId()),
                             // Planned and processed pairs describe the run. The rows go when the version ends.
                             state == ReviewContentState.UNAVAILABLE ? List.of() : coverage(practices),
                             // How a review differs from its baseline is a comparison of content.
