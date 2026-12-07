@@ -86,6 +86,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -100,6 +101,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -592,6 +594,92 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                         .getWriteStartedAt())
                 .isNull();
         assertThat(claimSend(second).idempotencyKey()).startsWith("feedback:" + second + ":");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHoldASecondFenceOnTheWorksItemLockUntilTheFirstCommits(boolean sameDeveloper) throws Exception {
+        UUID firstReview = review(itemId);
+        UUID secondReview = review(itemId);
+        long elsewhere = otherItem();
+        UUID elsewhereReview = review(elsewhere);
+        long firstDeveloper = developerId;
+        if (!sameDeveloper) developerId = anotherMember("Second author");
+        // A newer copy supersedes an unstarted older one in its copy lane (MonotoneCopyTest), so the piece whose
+        // fence writes first is prepared last.
+        var second =
+                publicPiece(secondReview, itemId, "Cover the empty input as well.", contextFor(secondReview, itemId));
+        developerId = firstDeveloper;
+        var first = publicPiece(firstReview, itemId, "Name the missing failure case.", contextFor(firstReview, itemId));
+        var unrelated = publicPiece(
+                elsewhereReview, elsewhere, "Explain the retry limit.", contextFor(elsewhereReview, elsewhere));
+        // An earlier release queued each send on its feedback's own lane, and no migration moves a queued send. That
+        // send can fence beside a send on the work's lane: only the work's item lock orders the two.
+        jdbc.update(
+                "DELETE FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
+                workspace.getId(),
+                "feedback:" + second + ":");
+        queueSend(second, FeedbackSendAction.POST);
+        assertThat(executionLane(second)).isNotEqualTo(executionLane(first));
+        for (var piece : List.of(first, second, unrelated))
+            assertThat(transactions.claim(workspace.getId(), piece, owner(piece)))
+                    .isNotNull();
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var holdingPid = new AtomicInteger();
+        // The first fence pauses inside its own transaction, after it holds the work's item lock.
+        doAnswer(call -> {
+                    Feedback row = call.getArgument(0);
+                    FeedbackCheckStage stage = call.getArgument(1);
+                    if (row.getId().equals(first) && stage == FeedbackCheckStage.EGRESS) {
+                        holdingPid.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        holding.countDown();
+                        await(release);
+                    }
+                    return allowed(stage);
+                })
+                .when(gate)
+                .evaluate(any(), any(), anyBoolean());
+        var fences = new ArrayList<CompletableFuture<Boolean>>();
+        var firstFence = CompletableFuture.supplyAsync(() -> fence(first));
+        fences.add(firstFence);
+        try {
+            await(holding);
+            var secondFence = CompletableFuture.supplyAsync(() -> fence(second));
+            fences.add(secondFence);
+            // Match the actual holder's backend, so an unrelated lock waiter cannot satisfy this proof.
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> Objects.requireNonNull(jdbc.queryForObject(
+                                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                                            + " AND wait_event_type = 'Lock' AND ? = ANY(pg_blocking_pids(pid))"
+                                            + " AND query ILIKE '%from item%'",
+                                    Long.class, holdingPid.get()))
+                            > 0);
+            assertThat(secondFence).isNotDone();
+            // Another work's write does not wait for this work's lock.
+            assertThat(fence(unrelated)).isTrue();
+            release.countDown();
+            assertThat(firstFence.get(20, TimeUnit.SECONDS)).isTrue();
+            var secondCopy = FeedbackIds.copy(second, FeedbackCopyKind.SUMMARY, 0);
+            if (sameDeveloper) {
+                // The second fence sees the first write in its developer's history, which it no longer settles.
+                assertThat(secondFence.get(20, TimeUnit.SECONDS)).isFalse();
+                assertWithheld(second, FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
+                assertThat(copies.findById(secondCopy).orElseThrow().getWriteStartedAt())
+                        .isNull();
+            } else {
+                // A publication context covers only the developers it names, so another developer's write leaves it
+                // unchanged: the second write starts, after the first one committed.
+                assertThat(secondFence.get(20, TimeUnit.SECONDS)).isTrue();
+                assertThat(copies.findById(secondCopy).orElseThrow().getWriteStartedAt())
+                        .isNotNull();
+            }
+        } finally {
+            release.countDown();
+            for (var future : fences) future.get(20, TimeUnit.SECONDS);
+        }
     }
 
     @Test

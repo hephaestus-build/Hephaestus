@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
@@ -29,14 +28,10 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    private PeopleRegistryService people;
-
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
         prepare(true);
@@ -64,16 +59,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(true);
         var uncertainFeedback = feedbackId;
         var uncertain = leaveNoteUncertain();
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(ensureGitHubProvider().getId()),
-                UUID.randomUUID().toString(),
-                null);
-        people.ensureHuman(identity, "Another author");
-        developerId = people.claim(identity);
-        jdbc.update(
-                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
-                workspace.getId(),
-                developerId);
+        developerId = anotherMember("Another author");
         var other = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         // The fake provider reads a posted summary's receipt as its copy id.
         var posted = summary(

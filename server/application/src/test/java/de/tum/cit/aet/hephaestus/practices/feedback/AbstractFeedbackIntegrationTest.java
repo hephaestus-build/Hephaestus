@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultFixtures;
+import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -95,6 +97,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     @Autowired
     protected PlatformTransactionManager transactionManager;
 
+    @Autowired
+    protected PeopleRegistryService people;
+
     protected Workspace workspace;
     protected long developerId, itemId;
     protected UUID reviewId;
@@ -129,6 +134,21 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 itemId,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
+    }
+
+    /** A second claimed developer, a member of the workspace. */
+    protected long anotherMember(String name) {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitHubProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        people.ensureHuman(identity, name);
+        long account = people.claim(identity);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                workspace.getId(),
+                account);
+        return account;
     }
 
     protected Feedback piece(FeedbackDestination destination, FeedbackState state, @Nullable Instant deliveredAt) {
