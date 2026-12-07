@@ -456,6 +456,7 @@ const teamReviewDetail = {
 
 const teamReviewObservation = {
 	acceptedAt: null,
+	anchors: [],
 	capturedAt: CREATED,
 	currentness: "CURRENT",
 	feedback: teamReview.feedback,
