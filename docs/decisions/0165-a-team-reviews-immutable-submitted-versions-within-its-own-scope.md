@@ -225,6 +225,7 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 - **A workspace admin outside the team reads no team content.** The admin sets up the team and sees the run status of its reviews, with no content.
 - **This replaces these clauses:**
   - § Decision drivers: "and the workspace's staff".
+  - § What this does not decide: staff visibility is no longer one of the open questions.
   - Decision 3: "For a read, the staff role also passes".
   - Decision 7: no staff view of team observations exists.
   - § Confirmation: a staff route returns no team observation.
