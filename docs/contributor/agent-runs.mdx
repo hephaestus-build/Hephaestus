@@ -327,6 +327,8 @@ A session's place is its practice's place in the attempt's assignments, which th
 The gateway takes that place from the practice that the session names, and only for a practice of the attempt.
 A review's composition does not wait behind the measurements of a wider review.
 If two workspaces have the same number of granted calls, the workspace whose last grant in that band is older goes first.
+Calls without a workspace count as two workspaces here: the instance calls, and the personal AI calls.
+Thus, personal AI calls in flight do not move a waiting draft back.
 Every physical call joins this queue, including composition.
 
 A background call that waits rises one band for each `hephaestus.agent.capacity.permit-aging`, 30 seconds by default.

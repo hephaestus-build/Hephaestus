@@ -756,6 +756,43 @@ tests:
               summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a personal call of unknown cost fires the alert while it counts, with no refusal and on any server
+    interval: 1m
+    input_series:
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="personal_conversation"}'
+        values: "0 0 1x30 0x10"
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server-b:9090",source="personal_conversation"}'
+        values: "0x42"
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="probe"}'
+        values: "0x42"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 40m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+
+  - name: a probe of unknown cost does not fire the personal unknown cost alert
+    interval: 1m
+    input_series:
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="probe"}'
+        values: "3x30"
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="personal_conversation"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+
   - name: personal grants refused only for unbounded calls never fire the unknown cost alert
     interval: 1m
     input_series:

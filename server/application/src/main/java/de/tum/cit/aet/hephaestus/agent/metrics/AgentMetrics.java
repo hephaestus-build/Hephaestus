@@ -81,6 +81,11 @@ public final class AgentMetrics {
      * means that a personal call of this month has an unknown cost, which stops every personal call.
      */
     public static final String LLM_PERSONAL_GRANTS = "llm.personal.grants";
+    /**
+     * This UTC month's calls of unknown cost, by {@code source}: {@code personal_conversation} or {@code probe}. One
+     * personal call of unknown cost refuses every personal call until a trusted measurement prices it.
+     */
+    public static final String LLM_USAGE_UNKNOWN_COST_CALLS = "llm.usage.unknown.cost.calls";
 
     public static final String LLM_BUDGET_BLOCKED = "llm.budget.blocked";
     public static final String LLM_BUDGET_EXHAUSTED = "llm.budget.exhausted";

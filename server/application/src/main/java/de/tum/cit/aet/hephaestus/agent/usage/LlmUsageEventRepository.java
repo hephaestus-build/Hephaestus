@@ -98,6 +98,28 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     PersonalSpend personalSpend(
             @Param("accountId") long accountId, @Param("from") Instant from, @Param("to") Instant to);
 
+    /**
+     * This UTC month's calls of unknown cost, by source: personal calls, as {@link #personalSpend} reads them, and
+     * probes. The database clock sets the month.
+     */
+    @WorkspaceAgnostic("Counts calls of the whole instance; the count names no workspace")
+    @Query(
+            value = "SELECT e.source_type AS source, count(*) AS calls FROM llm_usage_event e WHERE " + UNKNOWN
+                    + " AND (e.source_type = 'PROBE' OR (e.source_type = 'PERSONAL_CONVERSATION'"
+                    + " AND e.workspace_id IS NULL AND e.funding_source = 'INSTANCE'))"
+                    + " AND e.occurred_at >= date_trunc('month', timezone('UTC', now())) AT TIME ZONE 'UTC'"
+                    + " AND e.occurred_at < (date_trunc('month', timezone('UTC', now())) + interval '1 month')"
+                    + " AT TIME ZONE 'UTC' GROUP BY e.source_type",
+            nativeQuery = true)
+    List<UnknownCostCalls> unknownCostCallsThisMonth();
+
+    /** One row of {@link #unknownCostCallsThisMonth}. */
+    interface UnknownCostCalls {
+        String getSource();
+
+        long getCalls();
+    }
+
     /** One row of {@link #personalSpend}. */
     interface PersonalSpend {
         BigDecimal getShared();
@@ -191,14 +213,15 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     /**
      * Settles the open calls without a run whose deadline passed: capability probes and personal AI calls. A settled call
      * keeps its upper bound, so a personal call still counts against both personal caps at its bound, never as an
-     * unknown cost. A late measurement by call id still replaces the bound.
+     * unknown cost. A late measurement by call id still replaces the bound. Neither kind has a run, and {@code run_id IS
+     * NULL} lets the query use {@code idx_llm_usage_runless_open}.
      */
     @WorkspaceAgnostic("Recovery settles the expired calls of capability probes and of the personal purse")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION')
+        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION')
           AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
