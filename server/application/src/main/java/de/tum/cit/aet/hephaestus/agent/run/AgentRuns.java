@@ -255,7 +255,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AgentRunRef continueExpired(AgentRunFence fence, Duration delay, Duration executionWindow) {
-        if (runs.endExpiredForContinuation(fence.runId(), fence.workspaceId(), fence.epoch(), timing.read(false)) != 1)
+        if (runs.endExpiredForContinuation(fence.runId(), fence.workspaceId(), fence.epoch(), timing.read()) != 1)
             throw new StaleRunException(fence);
         int calls = runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch());
         TransactionCallbacks.afterCommit(() -> settled(calls));
@@ -340,7 +340,7 @@ public class AgentRuns {
                         capacity.leaseTtl().toSeconds(),
                         capacity.turnLeaseTtl().toSeconds(),
                         capacity.bandAging().toSeconds(),
-                        timing.read(kinds.contains(AgentRunKind.DIGEST)))
+                        timing.read())
                 .map(this::leased);
     }
 
@@ -387,8 +387,7 @@ public class AgentRuns {
                         offered.stream().map(Enum::name).toList(),
                         capacity.leaseTtl().toSeconds(),
                         capacity.turnLeaseTtl().toSeconds(),
-                        timing.readSubjects(
-                                offered.contains(AgentRunKind.DIGEST), List.of(workspaceId), List.of(concurrencyKey)))
+                        timing.read())
                 .map(this::leased);
     }
 
@@ -421,7 +420,7 @@ public class AgentRuns {
                         offset,
                         limit,
                         capacity.bandAging().toSeconds(),
-                        timing.read(kinds.contains(AgentRunKind.DIGEST)))
+                        timing.read())
                 .stream()
                 .map(row -> new DueRun(
                         new AgentRunRef(row.getId(), row.getWorkspaceId()),
@@ -439,10 +438,7 @@ public class AgentRuns {
         if (kinds.isEmpty() || workspaceIds.isEmpty() || subjectKeys.isEmpty()) return List.of();
         return runs
                 .findDueOfSubjects(
-                        kinds.stream().map(AgentRunKind::name).toList(),
-                        workspaceIds,
-                        subjectKeys,
-                        timing.readSubjects(kinds.contains(AgentRunKind.DIGEST), workspaceIds, subjectKeys))
+                        kinds.stream().map(AgentRunKind::name).toList(), workspaceIds, subjectKeys, timing.read())
                 .stream()
                 .map(row -> new DueRun(
                         new AgentRunRef(row.getId(), row.getWorkspaceId()),
@@ -471,7 +467,7 @@ public class AgentRuns {
                 fence.epoch(),
                 capacity.leaseTtl().toSeconds(),
                 capacity.turnLeaseTtl().toSeconds(),
-                timing.read(false));
+                timing.read());
     }
 
     /** The clock that bounds conversation work, including work replayed at a scenario time. */

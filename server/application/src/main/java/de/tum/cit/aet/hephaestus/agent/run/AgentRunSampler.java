@@ -109,7 +109,7 @@ public class AgentRunSampler {
             Map<Slot, Long> counts = new HashMap<>();
             Map<Subject, Long> dueCounts = new HashMap<>();
             Map<Subject, Long> ages = new HashMap<>();
-            for (AgentRunRepository.OpenRow row : runs.open(timing.read(true))) {
+            for (AgentRunRepository.OpenRow row : runs.open(timing.read())) {
                 AgentRunKind kind = AgentRunKind.valueOf(row.getKind());
                 AgentRunBand band = AgentRunBand.valueOf(row.getBand());
                 String hold = row.getHoldReason();

@@ -45,7 +45,7 @@ class RunEvaluationWork implements EvaluationWork {
             claimable.add(id);
             items.add(new Item("agent_run", id, "CLAIMABLE", null));
         }
-        for (Row row : repository.findEvaluationWork(workspaceIds, timing.read(false))) {
+        for (Row row : repository.findEvaluationWork(workspaceIds, timing.read())) {
             if (claimable.contains(row.getId())) continue;
             var due = row.getFutureDueAt();
             String state = "QUEUED".equals(row.getState()) && due == null ? "QUEUED_NOT_CLAIMABLE" : row.getState();
