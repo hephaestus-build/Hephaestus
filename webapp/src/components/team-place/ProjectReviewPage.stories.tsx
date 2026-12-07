@@ -33,7 +33,26 @@ const READY: ProjectReviewState = {
 	review: LATER_REVIEW_THREAD,
 	observations: { status: "ready", observations: OBSERVATIONS },
 	coverageLink: <a href="#coverage" />,
-	comparison: { status: "ready", kind: "first" },
+	// Version 2 has an earlier review in the history, so the page compares the two.
+	comparison: {
+		status: "ready",
+		kind: "changes",
+		partial: false,
+		changes: [
+			{
+				id: "p1000000-0000-4000-8000-000000000001",
+				practiceName: "Name the people the journey serves",
+				summary: "The caregiver from the brief has no lane.",
+				state: "NEW",
+			},
+			{
+				id: "p1000000-0000-4000-8000-000000000009",
+				practiceName: "Name the people the journey serves",
+				summary: "The second persona has no name.",
+				state: "ABSENT",
+			},
+		],
+	},
 };
 
 const meta = preview.meta({
