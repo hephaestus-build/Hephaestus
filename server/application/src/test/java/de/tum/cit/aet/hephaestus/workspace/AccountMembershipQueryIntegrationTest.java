@@ -244,25 +244,30 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPageOnlyCurrentViewableAccountsInDisplayNameOrder() {
+    void shouldPageCurrentNonDeletedAccountsForRedactionInDisplayNameOrder() {
         var first = accounts.saveAndFlush(new Account("Alpha developer"));
         var firstMember = membership(first, "bounded-account-page");
         var workspace = firstMember.getWorkspace();
         var second = accounts.saveAndFlush(new Account("Bravo developer"));
         var third = accounts.saveAndFlush(new Account("Charlie developer"));
-        var deleting = accounts.saveAndFlush(new Account("Deleted developer"));
+        var deleting = accounts.saveAndFlush(new Account("Alpine developer"));
         deleting.startDeletion(Instant.now());
         accounts.saveAndFlush(deleting);
+        var deleted = accounts.saveAndFlush(new Account("Deleted developer"));
+        deleted.startDeletion(Instant.now());
+        deleted.markDeleted();
+        accounts.saveAndFlush(deleted);
         var former = accounts.saveAndFlush(new Account("Former developer"));
         addMember(workspace, second, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, third, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, deleting, Membership.WorkspaceRole.MEMBER, null);
+        addMember(workspace, deleted, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
         membership(accounts.saveAndFlush(new Account("Foreign developer")), "foreign-bounded-page");
         var page = memberships.findViewableAccountIds(workspace.getId(), PageRequest.of(1, 1));
-        assertThat(page.getTotalElements()).isEqualTo(3);
-        assertThat(page.getTotalPages()).isEqualTo(3);
-        assertThat(page.getContent()).containsExactly(second.getId());
+        assertThat(page.getTotalElements()).isEqualTo(4);
+        assertThat(page.getTotalPages()).isEqualTo(4);
+        assertThat(page.getContent()).containsExactly(deleting.getId());
     }
 
     @Test

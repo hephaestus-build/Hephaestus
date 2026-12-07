@@ -335,6 +335,86 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldCollectColleagueNameAndEmailLocalPartWhenErasureIsRunning() {
+        Member reporter = user("feedback-erasing-colleague");
+        long colleagueId = addColleague(reporter, "Avery Cedar", "avery-cedar");
+        UUID requestId = startErasure(colleagueId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(knownIdentities.of(reporter.accountId()).names()).contains("Avery Cedar", "avery-cedar");
+    }
+
+    @Test
+    void shouldCollectColleagueNameAndEmailLocalPartWhenErasureFailed() {
+        Member reporter = user("feedback-colleague-erasure-failed");
+        long colleagueId = addColleague(reporter, "Avery Cedar", "avery-cedar");
+        UUID requestId = startErasure(colleagueId);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED', failure_code='SELECTION_INCOMPLETE' WHERE id=?",
+                requestId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(accounts.findById(colleagueId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertThat(knownIdentities.of(reporter.accountId()).names()).contains("Avery Cedar", "avery-cedar");
+    }
+
+    @Test
+    void shouldKeepReportPrivateWhenItNamesAColleagueWhoseErasureIsRunning() {
+        Member reporter = user("feedback-about-erasing-colleague");
+        long colleagueId = addColleague(reporter, "Avery Cedar", "avery-cedar");
+        startErasure(colleagueId);
+        send(reporter, "Avery Cedar noticed that dark mode resets after sign-out.")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        var report = feedback.findAllByAccountId(reporter.accountId()).getFirst();
+        var draft = new Draft(
+                Draft.Disposition.ISSUE,
+                Draft.Type.BUG,
+                "Dark mode resets",
+                "Dark mode resets after sign-out.",
+                "Dark mode should persist.",
+                List.of("Choose dark mode", "Sign out"),
+                "",
+                "",
+                List.of(),
+                "",
+                null,
+                false,
+                false,
+                true,
+                Draft.Confidence.HIGH);
+
+        var outcome = RoutingGate.evaluate(
+                true, true, true, report.getMessage(), knownIdentities.of(report.getAccountId()), "", draft, false);
+
+        assertThat(outcome.decision().route()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(outcome.decision().reason()).isEqualTo(FilingReason.REDACTION);
+        assertThat(outcome.original().text()).isEqualTo("[name removed] noticed that dark mode resets after sign-out.");
+    }
+
+    @Test
+    void shouldExcludeNamesAndEmailLocalPartsWhenMembersLeftOrTheirAccountsWereDeleted() {
+        Member reporter = user("feedback-former-and-deleted-colleagues");
+        addColleague(reporter, "Riley Rowan", "riley-rowan");
+        long formerId = addColleague(reporter, "Avery Cedar", "avery-cedar");
+        var former = workspaceMembershipRepository
+                .findByWorkspace_IdAndId_AccountId(reporter.workspace().getId(), formerId)
+                .orElseThrow();
+        former.setLeftAt(Instant.now());
+        workspaceMembershipRepository.saveAndFlush(former);
+        long deletedId = addColleague(reporter, "Morgan Birch", "morgan-birch");
+        var deleted = accounts.findById(deletedId).orElseThrow();
+        deleted.startDeletion(Instant.now());
+        deleted.markDeleted();
+        accounts.saveAndFlush(deleted);
+
+        assertThat(knownIdentities.of(reporter.accountId()).names())
+                .contains("Riley Rowan", "riley-rowan")
+                .doesNotContain("Avery Cedar", "avery-cedar", "Morgan Birch", "morgan-birch");
+    }
+
+    @Test
     @WithUser
     void shouldDenyAdministrationToRegularUsers() {
         webTestClient
@@ -566,6 +646,22 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .headers(member.headers())
                 .bodyValue(Map.of("kind", "IDEA", "message", message))
                 .exchange();
+    }
+
+    private long addColleague(Member reporter, String displayName, String emailLocalPart) {
+        var account = new Account(displayName);
+        account.setPrimaryEmail(emailLocalPart + "@example.com");
+        long accountId = Objects.requireNonNull(accounts.saveAndFlush(account).getId());
+        workspaceMembershipService.createMembership(reporter.workspace(), accountId, Membership.WorkspaceRole.MEMBER);
+        return accountId;
+    }
+
+    private UUID startErasure(long accountId) {
+        long adminId = Objects.requireNonNull(persistInstanceAdmin("Feedback administrator").getId());
+        UUID requestId = personData.preview(adminId, accountId, List.of()).request().getId();
+        personData.requestErasure(requestId, adminId, false, false);
+        assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        return requestId;
     }
 
     /** One workspace whose admin member is a real account, so the same token can author and answer. */
