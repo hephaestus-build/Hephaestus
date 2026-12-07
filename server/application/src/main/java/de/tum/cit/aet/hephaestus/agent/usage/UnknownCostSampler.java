@@ -40,7 +40,8 @@ public class UnknownCostSampler {
             Gauge.builder(AgentMetrics.LLM_USAGE_UNKNOWN_COST_CALLS, count, AtomicLong::get)
                     .description("This UTC month's model calls whose cost nobody knows, by source")
                     .tag("source", source.name().toLowerCase(Locale.ROOT))
-                    // Micrometer holds a gauge's value weakly; the registry must own it or the series reads NaN after a GC.
+                    // Micrometer holds a gauge's value weakly; the registry must own it or the series reads NaN after a
+                    // GC.
                     .strongReference(true)
                     .register(meters);
         }
@@ -54,7 +55,9 @@ public class UnknownCostSampler {
                 counts.put(UsageSourceType.valueOf(row.getSource()), row.getCalls());
             calls.forEach((source, count) -> count.set(counts.getOrDefault(source, 0L)));
         } catch (RuntimeException failed) {
-            log.warn("Could not count this month's model calls of unknown cost; the gauge keeps its last values", failed);
+            log.warn(
+                    "Could not count this month's model calls of unknown cost; the gauge keeps its last values",
+                    failed);
         }
     }
 }

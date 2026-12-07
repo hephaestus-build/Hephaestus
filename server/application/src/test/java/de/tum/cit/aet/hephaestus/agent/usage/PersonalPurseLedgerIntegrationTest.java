@@ -109,11 +109,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
             personal(ada, "ENDED", "UNPRICED", null, null, now);
             personal(ada, "OPEN", "UNPRICED", null, "0.50", now);
             personal(ada, "ENDED", "UNPRICED", null, null, now.minus(Duration.ofDays(40)));
-            jdbc.update(
-                    "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
-                            + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,"
-                            + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
-                            + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
+            jdbc.update("INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
+                    + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,"
+                    + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
+                    + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
 
             sampler.sample();
 
@@ -163,8 +162,8 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         transactions.executeWithoutResult(tx -> ledger.settleAbandonedInstanceCalls());
         assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
 
-        Boolean measured = transactions.execute(
-                tx -> recorder.complete(abandoned, null, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0)));
+        Boolean measured = transactions.execute(tx ->
+                recorder.complete(abandoned, null, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0)));
 
         assertThat(measured).isTrue();
         assertThat(column(abandoned, "call_state")).isEqualTo("ENDED");
