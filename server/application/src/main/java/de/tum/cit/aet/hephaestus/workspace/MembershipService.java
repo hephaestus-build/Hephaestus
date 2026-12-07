@@ -40,8 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RequiredArgsConstructor
 public class MembershipService {
-    private static final String ERASING = "a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,"
-            + "de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)";
+    private static final String ERASING =
+            "a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,"
+                    + "de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)";
 
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
@@ -347,7 +348,8 @@ public class MembershipService {
                                             + " THEN 'Unnamed account' ELSE COALESCE(NULLIF(TRIM(a.displayName),''),"
                                             + "NULLIF(TRIM(u.name),''),NULLIF(TRIM(u.login),''),'Unnamed account') END)");
                         case "username" ->
-                            JpaSort.unsafe(order.getDirection(), "CASE WHEN " + ERASING + " THEN NULL ELSE u.login END");
+                            JpaSort.unsafe(
+                                    order.getDirection(), "CASE WHEN " + ERASING + " THEN NULL ELSE u.login END");
                         default ->
                             Sort.by(order.withProperty(PropertyPath.from(order.getProperty(), Membership.class)
                                     .toDotPath()));
