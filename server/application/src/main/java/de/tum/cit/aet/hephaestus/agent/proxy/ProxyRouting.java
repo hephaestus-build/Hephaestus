@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -73,6 +74,8 @@ public record ProxyRouting(
      *     the row now.
      * @param runId the run whose claim authenticated this attempt
      * @param workspaceId the job's workspace when the call was authenticated. {@code null} for a conversation turn
+     * @param personal the lease credential of a personal attempt's call, which every check of the call presents; {@code
+     *     null} for any other call
      */
     public record BilledAttempt(
             UsageSourceType sourceType,
@@ -80,7 +83,23 @@ public record ProxyRouting(
             int number,
             @Nullable UUID runId,
             @Nullable Long workspaceId,
-            @Nullable Integer draftEpoch) {
+            @Nullable Integer draftEpoch,
+            @Nullable PersonalAttemptCredential personal) {
+
+        public BilledAttempt {
+            if ((sourceType == UsageSourceType.PERSONAL_CONVERSATION) != (personal != null))
+                throw new IllegalArgumentException("Only a personal call carries a personal credential");
+        }
+
+        public BilledAttempt(
+                UsageSourceType sourceType,
+                UUID sourceId,
+                int number,
+                @Nullable UUID runId,
+                @Nullable Long workspaceId,
+                @Nullable Integer draftEpoch) {
+            this(sourceType, sourceId, number, runId, workspaceId, draftEpoch, null);
+        }
 
         public BilledAttempt(
                 UsageSourceType sourceType,
@@ -95,10 +114,15 @@ public record ProxyRouting(
             this(sourceType, sourceId, number, runId, null);
         }
 
-        /** The claim of the run that this attempt holds: a turn's attempt is its epoch, a review's is one less. */
+        /**
+         * The claim of the run that this attempt holds: a turn's attempt is its epoch, as is a personal attempt's lease
+         * epoch, and a review's is one less.
+         */
         public int epoch() {
             if (draftEpoch != null) return draftEpoch;
-            return sourceType == UsageSourceType.CONVERSATION_TURN ? number : ReviewRunKind.epoch(number);
+            return sourceType == UsageSourceType.CONVERSATION_TURN || sourceType == UsageSourceType.PERSONAL_CONVERSATION
+                    ? number
+                    : ReviewRunKind.epoch(number);
         }
     }
 

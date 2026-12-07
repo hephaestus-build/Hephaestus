@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.io.Serial;
@@ -47,6 +48,7 @@ class ProxyRoutingService {
     private final LlmModelResolver models;
     private final AgentRunAuthority authority;
     private final ConversationSandboxRevocations revocations;
+    private final PersonalCallCheck personal;
 
     ProxyRoutingService(
             ReviewJobRepository jobs,
@@ -58,7 +60,9 @@ class ProxyRoutingService {
             ProductFeedbackDraftCalls drafts,
             LlmModelResolver models,
             AgentRunAuthority authority,
-            ConversationSandboxRevocations revocations) {
+            ConversationSandboxRevocations revocations,
+            PersonalCallCheck personal) {
+        this.personal = personal;
         this.models = models;
         this.revocations = revocations;
         this.authority = authority;
@@ -72,14 +76,15 @@ class ProxyRoutingService {
     }
 
     /**
-     * The band of the call, for its pool: a conversation turn is interactive, a review's composition is batch, and any
-     * other review call takes the band of the review's origin.
+     * The band of the call, for its pool: a conversation turn and a personal call are interactive, a review's
+     * composition is batch, and any other review call takes the band of the review's origin.
      *
      * @throws ResponseStatusException 409 when the call's review no longer exists
      */
     AgentRunBand band(ProxyRouting routing) {
         if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                 || routing.attempt().sourceType() == UsageSourceType.PROBE) return AgentRunBand.BACKGROUND;
+        if (routing.attempt().sourceType() == UsageSourceType.PERSONAL_CONVERSATION) return AgentRunBand.INTERACTIVE;
         if (routing.conversationTurn()) {
             var attempt = routing.attempt();
             if (attempt.runId() == null || routing.workspaceId() == null) throw attemptEnded();
@@ -106,6 +111,9 @@ class ProxyRoutingService {
                     && drafts.waits(attempt.sourceId(), attempt.number());
         if (attempt.sourceType() == UsageSourceType.PROBE)
             return routing.workDeadline() != null && Instant.now().isBefore(routing.workDeadline());
+        // Also while the call waits for its pool, so a Stop frees the wait.
+        PersonalAttemptCredential credential = attempt.personal();
+        if (credential != null) return personal.leaseHeld(credential);
         UUID lease = attempt.runId();
         Long workspace = routing.workspaceId();
         if (lease == null || workspace == null) return false;
@@ -118,14 +126,22 @@ class ProxyRoutingService {
      * The authorization recheck at model dispatch (ADR 0134): the proxy's refusal when the run's authority narrowed
      * since the work was requested, and the run ended, or when the claim no longer holds the run. {@code null} while
      * both hold. A capability probe serves no one's request, and a report draft is instance work that carries no
-     * workspace authority. A call without a run or workspace never owns its attempt, so {@link #ownsAttempt} has
-     * refused it.
+     * workspace authority. A personal call asks the grant of its attempt's reads instead, after the wait and before its
+     * dispatch grant, so a revoke stops the next call of a running attempt. A call without a run or workspace never
+     * owns its attempt, so {@link #ownsAttempt} has refused it.
      */
     @Nullable
     ProxyRefusal dispatchRefusal(ProxyRouting routing) {
         var attempt = routing.attempt();
         if (attempt.sourceType() == UsageSourceType.PROBE
                 || attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return null;
+        PersonalAttemptCredential credential = attempt.personal();
+        if (credential != null)
+            return switch (personal.beforeCall(credential)) {
+                case NOT_NEEDED, HELD -> null;
+                case ENDED -> ProxyRefusal.PERSONAL_GRANT_ENDED;
+                case BUSY -> ProxyRefusal.PERSONAL_GRANT_BUSY;
+            };
         UUID run = attempt.runId();
         Long workspace = routing.workspaceId();
         if (run == null || workspace == null) return null;

@@ -21,7 +21,8 @@ import reactor.netty.http.client.HttpClient;
 
 /**
  * The server sends a model request only through the model proxy, which fences, bills and bounds it. Every agent loop
- * runs on Pi in a sandbox. The capability probe is the only server-side caller of the proxy's sender. The proxy's upstream sender is package-private, so the compiler keeps other code from it. A class
+ * runs on Pi in a sandbox. The capability probe and the personal call port are the only server-side callers of the
+ * proxy's sender. The proxy's upstream sender is package-private, so the compiler keeps other code from it. A class
  * outside the proxy that read the provider key of a resolved model could call the model past every one of those checks.
  * Connection setup still reads a stored key for its metadata lookups (`LlmConnectionProbeService`), which call no model.
  */
@@ -29,6 +30,9 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String PROXY = "de.tum.cit.aet.hephaestus.agent.proxy..";
 
     private static final String PROXY_SERVICE = "de.tum.cit.aet.hephaestus.agent.proxy.LlmProxyService";
+
+    /** Package-private, so named here. */
+    private static final String PERSONAL_GATEWAY = "de.tum.cit.aet.hephaestus.agent.proxy.PersonalModelGateway";
 
     /** A call and a method reference both count: either hands the key to the caller. */
     static final ArchRule ONLY_THE_PROXY_READS_A_MODEL_KEY = noClasses()
@@ -42,10 +46,15 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
                             && access.getName().equals("apiKey")))
             .because("only the model proxy authenticates a model call");
 
-    /** No other JVM caller can make a model call on its own routing, including report drafting. */
-    static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()
+    /**
+     * No other JVM caller can make a model call on its own routing, including report drafting. A personal call holds a
+     * lease, which the proxy checks before each call.
+     */
+    static final ArchRule ONLY_PROBES_AND_PERSONAL_CALLS_ENTER_IN_PROCESS = noClasses()
             .that()
             .doNotHaveFullyQualifiedName(LlmModelProbeGateway.class.getName())
+            .and()
+            .doNotHaveFullyQualifiedName(PERSONAL_GATEWAY)
             .and()
             .doNotHaveFullyQualifiedName(PROXY_SERVICE)
             .should()
@@ -93,9 +102,9 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    @DisplayName("only capability probes can enter the model proxy without a run")
-    void onlyProbesEnterWithoutARun() {
-        ONLY_PROBES_ENTER_WITHOUT_A_RUN.check(classes);
+    @DisplayName("only capability probes and personal calls enter the model proxy in process")
+    void onlyProbesAndPersonalCallsEnterInProcess() {
+        ONLY_PROBES_AND_PERSONAL_CALLS_ENTER_IN_PROCESS.check(classes);
     }
 
     @Test
