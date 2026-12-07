@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ import {
 } from "./check-changelog-immutability.ts";
 import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
-import { repositoryCli } from "./lib/process.ts";
+import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 import { PUSH_CHECK_ENV, pushStaticTasks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
 import { orderProblem, readQueue } from "./reorder-migrations.ts";
@@ -303,14 +303,108 @@ export function changelogProblems(
 	return violations(read(base), read("HEAD"));
 }
 
-/** The base revision, and whether a failed check lets the next one run. */
-export function parsePushArguments(args: readonly string[]): { base: string; keepGoing: boolean } {
+/**
+ * The base revision, whether a failed check lets the next one run, and whether the run only prints
+ * what it would select.
+ */
+export function parsePushArguments(args: readonly string[]): {
+	base: string;
+	keepGoing: boolean;
+	plan: boolean;
+} {
 	const keepGoing = args.includes("--keep-going");
-	try {
-		return { base: parseBase(args.filter((arg) => arg !== "--keep-going")), keepGoing };
-	} catch {
-		throw new Error("Usage: vp run check:push [--base <revision>] [--keep-going]");
+	const plan = args.includes("--plan");
+	const usage = "Usage: vp run check:push [--base <revision>] [--keep-going | --plan]";
+	if (keepGoing && plan) {
+		throw new Error(usage);
 	}
+	try {
+		return {
+			base: parseBase(args.filter((arg) => arg !== "--keep-going" && arg !== "--plan")),
+			keepGoing,
+			plan,
+		};
+	} catch {
+		throw new Error(usage);
+	}
+}
+
+/** What a push from this checkout selects. `main` runs it, and `--plan` only prints it. */
+export interface PushPlan {
+	base: string;
+	head: string;
+	/** The merge base with `base`, or undefined when there is none and every scope is selected. */
+	shared: string | undefined;
+	paths: string[] | undefined;
+	/** Whether uncommitted or untracked changes contributed to the paths. */
+	dirty: boolean;
+	scopes: string[];
+	reason: string;
+	tasks: string[];
+	tests: string[];
+	frontend: string[][];
+	/** Whether the push changes a migration, so the hook checks the order against the live queue. */
+	migrations: boolean;
+	/** Whether the hook compares the changelog with the merge base. */
+	changelog: boolean;
+}
+
+export function pushPlan(base: string, cwd = process.cwd()): PushPlan {
+	let shared: string | undefined;
+	let paths: string[] | undefined;
+	try {
+		shared = mergeBase(base, cwd);
+		paths = changedPaths(base, cwd);
+	} catch {
+		// No usable merge base: every scoped check runs, as the hook announces.
+	}
+	// A repository without a commit has no HEAD; the plan then says so instead of failing.
+	const read = (...args: string[]) => {
+		try {
+			return execFileSync("git", args, {
+				cwd,
+				encoding: "utf8",
+				maxBuffer: CAPTURE_LIMIT_BYTES,
+				stdio: ["ignore", "pipe", "ignore"],
+			}).trim();
+		} catch {
+			return "";
+		}
+	};
+	return {
+		base,
+		head: read("rev-parse", "HEAD"),
+		shared,
+		paths,
+		dirty: read("status", "--porcelain", "--untracked-files=normal") !== "",
+		scopes: pushScopes(paths),
+		reason: pushScopeReason(paths),
+		tasks: pushTasks(paths),
+		tests: focusedTests(paths ?? [], cwd),
+		frontend: frontendCommands(paths, cwd),
+		migrations: paths?.some((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)) === true,
+		changelog: paths !== undefined && shared !== undefined,
+	};
+}
+
+const listed = (items: readonly string[]) => (items.length === 0 ? "none" : items.join(", "));
+
+/** The plan as the lines that `vp run check:push --plan` prints. */
+export function formatPlan(plan: PushPlan): string {
+	return [
+		"Push plan. It selects what the pre-push hook would run now; it certifies nothing, and the hook still runs every check.",
+		`Base: ${plan.base}, merge base ${plan.shared === undefined ? "none (every scope is selected)" : plan.shared.slice(0, 10)}`,
+		`Head: ${plan.head === "" ? "unknown" : plan.head.slice(0, 10)}${plan.dirty ? ", with uncommitted or untracked changes" : ", clean"}`,
+		`Changed paths: ${plan.paths === undefined ? "unknown" : plan.paths.length}`,
+		`Scopes: ${listed(plan.scopes)}${/, because .+$/u.exec(plan.reason)?.[0] ?? ""}`,
+		`Server scope: ${plan.scopes.includes("server") ? "yes" : "no"}`,
+		`Static tasks: ${listed(plan.tasks)}`,
+		`Focused Node tests: ${listed(plan.tests)}`,
+		`Frontend unit selection: ${plan.frontend.length === 0 ? "none" : plan.frontend.map((command) => command.join(" ")).join("; ")}`,
+		`Migration order: ${plan.migrations ? "checked at push, against the live merge queue" : "not applicable"}`,
+		`Changelog immutability: ${plan.changelog ? "checked at push, against the merge base" : "not applicable"}`,
+		"Release-note rules: checked at push",
+	].join("\n");
 }
 
 /**
@@ -457,25 +551,27 @@ export async function runUnlessStalled(
 }
 
 async function main(): Promise<void> {
-	const { base, keepGoing } = parsePushArguments(process.argv.slice(2));
+	const { base, keepGoing, plan: planOnly } = parsePushArguments(process.argv.slice(2));
+	const plan = pushPlan(base);
+	if (planOnly) {
+		console.log(formatPlan(plan));
+		return;
+	}
 	const failures = pushFailures(keepGoing);
-	let paths: string[] | undefined;
-	let shared: string | undefined;
+	const { paths, shared } = plan;
 	let since = "";
-	try {
-		shared = mergeBase(base);
-		paths = changedPaths(base);
-		since = ` since ${shared.slice(0, 10)}, the merge base with ${base}`;
-	} catch {
+	if (shared === undefined) {
 		console.log(
 			`No usable merge base with ${base}; selecting all scoped checks and frontend unit projects without fetching.`,
 		);
+	} else {
+		since = ` since ${shared.slice(0, 10)}, the merge base with ${base}`;
 	}
 	console.log(
 		`Push checks for ${paths === undefined ? "every changed path" : `${paths.length} changed ${paths.length === 1 ? "path" : "paths"}`}${since}: ${pushScopeReason(paths)}.`,
 	);
 	// First, because it takes milliseconds and otherwise fails only in the merge queue.
-	if (paths?.some((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)) === true) {
+	if (plan.migrations) {
 		let queued: string[] = [];
 		try {
 			queued = readQueue(process.cwd());
@@ -492,7 +588,7 @@ async function main(): Promise<void> {
 	}
 	// Milliseconds, and otherwise CI's. Against the merge base, not the tip of the base, so that a branch behind
 	// main is not blamed for main's newer migrations.
-	if (paths !== undefined && shared !== undefined) {
+	if (plan.changelog && paths !== undefined && shared !== undefined) {
 		const problems = changelogProblems(paths, shared);
 		if (problems.length > 0) {
 			console.error(
@@ -516,7 +612,7 @@ async function main(): Promise<void> {
 		);
 		failures.record("release-note rules", 1);
 	}
-	const tasks = pushTasks(paths);
+	const { tasks } = plan;
 	if (tasks.length === 0) {
 		failures.finish();
 		console.log("No changes detected; no push checks ran.");
@@ -527,7 +623,7 @@ async function main(): Promise<void> {
 	for (const task of tasks) {
 		failures.record(task, run(process.execPath, [cli, "run", task]));
 	}
-	const tests = focusedTests(paths ?? []);
+	const { tests } = plan;
 	if (tests.length > 0) {
 		console.log(`Focused Node tests, one file worker: ${tests.join(", ")}`);
 		failures.record(
@@ -535,7 +631,7 @@ async function main(): Promise<void> {
 			run(process.execPath, ["--test", "--test-concurrency=1", ...tests]),
 		);
 	}
-	for (const command of frontendCommands(paths)) {
+	for (const command of plan.frontend) {
 		console.log(`Frontend unit selection: ${command.join(" ")}`);
 		failures.record(command.join(" "), await runUnlessStalled(process.execPath, [cli, ...command]));
 	}
