@@ -657,8 +657,10 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private UUID startErasure(long accountId) {
-        long adminId = Objects.requireNonNull(persistInstanceAdmin("Feedback administrator").getId());
-        UUID requestId = personData.preview(adminId, accountId, List.of()).request().getId();
+        long adminId = Objects.requireNonNull(
+                persistInstanceAdmin("Feedback administrator").getId());
+        UUID requestId =
+                personData.preview(adminId, accountId, List.of()).request().getId();
         personData.requestErasure(requestId, adminId, false, false);
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
         return requestId;
