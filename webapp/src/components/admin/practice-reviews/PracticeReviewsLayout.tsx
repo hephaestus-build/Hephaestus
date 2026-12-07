@@ -35,6 +35,7 @@ const NO_COUNTS: ReviewTabCounts = {};
 
 export interface PracticeReviewsLayoutProps {
 	workspaceSlug: string;
+	back?: ReactNode;
 	/**
 	 * The count behind each list tab's name, under the shared scope. The overview has none: it is not
 	 * a list.
@@ -50,6 +51,7 @@ export interface PracticeReviewsLayoutProps {
 
 export function PracticeReviewsLayout({
 	workspaceSlug,
+	back,
 	counts = NO_COUNTS,
 	selection,
 	children,
@@ -60,6 +62,7 @@ export function PracticeReviewsLayout({
 			<GlobalScopeSlot element={scopeElement} selection={selection}>
 				<div className="space-y-4">
 					<PageHeader
+						back={back}
 						icon={<ClipboardCheckIcon />}
 						title="Practice reviews"
 						description="What the reviews need from you, what they did, and what became of their feedback."

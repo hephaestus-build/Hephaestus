@@ -14,6 +14,7 @@ import { WorkspaceSettingsPage } from "@/components/admin/settings/WorkspaceSett
 import { WorkspaceSetupSummary } from "@/components/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/components/admin/settings/WorkspaceSupportResourcesSection";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,13 +38,23 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 	component: AdminSettings,
 });
 
-const PAGE_HEADER = (
-	<PageHeader
-		icon={<Settings2 />}
-		title="Workspace settings"
-		description="What this workspace offers its members, and its lifecycle."
-	/>
-);
+/** An instance operator who administers the workspace without membership returns to the instance list. */
+function SettingsHeader() {
+	const { workspaceSlug } = Route.useParams();
+	const { administrationWorkspaceSlug } = useWorkspaceAccess();
+	const parent =
+		administrationWorkspaceSlug === undefined
+			? { path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }
+			: { path: "/admin/workspaces", name: "Workspaces" };
+	return (
+		<PageHeader
+			back={<PageBack parent={parent} />}
+			icon={<Settings2 />}
+			title="Workspace settings"
+			description="What this workspace offers its members, and its lifecycle."
+		/>
+	);
+}
 
 function AdminSettings() {
 	const {
@@ -88,7 +99,7 @@ function SuspendedSettings({
 	});
 	return (
 		<PageLayout>
-			{PAGE_HEADER}
+			<SettingsHeader />
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
@@ -176,7 +187,7 @@ function ActiveSettings() {
 
 	return (
 		<PageLayout>
-			{PAGE_HEADER}
+			<SettingsHeader />
 			{settings}
 		</PageLayout>
 	);

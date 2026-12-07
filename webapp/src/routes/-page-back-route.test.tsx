@@ -1,9 +1,10 @@
 import { createBrowserHistory } from "@tanstack/react-router";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http, type RequestHandler } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
+import type { WorkspaceMembership } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
@@ -14,6 +15,7 @@ const PROFILE = "/w/acme/practice-profile";
 const ACTIVITY = "/w/acme/activity";
 const CONVERSATION = "/w/acme/conversation";
 const DIGEST = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
+const SETTINGS = "/w/acme/admin/settings";
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
 const pages = [
@@ -25,26 +27,57 @@ const pages = [
 	{ page: "/our-work", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: DIGEST, origin: ORIGIN, parent: "Practice profile", target: PROFILE },
 	{ page: PROFILE, origin: ORIGIN, parent: "Activity", target: ACTIVITY },
+	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
 ];
-const conversationPage = { page: CONVERSATION, parent: "workspace home", target: PROFILE };
+const adminPages = [
+	{ page: SETTINGS, origin: ORIGIN, parent: "workspace home", target: PROFILE },
+	{
+		page: "/w/acme/admin/audit",
+		origin: ORIGIN,
+		parent: "Workspace settings",
+		target: SETTINGS,
+	},
+	{
+		page: "/w/acme/admin/practices/reviews/overview",
+		origin: ORIGIN,
+		parent: "Workspace settings",
+		target: SETTINGS,
+	},
+];
+const backCases = [
+	...pages.map((row) => ({ ...row, role: "MEMBER" as const })),
+	...adminPages.map((row) => ({ ...row, role: "ADMIN" as const })),
+];
+const conversationPage = {
+	page: CONVERSATION,
+	parent: "workspace home",
+	target: PROFILE,
+	role: "MEMBER" as const,
+};
 
 beforeAll(
 	async () =>
-		loadRouteCode(...pages.map(({ page }) => page), CONVERSATION, "/", "/w/acme/", ACTIVITY),
+		loadRouteCode(...backCases.map(({ page }) => page), CONVERSATION, "/", "/w/acme/", ACTIVITY),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+function memberAs(role: WorkspaceMembership["role"]) {
+	const membership = ownMembership(role);
+	return http.get("*/workspaces/acme/members/me", () =>
+		HttpResponse.json({ ...membership, account: { ...membership.account, identities: [] } }),
+	);
+}
+
+let workspaceHandlers: RequestHandler[] = [];
 
 beforeEach(() => {
 	const conversation = new ConversationFake();
 	conversation.add({ kind: "ANSWER", text: "Your weekly digest" });
-	const membership = ownMembership();
-	server.use(
-		http.get("*/workspaces", () =>
-			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
-		),
-		http.get("*/workspaces/acme/members/me", () =>
-			HttpResponse.json({ ...membership, account: { ...membership.account, identities: [] } }),
-		),
+	const acme = workspaceListItem("acme", { practicesEnabled: true });
+	workspaceHandlers = [
+		http.get("*/workspaces", () => HttpResponse.json([acme])),
+		http.get("*/workspaces/acme", () => HttpResponse.json(acme)),
 		http.get("*/workspaces/acme/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
@@ -55,8 +88,24 @@ beforeEach(() => {
 		http.get("*/user/slack/preferences", () => HttpResponse.json({ workspaces: [] })),
 		http.get("*/legal-overrides/:page", () => HttpResponse.text("Legal information.")),
 		...conversation.handlers(),
-	);
+	];
+	server.use(memberAs("MEMBER"), ...workspaceHandlers);
 });
+
+/**
+ * Gives the reader a role in acme. Back reads none of an admin page's data, so for an admin every
+ * other read of the workspace answers 404 and the page shows its error state under the header.
+ */
+function signInAs(role: WorkspaceMembership["role"]) {
+	if (role === "ADMIN") {
+		server.use(
+			http.get("*/workspaces/acme/*", () =>
+				HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
+			),
+		);
+	}
+	server.use(memberAs(role), ...workspaceHandlers);
+}
 
 let history: ReturnType<typeof createBrowserHistory> | undefined;
 
@@ -94,9 +143,10 @@ async function expectBackAndForward(
 	expect(window.history).toHaveLength(initialLength + 1);
 }
 
-it.each(pages)(
+it.each(backCases)(
 	"returns from $page to the in-app origin and leaves browser Back and Forward working",
-	async ({ page, origin }) => {
+	async ({ page, origin, role }) => {
+		signInAs(role);
 		const view = openPage(origin);
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 		await act(async () => view.router.navigate({ href: page }));
@@ -116,9 +166,10 @@ it("returns from the full conversation to the page that opened the header drawer
 	await expectBackAndForward(view, ACTIVITY, CONVERSATION);
 });
 
-it.each([...pages, conversationPage])(
+it.each([...backCases, conversationPage])(
 	"replaces a cold link to $page with its named parent",
-	async ({ page, parent, target }) => {
+	async ({ page, parent, target, role }) => {
+		signInAs(role);
 		const user = userEvent.setup();
 		const { router, initialLength } = openPage(page);
 		const back = await screen.findByRole(

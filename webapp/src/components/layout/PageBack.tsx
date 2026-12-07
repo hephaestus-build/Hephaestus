@@ -13,6 +13,13 @@ interface BackParent {
 
 export const HOME_BACK_PARENT = { path: "/", name: "Home" };
 
+export function workspaceSettingsBackParent(workspaceSlug: string): BackParent {
+	return {
+		path: `/w/${encodeURIComponent(workspaceSlug)}/admin/settings`,
+		name: "Workspace settings",
+	};
+}
+
 interface PageBackProps {
 	parent: BackParent;
 	alternateParent?: BackParent;

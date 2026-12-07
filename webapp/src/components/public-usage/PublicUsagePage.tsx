@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { cn } from "cn";
 import type { PublicUsageFigures, PublicUsagePeriod } from "@/api/types.gen";
@@ -30,6 +30,7 @@ export type PublicUsagePageState =
 	  };
 
 export interface PublicUsagePageProps {
+	back?: ReactNode;
 	state: PublicUsagePageState;
 }
 
@@ -110,10 +111,11 @@ function figureOf(period: PublicUsagePeriod, key: FigureKey): number | undefined
 }
 
 /** Hephaestus in numbers: the released half-years of this server, as rounded totals. */
-export function PublicUsagePage({ state }: PublicUsagePageProps) {
+export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
 			<header className="flex flex-col gap-2">
+				{back}
 				<h1 className="text-3xl font-semibold tracking-tight">Hephaestus in numbers</h1>
 				<p className="max-w-prose text-muted-foreground">
 					Practice feedback on this server, released once each half-year. Totals only. The page

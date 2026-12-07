@@ -6,6 +6,7 @@ import {
 	workspaceAuditSearchSchema,
 } from "@/components/admin/audit/audit-search";
 import { ConfigAuditPanel } from "@/components/admin/audit/ConfigAuditPanel";
+import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { useWorkspaceConfigAuditRead } from "@/hooks/use-config-audit-read";
@@ -31,6 +32,7 @@ function WorkspaceAuditPage() {
 	return (
 		<PageLayout>
 			<PageHeader
+				back={<PageBack parent={workspaceSettingsBackParent(workspaceSlug)} />}
 				icon={<ScrollTextIcon />}
 				title="Audit log"
 				description="A permanent record of who changed workspace settings."
