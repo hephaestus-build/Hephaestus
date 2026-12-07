@@ -579,14 +579,12 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         long prefix = UUID.randomUUID().getMostSignificantBits();
         UUID app = new UUID(prefix, 0);
         UUID slack = new UUID(prefix, 1);
-        tableOwner.update(
-                """
+        tableOwner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
                     producer, revision, state, transport)
                 VALUES (?, ?, NULL, ?, 'app-place', ?, 'MENTOR', '1', 'LIVE', 'APP'),
                        (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1', 'LIVE', 'SLACK')
-                """,
-                app, owner, workspaceId, app.toString(), slack, owner, workspaceId, slack.toString());
+                """, app, owner, workspaceId, app.toString(), slack, owner, workspaceId, slack.toString());
 
         var tx = new TransactionTemplate(transactions);
         var holdingSlack = HeldTransaction.holdIn(tx, jdbc, () -> {
@@ -610,16 +608,19 @@ class MentorAppQuestionsIntegrationTest extends BaseIntegrationTest {
         holdingSlack.commitAfter(purge, () -> {
             assertThat(purge).isNotDone();
             startErasure.complete(null);
-            Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                    assertThat(jdbc.queryForObject(
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(jdbc.queryForObject(
                                     "SELECT cardinality(pg_blocking_pids(?)) > 0", Boolean.class, erasurePid.get()))
                             .isTrue());
         });
         purge.get(20, TimeUnit.SECONDS);
         erasure.get(20, TimeUnit.SECONDS);
 
-        assertThat(count("SELECT count(*) FROM mentor_source WHERE id = ?", app)).isOne();
-        assertThat(count("SELECT count(*) FROM mentor_source WHERE id = ?", slack)).isZero();
+        assertThat(count("SELECT count(*) FROM mentor_source WHERE id = ?", app))
+                .isOne();
+        assertThat(count("SELECT count(*) FROM mentor_source WHERE id = ?", slack))
+                .isZero();
     }
 
     @Test

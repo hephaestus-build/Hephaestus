@@ -30,13 +30,13 @@ class RestoredOwnerContentTest {
     @Test
     void shouldReplayMentorIdsOneBoundedFactAtATime() {
         int limit = ConversationEntriesDeleted.MAX_IDS;
-        var ids = IntStream.range(0, 2 * limit + 1).mapToObj(index -> new UUID(0, index)).toList();
-        var first = ConversationEntriesDeleted.mentor(
-                null, List.of(), List.of(), ids.subList(0, limit), List.of());
-        var second = ConversationEntriesDeleted.mentor(
-                null, List.of(), List.of(), ids.subList(limit, 2 * limit), List.of());
-        var third = ConversationEntriesDeleted.mentor(
-                null, List.of(), List.of(), List.of(), List.of(ids.getLast()));
+        var ids = IntStream.range(0, 2 * limit + 1)
+                .mapToObj(index -> new UUID(0, index))
+                .toList();
+        var first = ConversationEntriesDeleted.mentor(null, List.of(), List.of(), ids.subList(0, limit), List.of());
+        var second =
+                ConversationEntriesDeleted.mentor(null, List.of(), List.of(), ids.subList(limit, 2 * limit), List.of());
+        var third = ConversationEntriesDeleted.mentor(null, List.of(), List.of(), List.of(), List.of(ids.getLast()));
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<Long>>any(), eq(0L), anyInt()))
                 .thenReturn(List.of(1L));
