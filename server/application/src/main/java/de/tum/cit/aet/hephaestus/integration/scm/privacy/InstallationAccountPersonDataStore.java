@@ -116,9 +116,21 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
                         reservation);
             }
         }
+        // A name of the namespace that is one of its replacement names keeps a token too. A later run of the step, as
+        // after a Resume that adds rows, no longer sees that name, and the token keeps it from taking it (#6172).
+        for (String name : namespace.names()) {
+            if (name.isBlank()) continue;
+            String label = slugs.label(name);
+            if (isReplacement(namespace, label)) slugs.reserveAsToken(label);
+        }
         return jdbc.update(
                 "UPDATE connection SET display_name=:erasedSlug, config=config - 'orgLogin' WHERE id = ANY(:connections)",
                 parameters);
+    }
+
+    private static boolean isReplacement(Namespace namespace, String name) {
+        String base = "erased-" + namespace.workspace();
+        return name.equals(base) || name.startsWith(base + "-");
     }
 
     /**

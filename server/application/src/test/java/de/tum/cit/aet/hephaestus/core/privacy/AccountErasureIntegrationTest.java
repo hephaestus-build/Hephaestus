@@ -980,6 +980,86 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("owned-name-install", namespaceReservations.slugToken("owned-name"));
     }
 
+    /**
+     * A Resume that adds a row runs the installation step again over its whole selection, also over a namespace that it
+     * erased before. That run no longer sees the person's login, and still takes no form of it (#6172).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"erased-%d", "Erased-%d", "erased_%d"})
+    void shouldNeverTakeThePersonsOwnLoginWhenAResumeRunsTheInstallationStepAgain(String loginFormat) {
+        Account administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        Account target = accounts.saveAndFlush(new Account("Target"));
+        long targetId = Objects.requireNonNull(target.getId());
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        long connection = installation("own-name-" + suffix, "placeholder-login", AccountType.USER);
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+        String login = loginFormat.formatted(workspaceId);
+        jdbc.update("UPDATE workspace SET account_login=?, status='PURGED' WHERE id=?", login, workspaceId);
+        jdbc.update("UPDATE connection SET display_name=? WHERE id=?", login, connection);
+        long nativeId = 470_000L + workspaceId;
+        long userId = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(nativeId, login, github))
+                .getId());
+        link(target, github, Long.toString(nativeId), null);
+        UUID requestId = personData
+                .preview(administratorId, targetId, List.of())
+                .request()
+                .getId();
+        personData.requestErasure(requestId, administratorId, false, false);
+        // The user step runs after the installation step and erases the provider login. It fails once, so the first
+        // pass stops after the rename, and the Resume still finds a workspace installed on the login.
+        var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
+        ownerJdbc.execute("""
+                CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'test stops the user step'; END $$;
+                CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON "user"
+                   FOR EACH ROW WHEN (NEW.id=%d AND NEW.login IS DISTINCT FROM OLD.login)
+                   EXECUTE FUNCTION test_stop_user_step();
+                """.formatted(userId));
+        try {
+            personData.run(requestId);
+        } finally {
+            ownerJdbc.execute("DROP TRIGGER test_stop_user_step ON \"user\"; DROP FUNCTION test_stop_user_step();");
+        }
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        String firstName = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, workspaceId));
+        long added = installation("own-name-added-" + suffix, login, AccountType.USER);
+        jdbc.update(
+                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?", added);
+
+        personData.requestErasure(requestId, administratorId, false, false);
+        personData.run(requestId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                        String.class,
+                        added))
+                .as("the Resume added the second workspace, so the step ran again")
+                .startsWith("erased-");
+        var erased = jdbc.queryForMap(
+                "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
+                        + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
+                connection);
+        String label = workspaceSlugs.label(login);
+        assertThat(firstName).startsWith("erased-" + workspaceId + "-");
+        assertThat(erased.values())
+                .as("the second run of the step takes no form of the person's login either")
+                .allSatisfy(name -> {
+                    assertThat(String.valueOf(name)).startsWith("erased-" + workspaceId + "-");
+                    assertThat(String.valueOf(name)).isNotEqualToIgnoringCase(login);
+                    assertThat(workspaceSlugs.label(String.valueOf(name))).isNotEqualTo(label);
+                });
+    }
+
     /** A workspace installed on a provider account with this login, and its GitHub connection. */
     private long installation(String slug, String login, AccountType type) {
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
