@@ -524,7 +524,6 @@ public class ConversationTurnService {
     }
 
     /** The turn, if it exists and the transaction's owner may read it. */
-    @Transactional(readOnly = true)
     public Optional<ConversationTurn> find(long workspaceId, UUID turnId) {
         return turns.findByIdAndWorkspaceId(turnId, workspaceId);
     }
