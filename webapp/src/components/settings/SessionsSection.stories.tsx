@@ -10,7 +10,7 @@ import { SessionsSection, type SessionsSectionProps, type SessionsState } from "
 const ready: Extract<SessionsState, { status: "ready" }> = {
 	status: "ready",
 	sessions: storySessions,
-	revokingSessionId: null,
+	revokingSessionIds: new Set<string>(),
 	revokingOthers: false,
 	onRevoke: fn(),
 	onRevokeOthers: fn(),
@@ -39,7 +39,7 @@ export const Default = meta.story({
 
 /** Only the session being revoked waits; every other row stays actionable. */
 export const Revoking = meta.story({
-	args: { state: { ...ready, revokingSessionId: "sess-other-002" } },
+	args: { state: { ...ready, revokingSessionIds: new Set(["sess-other-002"]) } },
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
@@ -57,7 +57,7 @@ type ReadySessions = Extract<SessionsSectionProps["state"], { status: "ready" }>
 const readySessions: ReadySessions = {
 	status: "ready",
 	sessions: storySessions,
-	revokingSessionId: null,
+	revokingSessionIds: new Set<string>(),
 	revokingOthers: false,
 	onRevoke: fn(),
 	onRevokeOthers: fn(),
@@ -82,11 +82,14 @@ function SessionsThatEnd({ state }: { state: ReadySessions }) {
 						...current,
 						onRevoke: (sessionId) => {
 							state.onRevoke(sessionId);
-							set({ ...current, revokingSessionId: sessionId });
+							set({
+								...current,
+								revokingSessionIds: new Set([...current.revokingSessionIds, sessionId]),
+							});
 							void signOutAnswer.promise.then(() => {
 								set({
 									...current,
-									revokingSessionId: null,
+									revokingSessionIds: new Set<string>(),
 									sessions: current.sessions.filter((session) => session.sessionId !== sessionId),
 								});
 							});
@@ -192,6 +195,18 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No active sessions found.")).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/** A later read failed: the last list that loaded stays, with the failure and Retry above it. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: { ...ready, refreshError: { error: new Error("Network error"), onRetry: fn() } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not refresh your sessions")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+		await expect(canvas.getByRole("listitem", { name: "MCP client" })).toBeVisible();
 	},
 });
 
