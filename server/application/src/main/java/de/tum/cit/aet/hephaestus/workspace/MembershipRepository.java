@@ -41,11 +41,15 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Membership> findReviewSelectionMembers(
             @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
 
+    /**
+     * Accounts whose erasure runs or failed come last, so they never take a colleague's place in a bounded page.
+     */
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
           AND a.status <> de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED
-        ORDER BY a.displayName, a.id
+        ORDER BY CASE WHEN a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING
+          THEN 1 ELSE 0 END, a.displayName, a.id
         """)
     Page<Long> findAccountIdsForNameRedaction(@Param("workspaceId") long workspaceId, Pageable pageable);
 

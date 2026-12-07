@@ -244,7 +244,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPageCurrentNonDeletedAccountsForRedactionInDisplayNameOrder() {
+    void shouldPageCurrentNonDeletedAccountsForRedactionWithErasingAccountsLast() {
         var first = accounts.saveAndFlush(new Account("Alpha developer"));
         var firstMember = membership(first, "bounded-account-page");
         var workspace = firstMember.getWorkspace();
@@ -264,10 +264,15 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         addMember(workspace, deleted, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
         membership(accounts.saveAndFlush(new Account("Foreign developer")), "foreign-bounded-page");
-        var page = memberships.findAccountIdsForNameRedaction(workspace.getId(), PageRequest.of(1, 1));
+        // "Alpine" sorts before "Bravo" by name, but a full page still holds every other current member first.
+        var page = memberships.findAccountIdsForNameRedaction(workspace.getId(), PageRequest.of(0, 3));
         assertThat(page.getTotalElements()).isEqualTo(4);
-        assertThat(page.getTotalPages()).isEqualTo(4);
-        assertThat(page.getContent()).containsExactly(deleting.getId());
+        assertThat(page.getTotalPages()).isEqualTo(2);
+        assertThat(page.getContent()).containsExactly(first.getId(), second.getId(), third.getId());
+        assertThat(memberships
+                        .findAccountIdsForNameRedaction(workspace.getId(), PageRequest.of(1, 3))
+                        .getContent())
+                .containsExactly(deleting.getId());
     }
 
     @Test
