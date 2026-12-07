@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -416,5 +416,102 @@ void test(
 		assert.equal(value.authentication.status, "fail");
 		assert.deepEqual(value.outcomes, []);
 		await assert.rejects(readFile(path.join(f.directory, "scans")), /ENOENT/u);
+	},
+);
+
+const platformDigest = `sha256:${"c".repeat(64)}`;
+
+/** A release whose manifest declares the installer's platform images, with signed checksums that cover `covered`. */
+async function platformFixture(covered = ["manifest.json", "platform-images.json"]) {
+	const platformSubjects = ["linux/amd64", "linux/arm64"].map((platform) => ({
+		image: "k3s",
+		repository: "docker.io/rancher/k3s",
+		provenance: "platform",
+		indexDigest: platformDigest,
+		platform,
+		digest,
+	}));
+	const f = await fixture("v0.86.2", ["server", "webapp"], {
+		platformEvidence: 1,
+		platformSubjects,
+	});
+	await writeFile(
+		path.join(f.evidence, "platform-images.json"),
+		JSON.stringify({
+			schemaVersion: 1,
+			images: [{ image: "k3s", repository: "docker.io/rancher/k3s", indexDigest: platformDigest }],
+		}),
+	);
+	await writeFile(
+		path.join(f.evidence, "SHA256SUMS"),
+		covered.map((file) => `${"d".repeat(64)}  ${file}\n`).join(""),
+	);
+	await writeFile(path.join(f.evidence, "SHA256SUMS.sigstore.json"), "present synthetic bundle");
+	return f;
+}
+
+void test(
+	"signed checksums that cover the platform evidence let the platform images be scanned",
+	{ skip: process.platform === "win32" },
+	async () => {
+		const f = await platformFixture();
+		execute(f, { PASS_SCAN: "true" });
+		const value = await result(f);
+		assert.deepEqual(value.authentication, { status: "pass" });
+		assert.match(
+			await readFile(path.join(f.directory, "authentication"), "utf8"),
+			/^sha256sum\n-c\nSHA256SUMS$/mu,
+		);
+		assert.deepEqual(value.outcomes, [
+			{ image: "server", passed: true, platform: "linux/amd64" },
+			{ image: "webapp", passed: true, platform: "linux/amd64" },
+			{ image: "k3s", passed: true, platform: "linux/amd64" },
+			{ image: "server", passed: true, platform: "linux/arm64" },
+			{ image: "webapp", passed: true, platform: "linux/arm64" },
+			{ image: "k3s", passed: true, platform: "linux/arm64" },
+		]);
+	},
+);
+
+for (const failure of ["changed asset", "uncovered inventory", "unsigned checksums"] as const) {
+	void test(
+		`platform evidence with ${failure} fails authentication and starts no scan`,
+		{ skip: process.platform === "win32" },
+		async () => {
+			const f = await platformFixture(
+				failure === "uncovered inventory" ? ["manifest.json"] : undefined,
+			);
+			if (failure === "unsigned checksums") {
+				await rm(path.join(f.evidence, "SHA256SUMS.sigstore.json"));
+			}
+			const child = execute(f, {
+				PASS_SCAN: "true",
+				FAIL_AUTH: failure === "changed asset" ? "sha256sum" : "",
+			});
+			assert.notEqual(child.status, 0);
+			const value = await result(f);
+			assert.ok(isRecord(value.authentication));
+			assert.equal(value.authentication.status, "fail");
+			assert.deepEqual(value.outcomes, []);
+			await assert.rejects(readFile(path.join(f.directory, "scans")), /ENOENT/u);
+		},
+	);
+}
+
+void test(
+	"a signed release without platform evidence authenticates and scans as before",
+	{ skip: process.platform === "win32" },
+	async () => {
+		const f = await fixture("v0.86.2");
+		const child = execute(f, { PASS_SCAN: "true", FAIL_AUTH: "sha256sum" });
+		assert.notEqual(child.status, 0);
+		const value = await result(f);
+		assert.deepEqual(value.authentication, { status: "pass" });
+		assert.ok(Array.isArray(value.outcomes));
+		assert.equal(value.outcomes.length, 4);
+		assert.doesNotMatch(
+			await readFile(path.join(f.directory, "authentication"), "utf8"),
+			/sha256sum/u,
+		);
 	},
 );

@@ -464,7 +464,7 @@ function command(commandName: string, args: string[], capture = false, cwd?: str
 }
 
 /** Authenticate the evidence bytes before archived policy, advisory or native file identities are read. */
-function verifyEvidenceChecksums(directory: string, release: string): Set<string> {
+export function verifyEvidenceChecksums(directory: string, release: string): Set<string> {
 	const checksums = path.resolve(directory, "SHA256SUMS");
 	const bundle = `${checksums}.sigstore.json`;
 	if (!existsSync(bundle)) {
@@ -498,7 +498,7 @@ function verifyEvidenceChecksums(directory: string, release: string): Set<string
 	return files;
 }
 
-function requireChecksumCoverage(
+export function requireChecksumCoverage(
 	files: ReadonlySet<string> | undefined,
 	names: readonly string[],
 ): void {
