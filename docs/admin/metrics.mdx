@@ -410,6 +410,7 @@ The six `personal_` values count personal AI calls.
 `personal_unavailable` counts a call that the server cannot check: it sends no personal AI call, and `HephaestusPersonalCallsUnavailable` fires.
 `personal_grant_ended` and `personal_grant_busy` count a call stopped by the grant that the conversation's reads need: it ended, or a change held it.
 `personal_not_granted` counts a call that the personal grant refused. `llm_personal_grants_total` names the reason.
+
 `personal_model_gone` counts a call whose personal model or its connection was disabled or removed after the conversation started.
 `personal_epoch_out_of_range` counts a call whose lease number the usage ledger cannot keep. It is a server defect.
 A personal call that lost its lease counts as `attempt_ended`, or as `capacity` when it lost it while it waited for the pool.
