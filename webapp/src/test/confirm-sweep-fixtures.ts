@@ -29,6 +29,9 @@ import type {
 	LoginProviderView,
 	ProductFeedbackDestinations,
 	ReleaseStatus,
+	ReviewDetail,
+	ReviewResult,
+	ReviewSummary,
 } from "@/api/types.gen";
 import {
 	catalogGroup,
@@ -115,6 +118,9 @@ export const GITLAB_WORKSPACE = "lrz";
 
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
+
+export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
+export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
 
 const CREATED = "2026-07-01T00:00:00Z";
 
@@ -391,6 +397,84 @@ const workspace = {
 	hasSlackToken: true,
 	slackConnectionId: 2,
 } satisfies Wire<Workspace>;
+
+const sealedAt = "2026-07-01T10:00:00Z";
+const teamReview = {
+	activeJobCount: 0,
+	audience: { kind: "TEAM", teamProjectId: TEAM_PROJECT_ID },
+	batchId: null,
+	change: null,
+	completedAt: sealedAt,
+	contentState: "SHOWN",
+	coverage: [],
+	createdAt: CREATED,
+	feedback: {
+		awaitingApproval: 0,
+		delivered: 0,
+		failed: 0,
+		ready: 0,
+		rejected: 0,
+		replaced: 0,
+		unconfirmed: 0,
+		withheld: 0,
+	},
+	id: TEAM_REVIEW_ID,
+	item: { id: "501", kind: "team.work", label: "team.work/501", title: "Journey map" },
+	itemVersion: null,
+	jobCount: 1,
+	kind: "ITEM",
+	model: null,
+	orderedAt: CREATED,
+	origin: "REQUESTED",
+	practices: [],
+	progress: null,
+	results: { couldNotDetermine: 0, doesNotApply: 0, met: 1, notMet: 0 },
+	reviewedVersion: { kind: "SUBMITTED_VERSION", number: 1, versionId: "v-1" },
+	sealedAt,
+	setup: null,
+	startedBy: null,
+	status: "COMPLETED",
+	stopReason: null,
+	versionKind: "SUBMITTED_VERSION",
+} satisfies Wire<ReviewSummary>;
+
+const teamReviewDetail = {
+	...teamReview,
+	evidence: [],
+	generatedPaths: null,
+	runtime: null,
+	usage: {
+		attempts: [],
+		calls: 0,
+		costUsd: null,
+		includesUpperBound: false,
+		inputTokens: 0,
+		outputTokens: 0,
+		priced: false,
+	},
+} satisfies Wire<ReviewDetail>;
+
+const teamReviewObservation = {
+	acceptedAt: null,
+	anchors: [],
+	capturedAt: CREATED,
+	currentness: "CURRENT",
+	feedback: teamReview.feedback,
+	id: "0b000000-0000-4000-8000-000000000001",
+	item: teamReview.item,
+	markedIncorrectAt: null,
+	origin: teamReview.origin,
+	outcome: "MET",
+	practiceName: "Name the people the journey serves",
+	practiceSlug: "name-people",
+	problemCount: 0,
+	problems: [],
+	recordedAt: sealedAt,
+	reviewId: teamReview.id,
+	severity: null,
+	summary: "The map names who takes each step.",
+	unverifiableReason: null,
+} satisfies Wire<ReviewResult>;
 
 const integrations = [
 	{
@@ -800,6 +884,15 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews`, () =>
+			HttpResponse.json({ content: [teamReview] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}`, () =>
+			HttpResponse.json(teamReviewDetail),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
+			HttpResponse.json({ content: [teamReviewObservation] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),
