@@ -804,6 +804,17 @@ A check that finds the row held by a write reads it again after a short pause, u
 | --- | --- | --- | --- |
 | `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `binding`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
 
+## Personal AI metrics
+
+Personal AI conversations run on the instance's personal model and spend from its personal purse.
+Before each model call, the server grants the call and holds its cost bound against both personal caps.
+A server registers every series at start, so a rate starts from zero.
+No series names an account, an attempt or a model.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `llm_personal_grants_total` | Counter | `result` | Grants of personal model calls. `granted`: the call can go to the model. A refusal names its reason. `person_unavailable`: the account is not active, or a processing control stops its data. `stale_attempt`: the conversation's attempt lost its lease. `consent_changed`: the person's AI choice no longer covers the call. `operator_stopped`: an admin changed or disabled the personal model, or cleared or paused a cap. `unbounded`: the server sent the call without a valid cost bound. `unknown_spend`: a personal call of this month has an unknown cost, which refuses every personal call. `capacity`: the call does not fit under a cap. `HephaestusPersonalGrantsUnbounded` reads `unbounded`, and `HephaestusPersonalSpendUnknown` reads `unknown_spend` |
+
 ## Outbox metrics
 
 [Effect boundary](/contributor/outbox#effect-boundary) defines which provider writes use the outbox.

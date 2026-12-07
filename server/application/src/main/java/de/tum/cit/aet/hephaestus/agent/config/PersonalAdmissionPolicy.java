@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery.Consent;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalGrant;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
@@ -82,6 +83,54 @@ final class PersonalAdmissionPolicy {
         return ceiling != null && tier.isWithin(ceiling)
                 ? PersonalResultAuthority.AUTHORIZED
                 : PersonalResultAuthority.CONSENT_CHANGED;
+    }
+
+    /**
+     * The account and its consent at a dispatch grant, against the frozen tier: a choice that no longer covers it is a
+     * changed consent. {@code null} when they still allow the call.
+     */
+    static PersonalGrant.@Nullable Reason grantConsentRefusal(@Nullable Consent consent, DataHandlingTier tier) {
+        PersonalReadiness refusal = consentRefusal(consent);
+        if (refusal == PersonalReadiness.PERSON_UNAVAILABLE) return PersonalGrant.Reason.PERSON_UNAVAILABLE;
+        if (refusal != null || authorizeResult(consent, tier) != PersonalResultAuthority.AUTHORIZED)
+            return PersonalGrant.Reason.CONSENT_CHANGED;
+        return null;
+    }
+
+    /**
+     * Whether the operator still serves a frozen route: the tier's slot names its model, the model still runs on its
+     * connection under its tier and is eligible as admission reads it, and both caps are set and above zero. A reprice
+     * that keeps every rate still serves: the calls are billed at the frozen price.
+     *
+     * @param current the frozen model as it is now, with its current price; {@code null} when it is gone
+     */
+    static boolean operatorServes(
+            PersonalRoute route,
+            @Nullable Long slotModelId,
+            @Nullable Slot current,
+            @Nullable BigDecimal sharedCap,
+            @Nullable BigDecimal accountCap) {
+        return current != null
+                && Objects.equals(slotModelId, route.modelId())
+                && current.modelId() == route.modelId()
+                && current.connectionId() == route.connectionId()
+                && current.tier() == route.tier()
+                && eligible(current, route.tier())
+                && sharedCap != null
+                && sharedCap.signum() > 0
+                && accountCap != null
+                && accountCap.signum() > 0;
+    }
+
+    /** Whether {@code increment} fits under both caps beside what the month already counts against each. */
+    static boolean fits(
+            BigDecimal increment,
+            BigDecimal sharedSpend,
+            BigDecimal accountSpend,
+            BigDecimal sharedCap,
+            BigDecimal accountCap) {
+        return sharedSpend.add(increment).compareTo(sharedCap) <= 0
+                && accountSpend.add(increment).compareTo(accountCap) <= 0;
     }
 
     /**

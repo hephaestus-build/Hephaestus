@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -56,7 +57,7 @@ public class LlmCallPermits {
     static final Duration POLL = Duration.ofMillis(250);
     private static final Duration RECOVERY_POLL = Duration.ofSeconds(2);
     /** A call without a work deadline: its exchange and the one retry of it each get their own ceiling. */
-    private static final Duration UNDATED_CALL = LlmProxyService.CONVERSATION_CALL_CEILING.multipliedBy(2);
+    private static final Duration UNDATED_CALL = ModelAssignmentLimits.CONVERSATION_CALL_CEILING.multipliedBy(2);
 
     private final LlmCallPoolRepository pools;
     private final LlmCallPermitRepository rows;

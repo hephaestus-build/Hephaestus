@@ -166,8 +166,17 @@ public class LlmAdmissionService {
     private LlmPriceSnapshot instancePrice(Long modelId) {
         return priceRepository
                 .findByModelIdAndEffectiveToIsNull(modelId)
-                .map(price -> snapshot(price.getPricingMode(), UsageFundingSource.INSTANCE, price.getId(), null, price))
+                .map(LlmAdmissionService::instanceSnapshot)
                 .orElseThrow(() -> new LlmModelUnavailableException("The configured model has no usable price"));
+    }
+
+    /**
+     * The rates of an instance model's price row, as a call freezes them.
+     *
+     * @throws LlmModelUnavailableException for an unpriced row, which has no usable price
+     */
+    public static LlmPriceSnapshot instanceSnapshot(LlmModelPrice price) {
+        return snapshot(price.getPricingMode(), UsageFundingSource.INSTANCE, price.getId(), null, price);
     }
 
     private LlmPriceSnapshot workspacePrice(Long modelId, Long workspaceId) {

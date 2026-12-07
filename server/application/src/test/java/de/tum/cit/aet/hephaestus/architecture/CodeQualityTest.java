@@ -497,6 +497,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ProxyRequestPolicy", // MentorCallSources is server-only; an absent port admits no mentor call
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
+                    "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
+                    // call
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
