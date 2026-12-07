@@ -11,6 +11,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { Command, CommandInput, CommandItem, CommandList } from "@ui-sdk/react/command";
 import { Input } from "@ui-sdk/react/input";
 import { Switch } from "@ui-sdk/react/switch";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pageBridge } from "./bridge";
@@ -185,7 +186,39 @@ describe("applyPageProposal", () => {
 			</>,
 		);
 		const { agent } = await pageBridge();
-		expect(agent.snapshot().at(-1)).toMatchObject({ ref: "more" });
+		expect(agent.snapshot()).toContainEqual(expect.objectContaining({ ref: "more", actions: [] }));
+		const result = await apply({
+			place: HERE,
+			values: [{ ref: name, key: "value", value: "Ada Lovelace" }],
+		});
+
+		expect(result).toMatchObject({
+			status: "applied",
+			staged: [{ label: "Display name" }],
+			skipped: [],
+		});
+		expect(textbox("Display name").value).toBe("Ada Lovelace");
+	});
+
+	it("stages a value on a page whose snapshot ends with its closed tabs", async () => {
+		render(
+			<>
+				<Input aria-label="Display name" defaultValue="Ada" />
+				<Tabs defaultValue="profile">
+					<TabsList>
+						<TabsTab value="profile">Profile</TabsTab>
+						<TabsTab value="billing">Billing</TabsTab>
+					</TabsList>
+					<TabsPanel value="profile">Profile settings</TabsPanel>
+					<TabsPanel value="billing">
+						<Input aria-label="Invoice email" defaultValue="" />
+					</TabsPanel>
+				</Tabs>
+			</>,
+		);
+		const name = await refOf("Display name");
+		const { agent } = await pageBridge();
+		expect(agent.snapshot().at(-1)).toMatchObject({ ref: "closed", actions: [] });
 		const result = await apply({
 			place: HERE,
 			values: [{ ref: name, key: "value", value: "Ada Lovelace" }],
