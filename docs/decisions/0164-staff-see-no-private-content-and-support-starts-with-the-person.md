@@ -94,7 +94,7 @@ Option 4.
 - `AccountErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient.
 - `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
 - `FeedbackReviewControllerIntegrationTest` and `PracticeReviewOutputControllerIntegrationTest` fail when a disagreement's explanation shows after 30 days.
-- `PerPersonResultsRemovalMigrationTest` fails when the removal does not record one audit row for each workspace that had the setting on.
+- `PerPersonResultsColumnDropMigrationTest` fails when the upgrade that drops the setting's column also removes the audit rows that recorded the removal.
 
 ## Revisit trigger
 
@@ -166,4 +166,4 @@ It replaces two clauses: the 30-day correction-text clause of ADR 0125 decision 
 ## Update — 2026-12-06: the removal test goes with the upgrade floor
 
 `PerPersonResultsRemovalMigrationTest` was removed with the upgrade floor of 1.0.0-rc.26.
-It covered only the one-time conversion that recorded the removal. No other decision or confirmation changes.
+It covered only the one-time conversion that recorded the removal. The confirmation now names `PerPersonResultsColumnDropMigrationTest`, which proves that those audit rows stay. No other decision changes.
