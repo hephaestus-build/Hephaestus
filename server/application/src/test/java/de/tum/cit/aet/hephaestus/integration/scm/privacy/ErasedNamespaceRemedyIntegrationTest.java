@@ -147,6 +147,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .hasMessageContaining("409");
 
         assertThat(workspace(mixed.workspace())).containsEntry("account_login", "legacy-login");
+        assertThat(name(mixed.named())).isEqualTo("legacy-login");
     }
 
     @Test
@@ -203,8 +204,17 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .bodyValue(body)
                 .exchange()
                 .expectStatus()
-                .isUnauthorized();
-        post("mock-jwt-member-" + memberId, body).expectStatus().isForbidden();
+                .isUnauthorized()
+                .expectBody(Void.class);
+        post("mock-jwt-member-" + memberId, body).expectStatus().isForbidden().expectBody(Void.class);
+        for (String incomplete : List.of(
+                "{\"workspaceId\":" + mixed.workspace() + "}",
+                "{\"workspaceId\":" + mixed.workspace() + ",\"connectionIds\":[null]}")) {
+            post("mock-jwt-admin-" + adminId, incomplete)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
         assertThat(workspace(mixed.workspace())).containsEntry("account_login", "legacy-login");
 
         post("mock-jwt-admin-" + adminId, body)
@@ -213,7 +223,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectBody()
                 .jsonPath("$.erasedConnections")
                 .isEqualTo(1);
-        post("mock-jwt-admin-" + adminId, body).expectStatus().isEqualTo(409);
+        post("mock-jwt-admin-" + adminId, body).expectStatus().isEqualTo(409).expectBody(Void.class);
 
         assertThat(workspace(mixed.workspace())).containsEntry("account_login", "erased-" + mixed.workspace());
         assertThat(jdbc.queryForObject(

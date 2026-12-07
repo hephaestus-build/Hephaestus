@@ -196,18 +196,18 @@ Copies already posted on a provider stay there.
 **Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
 The query still lists the person, because the person stays erased.
 
-### A purged personal workspace still holds an erased person's login
+### A purged workspace still holds an erased person's login
 
-**Cause:** Older releases kept the login of the person's personal workspace while the workspace existed.
-An erasure from such a release did not remove the login when the workspace was purged later.
-If that workspace was purged later, its slug, account login and connection names can still hold the login.
+**Cause:** An older release kept an erased person's login on a workspace installed on that person's own account.
+If that workspace was purged after the erasure, its slug, account login and connection names can still hold the login.
+The current release removes the login at the purge. It cannot find these older workspaces by itself.
 
-**Fix:**
+**Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 2.
 
 1. List the candidates. This query changes nothing:
 
    ```sql
-   SELECT w.id AS workspace_id, w.account_login, w.updated_at AS purged_at,
+   SELECT w.id AS workspace_id, w.account_login, w.updated_at AS last_changed,
           c.id AS connection_id, c.kind, c.config->>'serverUrl' AS host, c.display_name
    FROM workspace w
    LEFT JOIN connection c ON c.workspace_id = w.id AND c.kind IN ('GITHUB', 'GITLAB')
@@ -218,17 +218,27 @@ If that workspace was purged later, its slug, account login and connection names
    ```
 
    GitLab workspaces are not listed, because Hephaestus does not record whether a GitLab namespace is a person's or a group's ([#6184](https://github.com/hephaestus-build/Hephaestus/issues/6184)).
-2. For each workspace, make sure that the login is the login of a person whose erasure is complete.
-   A row with no connection has no evidence: check it by hand before you continue.
-3. Sign in as an instance admin.
-   For each workspace that you checked, send `POST /admin/person-data/erased-namespaces`.
+2. Match each candidate to a completed erasure:
+   1. Take the native GitHub user ID of each completed erasure from your restricted incident record.
+   2. Ask GitHub for the current login of that ID: `GET https://api.github.com/user/<id>`.
+   3. Compare that login with `account_login`, without regard to case.
+   4. Make sure in your incident record that the erasure completed before `last_changed`.
+
+   A candidate without such a match belongs to a person who was not erased. Leave it as it is.
+   A login can move to another person after a rename on GitHub, so never match on the login alone.
+3. Get an access token, as in [Call the API](./instance-admin#call-the-api).
+   Sign in again first: the call needs a recent sign-in.
+4. For each matched workspace, send `POST https://<host>/api/admin/person-data/erased-namespaces`.
    Give the workspace id and the ids of its connections that carry the login.
    For example: `{"workspaceId": 42, "connectionIds": [7]}`.
    Send an empty `connectionIds` list for a workspace without such a connection.
-4. Hephaestus checks again that the workspace is purged, personal, not erased yet and not a GitLab group's.
+5. Hephaestus checks the workspace again: purged, installed on a person's account, not erased yet and not a GitLab group's.
    If a check fails, it answers `409` and changes nothing.
-   Otherwise, it replaces the namespace as an erasure does.
-   It changes only the purged workspace and the connections that you named.
+   Otherwise, it replaces the namespace as an erasure does, and it changes only the connections that you named.
+   It also keeps the old slug reserved only as a keyed hash.
+
+The replacement is final. Hephaestus cannot restore the login.
+The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
 
 **Check:** The query no longer lists the workspace.
 

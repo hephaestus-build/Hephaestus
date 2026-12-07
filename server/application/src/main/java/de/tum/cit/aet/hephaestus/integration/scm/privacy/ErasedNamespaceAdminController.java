@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ public class ErasedNamespaceAdminController {
 
     public record ErasedNamespaceDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long workspaceId,
-            @NonNull @Size(max = 100) List<@NonNull Long> connectionIds) {}
+            @NonNull @NotNull @Size(max = 100) List<@NonNull @NotNull Long> connectionIds) {}
 
     public record ErasedNamespaceResultDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) int erasedConnections) {}
