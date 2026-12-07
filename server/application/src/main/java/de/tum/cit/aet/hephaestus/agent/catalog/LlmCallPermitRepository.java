@@ -39,10 +39,13 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
             int attempt,
             @Nullable Integer sessionRank) {}
 
-    /** The calls without a workspace in flight: product feedback drafts and instance model probes. */
+    /**
+     * The instance calls in flight: product feedback drafts and instance model probes. A personal AI call also has no
+     * workspace, but it is interactive, and it is not counted.
+     */
     @Query(
             value =
-                    "SELECT count(*) FROM llm_call_permit WHERE pool_id=:poolId AND state='ACTIVE' AND workspace_id IS NULL",
+                    "SELECT count(*) FROM llm_call_permit WHERE pool_id=:poolId AND state='ACTIVE' AND workspace_id IS NULL AND band <> 'INTERACTIVE'",
             nativeQuery = true)
     long countActiveProductFeedback(@Param("poolId") long poolId);
 
@@ -155,7 +158,7 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
               SELECT source_id,count(*) FILTER (WHERE state='ACTIVE') AS active,max(granted_at) AS last
               FROM granted GROUP BY source_id
             ), waiting AS (
-              SELECT id,workspace_id,source_id,band,session_rank,acquired_at,workspace_id IS NULL AS feedback,
+              SELECT id,workspace_id,source_id,band,session_rank,acquired_at,workspace_id IS NULL AND band <> 'INTERACTIVE' AS feedback,
                 CASE WHEN band='INTERACTIVE' THEN 0
                      ELSE GREATEST(1,(CASE band WHEN 'BATCH' THEN 1 ELSE 2 END)
                           - FLOOR(EXTRACT(EPOCH FROM (clock_timestamp()-acquired_at)) / :agingSeconds))

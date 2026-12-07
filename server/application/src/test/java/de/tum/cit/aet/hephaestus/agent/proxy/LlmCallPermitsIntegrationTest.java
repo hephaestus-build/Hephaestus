@@ -820,6 +820,39 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A personal call has no workspace, but a person waits for it: it is interactive, and it is no instance call. A draft
+     * in flight does not hold it back, it does not hold a draft back, and two of them run at once.
+     */
+    @Test
+    void shouldGrantPersonalCallsBesideTheOneDraftInFlight() {
+        long pool = pool(3);
+        try (var personal = Objects.requireNonNull(workerA.acquire(
+                        pool,
+                        AgentRunBand.INTERACTIVE,
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        () -> false,
+                        laterThanAnyTest()));
+                var draft = Objects.requireNonNull(workerB.acquire(
+                        pool,
+                        AgentRunBand.BACKGROUND,
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        () -> false,
+                        laterThanAnyTest()));
+                var another = Objects.requireNonNull(workerB.acquire(
+                        pool,
+                        AgentRunBand.INTERACTIVE,
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        () -> false,
+                        laterThanAnyTest()))) {
+            assertThat(personal.isRevoked()).isFalse();
+            assertThat(draft.isRevoked()).isFalse();
+            assertThat(another.isRevoked()).isFalse();
+            assertThat(rows.countActive(pool)).isEqualTo(3);
+            assertThat(rows.countActiveProductFeedback(pool)).isEqualTo(1);
+        }
+    }
+
     @Test
     void shouldGrantTheCallsBehindADraftThatWaitsForTheOneDraftInFlight() {
         long pool = pool(3);

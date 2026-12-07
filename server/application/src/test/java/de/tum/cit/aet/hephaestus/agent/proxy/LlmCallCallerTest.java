@@ -12,8 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.UUID;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class LlmCallCallerTest extends BaseUnitTest {
@@ -27,12 +26,12 @@ class LlmCallCallerTest extends BaseUnitTest {
             new SimpleMeterRegistry(),
             mock(LlmModelResolver.class));
 
-    @ParameterizedTest
-    @EnumSource(value = AgentRunBand.class, names = "BACKGROUND", mode = EnumSource.Mode.EXCLUDE)
-    void shouldRejectACallWithoutAWorkspaceWhenItIsNotInTheBackgroundBand(AgentRunBand band) {
+    @Test
+    void shouldRejectACallWithoutAWorkspaceWhenItIsInTheBatchBand() {
         var caller = new LlmCallPermits.Caller(null, UUID.randomUUID(), 0, null, null);
-        assertThatThrownBy(() -> permits.acquire(1, band, caller, () -> false, null))
+        assertThatThrownBy(() -> permits.acquire(1, AgentRunBand.BATCH, caller, () -> false, null))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A call without a workspace is product feedback, in the background band");
+                .hasMessage(
+                        "A call without a workspace is an instance call in the background band, or a personal call");
     }
 }
