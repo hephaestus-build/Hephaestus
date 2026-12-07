@@ -6,6 +6,8 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
+**Amended by:** The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-reviews) (accepted, Felix 2026-12-07, voice): only current team members read team reviews.
+
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
 
 **Relates to:** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md)
@@ -149,3 +151,38 @@ A reviewed item needs readers that its audience cannot express, a second writer 
 
 - [RFC 9110 § 15.5.4](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4): a server that hides that a forbidden resource exists may answer 404. Decision 3 gives the content of a team review that answer.
 - [Stripe, Idempotent requests](https://docs.stripe.com/api/idempotent_requests): a repeated key returns the first result, and a repeated key with other parameters is an error. Decision 1 takes both rules for `requestKey`.
+
+## Amendment of 2026-12-07: only current team members read team reviews
+
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+
+- **Decision 3, `TEAM` audience.** A person reads the content of a `TEAM` review only if both checks pass at the read:
+  - The person is a current member of the team project now.
+  - Each cited source still allows the read.
+- **Coaches and admins who belong to the team.** A coach who belongs to the team is a member and reads as a member.
+  A workspace admin who is a member also reads as a member.
+  To give a coach access, add the coach to the team.
+- **A workspace admin outside the team reads no team content.**
+  - The admin sees the setup and the run status of the team's reviews: states, counts and stop reasons.
+  - Exact times in that status follow [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14 on linkable fields.
+  - For team content, that admin gets the same answer as for a review that does not exist.
+- **No join-date cutoff.** A current member reads the team's full history, as decision 3 says.
+  No read compares the date of a join with a review, a seal, a decision or guidance.
+  No separate flow shares older history with a new member.
+- **Audit.** The existing audit of team membership applies. It records each admin action that creates a team or changes its members.
+- **Who can change membership** is a separate question. This amendment adds no notification and no limit on who can join.
+- **This replaces these clauses:**
+  - In decision 3: "or a workspace admin or owner (staff)", the staff bullet, and the sentence that the rules for new members and for staff are defaults. "A removed member who is not staff reads nothing" now reads "A removed member reads nothing".
+  - In § Context: the sentence that course staff read a team's work and feedback.
+  - In § What this changes in other ADRs: the bullets that give staff a read of the team's space. They are the bullets on ADR 0165 decisions 3 and 7, ADR 0125 decisions 1, 3 and 4, and ADR 0164 decision 8. ADR 0125 gains no team staff view, and ADR 0164 gains no exception for team routes.
+  - In § Confirmation: the read-model lines on staff. A workspace admin outside the team gets the same answer as for a random id on each read of team content.
+  - In § Revisit trigger: what staff of a team see is decided.
+- **ADR 0165** records the same rule in its [amendment of 2026-12-07](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md#amendment-of-2026-12-07-only-current-team-members-read-team-work).
+
+**Confirmation of this amendment:** route and database tests for three actors: a member, an admin who is a member, and an admin outside the team.
+
+- An admin outside the team gets the refusal for an unknown review on every read of team content. This includes the review detail, results, evidence, discussion, decisions and guidance.
+- That admin still reads the setup and the run status of the team's reviews, with no content.
+- An admin who is a member reads exactly what a member reads.
+- A member who joins after a review sealed reads that review, as a member who joined earlier does.
+- A removed member reads nothing.
