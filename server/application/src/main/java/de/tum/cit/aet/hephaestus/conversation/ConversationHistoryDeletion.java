@@ -70,10 +70,13 @@ public class ConversationHistoryDeletion {
             var found = conversations.findByIdAndWorkspaceId(id, workspaceId);
             if (found.isEmpty()) continue;
             Conversation root = found.get();
-            List<UUID> treeIds = conversations.findTreeIds(workspaceId, root.getAccountId(), id);
+            long accountId = root.getAccountId();
+            List<UUID> treeIds = conversations.findTreeIds(workspaceId, accountId, id);
             if (!deletedEntryIds.containsAll(entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new))))
                 continue;
+            scope.exclude(workspaceId, accountId);
             events.publishEvent(new ConversationLedgerEvents.TreeDeleting(workspaceId, treeIds));
+            removal.fenceTree(workspaceId, accountId);
             closeClaims(workspaceId, treeIds);
             deleteTree(root, treeIds);
         }

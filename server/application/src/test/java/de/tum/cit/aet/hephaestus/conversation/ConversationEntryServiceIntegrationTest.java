@@ -298,11 +298,24 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
         ConversationTurnService.Submission inThread = ask(thread, "Thread secret");
         entries.deleteMessage(workspace.getId(), asked.question().getId());
+        ConversationTurn running = claims.claim(inThread.turn());
+        UUID runId = Objects.requireNonNull(running.getRunId());
+        UUID callId = UUID.randomUUID();
+        assertThat(jdbcTemplate.update("""
+                        INSERT INTO llm_usage_event (id, workspace_id, run_id, lease_epoch, call_state, job_type,
+                            source_type, source_id, source_attempt, model_kind, pricing_state, funding_source,
+                            cost_usd, started_at, occurred_at)
+                        SELECT ?, workspace_id, id, lease_epoch, 'OPEN', 'CONVERSATION_TURN',
+                            'CONVERSATION_TURN', ?, ?, 'CHAT', 'PRICED', 'INSTANCE', 0, now(), now()
+                        FROM agent_run WHERE id = ? AND state = 'LEASED'
+                        """, callId, running.getId(), running.getAttempt(), runId))
+                .isOne();
 
         long deletedEpoch = timeline.scopeEpoch(workspace.getId(), developerAccountId) + 1;
         var recordedEntries = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
             var _ = assertEmptySuccessor(deletedEpoch);
+            assertRunAndCallClosed(runId, callId);
             var ids = jdbcTemplate.queryForList(
                     """
                     SELECT jsonb_array_elements_text(refs -> 'entryIds')::uuid
@@ -321,6 +334,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         assertWholeTreeGone(thread, inThread);
+        assertRunAndCallClosed(runId, callId);
         UUID successor = assertEmptySuccessor(deletedEpoch);
 
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
@@ -330,6 +344,15 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(recordedDeletes(asked.question().getId()))
                 .as("recovery records no new facts")
                 .isZero();
+    }
+
+    private void assertRunAndCallClosed(UUID runId, UUID callId) {
+        assertThat(jdbcTemplate.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id = ?", runId))
+                .containsEntry("state", "ENDED")
+                .containsEntry("stop_reason", "CANCELLED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, callId))
+                .isEqualTo("SETTLED");
     }
 
     @Test
